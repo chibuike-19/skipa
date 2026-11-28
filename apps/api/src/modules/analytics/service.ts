@@ -11,7 +11,10 @@ export type ServerEvent =
   | 'registration_completed'
   | 'returning_sign_in_completed'
   | 'staff_invite_accepted'
-  | 'staff_invited';
+  | 'staff_invited'
+  | 'random_check_rate_changed'
+  | 'branch_switched_off'
+  | 'branch_switched_on';
 
 export interface EventContext {
   app?: 'shopper' | 'exit' | 'store' | 'admin';

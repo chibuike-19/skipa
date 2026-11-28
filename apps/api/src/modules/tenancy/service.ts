@@ -1,0 +1,444 @@
+// Tenancy (AD §6.1): branch settings (CS-06), switching Skipa off and on at a branch (SD-03),
+// entrance QR codes and their printable signs (SH-01, SD-08), the public store page a branch
+// shows, and feature flags (SA-04). Store routes run as skipa_app scoped to the caller's
+// organisation, so RLS backs every branch check here.
+import { createHash } from 'node:crypto';
+
+import { hasPermission } from '@skipa/domain/rbac';
+import {
+  permissionsForChange,
+  validateSettings,
+  type SettingKey,
+  type SettingValues,
+} from '@skipa/domain/settings';
+
+import type { StaffIdentity } from '../../platform/auth.ts';
+import { currentRequestId } from '../../platform/context.ts';
+import type { PiiCrypto } from '../../platform/crypto.ts';
+import type { Database, Tx } from '../../platform/db.ts';
+import { AppError } from '../../platform/errors.ts';
+import type { ServerAnalytics } from '../analytics/service.ts';
+import * as repo from './repo.ts';
+import { renderQrSign } from './sign.ts';
+
+const DAY = 86_400_000;
+
+/** Skipa's own look, used until a store publishes branding (BR-07). From tokens.css v1.1. */
+export const SKIPA_BRAND = {
+  displayName: 'Skipa',
+  logoSquareUrl: null,
+  logoWideUrl: null,
+  coverUrl: null,
+  primary: '#23336B',
+  primaryHover: '#1E2C5C',
+  primaryPressed: '#19254D',
+  onPrimary: '#FFFFFF',
+  primaryText: '#23336B',
+  primarySubtle: '#E9EBF0',
+  accent: '#E8A317',
+  onAccent: '#23190F',
+  accentSubtle: '#FDF6E8',
+} as const;
+
+export type BrandTokens = Record<string, unknown> & {
+  displayName: string;
+  primary: string;
+  onPrimary: string;
+  primaryText: string;
+  accent: string;
+  onAccent: string;
+};
+
+export interface ActorContext {
+  actor: StaffIdentity;
+  ip: string;
+}
+
+export interface TenancyDeps {
+  db: Database;
+  crypto: PiiCrypto;
+  analytics: ServerAnalytics;
+  shopperAppUrl: string;
+  /** Public base URL of brand images on R2 (optional until R2 is set up). */
+  assetsBaseUrl?: string | undefined;
+  now?: () => Date;
+}
+
+/** Feature flag rollout (feature_flags.rollout): lists of ids, or a percentage of subjects. */
+export interface Rollout {
+  organisationIds?: string[];
+  branchIds?: string[];
+  percent?: number;
+}
+
+/**
+ * Whether a flag applies. An enabled flag with no targets applies everywhere; with targets it
+ * applies to listed organisations or branches, or to a stable `percent` of subjects.
+ */
+export function flagApplies(
+  enabled: boolean,
+  rollout: Rollout,
+  key: string,
+  target: { organisationId?: string | null; branchId?: string | null; subjectId?: string | null },
+): boolean {
+  if (!enabled) return false;
+  const orgs = rollout.organisationIds ?? [];
+  const branchIds = rollout.branchIds ?? [];
+  const percent = rollout.percent ?? 0;
+  if (orgs.length === 0 && branchIds.length === 0 && percent === 0) return true;
+  const { organisationId, branchId, subjectId } = target;
+  if (typeof organisationId === 'string' && orgs.includes(organisationId)) return true;
+  if (typeof branchId === 'string' && branchIds.includes(branchId)) return true;
+  if (percent > 0 && typeof subjectId === 'string') {
+    const bucket =
+      createHash('sha256').update(`${key}:${subjectId}`).digest().readUInt16BE(0) % 100;
+    return bucket < percent;
+  }
+  return false;
+}
+
+/** QR code for a location label: QR-<branch>-<3 letters>-<nn>, e.g. QR-LK-ENT-01. */
+export function qrCodePrefix(branchCode: string, locationLabel: string): string {
+  const words = locationLabel.toUpperCase().match(/[A-Z]+/g) ?? [];
+  const longest = words.reduce((a, b) => (b.length > a.length ? b : a), '');
+  return `QR-${branchCode}-${longest.slice(0, 3).padEnd(3, 'X')}-`;
+}
+
+export class TenancyService {
+  private readonly deps: TenancyDeps;
+  private readonly now: () => Date;
+
+  constructor(deps: TenancyDeps) {
+    this.deps = deps;
+    this.now = deps.now ?? (() => new Date());
+  }
+
+  private organisationOf(actor: StaffIdentity): string {
+    if (actor.organisationId === null)
+      throw new AppError('AUTH-005', { message: 'store routes need an organisation' });
+    return actor.organisationId;
+  }
+
+  private scoped<T>(actor: StaffIdentity, fn: (tx: Tx, organisationId: string) => Promise<T>) {
+    const organisationId = this.organisationOf(actor);
+    return this.deps.db.withScopedTx({ organisationIds: [organisationId] }, (tx) =>
+      fn(tx, organisationId),
+    );
+  }
+
+  /** The branch, if the actor may work on it: head office any branch of the organisation, others their own. */
+  private async branchFor(tx: Tx, actor: StaffIdentity, organisationId: string, branchId: string) {
+    const branch = await repo.lockBranch(tx, branchId);
+    const allowed =
+      branch !== undefined &&
+      branch.organisationId === organisationId &&
+      (actor.role === 'head_office_admin' || actor.branchIds.includes(branchId));
+    if (!branch || !allowed)
+      throw new AppError('AUTH-005', { message: 'no access to this branch' });
+    return branch;
+  }
+
+  private async audit(
+    tx: Tx,
+    context: ActorContext,
+    organisationId: string,
+    branchId: string,
+    action: string,
+    target: { type: string; id: string },
+    before: unknown,
+    after: unknown,
+    reason: string | null,
+  ) {
+    await repo.insertAudit(tx, {
+      actorId: context.actor.id,
+      actorRole: context.actor.role,
+      organisationId,
+      branchId,
+      action,
+      targetType: target.type,
+      targetId: target.id,
+      before,
+      after,
+      reason,
+      requestId: currentRequestId() ?? null,
+      ipHash: this.deps.crypto.lookupKey('ip', context.ip),
+    });
+  }
+
+  // ---- settings (CS-06, EX-11, PY-11) ----------------------------------------------------------
+
+  private toSettings(row: repo.SettingsRow, randomCheckRatePct: number): SettingValues {
+    return { ...row, randomCheckRatePct };
+  }
+
+  async settings(actor: StaffIdentity, branchId: string): Promise<SettingValues> {
+    return this.scoped(actor, async (tx, organisationId) => {
+      const branch = await this.branchFor(tx, actor, organisationId, branchId);
+      return this.toSettings(
+        await repo.branchSettingsFor(tx, branchId, organisationId),
+        branch.randomCheckRatePct,
+      );
+    });
+  }
+
+  async updateSettings(
+    context: ActorContext,
+    branchId: string,
+    input: { settings: Partial<SettingValues>; reason: string },
+  ): Promise<SettingValues> {
+    const { actor } = context;
+    const reason = input.reason.trim();
+    if (reason.length < 3)
+      throw new AppError('SYS-400', {
+        message: 'give a reason for the change',
+        details: { field: 'reason', reason: 'required' },
+      });
+    const missing = permissionsForChange(input.settings).filter(
+      (p) => !hasPermission(actor.role, p),
+    );
+    if (missing.length > 0)
+      throw new AppError('AUTH-005', { message: `missing permission ${missing.join(', ')}` });
+
+    const now = this.now();
+    return this.scoped(actor, async (tx, organisationId) => {
+      const branch = await this.branchFor(tx, actor, organisationId, branchId);
+      const row = await repo.branchSettingsFor(tx, branchId, organisationId, true);
+      const current = this.toSettings(row, branch.randomCheckRatePct);
+      const result = { ...current, ...input.settings };
+      const problems = validateSettings(input.settings, result);
+      if (problems.length > 0)
+        throw new AppError('SYS-400', {
+          message: `invalid settings: ${problems.map((p) => p.field).join(', ')}`,
+          details: { problems },
+        });
+
+      // Only what actually changes is written and logged.
+      const before: Partial<SettingValues> = {};
+      const after: Partial<SettingValues> = {};
+      for (const key of Object.keys(input.settings) as SettingKey[]) {
+        if (current[key] !== result[key]) {
+          (before as Record<string, unknown>)[key] = current[key];
+          (after as Record<string, unknown>)[key] = result[key];
+        }
+      }
+      if (Object.keys(after).length === 0) return current;
+
+      const { randomCheckRatePct, ...columns } = after;
+      if (Object.keys(columns).length > 0)
+        await repo.updateBranchSettings(tx, branchId, columns, actor.id, now);
+      if (randomCheckRatePct !== undefined) {
+        await repo.setRandomCheckRate(tx, branchId, randomCheckRatePct, now);
+        await this.deps.analytics.track(
+          tx,
+          'random_check_rate_changed',
+          { app: 'store', userId: actor.id, organisationId, branchId },
+          { old_rate: current.randomCheckRatePct, new_rate: randomCheckRatePct },
+        );
+      }
+      await this.audit(
+        tx,
+        context,
+        organisationId,
+        branchId,
+        'settings.update',
+        { type: 'branch', id: branchId },
+        before,
+        after,
+        reason,
+      );
+      return result;
+    });
+  }
+
+  // ---- switch off / on (SD-03) -------------------------------------------------------------------
+
+  async switchBranch(context: ActorContext, branchId: string, on: boolean, reason: string) {
+    const { actor } = context;
+    if (!hasPermission(actor.role, 'branch.switch'))
+      throw new AppError('AUTH-005', { message: 'missing permission branch.switch' });
+    const now = this.now();
+    return this.scoped(actor, async (tx, organisationId) => {
+      const branch = await this.branchFor(tx, actor, organisationId, branchId);
+      // Already in the asked state: nothing changes and nothing is logged.
+      if (branch.skipaEnabled !== on) {
+        await repo.switchBranch(tx, branchId, on, actor.id, reason.trim(), now);
+        await this.audit(
+          tx,
+          context,
+          organisationId,
+          branchId,
+          on ? 'branch.switch_on' : 'branch.switch_off',
+          { type: 'branch', id: branchId },
+          { skipaEnabled: branch.skipaEnabled },
+          { skipaEnabled: on },
+          reason.trim(),
+        );
+        // The reason is free text a person typed, so it stays out of analytics (AN-06).
+        await this.deps.analytics.track(
+          tx,
+          on ? 'branch_switched_on' : 'branch_switched_off',
+          { app: 'store', userId: actor.id, organisationId, branchId },
+          { by_role: actor.role },
+        );
+      }
+      return this.publicPageIn(tx, branchId);
+    });
+  }
+
+  // ---- public store page (BranchPublic) -----------------------------------------------------------
+
+  async publicPage(branchId: string) {
+    return this.deps.db.withPlatformTx((tx) => this.publicPageIn(tx, branchId));
+  }
+
+  private assetUrl(key: string | null): string | null {
+    if (key === null || this.deps.assetsBaseUrl === undefined) return null;
+    return `${this.deps.assetsBaseUrl.replace(/\/$/, '')}/${key}`;
+  }
+
+  async brandFor(tx: Tx, organisationId: string): Promise<BrandTokens> {
+    const published = await repo.publishedBranding(tx, organisationId);
+    if (!published) return { ...SKIPA_BRAND };
+    const derived = published.derivedTokens as Record<string, unknown>;
+    return {
+      ...SKIPA_BRAND,
+      ...derived,
+      displayName: published.displayName,
+      logoSquareUrl: this.assetUrl(published.logoSquareKey),
+      logoWideUrl: this.assetUrl(published.logoWideKey),
+      coverUrl: this.assetUrl(published.coverKey),
+      primary: published.primaryColor,
+      accent: published.accentColor,
+      ...(published.welcomeMessage !== null && { welcomeMessage: published.welcomeMessage }),
+      ...(published.receiptHeader !== null && { receiptHeader: published.receiptHeader }),
+      ...(published.receiptFooter !== null && { receiptFooter: published.receiptFooter }),
+      socialLinks: published.socialLinks,
+    };
+  }
+
+  private async publicPageIn(tx: Tx, branchId: string) {
+    const row = await repo.branchPublic(tx, branchId);
+    if (!row) throw new AppError('SYS-404', { message: 'no such branch' });
+    const brand = await this.brandFor(tx, row.organisationId);
+    // M2 adds 'payments_unavailable' from the Paystack availability breaker (NF-05).
+    const on = row.skipaEnabled && row.status === 'live' && row.organisationStatus !== 'ended';
+    return {
+      branchId: row.branchId,
+      organisationId: row.organisationId,
+      storeName: row.storeName,
+      branchName: row.branchName,
+      area: row.area,
+      address: `${row.addressLine}, ${row.area}, ${row.city}`,
+      latitude: row.latitude === null ? null : Number(row.latitude),
+      longitude: row.longitude === null ? null : Number(row.longitude),
+      openingHours: row.openingHours as Record<string, unknown>,
+      skipaStatus: on ? ('on' as const) : ('off' as const),
+      brand: {
+        ...brand,
+        ...(row.welcomeMessageOverride !== null && { welcomeMessage: row.welcomeMessageOverride }),
+      },
+      ...(row.serviceDeskNote !== null && { serviceDesk: row.serviceDeskNote }),
+      ...(row.phone !== null && { phone: row.phone }),
+    };
+  }
+
+  // ---- QR codes (SH-01, SD-08) ------------------------------------------------------------------
+
+  async qrCodes(actor: StaffIdentity, branchId: string) {
+    const since = new Date(this.now().getTime() - 7 * DAY);
+    return this.scoped(actor, async (tx, organisationId) => {
+      await this.branchFor(tx, actor, organisationId, branchId);
+      const rows = await repo.listQrCodes(tx, branchId, since);
+      return rows.map((r) => ({ ...r, lastPrintedAt: r.lastPrintedAt?.toISOString() ?? null }));
+    });
+  }
+
+  async addQrCode(context: ActorContext, branchId: string, locationLabel: string) {
+    const { actor } = context;
+    if (!hasPermission(actor.role, 'branch.details.update'))
+      throw new AppError('AUTH-005', { message: 'missing permission branch.details.update' });
+    const label = locationLabel.trim();
+    if (label.length < 2 || label.length > 60)
+      throw new AppError('SYS-400', {
+        message: 'location label must be 2–60 characters',
+        details: { field: 'locationLabel', reason: 'length' },
+      });
+    return this.scoped(actor, async (tx, organisationId) => {
+      const branch = await this.branchFor(tx, actor, organisationId, branchId);
+      const prefix = qrCodePrefix(branch.code, label);
+      // The branch row lock serialises additions, so the number cannot be taken twice.
+      const next = (await repo.countQrCodesWithPrefix(tx, prefix)) + 1;
+      if (next > 99)
+        throw new AppError('SYS-400', { message: 'too many QR codes for this location' });
+      const code = `${prefix}${String(next).padStart(2, '0')}`;
+      const id = await repo.insertQrCode(tx, {
+        organisationId,
+        branchId,
+        code,
+        locationLabel: label,
+      });
+      await this.audit(
+        tx,
+        context,
+        organisationId,
+        branchId,
+        'qr.create',
+        { type: 'qr_code', id },
+        null,
+        { code, locationLabel: label },
+        null,
+      );
+      return {
+        id,
+        code,
+        locationLabel: label,
+        active: true,
+        scans7d: 0,
+        signsPrinted: 0,
+        lastPrintedAt: null,
+      };
+    });
+  }
+
+  /** The shopper app link an entrance QR encodes. */
+  qrUrl(code: string): string {
+    return `${this.deps.shopperAppUrl.replace(/\/$/, '')}/q/${code}`;
+  }
+
+  async qrSign(actor: StaffIdentity, qrCodeId: string): Promise<{ pdf: Buffer; filename: string }> {
+    const now = this.now();
+    return this.scoped(actor, async (tx, organisationId) => {
+      const qr = await repo.lockQrCode(tx, qrCodeId);
+      if (!qr || qr.organisationId !== organisationId)
+        throw new AppError('SYS-404', { message: 'no such QR code' });
+      await this.branchFor(tx, actor, organisationId, qr.branchId);
+      const page = await this.publicPageIn(tx, qr.branchId);
+      const pdf = await renderQrSign({
+        url: this.qrUrl(qr.code),
+        code: qr.code,
+        storeName: page.brand.displayName === 'Skipa' ? page.storeName : page.brand.displayName,
+        branchName: page.branchName,
+        locationLabel: qr.locationLabel,
+        primary: page.brand.primary,
+        onPrimary: page.brand.onPrimary,
+      });
+      await repo.recordSignPrinted(tx, qr.id, now);
+      return { pdf, filename: `${qr.code}.pdf` };
+    });
+  }
+
+  // ---- feature flags ------------------------------------------------------------------------------
+
+  async flag(
+    key: string,
+    target: {
+      organisationId?: string | null;
+      branchId?: string | null;
+      subjectId?: string | null;
+    } = {},
+  ): Promise<boolean> {
+    const row = await this.deps.db.withPlatformTx((tx) => repo.featureFlag(tx, key));
+    if (!row) return false;
+    return flagApplies(row.enabled, row.rollout as Rollout, key, target);
+  }
+}

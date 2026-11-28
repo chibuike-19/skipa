@@ -56,8 +56,11 @@ export function routeSchema(op: Operation) {
   for (const [status, value] of Object.entries(op.spec.responses)) {
     const code = Number(status);
     if (code < 200 || code >= 300) continue;
-    const schema = jsonSchemaOf((value as { content?: unknown }).content);
-    response[code] = schema ?? z.null().optional();
+    const content = (value as { content?: unknown }).content;
+    const schema = jsonSchemaOf(content);
+    if (schema) response[code] = schema;
+    // No body (204, webhook 200s). Other media types (PDF) are sent as bytes, unserialised.
+    else if (content === undefined) response[code] = z.null().optional();
   }
   const params = group('path');
   const querystring = group('query');

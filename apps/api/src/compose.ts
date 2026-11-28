@@ -9,6 +9,8 @@ import { StaffService } from './modules/identity/staff-service.ts';
 import { IdentityService, type RegistrationClaims } from './modules/identity/service.ts';
 import { DeliveryReports } from './modules/notifications/reports.ts';
 import { NotificationsService } from './modules/notifications/service.ts';
+import { tenancyRoutes } from './modules/tenancy/routes.ts';
+import { TenancyService } from './modules/tenancy/service.ts';
 import { deliveryWebhookRoutes } from './modules/notifications/webhooks.ts';
 import type { AuthDeps } from './platform/auth.ts';
 import type { Config } from './platform/config.ts';
@@ -31,6 +33,8 @@ export type ModuleConfig = Pick<
   | 'TOTP_ENCRYPTION_KEY'
   | 'RESEND_WEBHOOK_SECRET'
   | 'SMS_WEBHOOK_SECRET'
+  | 'SHOPPER_APP_URL'
+  | 'R2_PUBLIC_BASE_URL'
   | 'STORE_APP_URL'
   | 'EXIT_APP_URL'
 >;
@@ -39,6 +43,7 @@ export interface Modules {
   auth: AuthDeps;
   identity: IdentityService;
   staff: StaffService;
+  tenancy: TenancyService;
   notifications: NotificationsService;
   routes: (app: FastifyInstance) => Promise<void>;
 }
@@ -85,6 +90,14 @@ export function composeModules(deps: {
     exitAppUrl: config.EXIT_APP_URL,
     ...(deps.now && { now: deps.now }),
   });
+  const tenancy = new TenancyService({
+    db,
+    crypto,
+    analytics,
+    shopperAppUrl: config.SHOPPER_APP_URL,
+    assetsBaseUrl: config.R2_PUBLIC_BASE_URL,
+    ...(deps.now && { now: deps.now }),
+  });
   const reports = new DeliveryReports({
     db,
     crypto,
@@ -98,10 +111,12 @@ export function composeModules(deps: {
     auth: { devices: deviceTokens, sessions: { resolve: (hash) => identity.resolveSession(hash) } },
     identity,
     staff,
+    tenancy,
     notifications,
     routes: async (app) => {
       await app.register(identityRoutes(identity));
       await app.register(staffRoutes(staff));
+      await app.register(tenancyRoutes(tenancy));
       await app.register(
         deliveryWebhookRoutes(reports, {
           resend: config.RESEND_WEBHOOK_SECRET,
