@@ -85,6 +85,8 @@ export async function identityHarness(): Promise<IdentityHarness> {
     TOTP_ENCRYPTION_KEY: key(),
     RESEND_WEBHOOK_SECRET: WEBHOOK_SECRETS.resend,
     SMS_WEBHOOK_SECRET: WEBHOOK_SECRETS.sms,
+    SHOPPER_APP_URL: 'https://shop.skipa.test',
+    R2_PUBLIC_BASE_URL: 'https://assets.skipa.test',
     STORE_APP_URL: 'https://stores.skipa.test',
     EXIT_APP_URL: 'https://exit.skipa.test',
   };

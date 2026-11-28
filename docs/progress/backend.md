@@ -276,3 +276,32 @@ rebase the next branch onto `main` and retarget it:
 - One account per email across Skipa: confirmed (see SKP-10).
 - Staging: no server or domain yet. `STORE_APP_URL` / `EXIT_APP_URL` (and the rest of the staging
   secrets) wait for provisioning; staging stays reported as not provisioned.
+
+### SKP-11 tenancy (28 Nov, later)
+
+- SKP-10 merged as #23. SKP-11 on `feat/SKP-11-tenancy`, based on `main`.
+- Store · Settings: `GET`/`PATCH /v1/store/branches/{id}/settings` (CS-06), `switch-off` /
+  `switch-on` (SD-03, Idempotency-Key), `GET`/`POST …/qr-codes`, `GET /v1/store/qr-codes/{id}/sign.pdf`.
+- `packages/domain/settings.ts`: every exposed setting with its permission group
+  (`settings.flagging|limits|channels.update`, AD §6.3) and allowed range; random check rate
+  1/2/5/10/15/20 only (EX-11); at least one payment channel stays on (PY-11). The dashboard can use
+  the same rules for its forms.
+- Settings changes log only what changed (before/after/reason); a random-rate change emits
+  `random_check_rate_changed`. Switching logs and emits `branch_switched_off/on` (`by_role` only;
+  the typed reason stays out of analytics).
+- Public store page (`BranchPublic`): organisation's published branding, else Skipa's default
+  look from tokens.css (BR-07). Used by switch-off/on now and by `GET /v1/branches/{id}` in SKP-13.
+- QR codes `QR-<branch>-<3 letters>-<nn>` from the location label; the QR encodes
+  `<SHOPPER_APP_URL>/q/<code>`; `scans7d` counts check-ins from that code. A4 sign PDF (pdfkit +
+  qrcode, approved stack): store name in brand colour, standard black-on-white QR, "Powered by Skipa".
+- Feature flags: `TenancyService.flag(key, {organisationId, branchId, subjectId})` with rollout by
+  organisation, branch or a stable percentage. Admin flag endpoints come with M6.
+- New config `SHOPPER_APP_URL` (staging value waits for the domain, like the other app URLs).
+
+#### Choices made (tell me if any should change)
+
+- Setting ranges (e.g. cart value ₦1,000–₦5,000,000, session timeout 15–240 min, weight tolerance
+  0.5–20 %) are guard rails I chose; the schema only fixed the defaults. They live in one table in
+  `packages/domain/settings.ts`.
+- Managers can read settings but not change them; changing needs head office (AD §6.3).
+  Managers can switch their own branches off and on, and add QR codes.
