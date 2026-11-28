@@ -177,3 +177,48 @@ rebase the next branch onto `main` and retarget it:
 
 - Unchanged from 26 Nov (CODEOWNERS handles, SOPS recipients, staging provisioning, CI SSH path).
   The defaults stated there apply from 30 Nov 2026.
+
+### SKP-9 identity (28 Nov, later)
+
+- SKP-8 merged as #20. SKP-9 is on `feat/SKP-9-identity`, based on `main`.
+- Built: `POST /v1/devices`; `POST /v1/auth/otp` (+ `/verify`); `POST /v1/auth/register`;
+  `GET /v1/auth/session`; sign-out; exit hand-over; my sessions (list, revoke); super admin
+  second step (enrol, verify); `GET /v1/auth/invites/{token}`; `GET` and `PATCH /v1/me`.
+- `platform/auth.ts`: device token, Bearer or per-surface `__Host-skipa_<app>` cookie, idle and
+  absolute timeouts, `requireSession` / `requireStaff` / `requirePermission`, and
+  `X-Skipa-Client` required on every mutating `/v1` request (CSRF).
+- `platform/route.ts`: routes are registered from the contract operations, so request validation
+  and response serialisation use the contract's own Zod objects.
+- `packages/domain/rbac.ts`: roles, permissions (AD §6.3 names), who may invite whom.
+- Migration `0003`: `otp_challenges.user_id` and `destination_enc` (see question 1).
+- Server analytics: `registration_completed`, `returning_sign_in_completed`,
+  `staff_invite_accepted` (savepoint, never breaks the flow).
+- Tests: 41 integration tests named after the ACs (SH-05–08, RB-02, RB-06, SA-01, NF-11, NF-27,
+  NF-28), stable over repeated full runs.
+
+#### Questions (default if no answer by 2 Dec 2026)
+
+1. **Data protection (brief §19).** Registration needs the phone number after the code is
+   verified, but `otp_challenges` kept only an HMAC. Migration 0003 adds `destination_enc`
+   (AES-256-GCM, shopper_register only, cleared when the code is used, gone with the 10-minute
+   challenge) and `user_id` (staff challenges). Default: keep it.
+2. **Contract gaps (frontend agent, contract-change if wanted):**
+   - "I've used Skipa before" with a number that has no account: the code is checked first, then
+     `404 SYS-404`. An additive field such as `next: "register"` would let the app switch to
+     registration. Default: 404.
+   - `OtpRequest` has no field for a Turnstile token, so the "Turnstile after 2 code requests per
+     device" check (brief §12) is not built. Default: add an optional `turnstileToken` in a
+     contract-change PR when the frontend is ready.
+   - `GET /v1/auth/session` returns `StaffMe`; a shopper session gets `403 AUTH-005` (the shopper
+     app uses `GET /v1/me`).
+3. **Mock permission strings** (`live.view`, `refunds.decide`, `platform.all`) differ from AD §6.3
+   (`live.read`, `refunds.approve`, …). `@skipa/domain/rbac` is now the single source; the
+   frontend mocks should import it.
+4. **Absolute session lifetimes** (the AD gives idle times only): shopper 365 days, exit 24 h,
+   store 7 days, admin 12 h (AD). Store idle is fixed at 8 h until branch settings exist.
+
+#### Not in SKP-9
+
+- Delivery-report webhooks → SKP-14 (next). Staff invite creation → SKP-10.
+- `claimGuestStars` (stars, M4); exit heartbeat (M3); Telegram copy of the new-device notice (M6).
+- TOTP is written on `node:crypto` (checked against the RFC 6238 vectors) instead of otplib.
