@@ -4,6 +4,8 @@ import type { FastifyInstance } from 'fastify';
 
 import { ServerAnalytics } from './modules/analytics/service.ts';
 import { identityRoutes } from './modules/identity/routes.ts';
+import { staffRoutes } from './modules/identity/staff-routes.ts';
+import { StaffService } from './modules/identity/staff-service.ts';
 import { IdentityService, type RegistrationClaims } from './modules/identity/service.ts';
 import { DeliveryReports } from './modules/notifications/reports.ts';
 import { NotificationsService } from './modules/notifications/service.ts';
@@ -29,11 +31,14 @@ export type ModuleConfig = Pick<
   | 'TOTP_ENCRYPTION_KEY'
   | 'RESEND_WEBHOOK_SECRET'
   | 'SMS_WEBHOOK_SECRET'
+  | 'STORE_APP_URL'
+  | 'EXIT_APP_URL'
 >;
 
 export interface Modules {
   auth: AuthDeps;
   identity: IdentityService;
+  staff: StaffService;
   notifications: NotificationsService;
   routes: (app: FastifyInstance) => Promise<void>;
 }
@@ -50,13 +55,14 @@ export function composeModules(deps: {
   const notifications = new NotificationsService({ queue: deps.queue, crypto });
   const analytics = new ServerAnalytics({ logger, release: config.RELEASE });
   const deviceTokens = new DeviceTokens(config.DEVICE_TOKEN_SECRET);
+  const counters = new Counters(db.platform, Buffer.from(config.PII_HMAC_KEY, 'base64'));
   const identity = new IdentityService({
     db,
     crypto,
     totpCrypto: new PiiCrypto(config.TOTP_ENCRYPTION_KEY, config.PII_HMAC_KEY),
     notifications,
     analytics,
-    counters: new Counters(db.platform, Buffer.from(config.PII_HMAC_KEY, 'base64')),
+    counters,
     deviceTokens,
     registrationTokens: new SignedTokens<RegistrationClaims>(
       config.REGISTRATION_TOKEN_SECRET,
@@ -68,6 +74,17 @@ export function composeModules(deps: {
     ...(deps.now && { now: deps.now }),
   });
 
+  const staff = new StaffService({
+    db,
+    crypto,
+    notifications,
+    analytics,
+    counters,
+    logger,
+    storeAppUrl: config.STORE_APP_URL,
+    exitAppUrl: config.EXIT_APP_URL,
+    ...(deps.now && { now: deps.now }),
+  });
   const reports = new DeliveryReports({
     db,
     crypto,
@@ -80,9 +97,11 @@ export function composeModules(deps: {
   return {
     auth: { devices: deviceTokens, sessions: { resolve: (hash) => identity.resolveSession(hash) } },
     identity,
+    staff,
     notifications,
     routes: async (app) => {
       await app.register(identityRoutes(identity));
+      await app.register(staffRoutes(staff));
       await app.register(
         deliveryWebhookRoutes(reports, {
           resend: config.RESEND_WEBHOOK_SECRET,

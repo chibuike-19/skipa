@@ -1,8 +1,10 @@
 // Only this file touches the identity tables (users, sessions, devices, codes, invites, pii.*).
-import { and, desc, eq, gt, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNull, lt, sql } from 'drizzle-orm';
 
 import {
   adminSignInsInAudit,
+  auditLogInAudit,
+  branches,
   consentsInPii,
   devices,
   exitDevices,
@@ -462,4 +464,243 @@ export async function starsTotal(tx: Tx, shopperId: string): Promise<number> {
     .from(starLedger)
     .where(eq(starLedger.shopperId, shopperId));
   return Number(row?.total ?? 0);
+}
+
+// ---- staff management (SKP-10) -----------------------------------------------------------------
+
+export interface StaffRow {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  status: string;
+  invitedAt: Date | null;
+  lastSignInAt: Date | null;
+  branchIds: string[];
+  activeSessions: number;
+}
+
+/**
+ * Store staff of an organisation. With `branchIds`, only people assigned to one of them (a
+ * manager's view); without, everyone in the organisation (head office). Removed people are left out.
+ */
+export async function listStaff(
+  tx: Tx,
+  organisationId: string,
+  branchIds: readonly string[] | null,
+  now: Date,
+): Promise<StaffRow[]> {
+  const result = await tx.execute<{
+    id: string;
+    name: string;
+    email: string;
+    role: string;
+    status: string;
+    invited_at: Date | null;
+    last_sign_in_at: Date | null;
+    branch_ids: string[] | null;
+    active_sessions: string;
+  }>(sql`
+    SELECT u.id, u.name, u.email, u.role, u.status, u.invited_at, u.last_sign_in_at,
+           (SELECT array_agg(ub.branch_id ORDER BY ub.branch_id) FROM user_branches ub
+             WHERE ub.user_id = u.id) AS branch_ids,
+           (SELECT count(*) FROM sessions s
+             WHERE s.subject_type = 'user' AND s.subject_id = u.id AND s.revoked_at IS NULL
+               AND s.absolute_expires_at > ${now.toISOString()}::timestamptz
+               AND s.last_seen_at + make_interval(secs => s.idle_timeout_seconds)
+                   > ${now.toISOString()}::timestamptz) AS active_sessions
+    FROM users u
+    WHERE u.organisation_id = ${organisationId}
+      AND u.status <> 'removed'
+      AND (${branchIds === null}::boolean OR EXISTS (
+            SELECT 1 FROM user_branches ub WHERE ub.user_id = u.id
+              AND ub.branch_id = ANY(${`{${(branchIds ?? []).join(',')}}`}::uuid[])))
+    ORDER BY u.name, u.id`);
+  return result.rows.map((r) => ({
+    id: r.id,
+    name: r.name,
+    email: r.email,
+    role: r.role,
+    status: r.status,
+    invitedAt: r.invited_at === null ? null : new Date(r.invited_at),
+    lastSignInAt: r.last_sign_in_at === null ? null : new Date(r.last_sign_in_at),
+    branchIds: r.branch_ids ?? [],
+    activeSessions: Number(r.active_sessions),
+  }));
+}
+
+export async function organisationBranchIds(tx: Tx, organisationId: string): Promise<string[]> {
+  const rows = await tx
+    .select({ id: branches.id })
+    .from(branches)
+    .where(eq(branches.organisationId, organisationId));
+  return rows.map((r) => r.id);
+}
+
+export async function lockUser(tx: Tx, id: string) {
+  const [row] = await tx
+    .select({
+      id: users.id,
+      name: users.name,
+      email: users.email,
+      role: users.role,
+      status: users.status,
+      organisationId: users.organisationId,
+      invitedAt: users.invitedAt,
+      lastSignInAt: users.lastSignInAt,
+    })
+    .from(users)
+    .where(eq(users.id, id))
+    .for('update');
+  return row;
+}
+
+export async function insertStaffUser(
+  tx: Tx,
+  row: {
+    organisationId: string | null;
+    email: string;
+    name: string;
+    role: string;
+    invitedBy: string;
+    invitedAt: Date;
+  },
+): Promise<string> {
+  const [inserted] = await tx
+    .insert(users)
+    .values({ ...row, status: 'pending' })
+    .returning({ id: users.id });
+  if (!inserted) throw new Error('user insert returned no row');
+  return inserted.id;
+}
+
+export async function updateUser(
+  tx: Tx,
+  id: string,
+  set: Partial<{
+    name: string;
+    role: string;
+    status: string;
+    invitedBy: string;
+    invitedAt: Date;
+    activatedAt: Date | null;
+  }>,
+  now: Date,
+) {
+  await tx
+    .update(users)
+    .set({ ...set, updatedAt: now })
+    .where(eq(users.id, id));
+}
+
+export async function setUserBranches(
+  tx: Tx,
+  userId: string,
+  organisationId: string,
+  branchIds: readonly string[],
+) {
+  await tx.delete(userBranches).where(eq(userBranches.userId, userId));
+  if (branchIds.length > 0) {
+    await tx
+      .insert(userBranches)
+      .values(branchIds.map((branchId) => ({ userId, branchId, organisationId })));
+  }
+}
+
+export async function insertInvite(
+  tx: Tx,
+  row: {
+    organisationId: string | null;
+    userId: string;
+    email: string;
+    tokenHash: Buffer;
+    expiresAt: Date;
+    invitedBy: string;
+  },
+): Promise<string> {
+  const [inserted] = await tx.insert(staffInvites).values(row).returning({ id: staffInvites.id });
+  if (!inserted) throw new Error('invite insert returned no row');
+  return inserted.id;
+}
+
+export async function lockPendingInvite(tx: Tx, userId: string) {
+  const [row] = await tx
+    .select({
+      id: staffInvites.id,
+      expiresAt: staffInvites.expiresAt,
+      resendCount: staffInvites.resendCount,
+    })
+    .from(staffInvites)
+    .where(and(eq(staffInvites.userId, userId), eq(staffInvites.status, 'pending')))
+    .orderBy(desc(staffInvites.createdAt))
+    .limit(1)
+    .for('update');
+  return row;
+}
+
+export async function renewInvite(tx: Tx, id: string, tokenHash: Buffer, expiresAt: Date) {
+  await tx
+    .update(staffInvites)
+    .set({ tokenHash, expiresAt, resendCount: sql`${staffInvites.resendCount} + 1` })
+    .where(eq(staffInvites.id, id));
+}
+
+/** Ends every pending invite of a user (cancel, remove, re-invite). */
+export async function cancelPendingInvites(tx: Tx, userId: string) {
+  await tx
+    .update(staffInvites)
+    .set({ status: 'cancelled' })
+    .where(and(eq(staffInvites.userId, userId), eq(staffInvites.status, 'pending')));
+}
+
+/** invites.expire: pending invites past their 7 days (NF-28). */
+export async function expireInvites(tx: Tx, now: Date): Promise<number> {
+  const rows = await tx
+    .update(staffInvites)
+    .set({ status: 'expired' })
+    .where(and(eq(staffInvites.status, 'pending'), lt(staffInvites.expiresAt, now)))
+    .returning({ id: staffInvites.id });
+  return rows.length;
+}
+
+export async function revokeUserSessions(tx: Tx, userId: string, reason: string, now: Date) {
+  await tx
+    .update(sessions)
+    .set({ revokedAt: now, revokedReason: reason })
+    .where(
+      and(
+        eq(sessions.subjectType, 'user'),
+        eq(sessions.subjectId, userId),
+        isNull(sessions.revokedAt),
+      ),
+    );
+}
+
+export async function countSuperAdmins(tx: Tx): Promise<number> {
+  const rows = await tx
+    .select({ id: users.id })
+    .from(users)
+    .where(
+      and(eq(users.role, 'super_admin'), inArray(users.status, ['pending', 'active', 'suspended'])),
+    );
+  return rows.length;
+}
+
+export async function insertAudit(
+  tx: Tx,
+  row: {
+    actorId: string;
+    actorRole: string;
+    organisationId: string | null;
+    action: string;
+    targetType: string;
+    targetId: string;
+    before: unknown;
+    after: unknown;
+    reason: string | null;
+    requestId: string | null;
+    ipHash: Buffer | null;
+  },
+) {
+  await tx.insert(auditLogInAudit).values({ actorType: 'user', ...row });
 }

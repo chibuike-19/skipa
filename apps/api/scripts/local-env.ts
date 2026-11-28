@@ -59,6 +59,8 @@ writeEnv(`${root}apps/api/.env`, `${root}apps/api/.env.example`, {
   PUBLIC_API_URL: 'http://localhost:4000',
   APP_ORIGINS:
     'http://localhost:5173,http://localhost:5174,http://localhost:5175,http://localhost:5176',
+  STORE_APP_URL: 'http://localhost:5175',
+  EXIT_APP_URL: 'http://localhost:5174',
   RELEASE: 'api@0.0.0+local',
   LOG_LEVEL: 'debug',
   BUSINESS_TZ: 'Africa/Lagos',
