@@ -11,8 +11,7 @@
 # GlitchTip listen on 127.0.0.1 and are reached through an SSH tunnel (AD §12.2). Postgres has no
 # published port at all.
 #
-# Not here yet, added with the milestone that needs them: worker (M1, pg-boss), prometheus and
-# exporters (Infra dashboard), pgbackrest (production backups; staging holds seed data only).
+# Not here yet, added with the milestone that needs them: prometheus and exporters (Infra dashboard), pgbackrest (production backups; staging holds seed data only).
 name: skipa-staging
 
 x-logging:
@@ -67,6 +66,31 @@ services:
     deploy:
       resources:
         limits: { memory: 512M }
+
+  # pg-boss jobs (brief §8): same image, worker entry point, no port. Runs as skipa_platform.
+  worker:
+    image: ${API_IMAGE:?}
+    restart: unless-stopped
+    command: ['node', 'apps/api/src/worker.ts']
+    env_file: ${SKIPA_SECRETS_DIR:-/etc/skipa}/staging.env
+    environment:
+      PORT: '4000'
+      FILES_DIR: /srv/skipa/files
+      RELEASE: ${RELEASE:?}
+    volumes:
+      - files:/srv/skipa/files
+    depends_on:
+      postgres:
+        condition: service_healthy
+    # The image's health check probes the API port, which the worker does not open.
+    healthcheck:
+      disable: true
+    # edge for provider egress (SMS, email, later Paystack and POS); no published port.
+    networks: [edge, data]
+    logging: *logging
+    deploy:
+      resources:
+        limits: { memory: 384M }
 
   postgres:
     image: postgres:18.7

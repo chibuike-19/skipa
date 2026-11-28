@@ -1,0 +1,94 @@
+// Message templates (AD §6.9). Version 1 of each template lives here so a fresh database (and
+// production, which is never seeded) can send codes and invites. A super admin can publish a new
+// version in notification_templates (M6); an active row there takes precedence.
+export type Channel = 'sms' | 'email';
+
+export interface Template {
+  key: string;
+  channel: Channel;
+  version: number;
+  subject: string | null;
+  body: string;
+}
+
+const t = (key: string, channel: Channel, subject: string | null, body: string): Template => ({
+  key,
+  channel,
+  version: 1,
+  subject,
+  body,
+});
+
+export const BUILT_IN_TEMPLATES = [
+  t(
+    'shopper_code',
+    'sms',
+    null,
+    "Your Skipa code is {{code}}. It expires in 10 minutes. Don't share it with anyone.",
+  ),
+  t(
+    'staff_code',
+    'email',
+    'Your Skipa sign-in code',
+    [
+      'Your Skipa sign-in code is {{code}}.',
+      '',
+      "It expires in 10 minutes. If you didn't try to sign in, you can ignore this email.",
+      '',
+      'Skipa',
+    ].join('\n'),
+  ),
+  t(
+    'admin_code',
+    'email',
+    'Your Skipa admin sign-in code',
+    [
+      'Your Skipa admin sign-in code is {{code}}.',
+      '',
+      "It expires in 10 minutes. If you didn't try to sign in, tell the Skipa team at once.",
+      '',
+      'Skipa',
+    ].join('\n'),
+  ),
+  t(
+    'staff_invite',
+    'email',
+    "You're invited to {{organisationName}} on Skipa",
+    [
+      'Hello {{name}},',
+      '',
+      '{{inviterName}} has invited you to join {{organisationName}} on Skipa as {{roleLabel}}.',
+      '',
+      'Accept the invite: {{link}}',
+      '',
+      'The link works once and expires on {{expiresOn}}.',
+      '',
+      'Skipa',
+    ].join('\n'),
+  ),
+] as const satisfies readonly Template[];
+
+export type TemplateKey = (typeof BUILT_IN_TEMPLATES)[number]['key'];
+
+export function builtInTemplate(key: TemplateKey, channel: Channel): Template | undefined {
+  return BUILT_IN_TEMPLATES.find((x) => x.key === key && x.channel === channel);
+}
+
+export class TemplateError extends Error {
+  override name = 'TemplateError';
+}
+
+const PLACEHOLDER = /\{\{\s*([a-zA-Z][a-zA-Z0-9]*)\s*\}\}/g;
+
+/** Fill {{placeholders}}. A missing value is a bug, so it throws instead of sending "{{code}}". */
+export function render(text: string, params: Readonly<Record<string, string>>): string {
+  return text.replace(PLACEHOLDER, (_match, name: string) => {
+    const value = params[name];
+    if (value === undefined) throw new TemplateError(`missing value for {{${name}}}`);
+    return value;
+  });
+}
+
+export function placeholders(text: string): string[] {
+  return [...text.matchAll(PLACEHOLDER)].map((m) => m[1] ?? '');
+}

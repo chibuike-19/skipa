@@ -34,6 +34,7 @@ export interface AppDeps {
   /** Pool for platform tables (idempotency keys, rate-limit counters): skipa_platform. */
   platformPool: pg.Pool;
   pingDatabase: () => Promise<void>;
+  queueStatus?: () => Promise<'ok' | 'not_installed'>;
   /** HMAC key for rate-limit keys (so no IPs or phone numbers are stored). */
   rateLimitSecret: Buffer;
   /** Extra routes registered after the platform plugins (modules, or test routes). */
@@ -156,7 +157,11 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   await registerRateLimit(app, deps.platformPool, deps.rateLimitSecret);
   await app.register(idempotency, { pool: deps.platformPool });
 
-  await app.register(healthRoutes, { release: deps.release, pingDatabase: deps.pingDatabase });
+  await app.register(healthRoutes, {
+    release: deps.release,
+    pingDatabase: deps.pingDatabase,
+    ...(deps.queueStatus && { queueStatus: deps.queueStatus }),
+  });
   if (deps.routes) await deps.routes(app);
 
   return app;

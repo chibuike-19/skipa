@@ -6,6 +6,7 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import pg from 'pg';
 
+import { installPgBoss } from './pgboss.ts';
 import { ensureRuntimeRoles, type RolePasswords } from './roles.ts';
 
 export const MIGRATIONS_FOLDER = fileURLToPath(
@@ -66,6 +67,7 @@ export async function runMigrations({ migrationUrl, rolePasswords }: MigrateOpti
     if (rolePasswords) await ensureRuntimeRoles(client, rolePasswords);
     await assertAppliedMigrationsUnchanged(client);
     await migrate(drizzle({ client }), { migrationsFolder: MIGRATIONS_FOLDER });
+    await installPgBoss(migrationUrl, client);
   } finally {
     await client.end();
   }

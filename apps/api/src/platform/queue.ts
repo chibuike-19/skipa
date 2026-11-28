@@ -1,0 +1,120 @@
+// Background jobs on pg-boss (brief §8, AD §6.10). No Redis: jobs live in the `pgboss` schema of
+// the same database, so a job can be enqueued in the same transaction as the state change that
+// causes it (brief §13) and is never sent for a change that rolled back.
+//
+// Who does what:
+//   db:migrate (owner role)  installs or upgrades the pgboss schema, creates every queue in JOBS
+//                            and grants the runtime roles access (db/pgboss.ts).
+//   API (skipa_app)          enqueues only, inside its request transaction (Queue.enqueue).
+//   worker (skipa_platform)  runs handlers, cron and maintenance (worker.ts).
+import { PgBoss, type Db, type QueueOptions, type SendOptions } from 'pg-boss';
+
+import { currentRequestId } from './context.ts';
+import type { Tx } from './db.ts';
+import { uuidv7 } from './ids.ts';
+
+export const PGBOSS_SCHEMA = 'pgboss';
+
+type JobDefinition = QueueOptions;
+
+/**
+ * Every queue, with retries and timeouts from brief §8. Retries always back off (AD §6.10).
+ * A job added here is created by the next `pnpm db:migrate`.
+ */
+export const JOBS = {
+  // Codes, invites and alerts carry their content sealed (see notifications/jobs.ts); finished
+  // jobs are deleted after an hour so even the sealed copy does not linger.
+  'notifications.send_sms': {
+    retryLimit: 3,
+    expireInSeconds: 20,
+    retryDelay: 2,
+    deleteAfterSeconds: 3_600,
+  },
+  'notifications.send_email': {
+    retryLimit: 5,
+    expireInSeconds: 20,
+    retryDelay: 5,
+    deleteAfterSeconds: 3_600,
+  },
+} as const satisfies Record<string, JobDefinition>;
+
+export type JobName = keyof typeof JOBS;
+
+/** Payload of each job. `requestId` is added by Queue.enqueue (AD §10.2). */
+export interface JobPayloads {
+  'notifications.send_sms': { notificationId: string; sealed: string };
+  'notifications.send_email': { notificationId: string; sealed: string };
+}
+
+export type JobData<N extends JobName> = JobPayloads[N] & { requestId: string };
+
+export function queueOptions(name: JobName): QueueOptions {
+  const definition: JobDefinition = JOBS[name];
+  return { retryBackoff: true, ...definition };
+}
+
+/** pg-boss runs its SQL on the caller's transaction connection. */
+export function txDb(tx: Tx): Db {
+  return {
+    executeSql: async (text, values) => tx.$client.query(text, values),
+  };
+}
+
+export type EnqueueOptions = Omit<SendOptions, 'db'>;
+
+/** The enqueue side, used by services. */
+export interface Enqueuer {
+  enqueue<N extends JobName>(
+    tx: Tx,
+    name: N,
+    data: JobPayloads[N],
+    options?: EnqueueOptions,
+  ): Promise<string | null>;
+}
+
+export class Queue implements Enqueuer {
+  readonly boss: PgBoss;
+
+  constructor(boss: PgBoss) {
+    this.boss = boss;
+  }
+
+  /**
+   * A pg-boss instance that only sends: no maintenance, cron or instance registry. The worker
+   * process makes its own instance with those switched on.
+   */
+  static sender(connectionString: string, applicationName = 'skipa-api-queue'): Queue {
+    return new Queue(
+      new PgBoss({
+        connectionString,
+        schema: PGBOSS_SCHEMA,
+        application_name: applicationName,
+        max: 2,
+        migrate: false,
+        createSchema: false,
+        supervise: false,
+        schedule: false,
+        registerInstance: false,
+      }),
+    );
+  }
+
+  async start(): Promise<void> {
+    await this.boss.start();
+  }
+
+  async stop(): Promise<void> {
+    await this.boss.stop({ graceful: true, timeout: 10_000 });
+  }
+
+  /** Enqueue in the caller's transaction: the job exists only if the transaction commits. */
+  async enqueue<N extends JobName>(
+    tx: Tx,
+    name: N,
+    data: JobPayloads[N],
+    options: EnqueueOptions = {},
+  ): Promise<string | null> {
+    const requestId = currentRequestId() ?? uuidv7();
+    return this.boss.send(name, { ...data, requestId }, { ...options, db: txDb(tx) });
+  }
+}

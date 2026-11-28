@@ -3,6 +3,7 @@ import { buildApp } from './app.ts';
 import { ConfigError, loadConfig } from './platform/config.ts';
 import { Database } from './platform/db.ts';
 import { createLogger } from './platform/logger.ts';
+import { Queue } from './platform/queue.ts';
 import { RealtimeHub } from './platform/realtime.ts';
 import { flushSentry, initSentry } from './platform/sentry.ts';
 
@@ -23,6 +24,9 @@ const db = new Database({
   platformUrl: config.DATABASE_PLATFORM_URL,
   poolMax: config.PG_POOL_MAX,
 });
+// Enqueue-only pg-boss instance; the worker process runs the jobs.
+const queue = Queue.sender(config.DATABASE_URL);
+await queue.start();
 const hub = new RealtimeHub(config.DATABASE_PLATFORM_URL, logger);
 await hub.start();
 
@@ -32,6 +36,7 @@ const app = await buildApp({
   appOrigins: config.APP_ORIGINS,
   platformPool: db.platform,
   pingDatabase: () => db.ping(),
+  queueStatus: async () => ((await queue.boss.isInstalled()) ? 'ok' : 'not_installed'),
   rateLimitSecret: Buffer.from(config.PII_HMAC_KEY, 'base64'),
 });
 
@@ -42,6 +47,7 @@ async function shutdown(signal: string) {
   logger.info({ event: 'process.shutdown', signal }, 'shutting down');
   await app.close();
   await hub.stop();
+  await queue.stop();
   await db.close();
   await flushSentry();
   process.exit(0);
