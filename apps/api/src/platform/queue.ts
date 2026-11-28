@@ -36,6 +36,14 @@ export const JOBS = {
     retryDelay: 5,
     deleteAfterSeconds: 3_600,
   },
+  // 60 s after a code SMS: no delivery report (or a failed one) → resend through the failover
+  // provider (AD §6.9).
+  'notifications.sms_delivery_check': {
+    retryLimit: 3,
+    expireInSeconds: 20,
+    retryDelay: 2,
+    deleteAfterSeconds: 3_600,
+  },
 } as const satisfies Record<string, JobDefinition>;
 
 export type JobName = keyof typeof JOBS;
@@ -44,6 +52,7 @@ export type JobName = keyof typeof JOBS;
 export interface JobPayloads {
   'notifications.send_sms': { notificationId: string; sealed: string };
   'notifications.send_email': { notificationId: string; sealed: string };
+  'notifications.sms_delivery_check': { notificationId: string; sealed: string };
 }
 
 export type JobData<N extends JobName> = JobPayloads[N] & { requestId: string };

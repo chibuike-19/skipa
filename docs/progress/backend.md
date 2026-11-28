@@ -222,3 +222,26 @@ rebase the next branch onto `main` and retarget it:
 - Delivery-report webhooks → SKP-14 (next). Staff invite creation → SKP-10.
 - `claimGuestStars` (stars, M4); exit heartbeat (M3); Telegram copy of the new-device notice (M6).
 - TOTP is written on `node:crypto` (checked against the RFC 6238 vectors) instead of otplib.
+
+### SKP-14 delivery-report webhooks (28 Nov, later)
+
+- SKP-9 merged as #21. SKP-14 on `feat/SKP-14-delivery-webhooks`, based on `main`.
+- `POST /v1/webhooks/resend`: Svix signature on the raw body (5-minute tolerance, checked
+  against the Svix reference vector); delivered → `delivered`; bounced → `failed` NOTIF-005;
+  hard bounce or complaint → address suppressed, and later email to it is not sent.
+- `POST /v1/webhooks/sms/{africastalking|termii}?secret=…`: shared secret (timing-safe);
+  delivered / failed / interim statuses mapped per provider.
+- 60-second rule: after a code SMS from Africa's Talking, `notifications.sms_delivery_check` runs
+  60 s later and resends through Termii if the code was not delivered or the report was a
+  failure (NOTIF-003). A Termii failure is final (NOTIF-002).
+- Migration `0004`: `email_suppressions` (HMAC of the address only, reason) and an index on
+  `notifications (provider, provider_message_id)`.
+- Provider set-up for staging (when provisioned): Resend webhook to
+  `https://api.staging.skipa.ng/v1/webhooks/resend`; Africa's Talking and Termii delivery
+  reports to `https://api.staging.skipa.ng/v1/webhooks/sms/<provider>?secret=<SMS_WEBHOOK_SECRET>`.
+
+#### Question (default if no answer by 2 Dec 2026)
+
+- `email_suppressions` keeps an HMAC of bounced or complaining addresses indefinitely (it is
+  what stops us emailing them). Default: no expiry; removed when the shopper or staff member's
+  data is deleted (privacy jobs, M6).

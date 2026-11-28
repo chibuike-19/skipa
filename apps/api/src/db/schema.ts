@@ -495,6 +495,22 @@ export const faqSynonyms = pgTable('faq_synonyms', {
   synonyms: text().array().notNull(),
 });
 
+// 0004: addresses that must not receive email (HMAC only).
+export const emailSuppressions = pgTable(
+  'email_suppressions',
+  {
+    emailHmac: bytea('email_hmac').primaryKey().notNull(),
+    reason: text().notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+  },
+  () => [
+    check(
+      'email_suppressions_reason_check',
+      sql`reason = ANY (ARRAY['hard_bounce'::text, 'complaint'::text])`,
+    ),
+  ],
+);
+
 export const notifications = pgTable(
   'notifications',
   {
@@ -528,6 +544,10 @@ export const notifications = pgTable(
     index('notifications_status_idx')
       .using('btree', table.status.asc().nullsLast(), table.createdAt.asc().nullsLast())
       .where(sql`(status = ANY (ARRAY['queued'::text, 'held_quota'::text]))`),
+    // 0004
+    index('notifications_provider_message_idx')
+      .using('btree', table.provider.asc().nullsLast(), table.providerMessageId.asc().nullsLast())
+      .where(sql`(provider_message_id IS NOT NULL)`),
     foreignKey({
       columns: [table.organisationId],
       foreignColumns: [organisations.id],

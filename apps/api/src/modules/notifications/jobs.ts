@@ -43,6 +43,8 @@ export interface NotificationJobDeps {
 }
 
 const DONE = new Set(['sent', 'delivered', 'fallback_sent', 'failed']);
+/** How long a code SMS may go without a delivery report before the failover resends it. */
+export const SMS_DELIVERY_WAIT_MS = 60_000;
 const HOUR_MS = 3_600_000;
 
 /** 06:00 WAT after `now`: when held bulk email is released (AD §6.9). */
@@ -102,6 +104,18 @@ export function createNotificationJobs(deps: NotificationJobDeps) {
       try {
         const result = await deps.sms.primary.send(sms);
         await repo.markSent(tx, notificationId, { ...result, status: 'sent' });
+        // No delivery report within 60 s (or a failed one) → resend through the failover.
+        if (deps.sms.failover) {
+          await deps.queue.enqueue(
+            tx,
+            'notifications.sms_delivery_check',
+            { notificationId, sealed: job.data.sealed },
+            {
+              startAfter: new Date(now().getTime() + SMS_DELIVERY_WAIT_MS),
+              singletonKey: notificationId,
+            },
+          );
+        }
         log.info(
           { event: 'sms.sent', notification_id: notificationId, provider: result.provider },
           'SMS sent',
@@ -149,6 +163,44 @@ export function createNotificationJobs(deps: NotificationJobDeps) {
     });
   }
 
+  async function smsDeliveryCheck(
+    job: JobAttemptInfo<JobData<'notifications.sms_delivery_check'>>,
+  ) {
+    const { notificationId } = job.data;
+    const failover = deps.sms.failover;
+    if (!failover) return;
+    const lastAttempt = job.retryCount >= job.retryLimit;
+    await deps.db.withPlatformTx(async (tx) => {
+      const row = await repo.findNotification(tx, notificationId);
+      // Delivered, or already resent: nothing to do.
+      if (!row || row.status === 'delivered' || row.provider !== deps.sms.primary.name) return;
+      if (row.status !== 'sent' && row.status !== 'failed') return;
+      const message = unseal(job.data);
+      try {
+        const result = await failover.send({ to: message.to, text: message.text });
+        await repo.markSent(tx, notificationId, { ...result, status: 'fallback_sent' });
+        log.warn(
+          {
+            event: 'sms.failover',
+            code: 'NOTIF-003',
+            notification_id: notificationId,
+            provider: result.provider,
+            reason: row.status === 'failed' ? 'delivery_failed' : 'no_delivery_report',
+          },
+          'SMS resent through the failover provider',
+        );
+      } catch (error) {
+        const retryable = !(error instanceof ProviderError) || error.retryable;
+        if (retryable && !lastAttempt) throw error;
+        await repo.markFailed(tx, notificationId, 'NOTIF-002', failover.name);
+        log.error(
+          { event: 'sms.failed', code: 'NOTIF-002', notification_id: notificationId, err: error },
+          'SMS failover resend failed',
+        );
+      }
+    });
+  }
+
   async function sendEmail(job: JobAttemptInfo<JobData<'notifications.send_email'>>) {
     const { notificationId } = job.data;
     const lastAttempt = job.retryCount >= job.retryLimit;
@@ -189,6 +241,20 @@ export function createNotificationJobs(deps: NotificationJobDeps) {
       }
 
       const message = unseal(job.data);
+      // Bounced or complained before (Resend webhook): never send again (NOTIF-005).
+      if (
+        await repo.isEmailSuppressed(
+          tx,
+          deps.crypto.lookupKey('email', message.to.trim().toLowerCase()),
+        )
+      ) {
+        await repo.markFailed(tx, notificationId, 'NOTIF-005');
+        log.warn(
+          { event: 'email.suppressed', code: 'NOTIF-005', notification_id: notificationId },
+          'email address is suppressed',
+        );
+        return;
+      }
       try {
         const result = await deps.email.send({
           to: message.to,
@@ -216,5 +282,6 @@ export function createNotificationJobs(deps: NotificationJobDeps) {
   return {
     'notifications.send_sms': sendSms,
     'notifications.send_email': sendEmail,
+    'notifications.sms_delivery_check': smsDeliveryCheck,
   } as const;
 }
