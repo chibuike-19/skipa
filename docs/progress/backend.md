@@ -264,9 +264,15 @@ rebase the next branch onto `main` and retarget it:
   `STORE_APP_URL=https://stores.staging.skipa.ng` and `EXIT_APP_URL=https://exit.staging.skipa.ng`**
   (or the agreed staging hostnames) when the SOPS file is created.
 
-#### Question (default if no answer by 2 Dec 2026)
+#### Decided (lead, 28 Nov 2026)
 
-- An email that already has a Skipa account (any organisation) cannot be invited: one account
+- **One account per email: confirmed.** An email that already has a Skipa account (any organisation) cannot be invited: one account
   per email, as `users.email` is unique. The error is `SYS-400` with
   `details: {field: "email", reason: "already_registered" | "already_invited"}`, so the frontend
   can show it under the field without a new catalogue code. Default: keep it.
+
+#### Lead answers, 28 Nov 2026
+
+- One account per email across Skipa: confirmed (see SKP-10).
+- Staging: no server or domain yet. `STORE_APP_URL` / `EXIT_APP_URL` (and the rest of the staging
+  secrets) wait for provisioning; staging stays reported as not provisioned.
