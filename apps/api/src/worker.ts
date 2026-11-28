@@ -69,6 +69,7 @@ await registerHandlers(
     // Sign-in codes: poll every second so a code arrives within a few seconds.
     'notifications.send_sms': { pollingIntervalSeconds: 1, localConcurrency: 4 },
     'notifications.send_email': { pollingIntervalSeconds: 1, localConcurrency: 2 },
+    'notifications.sms_delivery_check': { pollingIntervalSeconds: 2 },
   },
 );
 logger.info({ event: 'process.started' }, 'worker running');

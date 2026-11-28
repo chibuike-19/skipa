@@ -1,7 +1,7 @@
 // Only this file touches the notifications tables.
 import { and, count, desc, eq, gte, inArray, sql } from 'drizzle-orm';
 
-import { notifications, notificationTemplates } from '../../db/schema.ts';
+import { emailSuppressions, notifications, notificationTemplates } from '../../db/schema.ts';
 import type { Tx } from '../../platform/db.ts';
 import type { Channel, Template } from './templates.ts';
 
@@ -41,6 +41,7 @@ export async function findNotification(tx: Tx, id: string) {
       priority: notifications.priority,
       templateKey: notifications.templateKey,
       attempts: notifications.attempts,
+      provider: notifications.provider,
     })
     .from(notifications)
     .where(eq(notifications.id, id))
@@ -131,4 +132,48 @@ export async function activeTemplate(
     .orderBy(desc(notificationTemplates.version))
     .limit(1);
   return row && { ...row, channel: row.channel as Channel };
+}
+
+// ---- delivery reports (SKP-14) -----------------------------------------------------------------
+
+export async function lockByProviderMessage(tx: Tx, provider: string, providerMessageId: string) {
+  const [row] = await tx
+    .select({
+      id: notifications.id,
+      channel: notifications.channel,
+      status: notifications.status,
+      templateKey: notifications.templateKey,
+    })
+    .from(notifications)
+    .where(
+      and(
+        eq(notifications.provider, provider),
+        eq(notifications.providerMessageId, providerMessageId),
+      ),
+    )
+    .for('update');
+  return row;
+}
+
+export async function markDelivered(tx: Tx, id: string, at: Date) {
+  await tx
+    .update(notifications)
+    .set({ status: 'delivered', deliveredAt: at, errorCode: null })
+    .where(eq(notifications.id, id));
+}
+
+export async function suppressEmail(
+  tx: Tx,
+  emailHmac: Buffer,
+  reason: 'hard_bounce' | 'complaint',
+) {
+  await tx.insert(emailSuppressions).values({ emailHmac, reason }).onConflictDoNothing();
+}
+
+export async function isEmailSuppressed(tx: Tx, emailHmac: Buffer): Promise<boolean> {
+  const [row] = await tx
+    .select({ reason: emailSuppressions.reason })
+    .from(emailSuppressions)
+    .where(eq(emailSuppressions.emailHmac, emailHmac));
+  return row !== undefined;
 }

@@ -5,7 +5,9 @@ import type { FastifyInstance } from 'fastify';
 import { ServerAnalytics } from './modules/analytics/service.ts';
 import { identityRoutes } from './modules/identity/routes.ts';
 import { IdentityService, type RegistrationClaims } from './modules/identity/service.ts';
+import { DeliveryReports } from './modules/notifications/reports.ts';
 import { NotificationsService } from './modules/notifications/service.ts';
+import { deliveryWebhookRoutes } from './modules/notifications/webhooks.ts';
 import type { AuthDeps } from './platform/auth.ts';
 import type { Config } from './platform/config.ts';
 import { PiiCrypto } from './platform/crypto.ts';
@@ -25,6 +27,8 @@ export type ModuleConfig = Pick<
   | 'PII_ENCRYPTION_KEY'
   | 'PII_HMAC_KEY'
   | 'TOTP_ENCRYPTION_KEY'
+  | 'RESEND_WEBHOOK_SECRET'
+  | 'SMS_WEBHOOK_SECRET'
 >;
 
 export interface Modules {
@@ -64,12 +68,27 @@ export function composeModules(deps: {
     ...(deps.now && { now: deps.now }),
   });
 
+  const reports = new DeliveryReports({
+    db,
+    crypto,
+    logger,
+    // Africa's Talking is the primary SMS provider whenever a real provider is used (AD §6.9).
+    primarySms: 'africastalking',
+    ...(deps.now && { now: deps.now }),
+  });
+
   return {
     auth: { devices: deviceTokens, sessions: { resolve: (hash) => identity.resolveSession(hash) } },
     identity,
     notifications,
     routes: async (app) => {
       await app.register(identityRoutes(identity));
+      await app.register(
+        deliveryWebhookRoutes(reports, {
+          resend: config.RESEND_WEBHOOK_SECRET,
+          sms: config.SMS_WEBHOOK_SECRET,
+        }),
+      );
     },
   };
 }

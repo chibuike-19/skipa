@@ -17,6 +17,10 @@ import { PGBOSS_SCHEMA, Queue } from '../../../src/platform/queue.ts';
 
 export const ORIGIN = 'http://localhost:5173';
 const key = () => randomBytes(32).toString('base64');
+export const WEBHOOK_SECRETS = {
+  resend: `whsec_${randomBytes(24).toString('base64')}`,
+  sms: randomBytes(16).toString('hex'),
+};
 export const randomIp = () => `10.${[...randomBytes(3)].join('.')}`;
 
 export class Clock {
@@ -79,6 +83,8 @@ export async function identityHarness(): Promise<IdentityHarness> {
     PII_ENCRYPTION_KEY: key(),
     PII_HMAC_KEY: key(),
     TOTP_ENCRYPTION_KEY: key(),
+    RESEND_WEBHOOK_SECRET: WEBHOOK_SECRETS.resend,
+    SMS_WEBHOOK_SECRET: WEBHOOK_SECRETS.sms,
   };
   const crypto = new PiiCrypto(config.PII_ENCRYPTION_KEY, config.PII_HMAC_KEY);
   const modules = composeModules({ config, db, queue, logger, now: clock.now });
