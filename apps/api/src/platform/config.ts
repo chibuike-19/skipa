@@ -68,6 +68,9 @@ const envSchema = dbEnvSchema
     PORT: intFromEnv(1).max(65_535),
     PUBLIC_API_URL: z.url(),
     APP_ORIGINS: csv.pipe(z.array(z.url()).min(1)),
+    // Where invite links point (AD §6.3): the store dashboard and the exit app.
+    STORE_APP_URL: z.url(),
+    EXIT_APP_URL: z.url(),
     RELEASE: z.string().min(1),
     LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']),
     BUSINESS_TZ: z.literal('Africa/Lagos'),

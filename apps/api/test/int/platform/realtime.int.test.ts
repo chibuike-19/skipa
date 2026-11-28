@@ -82,18 +82,28 @@ describe('RealtimeHub', () => {
 
   it('replays buffered events after Last-Event-ID on resume', async () => {
     const channel = `order:${randomUUID()}`;
+    // An observer that stays subscribed tells us when the hub has every event, instead of a
+    // fixed sleep that is too short on a loaded CI runner.
+    const seen: RealtimeEvent[] = [];
+    const stopObserver = hub.subscribe([channel], (e) => seen.push(e));
     const first: RealtimeEvent[] = [];
     const stop = hub.subscribe([channel], (e) => first.push(e));
-    await publish(client, channel, 'order.updated', { step: 1 });
-    await until(() => first.length === 1);
-    stop();
-    await publish(client, channel, 'order.updated', { step: 2 });
-    await publish(client, channel, 'receipt.issued', { step: 3 });
-    await sleep(200);
-    const resumed: RealtimeEvent[] = [];
-    const stop2 = hub.subscribe([channel], (e) => resumed.push(e), first[0]?.id);
-    expect(resumed.map((e) => e.data)).toEqual([{ step: 2 }, { step: 3 }]);
-    stop2();
+    let stop2: (() => void) | undefined;
+    try {
+      await publish(client, channel, 'order.updated', { step: 1 });
+      await until(() => first.length === 1);
+      stop();
+      await publish(client, channel, 'order.updated', { step: 2 });
+      await publish(client, channel, 'receipt.issued', { step: 3 });
+      await until(() => seen.length === 3);
+      const resumed: RealtimeEvent[] = [];
+      stop2 = hub.subscribe([channel], (e) => resumed.push(e), first[0]?.id);
+      expect(resumed.map((e) => e.data)).toEqual([{ step: 2 }, { step: 3 }]);
+    } finally {
+      stop();
+      stop2?.();
+      stopObserver();
+    }
   });
 
   it('refuses unknown channels, unknown event types and oversized payloads', async () => {

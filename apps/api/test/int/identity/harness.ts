@@ -1,6 +1,6 @@
 // The real app with every module wired (src/compose.ts), against the test database, with a
 // controllable clock and helpers to read the codes the API queued.
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { Writable } from 'node:stream';
 
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
@@ -85,6 +85,8 @@ export async function identityHarness(): Promise<IdentityHarness> {
     TOTP_ENCRYPTION_KEY: key(),
     RESEND_WEBHOOK_SECRET: WEBHOOK_SECRETS.resend,
     SMS_WEBHOOK_SECRET: WEBHOOK_SECRETS.sms,
+    STORE_APP_URL: 'https://stores.skipa.test',
+    EXIT_APP_URL: 'https://exit.skipa.test',
   };
   const crypto = new PiiCrypto(config.PII_ENCRYPTION_KEY, config.PII_HMAC_KEY);
   const modules = composeModules({ config, db, queue, logger, now: clock.now });
@@ -208,4 +210,24 @@ export async function staffFixture(sql: pg.Client, tag: string) {
     return { id, email };
   };
   return { org, branch, user };
+}
+
+/** A signed-in staff session created directly (tests of staff features, not of sign-in). */
+export async function staffSession(
+  sql: pg.Client,
+  userId: string,
+  surface: 'exit' | 'store' | 'admin' = 'store',
+  branchId: string | null = null,
+): Promise<{ token: string; headers: Record<string, string> }> {
+  const token = randomBytes(32).toString('base64url');
+  await sql.query(
+    `INSERT INTO sessions (token_hash, subject_type, subject_id, surface, branch_id,
+       idle_timeout_seconds, absolute_expires_at, second_step_passed)
+     VALUES ($1, 'user', $2, $3, $4, 28800, now() + interval '7 days', true)`,
+    [createHash('sha256').update(token).digest(), userId, surface, branchId],
+  );
+  return {
+    token,
+    headers: { authorization: `Bearer ${token}`, 'x-skipa-client': `${surface}/1.0.0` },
+  };
 }

@@ -245,3 +245,34 @@ rebase the next branch onto `main` and retarget it:
 - `email_suppressions` keeps an HMAC of bounced or complaining addresses indefinitely (it is
   what stops us emailing them). Default: no expiry; removed when the shopper or staff member's
   data is deleted (privacy jobs, M6).
+
+### SKP-10 staff invites (28 Nov, later)
+
+- SKP-14 merged as #22. SKP-10 on `feat/SKP-10-staff-invites`, based on `main`.
+- Store · Staff: `GET /v1/store/staff`, `POST /v1/store/staff/invites` (Idempotency-Key),
+  resend, cancel, `PATCH` (suspend/reactivate, role, branches; reason required) and `DELETE`.
+- Rules: managers invite and manage exit checkers and managers sharing one of their branches;
+  head office any store role in the organisation; an exit checker has exactly one branch; head
+  office admins have none. 30 invites per organisation per hour. Changes that alter access end
+  the person's sessions at once; every action is in `audit.audit_log` (before, after, reason).
+- Invite link: `<EXIT_APP_URL>/invite/<token>` for exit checkers, `<STORE_APP_URL>/invite/<token>`
+  for the others; 7 days, single use; resend replaces the link. `invites.expire` runs hourly
+  (first cron job: `SCHEDULES` in `platform/queue.ts`, registered by the worker in WAT).
+- `StaffService.assertCanInviteSkipaTeam`: AUTH-010 while the second step is off and a super admin
+  exists. The admin users endpoints that call it come with M6.
+- New config: `STORE_APP_URL`, `EXIT_APP_URL` (required). **Staging secrets need
+  `STORE_APP_URL=https://stores.staging.skipa.ng` and `EXIT_APP_URL=https://exit.staging.skipa.ng`**
+  (or the agreed staging hostnames) when the SOPS file is created.
+
+#### Decided (lead, 28 Nov 2026)
+
+- **One account per email: confirmed.** An email that already has a Skipa account (any organisation) cannot be invited: one account
+  per email, as `users.email` is unique. The error is `SYS-400` with
+  `details: {field: "email", reason: "already_registered" | "already_invited"}`, so the frontend
+  can show it under the field without a new catalogue code. Default: keep it.
+
+#### Lead answers, 28 Nov 2026
+
+- One account per email across Skipa: confirmed (see SKP-10).
+- Staging: no server or domain yet. `STORE_APP_URL` / `EXIT_APP_URL` (and the rest of the staging
+  secrets) wait for provisioning; staging stays reported as not provisioned.

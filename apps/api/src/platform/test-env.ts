@@ -16,6 +16,8 @@ export function validEnv(
     PORT: '4000',
     PUBLIC_API_URL: 'http://localhost:4000',
     APP_ORIGINS: 'http://localhost:5173,http://localhost:5174',
+    STORE_APP_URL: 'http://localhost:5175',
+    EXIT_APP_URL: 'http://localhost:5174',
     RELEASE: 'api@0.0.0+test',
     LOG_LEVEL: 'info',
     BUSINESS_TZ: 'Africa/Lagos',

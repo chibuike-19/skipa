@@ -44,7 +44,13 @@ export const JOBS = {
     retryDelay: 2,
     deleteAfterSeconds: 3_600,
   },
+  'invites.expire': { retryLimit: 3, expireInSeconds: 60, deleteAfterSeconds: 86_400 },
 } as const satisfies Record<string, JobDefinition>;
+
+/** Cron jobs (brief §8), evaluated in WAT. The worker registers them at start. */
+export const SCHEDULES: Partial<Record<JobName, string>> = {
+  'invites.expire': '0 * * * *',
+};
 
 export type JobName = keyof typeof JOBS;
 
@@ -53,9 +59,11 @@ export interface JobPayloads {
   'notifications.send_sms': { notificationId: string; sealed: string };
   'notifications.send_email': { notificationId: string; sealed: string };
   'notifications.sms_delivery_check': { notificationId: string; sealed: string };
+  'invites.expire': Record<string, never>;
 }
 
-export type JobData<N extends JobName> = JobPayloads[N] & { requestId: string };
+/** Cron jobs carry no requestId; the worker gives each run its own. */
+export type JobData<N extends JobName> = JobPayloads[N] & { requestId?: string };
 
 export function queueOptions(name: JobName): QueueOptions {
   const definition: JobDefinition = JOBS[name];

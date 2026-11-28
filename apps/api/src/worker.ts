@@ -10,7 +10,8 @@ import { Database } from './platform/db.ts';
 import { createLogger } from './platform/logger.ts';
 import { PGBOSS_SCHEMA, Queue } from './platform/queue.ts';
 import { flushSentry, initSentry } from './platform/sentry.ts';
-import { registerHandlers } from './platform/worker-runtime.ts';
+import { registerHandlers, registerSchedules } from './platform/worker-runtime.ts';
+import { composeModules } from './compose.ts';
 
 let config;
 try {
@@ -48,10 +49,9 @@ const queue = new Queue(boss);
 const crypto = new PiiCrypto(config.PII_ENCRYPTION_KEY, config.PII_HMAC_KEY);
 const messaging = createMessaging(config);
 
-await registerHandlers(
-  boss,
-  logger,
-  createNotificationJobs({
+const modules = composeModules({ config, db, queue, logger });
+const handlers = {
+  ...createNotificationJobs({
     db,
     queue,
     crypto,
@@ -65,13 +65,17 @@ await registerHandlers(
     },
     smsAllowlist: config.APP_ENV === 'staging' ? config.SMS_ALLOWLIST : [],
   }),
-  {
-    // Sign-in codes: poll every second so a code arrives within a few seconds.
-    'notifications.send_sms': { pollingIntervalSeconds: 1, localConcurrency: 4 },
-    'notifications.send_email': { pollingIntervalSeconds: 1, localConcurrency: 2 },
-    'notifications.sms_delivery_check': { pollingIntervalSeconds: 2 },
+  'invites.expire': async () => {
+    await modules.staff.expireInvites();
   },
-);
+};
+await registerHandlers(boss, logger, handlers, {
+  // Sign-in codes: poll every second so a code arrives within a few seconds.
+  'notifications.send_sms': { pollingIntervalSeconds: 1, localConcurrency: 4 },
+  'notifications.send_email': { pollingIntervalSeconds: 1, localConcurrency: 2 },
+  'notifications.sms_delivery_check': { pollingIntervalSeconds: 2 },
+});
+await registerSchedules(boss, handlers);
 logger.info({ event: 'process.started' }, 'worker running');
 
 let shuttingDown = false;

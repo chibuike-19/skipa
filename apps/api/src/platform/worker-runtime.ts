@@ -5,8 +5,9 @@ import type { PgBoss } from 'pg-boss';
 
 import { runWithContext } from './context.ts';
 import { AppError } from './errors.ts';
+import { uuidv7 } from './ids.ts';
 import type { Logger } from './logger.ts';
-import type { JobData, JobName } from './queue.ts';
+import { SCHEDULES, type JobData, type JobName } from './queue.ts';
 import { captureError } from './sentry.ts';
 
 export interface JobAttempt<N extends JobName> {
@@ -46,7 +47,8 @@ export async function registerHandlers(
         retryCount: job.retryCount,
         retryLimit: job.retryLimit,
       };
-      await runWithContext({ requestId: job.data.requestId, route: `job ${name}` }, async () => {
+      const requestId = job.data.requestId ?? uuidv7();
+      await runWithContext({ requestId, route: `job ${name}` }, async () => {
         const started = performance.now();
         try {
           await handler(attempt);
@@ -78,5 +80,13 @@ export async function registerHandlers(
         }
       });
     });
+  }
+}
+
+/** Registers the cron schedules (brief §8: cron in WAT). Re-registering updates them. */
+export async function registerSchedules(boss: PgBoss, handlers: JobHandlers) {
+  for (const [name, cron] of Object.entries(SCHEDULES) as [JobName, string][]) {
+    if (!handlers[name]) continue;
+    await boss.schedule(name, cron, {}, { tz: 'Africa/Lagos' });
   }
 }

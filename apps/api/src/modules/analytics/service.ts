@@ -8,7 +8,10 @@ import * as repo from './repo.ts';
 
 /** Server events emitted so far; the full plan arrives with packages/analytics (M6). */
 export type ServerEvent =
-  'registration_completed' | 'returning_sign_in_completed' | 'staff_invite_accepted';
+  | 'registration_completed'
+  | 'returning_sign_in_completed'
+  | 'staff_invite_accepted'
+  | 'staff_invited';
 
 export interface EventContext {
   app?: 'shopper' | 'exit' | 'store' | 'admin';
