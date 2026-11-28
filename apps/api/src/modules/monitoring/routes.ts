@@ -15,6 +15,8 @@ export const healthSchema = z
 export interface HealthDeps {
   release: string;
   pingDatabase: () => Promise<void>;
+  /** pg-boss state: 'ok', or 'not_installed' before the first migration with pg-boss. */
+  queueStatus?: () => Promise<'ok' | 'not_installed'>;
 }
 
 export const healthRoutes: FastifyPluginAsyncZod<HealthDeps> = (app, deps) => {
@@ -28,11 +30,14 @@ export const healthRoutes: FastifyPluginAsyncZod<HealthDeps> = (app, deps) => {
     } catch (cause) {
       throw new AppError('SYS-001', { message: 'database not reachable', cause });
     }
+    // Without a queue (unit-level app tests) readiness is about the database alone.
+    const queue = deps.queueStatus ? await deps.queueStatus() : 'not_installed';
+    const degraded = deps.queueStatus !== undefined && queue !== 'ok';
     return {
-      status: 'ok' as const,
+      status: degraded ? ('degraded' as const) : ('ok' as const),
       release: deps.release,
-      // Queue (pg-boss, M1) and Paystack breaker (M2) are reported once they exist.
-      checks: { database: 'ok', queue: 'not_installed', paystack: 'not_configured' },
+      // The Paystack breaker (M2) is reported once it exists.
+      checks: { database: 'ok', queue, paystack: 'not_configured' },
     };
   });
   return Promise.resolve();

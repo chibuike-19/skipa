@@ -131,3 +131,49 @@ rebase the next branch onto `main` and retarget it:
 - PR #7 (`contract-change`, formatting only): `api/openapi.v1.yaml` is now generated from
   `packages/contracts`; same meaning as the agreed file (checked by `scripts/contract_diff.py`),
   different layout. The frontend agent should confirm their client generation still works.
+
+## 2026-11-28
+
+### Done
+
+- M0 is merged (PRs #1–#14); the frontend's F0 is merged too (#15–#19).
+- M1 plan, one PR each, all based on `main`:
+
+  | Order | Branch                           | What                                                                           |
+  | ----- | -------------------------------- | ------------------------------------------------------------------------------ |
+  | 1     | `feat/SKP-8-queue-notifications` | pg-boss queue and worker, SMS (Africa's Talking + Termii) and email (Resend)   |
+  | 2     | `feat/SKP-9-identity`            | Devices, codes, registration with consents, sessions, auth hook, RBAC map      |
+  | 3     | `feat/SKP-10-staff-invites`      | Staff invites (7 days, single use), staff list, invite email                   |
+  | 4     | `feat/SKP-11-tenancy`            | Organisations, branches, settings, QR codes, feature flags                     |
+  | 5     | `feat/SKP-12-catalogue`          | generic_csv import, mapping, readiness, snapshot with ETag                     |
+  | 6     | `feat/SKP-13-shopping`           | Store search, check-in, cart quotes, unknown barcodes, sessions.timeout, tours |
+
+- SKP-8 (queue and notifications):
+  - pg-boss 12.39.0. `pnpm db:migrate` installs or upgrades the `pgboss` schema as the owner,
+    creates every queue listed in `platform/queue.ts` with the retries and timeouts of brief §8,
+    and grants both runtime roles. The API starts an enqueue-only instance; `src/worker.ts` runs
+    the jobs as `skipa_platform`. Jobs are enqueued inside the caller's transaction (rollback test).
+  - `notifications.send_sms`: Africa's Talking, Termii failover on any send error (NOTIF-003),
+    NOTIF-002 after the last retry; permanent errors are not retried; the staging allow-list.
+  - `notifications.send_email`: Resend with the notification id as idempotency key; budget guard
+    (critical may use the 40/day reserve; normal and bulk are held at limit − reserve, NOTIF-004).
+  - Message content (phone, email, code, link) is rendered at enqueue time and travels sealed with
+    AES-256-GCM in the job payload; finished jobs are deleted after an hour. No clear-text personal
+    data in `notifications` or `pgboss.job` (tested).
+  - Templates v1 (`shopper_code`, `staff_code`, `admin_code`, `staff_invite`) are built into the
+    code so production can send without seed data; an active row in `notification_templates` wins.
+  - `/health/ready` now reports the queue; `worker` service added to the staging stack.
+  - ESLint now enforces the module rules of brief §4 (service.ts without Fastify, only repo.ts
+    imports the schema, only identity and privacy touch `pii.*`).
+- Decision (implementation only): held email is re-queued by the same job with `startAfter` the
+  next 06:00 WAT instead of a separate `notifications.email_budget_release` cron; same behaviour.
+
+### Next
+
+- SKP-9 identity. Delivery-report webhooks (Resend, SMS) and the "no report in 60 s → Termii"
+  rule come with SKP-9, where codes are first sent.
+
+### Blocked
+
+- Unchanged from 26 Nov (CODEOWNERS handles, SOPS recipients, staging provisioning, CI SSH path).
+  The defaults stated there apply from 30 Nov 2026.

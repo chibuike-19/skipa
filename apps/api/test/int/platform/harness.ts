@@ -19,7 +19,10 @@ export interface Harness {
 
 export async function harness(
   routes?: (app: FastifyInstance) => Promise<void>,
-  options: { pingDatabase?: () => Promise<void> } = {},
+  options: {
+    pingDatabase?: () => Promise<void>;
+    queueStatus?: () => Promise<'ok' | 'not_installed'>;
+  } = {},
 ): Promise<Harness> {
   const urls = inject('db');
   const db = new Database({ appUrl: urls.appUrl, platformUrl: urls.platformUrl, poolMax: 5 });
@@ -42,6 +45,7 @@ export async function harness(
     appOrigins: [ORIGIN],
     platformPool: db.platform,
     pingDatabase: options.pingDatabase ?? (() => db.ping()),
+    ...(options.queueStatus && { queueStatus: options.queueStatus }),
     rateLimitSecret: randomBytes(32),
     ...(routes && { routes }),
   });

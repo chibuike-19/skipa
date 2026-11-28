@@ -182,6 +182,21 @@ describe('health (NF-01, ER-09)', () => {
     });
   });
 
+  it('/health/ready reports the queue, and is degraded when pg-boss is not installed', async () => {
+    const { harness } = await import('./harness.ts');
+    const ok = await harness(undefined, { queueStatus: () => Promise.resolve('ok') });
+    expect((await ok.app.inject({ method: 'GET', url: '/health/ready' })).json()).toMatchObject({
+      status: 'ok',
+      checks: { queue: 'ok' },
+    });
+    const missing = await harness(undefined, {
+      queueStatus: () => Promise.resolve('not_installed'),
+    });
+    const res = await missing.app.inject({ method: 'GET', url: '/health/ready' });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ status: 'degraded', checks: { queue: 'not_installed' } });
+  });
+
   it('/health/ready fails with 503 SYS-001 when the database is unreachable', async () => {
     const down = await (
       await import('./harness.ts')

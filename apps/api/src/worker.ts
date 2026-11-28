@@ -1,0 +1,87 @@
+// Worker process entry point: `node --env-file-if-exists=.env src/worker.ts` (brief §4, §8).
+// Runs as skipa_platform. pg-boss's schema and queues are created by `pnpm db:migrate`.
+import { PgBoss } from 'pg-boss';
+
+import { createMessaging } from './integrations/messaging.ts';
+import { createNotificationJobs } from './modules/notifications/jobs.ts';
+import { ConfigError, loadConfig } from './platform/config.ts';
+import { PiiCrypto } from './platform/crypto.ts';
+import { Database } from './platform/db.ts';
+import { createLogger } from './platform/logger.ts';
+import { PGBOSS_SCHEMA, Queue } from './platform/queue.ts';
+import { flushSentry, initSentry } from './platform/sentry.ts';
+import { registerHandlers } from './platform/worker-runtime.ts';
+
+let config;
+try {
+  config = loadConfig();
+} catch (error) {
+  process.stderr.write(`${error instanceof ConfigError ? error.message : String(error)}\n`);
+  process.exit(1);
+}
+
+const logger = createLogger(config, 'worker');
+initSentry(config, 'worker');
+
+const db = new Database({
+  appUrl: config.DATABASE_URL,
+  platformUrl: config.DATABASE_PLATFORM_URL,
+  poolMax: config.PG_POOL_MAX,
+  applicationName: 'skipa-worker',
+});
+
+const boss = new PgBoss({
+  connectionString: config.DATABASE_PLATFORM_URL,
+  schema: PGBOSS_SCHEMA,
+  application_name: 'skipa-worker-queue',
+  max: 5,
+  migrate: false,
+  createSchema: false,
+  instanceName: `worker-${config.RELEASE}`,
+});
+boss.on('error', (error) => {
+  logger.error({ event: 'queue.error', code: 'SYS-002', err: error }, 'pg-boss error');
+});
+await boss.start();
+const queue = new Queue(boss);
+
+const crypto = new PiiCrypto(config.PII_ENCRYPTION_KEY, config.PII_HMAC_KEY);
+const messaging = createMessaging(config);
+
+await registerHandlers(
+  boss,
+  logger,
+  createNotificationJobs({
+    db,
+    queue,
+    crypto,
+    logger,
+    sms: messaging.sms,
+    email: messaging.email,
+    emailBudget: {
+      dailyLimit: config.EMAIL_DAILY_LIMIT,
+      monthlyLimit: config.EMAIL_MONTHLY_LIMIT,
+      dailyReserve: config.EMAIL_DAILY_RESERVE,
+    },
+    smsAllowlist: config.APP_ENV === 'staging' ? config.SMS_ALLOWLIST : [],
+  }),
+  {
+    // Sign-in codes: poll every second so a code arrives within a few seconds.
+    'notifications.send_sms': { pollingIntervalSeconds: 1, localConcurrency: 4 },
+    'notifications.send_email': { pollingIntervalSeconds: 1, localConcurrency: 2 },
+  },
+);
+logger.info({ event: 'process.started' }, 'worker running');
+
+let shuttingDown = false;
+async function shutdown(signal: string) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  logger.info({ event: 'process.shutdown', signal }, 'shutting down');
+  await queue.stop();
+  await db.close();
+  await flushSentry();
+  process.exit(0);
+}
+process.on('SIGTERM', () => void shutdown('SIGTERM'));
+process.on('SIGINT', () => void shutdown('SIGINT'));
