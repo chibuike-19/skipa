@@ -66,6 +66,20 @@ export const BUILT_IN_TEMPLATES = [
       'Skipa',
     ].join('\n'),
   ),
+  t(
+    'admin_new_device',
+    'email',
+    'New sign-in to your Skipa admin account',
+    [
+      'Your Skipa admin account was signed in to from a new device on {{when}} (WAT).',
+      '',
+      'Browser: {{browser}}',
+      '',
+      "If this wasn't you, tell the Skipa team at once.",
+      '',
+      'Skipa',
+    ].join('\n'),
+  ),
 ] as const satisfies readonly Template[];
 
 export type TemplateKey = (typeof BUILT_IN_TEMPLATES)[number]['key'];

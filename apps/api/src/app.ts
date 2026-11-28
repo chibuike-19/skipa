@@ -20,6 +20,7 @@ import type pg from 'pg';
 import { healthRoutes } from './modules/monitoring/routes.ts';
 import { runWithContext } from './platform/context.ts';
 import { AppError, envelope } from './platform/errors.ts';
+import { registerAuth, type AuthDeps } from './platform/auth.ts';
 import { registerHttpPolicy } from './platform/http.ts';
 import idempotency from './platform/idempotency.ts';
 import { acceptRequestId, uuidv7 } from './platform/ids.ts';
@@ -37,6 +38,8 @@ export interface AppDeps {
   queueStatus?: () => Promise<'ok' | 'not_installed'>;
   /** HMAC key for rate-limit keys (so no IPs or phone numbers are stored). */
   rateLimitSecret: Buffer;
+  /** Device tokens and session lookup; without it requests carry no identity (platform tests). */
+  auth?: AuthDeps;
   /** Extra routes registered after the platform plugins (modules, or test routes). */
   routes?: (app: FastifyInstance) => Promise<void>;
 }
@@ -154,6 +157,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   });
 
   registerHttpPolicy(app, deps.appOrigins);
+  if (deps.auth) registerAuth(app, deps.auth);
   await registerRateLimit(app, deps.platformPool, deps.rateLimitSecret);
   await app.register(idempotency, { pool: deps.platformPool });
 

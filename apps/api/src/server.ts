@@ -1,5 +1,6 @@
 // API process entry point: `node --env-file-if-exists=.env src/server.ts`.
 import { buildApp } from './app.ts';
+import { composeModules } from './compose.ts';
 import { ConfigError, loadConfig } from './platform/config.ts';
 import { Database } from './platform/db.ts';
 import { createLogger } from './platform/logger.ts';
@@ -30,6 +31,8 @@ await queue.start();
 const hub = new RealtimeHub(config.DATABASE_PLATFORM_URL, logger);
 await hub.start();
 
+const modules = composeModules({ config, db, queue, logger });
+
 const app = await buildApp({
   logger,
   release: config.RELEASE,
@@ -38,6 +41,8 @@ const app = await buildApp({
   pingDatabase: () => db.ping(),
   queueStatus: async () => ((await queue.boss.isInstalled()) ? 'ok' : 'not_installed'),
   rateLimitSecret: Buffer.from(config.PII_HMAC_KEY, 'base64'),
+  auth: modules.auth,
+  routes: modules.routes,
 });
 
 let shuttingDown = false;

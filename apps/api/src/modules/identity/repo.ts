@@ -1,0 +1,465 @@
+// Only this file touches the identity tables (users, sessions, devices, codes, invites, pii.*).
+import { and, desc, eq, gt, isNull, sql } from 'drizzle-orm';
+
+import {
+  adminSignInsInAudit,
+  consentsInPii,
+  devices,
+  exitDevices,
+  featureFlags,
+  knownAdminDevices,
+  organisations,
+  otpChallenges,
+  sessions,
+  shopperDevicesInPii,
+  shoppersInPii,
+  staffInvites,
+  starLedger,
+  userBranches,
+  users,
+} from '../../db/schema.ts';
+import type { Tx } from '../../platform/db.ts';
+
+// ---- devices -----------------------------------------------------------------------------------
+
+export async function insertDevice(
+  tx: Tx,
+  row: { platform: string; appVersion: string; browser: string | null },
+): Promise<string> {
+  const [inserted] = await tx.insert(devices).values(row).returning({ id: devices.id });
+  if (!inserted) throw new Error('device insert returned no row');
+  return inserted.id;
+}
+
+export async function deviceExists(tx: Tx, id: string): Promise<boolean> {
+  const [row] = await tx.select({ id: devices.id }).from(devices).where(eq(devices.id, id));
+  return row !== undefined;
+}
+
+// ---- one-time codes ----------------------------------------------------------------------------
+
+export interface NewChallenge {
+  id: string;
+  channel: 'sms' | 'email';
+  purpose: 'shopper_register' | 'shopper_sign_in' | 'staff_sign_in' | 'admin_sign_in';
+  destinationHmac: Buffer;
+  destinationMasked: string;
+  destinationEnc: Buffer | null;
+  codeHash: Buffer;
+  expiresAt: Date;
+  deviceId: string;
+  ipHash: Buffer;
+  inviteId: string | null;
+  userId: string | null;
+}
+
+export async function insertChallenge(tx: Tx, row: NewChallenge) {
+  await tx.insert(otpChallenges).values(row);
+}
+
+export async function lockChallenge(tx: Tx, id: string) {
+  const [row] = await tx
+    .select({
+      id: otpChallenges.id,
+      purpose: otpChallenges.purpose,
+      destinationHmac: otpChallenges.destinationHmac,
+      destinationEnc: otpChallenges.destinationEnc,
+      codeHash: otpChallenges.codeHash,
+      attempts: otpChallenges.attempts,
+      maxAttempts: otpChallenges.maxAttempts,
+      expiresAt: otpChallenges.expiresAt,
+      consumedAt: otpChallenges.consumedAt,
+      deviceId: otpChallenges.deviceId,
+      inviteId: otpChallenges.inviteId,
+      userId: otpChallenges.userId,
+    })
+    .from(otpChallenges)
+    .where(eq(otpChallenges.id, id))
+    .for('update');
+  return row;
+}
+
+export async function recordWrongCode(tx: Tx, id: string) {
+  await tx
+    .update(otpChallenges)
+    .set({ attempts: sql`${otpChallenges.attempts} + 1` })
+    .where(eq(otpChallenges.id, id));
+}
+
+export async function consumeChallenge(tx: Tx, id: string, now: Date) {
+  await tx
+    .update(otpChallenges)
+    .set({
+      attempts: sql`${otpChallenges.attempts} + 1`,
+      consumedAt: now,
+      destinationEnc: null,
+    })
+    .where(eq(otpChallenges.id, id));
+}
+
+// ---- staff users -------------------------------------------------------------------------------
+
+const userColumns = {
+  id: users.id,
+  name: users.name,
+  email: users.email,
+  role: users.role,
+  status: users.status,
+  organisationId: users.organisationId,
+  totpEnrolledAt: users.totpEnrolledAt,
+};
+
+export async function findUserByEmail(tx: Tx, email: string) {
+  const [row] = await tx.select(userColumns).from(users).where(eq(users.email, email));
+  return row;
+}
+
+export async function findUser(tx: Tx, id: string) {
+  const [row] = await tx.select(userColumns).from(users).where(eq(users.id, id));
+  return row;
+}
+
+export async function userBranchIds(tx: Tx, userId: string): Promise<string[]> {
+  const rows = await tx
+    .select({ branchId: userBranches.branchId })
+    .from(userBranches)
+    .where(eq(userBranches.userId, userId))
+    .orderBy(userBranches.branchId);
+  return rows.map((r) => r.branchId);
+}
+
+export async function organisationSummary(tx: Tx, id: string) {
+  const [row] = await tx
+    .select({ name: organisations.name, plan: organisations.plan })
+    .from(organisations)
+    .where(eq(organisations.id, id));
+  return row;
+}
+
+export async function recordStaffSignIn(tx: Tx, userId: string, now: Date) {
+  await tx.update(users).set({ lastSignInAt: now, updatedAt: now }).where(eq(users.id, userId));
+}
+
+export async function activateUser(tx: Tx, userId: string, now: Date) {
+  await tx
+    .update(users)
+    .set({ status: 'active', activatedAt: now, updatedAt: now })
+    .where(and(eq(users.id, userId), eq(users.status, 'pending')));
+}
+
+export async function totpSecret(tx: Tx, userId: string) {
+  const [row] = await tx
+    .select({ secret: users.totpSecretEnc, enrolledAt: users.totpEnrolledAt })
+    .from(users)
+    .where(eq(users.id, userId));
+  return row;
+}
+
+export async function setTotpSecret(tx: Tx, userId: string, secretEnc: Buffer, now: Date) {
+  await tx
+    .update(users)
+    .set({ totpSecretEnc: secretEnc, totpEnrolledAt: null, updatedAt: now })
+    .where(eq(users.id, userId));
+}
+
+export async function markTotpEnrolled(tx: Tx, userId: string, now: Date) {
+  await tx
+    .update(users)
+    .set({ totpEnrolledAt: now, updatedAt: now })
+    .where(and(eq(users.id, userId), isNull(users.totpEnrolledAt)));
+}
+
+// ---- invites -----------------------------------------------------------------------------------
+
+const inviteColumns = {
+  id: staffInvites.id,
+  userId: staffInvites.userId,
+  email: staffInvites.email,
+  status: staffInvites.status,
+  expiresAt: staffInvites.expiresAt,
+  organisationId: staffInvites.organisationId,
+};
+
+export async function findInviteByTokenHash(tx: Tx, tokenHash: Buffer) {
+  const [row] = await tx
+    .select({ ...inviteColumns, role: users.role, organisationName: organisations.name })
+    .from(staffInvites)
+    .innerJoin(users, eq(users.id, staffInvites.userId))
+    .leftJoin(organisations, eq(organisations.id, staffInvites.organisationId))
+    .where(eq(staffInvites.tokenHash, tokenHash));
+  return row;
+}
+
+export async function lockInvite(tx: Tx, id: string) {
+  const [row] = await tx
+    .select(inviteColumns)
+    .from(staffInvites)
+    .where(eq(staffInvites.id, id))
+    .for('update');
+  return row;
+}
+
+export async function acceptInvite(tx: Tx, id: string, now: Date) {
+  await tx
+    .update(staffInvites)
+    .set({ status: 'accepted', acceptedAt: now })
+    .where(and(eq(staffInvites.id, id), eq(staffInvites.status, 'pending')));
+}
+
+// ---- sessions ----------------------------------------------------------------------------------
+
+export interface NewSession {
+  tokenHash: Buffer;
+  subjectType: 'shopper' | 'user';
+  subjectId: string;
+  surface: 'shopper' | 'exit' | 'store' | 'admin';
+  deviceId: string | null;
+  branchId: string | null;
+  exitDeviceId: string | null;
+  secondStepPassed: boolean;
+  idleTimeoutSeconds: number;
+  absoluteExpiresAt: Date;
+  ipHash: Buffer | null;
+  userAgent: string | null;
+}
+
+export async function insertSession(tx: Tx, row: NewSession): Promise<string> {
+  const [inserted] = await tx.insert(sessions).values(row).returning({ id: sessions.id });
+  if (!inserted) throw new Error('session insert returned no row');
+  return inserted.id;
+}
+
+const sessionColumns = {
+  id: sessions.id,
+  subjectType: sessions.subjectType,
+  subjectId: sessions.subjectId,
+  surface: sessions.surface,
+  deviceId: sessions.deviceId,
+  branchId: sessions.branchId,
+  secondStepPassed: sessions.secondStepPassed,
+  idleTimeoutSeconds: sessions.idleTimeoutSeconds,
+  absoluteExpiresAt: sessions.absoluteExpiresAt,
+  createdAt: sessions.createdAt,
+  lastSeenAt: sessions.lastSeenAt,
+  userAgent: sessions.userAgent,
+  revokedAt: sessions.revokedAt,
+};
+
+export async function findSessionByTokenHash(tx: Tx, tokenHash: Buffer) {
+  const [row] = await tx
+    .select(sessionColumns)
+    .from(sessions)
+    .where(eq(sessions.tokenHash, tokenHash));
+  return row;
+}
+
+/** Sliding idle timeout: write last_seen_at at most once a minute (AD §6.3). */
+export async function touchSession(tx: Tx, id: string, now: Date) {
+  await tx
+    .update(sessions)
+    .set({ lastSeenAt: now })
+    .where(
+      and(
+        eq(sessions.id, id),
+        sql`${sessions.lastSeenAt} < ${now.toISOString()}::timestamptz - interval '1 minute'`,
+      ),
+    );
+}
+
+export async function revokeSession(tx: Tx, id: string, reason: string, now: Date) {
+  await tx
+    .update(sessions)
+    .set({ revokedAt: now, revokedReason: reason })
+    .where(and(eq(sessions.id, id), isNull(sessions.revokedAt)));
+}
+
+export async function setSecondStepPassed(tx: Tx, id: string) {
+  await tx.update(sessions).set({ secondStepPassed: true }).where(eq(sessions.id, id));
+}
+
+export async function activeUserSessions(tx: Tx, userId: string, now: Date) {
+  return tx
+    .select(sessionColumns)
+    .from(sessions)
+    .where(
+      and(
+        eq(sessions.subjectType, 'user'),
+        eq(sessions.subjectId, userId),
+        isNull(sessions.revokedAt),
+        gt(sessions.absoluteExpiresAt, now),
+        sql`${sessions.lastSeenAt} + make_interval(secs => ${sessions.idleTimeoutSeconds}) > ${now.toISOString()}::timestamptz`,
+      ),
+    )
+    .orderBy(desc(sessions.lastSeenAt));
+}
+
+// ---- exit devices ------------------------------------------------------------------------------
+
+export async function upsertExitDevice(
+  tx: Tx,
+  row: { organisationId: string; branchId: string; deviceId: string; label: string },
+): Promise<string> {
+  const [result] = await tx
+    .insert(exitDevices)
+    .values(row)
+    .onConflictDoUpdate({
+      target: exitDevices.deviceId,
+      set: { organisationId: row.organisationId, branchId: row.branchId, label: row.label },
+    })
+    .returning({ id: exitDevices.id });
+  if (!result) throw new Error('exit device upsert returned no row');
+  return result.id;
+}
+
+// ---- super admin sign-in log (NF-27) -----------------------------------------------------------
+
+export async function isKnownAdminDevice(tx: Tx, userId: string, deviceKeyHash: Buffer) {
+  const [row] = await tx
+    .select({ userId: knownAdminDevices.userId })
+    .from(knownAdminDevices)
+    .where(
+      and(eq(knownAdminDevices.userId, userId), eq(knownAdminDevices.deviceKeyHash, deviceKeyHash)),
+    );
+  return row !== undefined;
+}
+
+export async function rememberAdminDevice(
+  tx: Tx,
+  userId: string,
+  deviceKeyHash: Buffer,
+  now: Date,
+) {
+  await tx
+    .insert(knownAdminDevices)
+    .values({ userId, deviceKeyHash, firstSeenAt: now, lastSeenAt: now })
+    .onConflictDoUpdate({
+      target: [knownAdminDevices.userId, knownAdminDevices.deviceKeyHash],
+      set: { lastSeenAt: now },
+    });
+}
+
+export async function insertAdminSignIn(
+  tx: Tx,
+  row: {
+    userId: string;
+    ipAddress: string;
+    userAgent: string;
+    newDevice: boolean;
+    succeeded: boolean;
+  },
+) {
+  await tx.insert(adminSignInsInAudit).values(row);
+}
+
+export async function isFlagEnabled(tx: Tx, key: string): Promise<boolean> {
+  const [row] = await tx
+    .select({ enabled: featureFlags.enabled })
+    .from(featureFlags)
+    .where(eq(featureFlags.key, key));
+  return row?.enabled ?? false;
+}
+
+// ---- shoppers (pii.*) --------------------------------------------------------------------------
+
+export async function findShopperByPhoneHmac(tx: Tx, phoneHmac: Buffer) {
+  const [row] = await tx
+    .select({ id: shoppersInPii.id, status: shoppersInPii.status })
+    .from(shoppersInPii)
+    .where(eq(shoppersInPii.phoneHmac, phoneHmac));
+  return row;
+}
+
+export async function shopperStatus(tx: Tx, id: string) {
+  const [row] = await tx
+    .select({ status: shoppersInPii.status })
+    .from(shoppersInPii)
+    .where(eq(shoppersInPii.id, id));
+  return row?.status;
+}
+
+export async function insertShopper(
+  tx: Tx,
+  row: {
+    phoneHmac: Buffer;
+    phoneEnc: Buffer;
+    phoneMasked: string;
+    name: string;
+    emailEnc: Buffer | null;
+    emailHmac: Buffer | null;
+    emailReceipts: boolean;
+  },
+): Promise<string> {
+  const [inserted] = await tx.insert(shoppersInPii).values(row).returning({ id: shoppersInPii.id });
+  if (!inserted) throw new Error('shopper insert returned no row');
+  return inserted.id;
+}
+
+export async function insertConsent(
+  tx: Tx,
+  row: {
+    shopperId: string;
+    kind: 'privacy_notice' | 'marketing';
+    noticeVersion: string;
+    granted: boolean;
+    deviceId: string | null;
+  },
+) {
+  await tx.insert(consentsInPii).values(row);
+}
+
+export async function linkShopperDevice(tx: Tx, shopperId: string, deviceId: string) {
+  await tx.insert(shopperDevicesInPii).values({ shopperId, deviceId }).onConflictDoNothing();
+}
+
+export async function shopperProfile(tx: Tx, id: string) {
+  const [row] = await tx
+    .select({
+      id: shoppersInPii.id,
+      name: shoppersInPii.name,
+      phoneMasked: shoppersInPii.phoneMasked,
+      emailEnc: shoppersInPii.emailEnc,
+      avatar: shoppersInPii.avatar,
+      emailReceipts: shoppersInPii.emailReceipts,
+      status: shoppersInPii.status,
+    })
+    .from(shoppersInPii)
+    .where(eq(shoppersInPii.id, id));
+  return row;
+}
+
+export async function updateShopper(
+  tx: Tx,
+  id: string,
+  set: Partial<{
+    name: string;
+    emailEnc: Buffer | null;
+    emailHmac: Buffer | null;
+    avatar: string;
+    emailReceipts: boolean;
+  }>,
+  now: Date,
+) {
+  await tx
+    .update(shoppersInPii)
+    .set({ ...set, updatedAt: now })
+    .where(eq(shoppersInPii.id, id));
+}
+
+/** Latest recorded marketing choice (pii.consents is append-only). */
+export async function latestConsent(tx: Tx, shopperId: string, kind: 'marketing') {
+  const [row] = await tx
+    .select({ granted: consentsInPii.granted, noticeVersion: consentsInPii.noticeVersion })
+    .from(consentsInPii)
+    .where(and(eq(consentsInPii.shopperId, shopperId), eq(consentsInPii.kind, kind)))
+    .orderBy(desc(consentsInPii.recordedAt), desc(consentsInPii.id))
+    .limit(1);
+  return row;
+}
+
+export async function starsTotal(tx: Tx, shopperId: string): Promise<number> {
+  const [row] = await tx
+    .select({ total: sql<string>`coalesce(sum(${starLedger.delta}), 0)` })
+    .from(starLedger)
+    .where(eq(starLedger.shopperId, shopperId));
+  return Number(row?.total ?? 0);
+}

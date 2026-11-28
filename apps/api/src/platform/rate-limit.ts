@@ -82,3 +82,48 @@ export async function registerRateLimit(app: FastifyInstance, pool: pg.Pool, sec
       }),
   });
 }
+
+/**
+ * Fixed-window counters for limits that are not per route: code sends per destination, wrong
+ * codes per destination (NF-11). Same table and HMAC-ed keys as the route limits.
+ */
+export class Counters {
+  private readonly pool: pg.Pool;
+  private readonly secret: Buffer;
+
+  constructor(pool: pg.Pool, secret: Buffer) {
+    this.pool = pool;
+    this.secret = secret;
+  }
+
+  /** Count one event and return the count in the current window. */
+  async hit(key: string, windowMs: number): Promise<number> {
+    const { rows } = await this.pool.query<{ count: number }>(
+      `INSERT INTO rate_limit_counters (key, count, reset_at)
+       VALUES ($1, 1, now() + make_interval(secs => $2::double precision / 1000))
+       ON CONFLICT (key) DO UPDATE SET
+         count = CASE WHEN rate_limit_counters.reset_at <= now() THEN 1
+                      ELSE rate_limit_counters.count + 1 END,
+         reset_at = CASE WHEN rate_limit_counters.reset_at <= now() THEN EXCLUDED.reset_at
+                         ELSE rate_limit_counters.reset_at END
+       RETURNING count`,
+      [hashRateLimitKey(this.secret, `counter|${key}`), windowMs],
+    );
+    return rows[0]?.count ?? 0;
+  }
+
+  /** The count in the current window, without counting. */
+  async peek(key: string): Promise<number> {
+    const { rows } = await this.pool.query<{ count: number }>(
+      `SELECT count FROM rate_limit_counters WHERE key = $1 AND reset_at > now()`,
+      [hashRateLimitKey(this.secret, `counter|${key}`)],
+    );
+    return rows[0]?.count ?? 0;
+  }
+
+  async clear(key: string): Promise<void> {
+    await this.pool.query(`DELETE FROM rate_limit_counters WHERE key = $1`, [
+      hashRateLimitKey(this.secret, `counter|${key}`),
+    ]);
+  }
+}

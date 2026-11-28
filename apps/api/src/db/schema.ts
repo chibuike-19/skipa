@@ -283,6 +283,10 @@ export const otpChallenges = pgTable(
     purpose: text().notNull(),
     destinationHmac: bytea('destination_hmac').notNull(),
     destinationMasked: text('destination_masked').notNull(),
+    // 0003: staff challenges remember the user; shopper_register keeps the phone encrypted
+    // until the code is used.
+    userId: uuid('user_id'),
+    destinationEnc: bytea('destination_enc'),
     codeHash: bytea('code_hash').notNull(),
     attempts: smallint().default(0).notNull(),
     maxAttempts: smallint('max_attempts').default(5).notNull(),
