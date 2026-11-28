@@ -9,7 +9,8 @@
     "./time": "./src/time.ts",
     "./rbac": "./src/rbac.ts",
     "./settings": "./src/settings.ts",
-    "./catalogue": "./src/catalogue.ts"
+    "./catalogue": "./src/catalogue.ts",
+    "./pos": "./src/pos.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",

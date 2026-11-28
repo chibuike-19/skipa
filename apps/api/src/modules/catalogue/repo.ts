@@ -12,6 +12,7 @@ import {
   categories,
   posDepartmentMappings,
   posFiles,
+  productPriceHistory,
   products,
 } from '../../db/schema.ts';
 import type { Tx } from '../../platform/db.ts';
@@ -570,4 +571,170 @@ export async function markExtraChecks(tx: Tx, ids: readonly string[]) {
     .update(products)
     .set({ extraChecks: true })
     .where(inArray(products.id, [...ids]));
+}
+
+// ---- POS catalogue sync (PO-01, PO-02, PO-10) ------------------------------------------------------
+
+/** Every product of the organisation, as the sync compares it with what the POS sent. */
+export async function productsForSync(tx: Tx, organisationId: string) {
+  return tx
+    .select({
+      id: products.id,
+      posProductId: products.posProductId,
+      barcode: products.barcode,
+      name: products.name,
+      posDepartment: products.posDepartment,
+      categoryId: products.categoryId,
+      variablePrice: products.variablePrice,
+      soldByWeight: products.soldByWeight,
+      deletedInPos: products.deletedInPos,
+    })
+    .from(products)
+    .where(eq(products.organisationId, organisationId));
+}
+
+export async function branchProductsForSync(tx: Tx, organisationId: string) {
+  return tx
+    .select({
+      branchId: branchProducts.branchId,
+      productId: branchProducts.productId,
+      priceKobo: branchProducts.priceKobo,
+      stockQty: branchProducts.stockQty,
+    })
+    .from(branchProducts)
+    .where(eq(branchProducts.organisationId, organisationId));
+}
+
+export async function departmentMappings(tx: Tx, organisationId: string) {
+  return tx
+    .select({
+      posDepartment: posDepartmentMappings.posDepartment,
+      categoryId: posDepartmentMappings.categoryId,
+    })
+    .from(posDepartmentMappings)
+    .where(eq(posDepartmentMappings.organisationId, organisationId));
+}
+
+export async function branchCodes(tx: Tx, organisationId: string) {
+  return tx
+    .select({ id: branches.id, code: branches.code })
+    .from(branches)
+    .where(eq(branches.organisationId, organisationId));
+}
+
+export interface SyncedProduct {
+  id: string;
+  posProductId: string;
+  barcode: string | null;
+  name: string;
+  posDepartment: string | null;
+  categoryId: string | null;
+  variablePrice: boolean;
+  soldByWeight: boolean;
+  deletedInPos: boolean;
+}
+
+/**
+ * Insert new products and update changed ones in one statement. Store-owned fields (weight,
+ * extra checks, till-only) are never touched; the category only when the sync assigns one.
+ */
+export async function upsertSyncedProducts(
+  tx: Tx,
+  organisationId: string,
+  rows: readonly SyncedProduct[],
+  now: Date,
+) {
+  if (rows.length === 0) return;
+  await tx.execute(sql`
+    INSERT INTO products (id, organisation_id, pos_product_id, barcode, name, pos_department,
+                          category_id, variable_price, sold_by_weight, deleted_in_pos)
+    SELECT r.id, ${organisationId}::uuid, r.pos_product_id, r.barcode, r.name, r.pos_department,
+           r.category_id, r.variable_price, r.sold_by_weight, r.deleted_in_pos
+    FROM jsonb_to_recordset(${JSON.stringify(
+      rows.map((r) => ({
+        id: r.id,
+        pos_product_id: r.posProductId,
+        barcode: r.barcode,
+        name: r.name,
+        pos_department: r.posDepartment,
+        category_id: r.categoryId,
+        variable_price: r.variablePrice,
+        sold_by_weight: r.soldByWeight,
+        deleted_in_pos: r.deletedInPos,
+      })),
+    )}::jsonb) AS r(id uuid, pos_product_id text, barcode text, name text, pos_department text,
+                   category_id uuid, variable_price boolean, sold_by_weight boolean,
+                   deleted_in_pos boolean)
+    ON CONFLICT (organisation_id, pos_product_id) DO UPDATE SET
+      barcode = excluded.barcode,
+      name = excluded.name,
+      pos_department = excluded.pos_department,
+      category_id = coalesce(products.category_id, excluded.category_id),
+      variable_price = excluded.variable_price,
+      sold_by_weight = excluded.sold_by_weight,
+      deleted_in_pos = excluded.deleted_in_pos,
+      updated_at = ${now.toISOString()}::timestamptz`);
+}
+
+export interface SyncedPrice {
+  branchId: string;
+  productId: string;
+  priceKobo: number;
+  stockQty: number | null;
+}
+
+/** Branch prices and stock; every price the POS confirms counts as freshly synced (12.4). */
+export async function upsertBranchPrices(
+  tx: Tx,
+  organisationId: string,
+  rows: readonly SyncedPrice[],
+  now: Date,
+) {
+  if (rows.length === 0) return;
+  await tx.execute(sql`
+    INSERT INTO branch_products (branch_id, product_id, organisation_id, price_kobo, stock_qty,
+                                 price_synced_at, updated_at)
+    SELECT r.branch_id, r.product_id, ${organisationId}::uuid, r.price_kobo, r.stock_qty,
+           ${now.toISOString()}::timestamptz, ${now.toISOString()}::timestamptz
+    FROM jsonb_to_recordset(${JSON.stringify(
+      rows.map((r) => ({
+        branch_id: r.branchId,
+        product_id: r.productId,
+        price_kobo: r.priceKobo,
+        stock_qty: r.stockQty,
+      })),
+    )}::jsonb) AS r(branch_id uuid, product_id uuid, price_kobo bigint, stock_qty integer)
+    ON CONFLICT (branch_id, product_id) DO UPDATE SET
+      price_kobo = excluded.price_kobo,
+      stock_qty = excluded.stock_qty,
+      price_synced_at = excluded.price_synced_at,
+      updated_at = CASE
+        WHEN branch_products.price_kobo IS DISTINCT FROM excluded.price_kobo
+          OR branch_products.stock_qty IS DISTINCT FROM excluded.stock_qty
+        THEN excluded.updated_at ELSE branch_products.updated_at END`);
+}
+
+export async function insertPriceHistory(
+  tx: Tx,
+  organisationId: string,
+  rows: readonly { branchId: string; productId: string; priceKobo: number }[],
+  source: 'pos_api' | 'pos_push' | 'pos_file',
+  syncRunId: string,
+  now: Date,
+) {
+  if (rows.length === 0) return;
+  // Batches keep each statement well under the bind-parameter limit.
+  for (let i = 0; i < rows.length; i += 2_000) {
+    await tx.insert(productPriceHistory).values(
+      rows.slice(i, i + 2_000).map((r) => ({
+        organisationId,
+        branchId: r.branchId,
+        productId: r.productId,
+        priceKobo: r.priceKobo,
+        source,
+        syncRunId,
+        recordedAt: now,
+      })),
+    );
+  }
 }

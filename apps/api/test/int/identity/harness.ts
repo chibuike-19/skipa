@@ -79,6 +79,7 @@ export async function identityHarness(): Promise<IdentityHarness> {
   );
   const config = {
     RELEASE: 'api@0.0.0+test',
+    APP_ENV: 'test' as const,
     OTP_PEPPER: key(),
     OTP_DEV_FIXED_CODE: undefined,
     DEVICE_TOKEN_SECRET: key(),

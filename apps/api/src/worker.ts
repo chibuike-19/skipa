@@ -79,7 +79,11 @@ const handlers: JobHandlers = {
     await modules.catalogue.staleCheck();
   },
   'pos.import_file': async (job) => {
-    await modules.catalogue.processPosFile(job.data.posFileId);
+    await modules.pos.processFile(job.data.posFileId);
+  },
+  'pos.pull_catalogue': async (job) => {
+    if (job.data.organisationId === undefined) await modules.pos.schedulePulls();
+    else await modules.pos.pullCatalogue(job.data.organisationId);
   },
 };
 await registerHandlers(boss, logger, handlers, {

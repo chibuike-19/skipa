@@ -29,6 +29,7 @@ import { uuidv7 } from '../../platform/ids.ts';
 import type { Logger } from '../../platform/logger.ts';
 import type { Enqueuer } from '../../platform/queue.ts';
 import * as repo from './repo.ts';
+import { planSync, type SyncError, type SyncInput } from './sync.ts';
 
 const PAGE = 50;
 const MAX_WEIGHT_GRAMS = 100_000;
@@ -744,6 +745,72 @@ export class CatalogueService {
         'weights file processed',
       );
     });
+  }
+
+  // ---- POS catalogue sync (PO-01, PO-02, PO-10) ----------------------------------------------------
+
+  /** Branch codes as POS files name them. */
+  branchCodes(tx: Tx, organisationId: string) {
+    return repo.branchCodes(tx, organisationId);
+  }
+
+  /**
+   * Apply products from the POS in the caller's transaction (the pos module's sync run). Rows that
+   * fail come back with their line; good rows still apply. Affected snapshots rebuild (≤ 30 s).
+   */
+  async applyPosProducts(
+    tx: Tx,
+    input: {
+      organisationId: string;
+      items: Iterable<SyncInput>;
+      source: 'pos_api' | 'pos_push' | 'pos_file';
+      syncRunId: string;
+      strictBarcode: boolean;
+      allowedBranchIds?: ReadonlySet<string> | undefined;
+    },
+  ): Promise<{ seen: number; changed: number; errors: SyncError[]; branchIds: string[] }> {
+    const now = this.now();
+    const { organisationId } = input;
+    const existing = await repo.productsForSync(tx, organisationId);
+    const prices = await repo.branchProductsForSync(tx, organisationId);
+    const mappings = await repo.departmentMappings(tx, organisationId);
+    const branches = await repo.branchCodes(tx, organisationId);
+    const plan = planSync(
+      {
+        products: existing,
+        prices,
+        mappings: new Map(mappings.map((m) => [m.posDepartment, m.categoryId])),
+        branches: new Map(branches.map((b) => [b.code, b.id])),
+      },
+      input.items,
+      {
+        strictBarcode: input.strictBarcode,
+        allowedBranchIds: input.allowedBranchIds,
+        newId: () => uuidv7(now.getTime()),
+      },
+    );
+    await repo.upsertSyncedProducts(tx, organisationId, plan.products, now);
+    await repo.upsertBranchPrices(tx, organisationId, plan.prices, now);
+    await repo.insertPriceHistory(
+      tx,
+      organisationId,
+      plan.history,
+      input.source,
+      input.syncRunId,
+      now,
+    );
+    // Product-level changes show in every branch; a rebuild with nothing new keeps the version.
+    if (plan.seen > plan.errors.length)
+      await this.rebuild(
+        tx,
+        branches.map((b) => b.id),
+      );
+    return {
+      seen: plan.seen,
+      changed: plan.changed,
+      errors: plan.errors,
+      branchIds: plan.branchIds,
+    };
   }
 
   // ---- snapshots (SH-10, SH-11, SH-12) ------------------------------------------------------------
