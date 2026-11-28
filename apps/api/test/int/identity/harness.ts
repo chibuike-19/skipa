@@ -1,6 +1,9 @@
 // The real app with every module wired (src/compose.ts), against the test database, with a
 // controllable clock and helpers to read the codes the API queued.
 import { createHash, randomBytes } from 'node:crypto';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { Writable } from 'node:stream';
 
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
@@ -89,6 +92,7 @@ export async function identityHarness(): Promise<IdentityHarness> {
     R2_PUBLIC_BASE_URL: 'https://assets.skipa.test',
     STORE_APP_URL: 'https://stores.skipa.test',
     EXIT_APP_URL: 'https://exit.skipa.test',
+    FILES_DIR: mkdtempSync(join(tmpdir(), 'skipa-files-')),
   };
   const crypto = new PiiCrypto(config.PII_ENCRYPTION_KEY, config.PII_HMAC_KEY);
   const modules = composeModules({ config, db, queue, logger, now: clock.now });

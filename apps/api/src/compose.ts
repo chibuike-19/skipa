@@ -7,6 +7,8 @@ import { identityRoutes } from './modules/identity/routes.ts';
 import { staffRoutes } from './modules/identity/staff-routes.ts';
 import { StaffService } from './modules/identity/staff-service.ts';
 import { IdentityService, type RegistrationClaims } from './modules/identity/service.ts';
+import { catalogueRoutes } from './modules/catalogue/routes.ts';
+import { CatalogueService } from './modules/catalogue/service.ts';
 import { DeliveryReports } from './modules/notifications/reports.ts';
 import { NotificationsService } from './modules/notifications/service.ts';
 import { tenancyRoutes } from './modules/tenancy/routes.ts';
@@ -37,6 +39,7 @@ export type ModuleConfig = Pick<
   | 'R2_PUBLIC_BASE_URL'
   | 'STORE_APP_URL'
   | 'EXIT_APP_URL'
+  | 'FILES_DIR'
 >;
 
 export interface Modules {
@@ -44,6 +47,7 @@ export interface Modules {
   identity: IdentityService;
   staff: StaffService;
   tenancy: TenancyService;
+  catalogue: CatalogueService;
   notifications: NotificationsService;
   routes: (app: FastifyInstance) => Promise<void>;
 }
@@ -98,6 +102,14 @@ export function composeModules(deps: {
     assetsBaseUrl: config.R2_PUBLIC_BASE_URL,
     ...(deps.now && { now: deps.now }),
   });
+  const catalogue = new CatalogueService({
+    db,
+    queue: deps.queue,
+    crypto,
+    logger,
+    filesDir: config.FILES_DIR,
+    ...(deps.now && { now: deps.now }),
+  });
   const reports = new DeliveryReports({
     db,
     crypto,
@@ -112,11 +124,13 @@ export function composeModules(deps: {
     identity,
     staff,
     tenancy,
+    catalogue,
     notifications,
     routes: async (app) => {
       await app.register(identityRoutes(identity));
       await app.register(staffRoutes(staff));
       await app.register(tenancyRoutes(tenancy));
+      await app.register(catalogueRoutes(catalogue));
       await app.register(
         deliveryWebhookRoutes(reports, {
           resend: config.RESEND_WEBHOOK_SECRET,

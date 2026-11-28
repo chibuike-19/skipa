@@ -10,7 +10,11 @@ import { Database } from './platform/db.ts';
 import { createLogger } from './platform/logger.ts';
 import { PGBOSS_SCHEMA, Queue } from './platform/queue.ts';
 import { flushSentry, initSentry } from './platform/sentry.ts';
-import { registerHandlers, registerSchedules } from './platform/worker-runtime.ts';
+import {
+  registerHandlers,
+  registerSchedules,
+  type JobHandlers,
+} from './platform/worker-runtime.ts';
 import { composeModules } from './compose.ts';
 
 let config;
@@ -50,7 +54,7 @@ const crypto = new PiiCrypto(config.PII_ENCRYPTION_KEY, config.PII_HMAC_KEY);
 const messaging = createMessaging(config);
 
 const modules = composeModules({ config, db, queue, logger });
-const handlers = {
+const handlers: JobHandlers = {
   ...createNotificationJobs({
     db,
     queue,
@@ -67,6 +71,15 @@ const handlers = {
   }),
   'invites.expire': async () => {
     await modules.staff.expireInvites();
+  },
+  'catalogue.rebuild_snapshot': async (job) => {
+    await modules.catalogue.rebuildSnapshot(job.data.branchId);
+  },
+  'catalogue.stale_price_check': async () => {
+    await modules.catalogue.staleCheck();
+  },
+  'pos.import_file': async (job) => {
+    await modules.catalogue.processPosFile(job.data.posFileId);
   },
 };
 await registerHandlers(boss, logger, handlers, {

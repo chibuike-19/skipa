@@ -305,3 +305,33 @@ rebase the next branch onto `main` and retarget it:
   `packages/domain/settings.ts`.
 - Managers can read settings but not change them; changing needs head office (AD §6.3).
   Managers can switch their own branches off and on, and add QR codes.
+
+### SKP-12 catalogue (28 Nov, later)
+
+- SKP-11 merged as #24. SKP-12 on `feat/SKP-12-catalogue`, based on `main`. Split: the POS
+  product import (PosConnector, `generic_csv`, `mock_pos`, sync) is SKP-15, next.
+- `packages/domain/catalogue.ts`: readiness order (missing barcode, sold by weight, variable
+  price, missing weight, till-only, category off, stale price), scanner status, GS1 check digits
+  (imports only), and the check-level floor.
+- Store · Catalogue: categories (list with readiness, custom create, rename/move/raise level,
+  per-branch switch), products (list with search/filter/cursor, extra checks, till-only, weight,
+  category), weights CSV import (202 + `pos.import_file`). Audit on every change (CT-09).
+- Shopper: `GET /v1/branches/{id}/catalogue` serves the stored gzip snapshot with a strong ETag;
+  `If-None-Match` or `sinceVersion` → 304 (SH-11). Snapshots are versioned per branch and only
+  rebuilt when content changes; `catalogue.rebuild_snapshot` is debounced 30 s per branch;
+  `catalogue.stale_price_check` every 15 min.
+- Seeded data: ~1,300 products per branch → ~48 KB gzip, built in 20–30 ms.
+- Platform: small multipart and CSV readers (no new dependency); query parameters typed as
+  numbers or booleans in the contract are converted from text before validation.
+
+#### Decisions to confirm (default if no answer by 2 Dec 2026)
+
+1. **Check-level floor (CT-03).** A product needs extra checks if it is marked extra checks or
+   comes from a _standard_ category whose level is extra (e.g. Alcoholic drinks). Moving such a
+   product out sets its own `extra_checks` flag, so the requirement travels with it; custom
+   categories do not pass "extra" on to ordinary products. Default: keep.
+2. **Check digits.** Readiness only needs a barcode in the stored format; GS1 check digits are
+   enforced on imported files. The mock fixture barcodes fail the check (noted 26 Nov) and stay
+   sellable. Default: keep.
+3. **Local data ages.** Seeded prices are older than 24 h after a day, so most products show "price
+   updating" until SKP-15's POS sync refreshes them (or the database is re-seeded).

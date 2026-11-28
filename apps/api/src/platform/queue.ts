@@ -45,11 +45,20 @@ export const JOBS = {
     deleteAfterSeconds: 3_600,
   },
   'invites.expire': { retryLimit: 3, expireInSeconds: 60, deleteAfterSeconds: 86_400 },
+  'catalogue.rebuild_snapshot': { retryLimit: 5, expireInSeconds: 60, deleteAfterSeconds: 86_400 },
+  'catalogue.stale_price_check': { retryLimit: 3, expireInSeconds: 60, deleteAfterSeconds: 86_400 },
+  'pos.import_file': {
+    retryLimit: 3,
+    expireInSeconds: 600,
+    retryDelay: 10,
+    deleteAfterSeconds: 604_800,
+  },
 } as const satisfies Record<string, JobDefinition>;
 
 /** Cron jobs (brief §8), evaluated in WAT. The worker registers them at start. */
 export const SCHEDULES: Partial<Record<JobName, string>> = {
   'invites.expire': '0 * * * *',
+  'catalogue.stale_price_check': '*/15 * * * *',
 };
 
 export type JobName = keyof typeof JOBS;
@@ -60,6 +69,9 @@ export interface JobPayloads {
   'notifications.send_email': { notificationId: string; sealed: string };
   'notifications.sms_delivery_check': { notificationId: string; sealed: string };
   'invites.expire': Record<string, never>;
+  'catalogue.rebuild_snapshot': { branchId: string };
+  'catalogue.stale_price_check': Record<string, never>;
+  'pos.import_file': { posFileId: string };
 }
 
 /** Cron jobs carry no requestId; the worker gives each run its own. */

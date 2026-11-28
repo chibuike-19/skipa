@@ -39,6 +39,22 @@ function jsonSchemaOf(content: unknown): ZodType | undefined {
   return schema instanceof z.ZodType ? schema : undefined;
 }
 
+/**
+ * Query strings are text; the contract types some parameters as numbers or booleans. Convert
+ * those before validating ("5" → 5, "true" → true), leaving anything else to fail validation.
+ */
+function fromQueryString(schema: ZodType): ZodType {
+  const inner = schema instanceof z.ZodOptional ? (schema.unwrap() as ZodType) : schema;
+  if (inner instanceof z.ZodNumber)
+    return z.preprocess(
+      (v) => (typeof v === 'string' && /^-?\d+(\.\d+)?$/.test(v) ? Number(v) : v),
+      schema,
+    );
+  if (inner instanceof z.ZodBoolean)
+    return z.preprocess((v) => (v === 'true' ? true : v === 'false' ? false : v), schema);
+  return schema;
+}
+
 /** Fastify schema for an operation: params, querystring, body and 2xx responses. */
 export function routeSchema(op: Operation) {
   const parameters = op.spec.parameters.filter(isParameter);
@@ -47,7 +63,10 @@ export function routeSchema(op: Operation) {
     if (list.length === 0) return undefined;
     return z.object(
       Object.fromEntries(
-        list.map((p) => [p.name, p.required === true ? p.schema : p.schema.optional()]),
+        list.map((p) => {
+          const schema = where === 'query' ? fromQueryString(p.schema) : p.schema;
+          return [p.name, p.required === true ? schema : schema.optional()];
+        }),
       ),
     );
   };
