@@ -284,6 +284,56 @@ export const en = {
     signInBody:
       'Enter the phone number you registered with. We’ll text you a code, and your receipts and stars come with you.',
   },
+  // SH-F11 first-time tours (D-22)
+  tour: {
+    copy: {
+      skip: 'Skip tour',
+      back: 'Back',
+      next: 'Next',
+      done: 'Done',
+      intro: 'Quick tour · 30 seconds',
+      counter: (step: number, total: number) => `${String(step)} of ${String(total)}`,
+    },
+    home: [
+      {
+        title: 'Welcome to Skipa',
+        body: 'Scan, pay on your phone and skip the queue at supermarkets near you. Want a quick look around?',
+        next: 'Show me',
+        alt: 'Not now',
+      },
+      {
+        title: 'Start at the store’s QR code',
+        body: 'Every Skipa store has a QR code by the entrance. Scan it here to open that store and start shopping.',
+      },
+      {
+        title: 'Find stores near you',
+        body: 'See which supermarkets use Skipa, how far they are and when they’re open.',
+      },
+      {
+        title: 'Help when you need it',
+        body: 'Ask a question any time. Messages to a store’s team, and their replies, all live here.',
+      },
+      {
+        title: 'Your receipts and stars',
+        body: 'Register to keep receipts from every store, earn stars and pick an avatar. Replay this tour from Profile → Help and app tour.',
+        next: 'Got it',
+      },
+    ],
+    replay: 'Help and app tour',
+  },
+  // SH-F09 add to home screen (D-15, SH-04)
+  install: {
+    title: 'Add Skipa to your home screen',
+    body: (store: string | null) =>
+      `One app for every Skipa store. Opens to Skipa home${store === null ? '' : `, with ${store} one tap away`}. No app store, about 1 MB.`,
+    iosSteps: [
+      { glyph: 'upload', before: 'Tap ', strong: 'Share', after: ' at the bottom of Safari' },
+      { glyph: 'plus', before: 'Choose ', strong: 'Add to Home Screen', after: '' },
+    ],
+    add: 'Add to home screen',
+    gotIt: 'Got it',
+    notNow: 'Not now',
+  },
   privacyNotice: {
     title: 'Privacy notice',
     version: '2026-11',

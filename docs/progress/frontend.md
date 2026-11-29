@@ -18,11 +18,25 @@ Budgets: entry JS 77 KB gz (≤ 170); first load upper bound 263 KB gz (< 500); 
 TTI 0.75 s, accessibility 1.0. Tests: shopper 128, analytics 30, mocks 28. NF-29 test: with Near
 me on, no request URL or body contains the position or a location key.
 
+### Done — F1 part 2: tours and install prompt (PR to `main`, after part 1)
+
+- `packages/ui` **Tour** (canvas Tour, D-22): spotlight on the real element, card with arrow,
+  counter, dots, Skip on every step but the last, Escape skips; Radix Dialog for focus. **Sheet**
+  takes custom art in place of its icon. Both in the gallery with screenshots in three brand modes.
+- **Skipa home tour** (SH-F11 home-0…4, SH-31): once per phone, "Not now" or Skip ends it, replay
+  from Profile → Help and app tour (starts at step 1). `PUT /v1/tours/skipa_home` and
+  `tour_started` / `tour_skipped` / `tour_completed` with the step reached.
+- **Install prompt** (SH-F09, SH-04, D-15): Android uses the browser's prompt (the
+  `beforeinstallprompt` event is kept from start-up); iPhone Safari shows the two Share-menu steps;
+  offered once per phone, only online, never when already installed. `useInstallOffer()` is what
+  the receipt calls when the visit completes (F3).
+
 ### Next
 
-- F1 part 2: tours (Skipa home welcome + 4, store first visit 4; replay from Profile) and the install
-  prompt (Android and iPhone steps). The install prompt is "offered once, after a completed visit"
-  (canvas F09), so it is built now and wired to the receipt's exited state in F3.
+- The **first-store-visit tour** (SH-F11 store-1…4) spotlights the scanner, running total, Pay and
+  Need help, so it ships with the scanner in F2 on the same Tour component.
+- Wire the install offer to the receipt's Exited state in F3 (canvas F09: "after a completed
+  visit, never during payment").
 - F2: scanner, catalogue in Dexie, cart. The intro's and store page's "You can scan" categories
   come with the cached catalogue.
 

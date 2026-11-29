@@ -7,6 +7,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 
 import { createQueryClient } from './api.ts';
+import { listenForInstall } from './lib/install.ts';
 import { createAppRouter } from './router.tsx';
 import { SessionProvider } from './session.tsx';
 
@@ -19,6 +20,9 @@ startMonitoring({
   release: import.meta.env.VITE_RELEASE,
   environment: import.meta.env.MODE,
 });
+
+// Chrome offers installation early; keep the event for the prompt after a visit (SH-04).
+listenForInstall();
 
 async function boot(): Promise<void> {
   // Mocks only in development builds with VITE_USE_MOCKS=true; the import is compiled out otherwise.
