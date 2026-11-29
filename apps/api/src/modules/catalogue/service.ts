@@ -878,6 +878,37 @@ export class CatalogueService {
     });
   }
 
+  /** The version a phone should hold after check-in; builds the first snapshot if needed. */
+  async currentVersion(branchId: string): Promise<number> {
+    const latest = await this.deps.db.withPlatformTx((tx) => repo.latestSnapshot(tx, branchId));
+    if (latest) return latest.version;
+    return (await this.rebuildSnapshot(branchId)).version;
+  }
+
+  /**
+   * Live prices and scanner status for products in a cart (SH-14–16). The phone priced the cart
+   * from its snapshot; this is the server's word. Products the branch does not sell are absent.
+   */
+  async quote(branchId: string, productIds: readonly string[]) {
+    const now = this.now();
+    return this.deps.db.withPlatformTx(async (tx) => {
+      const staleHours = await repo.staleHours(tx, branchId);
+      const rows = await repo.quoteRows(tx, branchId, productIds);
+      return rows.map((p) => ({
+        productId: p.id,
+        name: p.name,
+        priceKobo: p.priceKobo,
+        status: catalogueStatus(
+          readiness({
+            ...p,
+            categoryActive: p.categoryId !== null && p.categoryActive,
+            priceStale: isPriceStale(p.priceSyncedAt, staleHours, now),
+          }),
+        ),
+      }));
+    });
+  }
+
   /** GET /v1/branches/{id}/catalogue: 304 when the phone already has this version (SH-11). */
   async catalogue(
     branchId: string,

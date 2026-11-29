@@ -54,6 +54,7 @@ export const JOBS = {
     deleteAfterSeconds: 604_800,
   },
   // A failed pull is recorded and the next 5-minute run tries again (AD §6.7), so no retries.
+  'sessions.timeout': { retryLimit: 3, expireInSeconds: 60, deleteAfterSeconds: 3_600 },
   'pos.pull_catalogue': { retryLimit: 0, expireInSeconds: 240, deleteAfterSeconds: 86_400 },
 } as const satisfies Record<string, JobDefinition>;
 
@@ -62,6 +63,7 @@ export const SCHEDULES: Partial<Record<JobName, string>> = {
   'invites.expire': '0 * * * *',
   'catalogue.stale_price_check': '*/15 * * * *',
   'pos.pull_catalogue': '*/5 * * * *',
+  'sessions.timeout': '* * * * *',
 };
 
 export type JobName = keyof typeof JOBS;
@@ -77,6 +79,7 @@ export interface JobPayloads {
   'pos.import_file': { posFileId: string };
   /** Without an organisation (the cron run): one pull job per API-mode organisation. */
   'pos.pull_catalogue': { organisationId?: string };
+  'sessions.timeout': Record<string, never>;
 }
 
 /** Cron jobs carry no requestId; the worker gives each run its own. */

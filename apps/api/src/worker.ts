@@ -81,6 +81,9 @@ const handlers: JobHandlers = {
   'pos.import_file': async (job) => {
     await modules.pos.processFile(job.data.posFileId);
   },
+  'sessions.timeout': async () => {
+    await modules.shopping.timeOutIdleSessions();
+  },
   'pos.pull_catalogue': async (job) => {
     if (job.data.organisationId === undefined) await modules.pos.schedulePulls();
     else await modules.pos.pullCatalogue(job.data.organisationId);

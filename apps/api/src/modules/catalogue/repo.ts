@@ -1,6 +1,19 @@
 // Only this file touches the catalogue tables (categories, products, branch prices, snapshots)
 // and pos_files rows for catalogue imports.
-import { and, asc, desc, eq, gt, ilike, inArray, isNotNull, like, or, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gt,
+  ilike,
+  inArray,
+  isNotNull,
+  like,
+  or,
+  sql,
+  type SQL,
+} from 'drizzle-orm';
 
 import {
   auditLogInAudit,
@@ -376,6 +389,19 @@ export async function staleHours(tx: Tx, branchId: string): Promise<number> {
 
 /** What a branch sells: products with a barcode, a category and a price at the branch. */
 export async function snapshotRows(tx: Tx, branchId: string) {
+  return branchProductRows(tx, branchId, [
+    isNotNull(products.barcode),
+    isNotNull(products.categoryId),
+  ]);
+}
+
+/** Named products as the branch prices them (cart quotes); missing ones are simply absent. */
+export async function quoteRows(tx: Tx, branchId: string, productIds: readonly string[]) {
+  if (productIds.length === 0) return [];
+  return branchProductRows(tx, branchId, [inArray(products.id, [...productIds])]);
+}
+
+function branchProductRows(tx: Tx, branchId: string, filters: SQL[]) {
   return tx
     .select({
       id: products.id,
@@ -399,14 +425,7 @@ export async function snapshotRows(tx: Tx, branchId: string) {
         eq(branchCategories.categoryId, products.categoryId),
       ),
     )
-    .where(
-      and(
-        eq(branchProducts.branchId, branchId),
-        eq(products.deletedInPos, false),
-        isNotNull(products.barcode),
-        isNotNull(products.categoryId),
-      ),
-    )
+    .where(and(eq(branchProducts.branchId, branchId), eq(products.deletedInPos, false), ...filters))
     .orderBy(asc(products.id));
 }
 

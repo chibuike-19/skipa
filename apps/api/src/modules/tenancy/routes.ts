@@ -3,7 +3,7 @@
 import type { SettingValues } from '@skipa/domain/settings';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
-import { requireSession, requireStaff } from '../../platform/auth.ts';
+import { requireDevice, requireSession, requireStaff } from '../../platform/auth.ts';
 import { AppError } from '../../platform/errors.ts';
 import { addRoute } from '../../platform/route.ts';
 import type { TenancyService } from './service.ts';
@@ -22,6 +22,16 @@ export function tenancyRoutes(tenancy: TenancyService) {
     const idempotent = {
       idempotency: { subject: (r: FastifyRequest) => `user:${r.auth.user?.id ?? 'none'}` },
     };
+
+    // ---- discovery (SH-26): any device ----------------------------------------------------------
+    addRoute(app, 'searchStores', { preHandler: requireDevice() }, (request) => {
+      const { q, limit } = request.query as { q?: string; limit?: number };
+      return tenancy.searchStores(q, limit);
+    });
+
+    addRoute(app, 'getBranchPublic', { preHandler: requireDevice() }, (request) =>
+      tenancy.discoverBranch(branchParam(request)),
+    );
 
     addRoute(app, 'getBranchSettings', { preHandler: guard }, (request) =>
       tenancy.settings(context(request).actor, branchParam(request)),

@@ -393,3 +393,55 @@ rebase the next branch onto `main` and retarget it:
    branch. API-mode stores cannot upload product files.
 5. **No history for the seeded prices.** The first pull writes history only for prices that
    change; seeded prices have no history row.
+
+### SKP-13 shopping (29 Nov, later)
+
+- On `feat/SKP-13-shopping`, branched from SKP-15 (#26, which includes #25) and targeting `main`;
+  the PR carries both earlier commits until they merge.
+- Discovery (tenancy module): `GET /v1/stores` searches store name, branch name, area and city
+  (text, not wildcards; limit 1–50, default 20) over trading branches, with today's WAT opening
+  hours and "open now" (`openingToday` in `packages/domain/time.ts`) and Skipa on/off.
+  `GET /v1/branches/{id}` shows the store page for live or paused branches of pilot, live or paused
+  organisations; others are 404.
+- New module `shopping`:
+  - `POST /v1/check-ins` (SH-01, SH-02): entrance QR → session at that branch with store page,
+    limits, payment channels, exit window, timeout and catalogue version (the first snapshot is
+    built if missing). Scanning the same store again resumes the session; checking in elsewhere ends
+    an unpaid session there (`left`). A switched-off branch gets an ended session
+    (`switched_off`) so the visit is counted. Unknown or retired codes → `SYS-400` `unknown_code`.
+    `session_started` analytics with `new_device`.
+  - `PUT /v1/sessions/{id}/cart` (SH-14–16): server quote from live prices; duplicate lines
+    merged; price changes against `expectedUnitPriceKobo`; blocked products with the reason
+    (till-only, category off, price updating, not ready or unknown); `limitExceeded` against the
+    branch's limits (the order endpoint in M2 enforces CART-004). Ended session → `CART-001`;
+    branch switched off → the session ends and `CART-002`.
+  - `POST /v1/sessions/{id}/unknown-barcodes` (SH-12, SH-13): stored once per `clientEventId`,
+    accepted after the session ended (offline queues), future phone times clamped to now.
+  - `POST /v1/sessions/{id}/end` (SH-03): idempotent; a session at checkout is left to the payment.
+  - `sessions.timeout` every minute: idle past the branch's `session_timeout_minutes` → `ended`, or
+    `abandoned` when the cart had items (`end_reason = timeout`).
+- New module `tours`: `PUT /v1/tours/{tourKey}`. Shopper tours (`skipa_home`, `store_first_visit`)
+  are saved on the device, staff tours (`dashboard`, `exit_first_shift`) on the user; another
+  app's tour → 404.
+- Local smoke (seed): Lekki check-in 23 ms (catalogue v2), quote of the three fixture products
+  15 ms with Malt available, Stout category off, oil till-only, as in the frontend fixtures.
+- Tests: 15 shopping/discovery/tour integration tests and 2 domain tests; 235 integration tests
+  pass.
+
+#### Not in SKP-13
+
+- `payments_unavailable` (NF-05 breaker) at check-in and on the store page: M2.
+- Pushing `branch.status` and `catalogue.updated` to `session:<id>` over SSE: next, with the
+  realtime channel for shoppers.
+- Recording visited stores for registered shoppers (`pii.visited_stores`, SH-30) needs an
+  identity-module method; it comes with `GET /v1/me/visited-stores`.
+
+#### Choices made (tell me if any should change)
+
+1. **Shopping needs the device token.** Every shopping call needs `X-Skipa-Device`, signed in or
+   not; a signed-in shopper is attached to the session. A session can be used from its own device
+   or by the shopper attached to it; anyone else gets 404.
+2. **Switched-off check-in** still returns a session ID (the contract requires one), already ended.
+3. **Unknown barcodes** must be 4–20 digits.
+4. **Shopper tours are per device**, also for signed-in shoppers (tour_progress only has device and
+   user subjects).
