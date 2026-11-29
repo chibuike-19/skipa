@@ -8,6 +8,7 @@ export {
 } from './BrandScope.tsx';
 export {
   Avatar,
+  avatarBackdrop,
   AVATARS,
   Mark,
   Wordmark,

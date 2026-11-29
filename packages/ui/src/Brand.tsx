@@ -1,6 +1,6 @@
 // Wordmark, Mark (hop spark) and Avatar (canvas Brand-Logo, Wordmark, Spark, Avatar).
 // Logo colours default to Skipa's fixed tokens, so the logo never takes a store's colours.
-import { AVATAR_ART } from './art/avatars.tsx';
+import { AVATAR_ART, AVATAR_BACKDROP } from './art/avatars.tsx';
 import { SPARK, WORDMARK_HOP, WORDMARK_PATHS } from './art/wordmark.ts';
 import { cx } from './cx.ts';
 
@@ -92,6 +92,11 @@ export const AVATARS = {
 
 /** The contract's ShopperProfile.avatar values. */
 export type AvatarId = keyof typeof AVATARS;
+
+/** The avatar picker's backdrop colour for each avatar (canvas SH-F10 10.7). */
+export function avatarBackdrop(avatar: AvatarId): string {
+  return AVATAR_BACKDROP[AVATARS[avatar].art];
+}
 
 export interface AvatarProps {
   avatar: AvatarId;
