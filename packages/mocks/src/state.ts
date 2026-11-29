@@ -5,7 +5,7 @@ import { addKobo, kobo, multiplyKobo } from '@skipa/domain/money';
 
 import { resetIdempotency } from './http.ts';
 import { getScenario } from './scenarios.ts';
-import { branchById, fixtures, type Surface } from './seed.ts';
+import { branchById, fixtures, SHOPPER, type Surface } from './seed.ts';
 
 type Nullable<T, K extends keyof T> = Omit<T, K> & { [P in K]: string | null };
 type Order = Nullable<
@@ -19,6 +19,29 @@ type Receipt = Omit<typeof fixtures.receipt, 'exit'> & {
   exit: Nullable<typeof fixtures.receipt.exit, 'usedAt'>;
 };
 type OrderItem = (typeof fixtures.orderPending.items)[number];
+
+type Shopper = {
+  id: string;
+  name: string;
+  phoneMasked: string;
+  email: string | null;
+  avatar: 'tomi' | 'mimi' | 'ata' | 'lubo' | 'sardi';
+  emailReceipts: boolean;
+  starsTotal: number;
+  marketingConsent: boolean;
+};
+
+export type OtpPurpose = 'shopper_register' | 'shopper_sign_in' | 'staff_sign_in' | 'admin_sign_in';
+
+interface Challenge {
+  surface: Surface;
+  destination: string;
+  purpose: OtpPurpose;
+  failures: number;
+}
+
+/** Wrong codes allowed per challenge before AUTH-004 (contract: 5 attempts per challenge). */
+export const MAX_CODE_ATTEMPTS = 5;
 
 export const PAYMENT_SETTLE_MS = 4_000;
 export const PENDING_TOO_LONG_MS = 120_000;
@@ -37,8 +60,12 @@ type Listener = (event: RealtimeMessage) => void;
 interface State {
   orders: Map<string, Order>;
   receipts: Map<string, Receipt>;
-  challenges: Map<string, { surface: Surface; destination: string }>;
+  challenges: Map<string, Challenge>;
   signedIn: Set<Surface>;
+  /** Registration tokens from verifyOtp(shopper_register) → the phone they verified. */
+  registrations: Map<string, string>;
+  /** The signed-in shopper (registration or sign-in), changed by updateMe. */
+  shopper: Shopper;
   orderSeq: number;
   listeners: Set<Listener>;
   timers: Set<ReturnType<typeof setTimeout>>;
@@ -49,6 +76,8 @@ const state: State = {
   receipts: new Map(),
   challenges: new Map(),
   signedIn: new Set(),
+  registrations: new Map(),
+  shopper: { ...SHOPPER },
   orderSeq: 4815,
   listeners: new Set(),
   timers: new Set(),
@@ -63,6 +92,8 @@ export function resetState(): void {
   ]);
   state.challenges.clear();
   state.signedIn.clear();
+  state.registrations.clear();
+  state.shopper = { ...SHOPPER };
   state.orderSeq = 4815;
   resetIdempotency();
 }
@@ -89,12 +120,51 @@ export function publish(channel: string, type: string, data: Record<string, unkn
 // ---------- sign-in ----------
 
 export const auth = {
-  startChallenge(surface: Surface, destination: string): string {
+  startChallenge(surface: Surface, destination: string, purpose: OtpPurpose): string {
     const id = crypto.randomUUID();
-    state.challenges.set(id, { surface, destination });
+    state.challenges.set(id, { surface, destination, purpose, failures: 0 });
     return id;
   },
   challenge: (id: string) => state.challenges.get(id),
+  /** Counts a wrong code; true once the challenge is locked (AUTH-004). */
+  failAttempt(id: string): boolean {
+    const c = state.challenges.get(id);
+    if (c === undefined) return false;
+    c.failures += 1;
+    return c.failures >= MAX_CODE_ATTEMPTS;
+  },
+  isLocked: (id: string) => (state.challenges.get(id)?.failures ?? 0) >= MAX_CODE_ATTEMPTS,
+  startRegistration(phone: string): string {
+    const token = `reg.${crypto.randomUUID()}`;
+    state.registrations.set(token, phone);
+    return token;
+  },
+  /** Completes registration: the phone becomes a signed-in shopper with these details. */
+  completeRegistration(
+    token: string,
+    details: { name: string; email?: string; emailReceipts?: boolean; marketingConsent: boolean },
+  ): boolean {
+    const phone = state.registrations.get(token);
+    if (phone === undefined) return false;
+    state.registrations.delete(token);
+    state.shopper = {
+      ...SHOPPER,
+      name: details.name,
+      phoneMasked: `+234 *** *** ${phone.slice(-4)}`,
+      email: details.email ?? null,
+      emailReceipts: details.emailReceipts ?? details.email !== undefined,
+      marketingConsent: details.marketingConsent,
+      avatar: 'tomi',
+      starsTotal: 2,
+    };
+    state.signedIn.add('shopper');
+    return true;
+  },
+  shopper: (): Shopper => state.shopper,
+  updateShopper(patch: Partial<Shopper>): Shopper {
+    state.shopper = { ...state.shopper, ...patch };
+    return state.shopper;
+  },
   signIn: (surface: Surface) => state.signedIn.add(surface),
   signOut: (surface: Surface) => state.signedIn.delete(surface),
   isSignedIn: (surface: Surface) => state.signedIn.has(surface),
@@ -218,4 +288,20 @@ function issueReceipt(order: Order, at: Date): Receipt {
 
 export function getReceipt(id: string): Receipt | undefined {
   return state.receipts.get(id);
+}
+
+/** Receipts issued in this tab (paid orders), as ReceiptListItem rows. */
+export function issuedReceipts() {
+  return [...state.receipts.values()]
+    .filter((r) => r.id !== fixtures.receipt.id)
+    .map((r) => ({
+      id: r.id,
+      receiptNumber: r.receiptNumber,
+      storeName: r.store.displayName,
+      branchName: r.branchName,
+      issuedAt: r.issuedAt,
+      totalKobo: r.totalKobo,
+      status: 'paid',
+      itemCount: r.itemCount,
+    }));
 }

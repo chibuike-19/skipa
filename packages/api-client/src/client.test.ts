@@ -99,7 +99,7 @@ describe('client', () => {
   });
 
   it('maps unknown codes (e.g. MOCK-501) to SYS-500 but keeps the raw code', async () => {
-    const error = await unwrap(api.GET('/v1/me/stars')).catch((e: unknown) => e as ApiError);
+    const error = await unwrap(api.GET('/v1/auth/sessions')).catch((e: unknown) => e as ApiError);
     expect(error).toMatchObject({ status: 501, code: 'SYS-500', rawCode: 'MOCK-501' });
   });
 

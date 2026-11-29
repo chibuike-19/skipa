@@ -9,50 +9,330 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as IndexRouteImport } from './routes/index'
+import { Route as TabsRouteImport } from './routes/_tabs'
+import { Route as RegisterRouteImport } from './routes/register'
+import { Route as ScanStoreRouteImport } from './routes/scan-store'
+import { Route as SignInRouteImport } from './routes/sign-in'
+import { Route as TabsIndexRouteImport } from './routes/_tabs/index'
+import { Route as TabsProfileRouteImport } from './routes/_tabs/profile'
+import { Route as TabsStoresRouteImport } from './routes/_tabs/stores'
+import { Route as TabsSupportRouteImport } from './routes/_tabs/support'
+import { Route as ProfileAvatarRouteImport } from './routes/profile.avatar'
+import { Route as ProfileReceiptsRouteImport } from './routes/profile.receipts'
+import { Route as QQrCodeRouteImport } from './routes/q.$qrCode'
+import { Route as StoresBranchIdRouteImport } from './routes/stores.$branchId'
+import { Route as SSessionIdScanRouteImport } from './routes/s.$sessionId.scan'
+import { Route as SSessionIdWelcomeRouteImport } from './routes/s.$sessionId.welcome'
 
-const IndexRoute = IndexRouteImport.update({
+const TabsRoute = TabsRouteImport.update({
+  id: '/_tabs',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RegisterRoute = RegisterRouteImport.update({
+  id: '/register',
+  path: '/register',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ScanStoreRoute = ScanStoreRouteImport.update({
+  id: '/scan-store',
+  path: '/scan-store',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SignInRoute = SignInRouteImport.update({
+  id: '/sign-in',
+  path: '/sign-in',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TabsIndexRoute = TabsIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => TabsRoute,
+} as any)
+const TabsProfileRoute = TabsProfileRouteImport.update({
+  id: '/profile',
+  path: '/profile',
+  getParentRoute: () => TabsRoute,
+} as any)
+const TabsStoresRoute = TabsStoresRouteImport.update({
+  id: '/stores',
+  path: '/stores',
+  getParentRoute: () => TabsRoute,
+} as any)
+const TabsSupportRoute = TabsSupportRouteImport.update({
+  id: '/support',
+  path: '/support',
+  getParentRoute: () => TabsRoute,
+} as any)
+const ProfileAvatarRoute = ProfileAvatarRouteImport.update({
+  id: '/profile/avatar',
+  path: '/profile/avatar',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProfileReceiptsRoute = ProfileReceiptsRouteImport.update({
+  id: '/profile/receipts',
+  path: '/profile/receipts',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const QQrCodeRoute = QQrCodeRouteImport.update({
+  id: '/q/$qrCode',
+  path: '/q/$qrCode',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const StoresBranchIdRoute = StoresBranchIdRouteImport.update({
+  id: '/stores/$branchId',
+  path: '/stores/$branchId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SSessionIdScanRoute = SSessionIdScanRouteImport.update({
+  id: '/s/$sessionId/scan',
+  path: '/s/$sessionId/scan',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SSessionIdWelcomeRoute = SSessionIdWelcomeRouteImport.update({
+  id: '/s/$sessionId/welcome',
+  path: '/s/$sessionId/welcome',
   getParentRoute: () => rootRouteImport,
 } as any)
 
 export interface FileRoutesByFullPath {
-  '/': typeof IndexRoute
+  '/': typeof TabsIndexRoute
+  '/register': typeof RegisterRoute
+  '/scan-store': typeof ScanStoreRoute
+  '/sign-in': typeof SignInRoute
+  '/profile': typeof TabsProfileRoute
+  '/stores': typeof TabsStoresRoute
+  '/support': typeof TabsSupportRoute
+  '/profile/avatar': typeof ProfileAvatarRoute
+  '/profile/receipts': typeof ProfileReceiptsRoute
+  '/q/$qrCode': typeof QQrCodeRoute
+  '/stores/$branchId': typeof StoresBranchIdRoute
+  '/s/$sessionId/scan': typeof SSessionIdScanRoute
+  '/s/$sessionId/welcome': typeof SSessionIdWelcomeRoute
 }
 export interface FileRoutesByTo {
-  '/': typeof IndexRoute
+  '/register': typeof RegisterRoute
+  '/scan-store': typeof ScanStoreRoute
+  '/sign-in': typeof SignInRoute
+  '/profile': typeof TabsProfileRoute
+  '/stores': typeof TabsStoresRoute
+  '/support': typeof TabsSupportRoute
+  '/profile/avatar': typeof ProfileAvatarRoute
+  '/profile/receipts': typeof ProfileReceiptsRoute
+  '/q/$qrCode': typeof QQrCodeRoute
+  '/stores/$branchId': typeof StoresBranchIdRoute
+  '/': typeof TabsIndexRoute
+  '/s/$sessionId/scan': typeof SSessionIdScanRoute
+  '/s/$sessionId/welcome': typeof SSessionIdWelcomeRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
-  '/': typeof IndexRoute
+  '/_tabs': typeof TabsRouteWithChildren
+  '/register': typeof RegisterRoute
+  '/scan-store': typeof ScanStoreRoute
+  '/sign-in': typeof SignInRoute
+  '/_tabs/profile': typeof TabsProfileRoute
+  '/_tabs/stores': typeof TabsStoresRoute
+  '/_tabs/support': typeof TabsSupportRoute
+  '/profile/avatar': typeof ProfileAvatarRoute
+  '/profile/receipts': typeof ProfileReceiptsRoute
+  '/q/$qrCode': typeof QQrCodeRoute
+  '/stores/$branchId': typeof StoresBranchIdRoute
+  '/_tabs/': typeof TabsIndexRoute
+  '/s/$sessionId/scan': typeof SSessionIdScanRoute
+  '/s/$sessionId/welcome': typeof SSessionIdWelcomeRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    | '/'
+    | '/register'
+    | '/scan-store'
+    | '/sign-in'
+    | '/profile'
+    | '/stores'
+    | '/support'
+    | '/profile/avatar'
+    | '/profile/receipts'
+    | '/q/$qrCode'
+    | '/stores/$branchId'
+    | '/s/$sessionId/scan'
+    | '/s/$sessionId/welcome'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to:
+    | '/register'
+    | '/scan-store'
+    | '/sign-in'
+    | '/profile'
+    | '/stores'
+    | '/support'
+    | '/profile/avatar'
+    | '/profile/receipts'
+    | '/q/$qrCode'
+    | '/stores/$branchId'
+    | '/'
+    | '/s/$sessionId/scan'
+    | '/s/$sessionId/welcome'
+  id:
+    | '__root__'
+    | '/_tabs'
+    | '/register'
+    | '/scan-store'
+    | '/sign-in'
+    | '/_tabs/profile'
+    | '/_tabs/stores'
+    | '/_tabs/support'
+    | '/profile/avatar'
+    | '/profile/receipts'
+    | '/q/$qrCode'
+    | '/stores/$branchId'
+    | '/_tabs/'
+    | '/s/$sessionId/scan'
+    | '/s/$sessionId/welcome'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
-  IndexRoute: typeof IndexRoute
+  TabsRoute: typeof TabsRouteWithChildren
+  RegisterRoute: typeof RegisterRoute
+  ScanStoreRoute: typeof ScanStoreRoute
+  SignInRoute: typeof SignInRoute
+  ProfileAvatarRoute: typeof ProfileAvatarRoute
+  ProfileReceiptsRoute: typeof ProfileReceiptsRoute
+  QQrCodeRoute: typeof QQrCodeRoute
+  StoresBranchIdRoute: typeof StoresBranchIdRoute
+  SSessionIdScanRoute: typeof SSessionIdScanRoute
+  SSessionIdWelcomeRoute: typeof SSessionIdWelcomeRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/': {
-      id: '/'
+    '/_tabs': {
+      id: '/_tabs'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof TabsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/register': {
+      id: '/register'
+      path: '/register'
+      fullPath: '/register'
+      preLoaderRoute: typeof RegisterRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/scan-store': {
+      id: '/scan-store'
+      path: '/scan-store'
+      fullPath: '/scan-store'
+      preLoaderRoute: typeof ScanStoreRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sign-in': {
+      id: '/sign-in'
+      path: '/sign-in'
+      fullPath: '/sign-in'
+      preLoaderRoute: typeof SignInRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_tabs/': {
+      id: '/_tabs/'
       path: '/'
       fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
+      preLoaderRoute: typeof TabsIndexRouteImport
+      parentRoute: typeof TabsRoute
+    }
+    '/_tabs/profile': {
+      id: '/_tabs/profile'
+      path: '/profile'
+      fullPath: '/profile'
+      preLoaderRoute: typeof TabsProfileRouteImport
+      parentRoute: typeof TabsRoute
+    }
+    '/_tabs/stores': {
+      id: '/_tabs/stores'
+      path: '/stores'
+      fullPath: '/stores'
+      preLoaderRoute: typeof TabsStoresRouteImport
+      parentRoute: typeof TabsRoute
+    }
+    '/_tabs/support': {
+      id: '/_tabs/support'
+      path: '/support'
+      fullPath: '/support'
+      preLoaderRoute: typeof TabsSupportRouteImport
+      parentRoute: typeof TabsRoute
+    }
+    '/profile/avatar': {
+      id: '/profile/avatar'
+      path: '/profile/avatar'
+      fullPath: '/profile/avatar'
+      preLoaderRoute: typeof ProfileAvatarRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/profile/receipts': {
+      id: '/profile/receipts'
+      path: '/profile/receipts'
+      fullPath: '/profile/receipts'
+      preLoaderRoute: typeof ProfileReceiptsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/q/$qrCode': {
+      id: '/q/$qrCode'
+      path: '/q/$qrCode'
+      fullPath: '/q/$qrCode'
+      preLoaderRoute: typeof QQrCodeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/stores/$branchId': {
+      id: '/stores/$branchId'
+      path: '/stores/$branchId'
+      fullPath: '/stores/$branchId'
+      preLoaderRoute: typeof StoresBranchIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/s/$sessionId/scan': {
+      id: '/s/$sessionId/scan'
+      path: '/s/$sessionId/scan'
+      fullPath: '/s/$sessionId/scan'
+      preLoaderRoute: typeof SSessionIdScanRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/s/$sessionId/welcome': {
+      id: '/s/$sessionId/welcome'
+      path: '/s/$sessionId/welcome'
+      fullPath: '/s/$sessionId/welcome'
+      preLoaderRoute: typeof SSessionIdWelcomeRouteImport
       parentRoute: typeof rootRouteImport
     }
   }
 }
 
+interface TabsRouteChildren {
+  TabsProfileRoute: typeof TabsProfileRoute
+  TabsStoresRoute: typeof TabsStoresRoute
+  TabsSupportRoute: typeof TabsSupportRoute
+  TabsIndexRoute: typeof TabsIndexRoute
+}
+
+const TabsRouteChildren: TabsRouteChildren = {
+  TabsProfileRoute: TabsProfileRoute,
+  TabsStoresRoute: TabsStoresRoute,
+  TabsSupportRoute: TabsSupportRoute,
+  TabsIndexRoute: TabsIndexRoute,
+}
+
+const TabsRouteWithChildren = TabsRoute._addFileChildren(TabsRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
-  IndexRoute: IndexRoute,
+  TabsRoute: TabsRouteWithChildren,
+  RegisterRoute: RegisterRoute,
+  ScanStoreRoute: ScanStoreRoute,
+  SignInRoute: SignInRoute,
+  ProfileAvatarRoute: ProfileAvatarRoute,
+  ProfileReceiptsRoute: ProfileReceiptsRoute,
+  QQrCodeRoute: QQrCodeRoute,
+  StoresBranchIdRoute: StoresBranchIdRoute,
+  SSessionIdScanRoute: SSessionIdScanRoute,
+  SSessionIdWelcomeRoute: SSessionIdWelcomeRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

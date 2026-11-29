@@ -651,3 +651,12 @@ export const AVATAR_ART: Record<'tomato' | 'carton' | 'pepper' | 'onion' | 'tin'
     </>
   ),
 };
+
+/** Backdrop behind the large avatar preview on the avatar picker (canvas SH-F10 10.7). */
+export const AVATAR_BACKDROP: Record<'tomato' | 'carton' | 'pepper' | 'onion' | 'tin', string> = {
+  tomato: '#7CC6B4',
+  carton: '#F2C14E',
+  pepper: '#B7A6E6',
+  onion: '#F08A5D',
+  tin: '#8FC3EE',
+};

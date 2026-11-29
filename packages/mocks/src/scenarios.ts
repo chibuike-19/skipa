@@ -117,8 +117,8 @@ export const SCENARIOS = {
   },
   'empty-states': {
     milestone: 'F1',
-    built: false,
-    about: 'Every list empty (list handlers arrive with their screens)',
+    built: true,
+    about: 'Every list empty: store search, receipts, visited stores, Support conversations',
   },
   'server-error': {
     milestone: 'F0',

@@ -4,8 +4,11 @@
   "private": true,
   "type": "module",
   "sideEffects": false,
-  "description": "Client observability: personal-data scrubbing and GlitchTip (Sentry SDK) setup through the API tunnel. track() and the outbox arrive with contracts/events.ts (backend M1).",
+  "description": "Client analytics and observability: the tracking plan, track() with batching and an outbox on the phone, personal-data scrubbing, and GlitchTip (Sentry SDK) through the API tunnel.",
   "exports": {
+    "./plan": "./src/plan.ts",
+    "./track": "./src/track.ts",
+    "./outbox-dexie": "./src/outbox-dexie.ts",
     "./scrub": "./src/scrub.ts",
     "./monitoring": "./src/monitoring.ts"
   },
@@ -14,11 +17,14 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@sentry/react": "11.17.0"
+    "@sentry/react": "11.17.0",
+    "dexie": "4.4.7"
   },
   "devDependencies": {
     "@skipa/config": "workspace:*",
     "@types/node": "24.19.2",
+    "fake-indexeddb": "6.2.8",
+    "happy-dom": "21.0.4",
     "typescript": "7.0.2",
     "vitest": "5.1.1"
   }
