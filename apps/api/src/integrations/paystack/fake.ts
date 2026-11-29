@@ -1,6 +1,6 @@
 // An in-memory Paystack for local development and tests (no keys there). Transactions stay
 // `ongoing` until a test settles them; tests can also make initialise or verify fail.
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
 
 import { ProviderError } from '../http.ts';
 import type {
@@ -31,7 +31,8 @@ export class FakePaystack implements PaystackApi {
   readonly transactions = new Map<string, FakeTransaction>();
   /** Every initialise request in order, including the ones that failed. */
   readonly initializeCalls: InitializeRequest[] = [];
-  private nextId = 4_000_000_000;
+  // Random start: test files share one database, and transaction ids are unique there.
+  private nextId = 4_000_000_000 + randomInt(0, 1_000_000) * 1_000;
   private failInitialize: ProviderError | undefined;
   private failVerify: ProviderError | undefined;
 

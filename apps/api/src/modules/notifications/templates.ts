@@ -80,6 +80,26 @@ export const BUILT_IN_TEMPLATES = [
       'Skipa',
     ].join('\n'),
   ),
+  // SH-21: app + email, never SMS. Prices and items are filled in by the receipts module.
+  t(
+    'receipt',
+    'email',
+    'Your receipt from {{storeName}} · {{receiptNumber}}',
+    [
+      'Thank you for shopping at {{storeName}}, {{branchName}}.',
+      '',
+      'Receipt {{receiptNumber}} · {{issuedAt}} (WAT)',
+      '',
+      '{{lines}}',
+      '',
+      'Total: {{total}}',
+      'Paid by {{paymentMethod}}',
+      '',
+      'Your receipt and exit code: {{link}}',
+      '',
+      'Skipa',
+    ].join('\n'),
+  ),
 ] as const satisfies readonly Template[];
 
 export type TemplateKey = (typeof BUILT_IN_TEMPLATES)[number]['key'];

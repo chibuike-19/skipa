@@ -65,6 +65,14 @@ export async function insertSession(
   });
 }
 
+export async function sessionById(tx: Tx, id: string) {
+  const [row] = await tx
+    .select(sessionColumns)
+    .from(shoppingSessions)
+    .where(eq(shoppingSessions.id, id));
+  return row;
+}
+
 export async function lockSession(tx: Tx, id: string) {
   const [row] = await tx
     .select(sessionColumns)

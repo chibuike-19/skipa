@@ -1,9 +1,18 @@
 // Receipts (SH-18–24, PY-06). A receipt is issued in the same transaction that marks the order
-// Paid, never otherwise: no verified payment, no receipt (PY-02). It carries the exit token's id
-// (the signed QR is built from it on read, SKP-18) and the evidence a chargeback needs.
+// Paid, never otherwise: no verified payment, no receipt (PY-02). The exit QR is a signed token
+// built on read from the receipt's exit token id while the receipt is still valid (NF-10).
 import { randomUUID } from 'node:crypto';
 
+import { formatNaira, kobo } from '@skipa/domain/money';
+import { formatWatDate, formatWatTime } from '@skipa/domain/time';
+
+import type { IdentityService } from '../identity/service.ts';
+import type { NotificationsService } from '../notifications/service.ts';
+import type { TenancyService } from '../tenancy/service.ts';
+import { maskEmail } from '../../platform/crypto.ts';
 import type { Database, Tx } from '../../platform/db.ts';
+import { AppError } from '../../platform/errors.ts';
+import { branchShort, type ExitTokens } from '../../platform/exit-tokens.ts';
 import { uuidv7 } from '../../platform/ids.ts';
 import * as repo from './repo.ts';
 
@@ -18,12 +27,64 @@ export interface DisputeEvidence {
   items: { name: string; quantity: number; unitPriceKobo: number; lineTotalKobo: number }[];
 }
 
-export class ReceiptsService {
-  private readonly db: Database;
+export interface ReceiptsDeps {
+  db: Database;
+  tenancy: TenancyService;
+  identity: IdentityService;
+  notifications: NotificationsService;
+  exitTokens: ExitTokens;
+  shopperAppUrl: string;
+  now?: () => Date;
+}
 
-  constructor(deps: { db: Database }) {
-    this.db = deps.db;
+export interface Caller {
+  deviceId?: string | undefined;
+  shopperId?: string | undefined;
+}
+
+const METHOD_LABEL: Record<string, string> = {
+  card: 'Card',
+  bank_transfer: 'Bank transfer',
+  ussd: 'USSD',
+};
+const REFUNDED = new Set(['refunded', 'partially_refunded', 'chargeback_lost']);
+const DEFAULT_PAGE = 20;
+const MAX_PAGE = 50;
+
+const noReceipt = () => new AppError('RCPT-001', { message: 'no such receipt' });
+
+function encodeCursor(row: { issued_at: Date; id: string }) {
+  return Buffer.from(JSON.stringify({ t: row.issued_at.toISOString(), i: row.id })).toString(
+    'base64url',
+  );
+}
+
+function decodeCursor(cursor: string): { issuedAt: Date; id: string } {
+  try {
+    const { t, i } = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')) as {
+      t: unknown;
+      i: unknown;
+    };
+    if (typeof t !== 'string' || typeof i !== 'string' || !/^[0-9a-f-]{36}$/i.test(i))
+      throw new Error('bad cursor');
+    const issuedAt = new Date(t);
+    if (Number.isNaN(issuedAt.getTime())) throw new Error('bad cursor');
+    return { issuedAt, id: i };
+  } catch {
+    throw new AppError('SYS-400', { message: 'invalid cursor', details: { field: 'cursor' } });
   }
+}
+
+export class ReceiptsService {
+  private readonly deps: ReceiptsDeps;
+  private readonly now: () => Date;
+
+  constructor(deps: ReceiptsDeps) {
+    this.deps = deps;
+    this.now = deps.now ?? (() => new Date());
+  }
+
+  // ---- issue (inside the Paid transaction) -------------------------------------------------------
 
   async issue(
     tx: Tx,
@@ -55,8 +116,214 @@ export class ReceiptsService {
     return receipt;
   }
 
+  /** "Email my receipts" (SH-21): sent when the order is Paid, inside that transaction. */
+  async emailOnPaidIn(tx: Tx, receiptId: string, shopperId: string | null) {
+    if (shopperId === null) return;
+    const to = await this.deps.identity.receiptEmailIn(tx, shopperId);
+    if (!to?.emailReceipts || to.email === null) return;
+    await this.sendIn(tx, receiptId, to.email, 'auto_opt_in', { type: 'shopper', id: shopperId });
+  }
+
   async receiptIdOf(orderId: string): Promise<string | null> {
-    const row = await this.db.withPlatformTx((tx) => repo.receiptOfOrder(tx, orderId));
+    const row = await this.deps.db.withPlatformTx((tx) => repo.receiptOfOrder(tx, orderId));
     return row?.id ?? null;
+  }
+
+  // ---- shopper reads (SH-18–21, SH-23, SH-30) ----------------------------------------------------
+
+  private owns(row: repo.ReceiptDetail, caller: Caller) {
+    return (
+      (caller.deviceId !== undefined && row.device_id === caller.deviceId) ||
+      (caller.shopperId !== undefined && row.shopper_id === caller.shopperId)
+    );
+  }
+
+  private async owned(tx: Tx, caller: Caller, receiptId: string) {
+    const row = await repo.receiptDetail(tx, receiptId);
+    if (!row || !this.owns(row, caller)) throw noReceipt();
+    return row;
+  }
+
+  async getReceipt(caller: Caller, receiptId: string) {
+    const now = this.now();
+    return this.deps.db.withPlatformTx(async (tx) => {
+      const r = await this.owned(tx, caller, receiptId);
+      const lines = await repo.receiptLines(tx, r.order_id);
+      const store = await this.deps.tenancy.brandFor(tx, r.organisation_id, r.store_name);
+      const status = REFUNDED.has(r.order_status)
+        ? ('refunded' as const)
+        : r.exit_token_used_at !== null
+          ? ('used' as const)
+          : now > r.exit_valid_until
+            ? ('expired' as const)
+            : ('valid' as const);
+      return {
+        id: r.id,
+        receiptNumber: r.receipt_number,
+        orderId: r.order_id,
+        store,
+        branchName: r.branch_name,
+        issuedAt: r.issued_at.toISOString(),
+        items: lines.map((l) => ({
+          id: l.id,
+          name: l.name,
+          ...(l.barcode !== null && { barcode: l.barcode }),
+          quantity: l.quantity,
+          unitPriceKobo: Number(l.unit_price_kobo),
+          lineTotalKobo: Number(l.line_total_kobo),
+          categoryName: l.category_name,
+        })),
+        itemCount: r.item_count,
+        totalKobo: Number(r.total_kobo),
+        paymentMethod: METHOD_LABEL[r.channel ?? ''] ?? 'Card',
+        cardLast4: r.card_last4,
+        exit: {
+          status,
+          validUntil: r.exit_valid_until.toISOString(),
+          usedAt: r.exit_token_used_at?.toISOString() ?? null,
+          // The QR only exists while it can be used: nothing to screenshot once it is spent.
+          qrPayload:
+            status === 'valid'
+              ? this.deps.exitTokens.sign({
+                  tokenId: r.exit_token_id,
+                  branchShort: branchShort(r.branch_id),
+                  expiresAt: r.exit_valid_until,
+                })
+              : null,
+        },
+        // Refunds arrive in M4.
+        refund: null,
+        rating: r.rating,
+        // SH-24: asked once the shopper has walked out, until they answer.
+        ratingPrompt: r.order_status === 'exited' && r.rating === null,
+      };
+    });
+  }
+
+  /** GET /v1/me/receipts: a signed-in shopper's receipts from every store, else this device's. */
+  async listMine(
+    caller: Caller,
+    query: {
+      organisationId?: string | undefined;
+      cursor?: string | undefined;
+      limit?: number | undefined;
+    },
+  ) {
+    const owner =
+      caller.shopperId !== undefined
+        ? { shopperId: caller.shopperId }
+        : caller.deviceId !== undefined
+          ? { deviceId: caller.deviceId }
+          : undefined;
+    if (!owner) throw new AppError('AUTH-001', { message: 'device token required' });
+    if (query.organisationId !== undefined && !/^[0-9a-f-]{36}$/i.test(query.organisationId))
+      throw new AppError('SYS-400', {
+        message: 'organisationId must be a UUID',
+        details: { field: 'organisationId' },
+      });
+    const limit = Math.min(Math.max(query.limit ?? DEFAULT_PAGE, 1), MAX_PAGE);
+    const rows = await this.deps.db.withPlatformTx((tx) =>
+      repo.receiptsOf(tx, owner, {
+        ...(query.organisationId !== undefined && { organisationId: query.organisationId }),
+        ...(query.cursor !== undefined && { before: decodeCursor(query.cursor) }),
+        limit: limit + 1,
+      }),
+    );
+    const page = rows.slice(0, limit);
+    const last = page.at(-1);
+    return {
+      data: page.map((r) => ({
+        id: r.id,
+        receiptNumber: r.receipt_number,
+        storeName: r.store_name,
+        branchName: r.branch_name,
+        issuedAt: r.issued_at.toISOString(),
+        totalKobo: Number(r.total_kobo),
+        status: r.status as 'paid',
+        itemCount: r.item_count,
+        ...(r.channel !== null && { channel: r.channel }),
+      })),
+      nextCursor: rows.length > limit && last ? encodeCursor(last) : null,
+    };
+  }
+
+  // ---- email (SH-21) and rating (SH-24) ----------------------------------------------------------
+
+  /** Send the receipt by email: to the address given, else the signed-in shopper's own. */
+  async emailReceipt(caller: Caller, receiptId: string, email: string | undefined) {
+    await this.deps.db.withPlatformTx(async (tx) => {
+      const r = await this.owned(tx, caller, receiptId);
+      let to = email;
+      if (to === undefined && caller.shopperId !== undefined)
+        to = (await this.deps.identity.receiptEmailIn(tx, caller.shopperId))?.email ?? undefined;
+      if (to === undefined)
+        throw new AppError('SYS-400', {
+          message: 'an email address is needed',
+          details: { field: 'email', reason: 'required' },
+        });
+      await this.sendIn(tx, r.id, to, 'shopper_request', {
+        type: caller.shopperId !== undefined ? 'shopper' : 'guest',
+        id: caller.shopperId ?? null,
+      });
+    });
+  }
+
+  async rate(
+    caller: Caller,
+    receiptId: string,
+    rating: { score: number; comment?: string | undefined },
+  ) {
+    const comment = rating.comment?.trim();
+    await this.deps.db.withPlatformTx(async (tx) => {
+      const r = await this.owned(tx, caller, receiptId);
+      await repo.saveRating(tx, r.id, {
+        score: rating.score,
+        comment: comment === undefined || comment === '' ? null : comment,
+        now: this.now(),
+      });
+    });
+  }
+
+  private async sendIn(
+    tx: Tx,
+    receiptId: string,
+    to: string,
+    trigger: 'auto_opt_in' | 'shopper_request',
+    recipient: { type: 'shopper' | 'guest'; id: string | null },
+  ) {
+    const r = await repo.receiptDetail(tx, receiptId);
+    if (!r) throw noReceipt();
+    const lines = await repo.receiptLines(tx, r.order_id);
+    const naira = (k: string | number) => formatNaira(kobo(Number(k)));
+    const notificationId = await this.deps.notifications.sendEmail(tx, {
+      to,
+      destinationMasked: maskEmail(to),
+      templateKey: 'receipt',
+      // Receipts are bulk: held when the daily email budget runs low (AD §6.9).
+      priority: 'bulk',
+      params: {
+        storeName: r.store_name,
+        branchName: r.branch_name,
+        receiptNumber: r.receipt_number,
+        issuedAt: `${formatWatDate(r.issued_at)}, ${formatWatTime(r.issued_at)}`,
+        lines: lines
+          .map((l) => `${String(l.quantity)} × ${l.name}  ${naira(l.line_total_kobo)}`)
+          .join('\n'),
+        total: naira(r.total_kobo),
+        paymentMethod: METHOD_LABEL[r.channel ?? ''] ?? 'Card',
+        link: `${this.deps.shopperAppUrl.replace(/\/$/, '')}/receipts/${r.id}`,
+      },
+      recipient,
+      organisationId: r.organisation_id,
+      related: { type: 'receipt', id: r.id },
+    });
+    await repo.insertDelivery(tx, {
+      receiptId: r.id,
+      organisationId: r.organisation_id,
+      destinationMasked: maskEmail(to),
+      trigger,
+      notificationId,
+      now: this.now(),
+    });
   }
 }
