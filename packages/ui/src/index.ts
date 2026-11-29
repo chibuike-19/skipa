@@ -110,4 +110,5 @@ export { Sheet, type SheetAction, type SheetProps, type SheetTone } from './Shee
 export { State, type StateArt, type StateProps } from './State.tsx';
 export { STATUSES, StatusChip, type Status, type StatusChipProps } from './StatusChip.tsx';
 export { TabBar, type HomeTab, type TabBarItem, type TabBarProps } from './TabBar.tsx';
+export { Tour, type TourCopy, type TourProps } from './Tour.tsx';
 export { Table, type RowTone, type TableColumn, type TableProps } from './Table.tsx';
