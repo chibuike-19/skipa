@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  openingToday,
   addMinutes,
   addWatDays,
   BUSINESS_TZ,
@@ -93,5 +94,45 @@ describe('formatting in WAT', () => {
     expect(addMinutes(new Date('2026-11-25T13:35:00Z'), 30).toISOString()).toBe(
       '2026-11-25T14:05:00.000Z',
     );
+  });
+});
+
+describe('openingToday', () => {
+  const week = {
+    mon: [['08:00', '21:00']],
+    sat: [
+      ['09:00', '13:00'],
+      ['15:00', '20:00'],
+    ],
+    sun: [],
+  };
+  it('reads the WAT weekday and time', () => {
+    // Monday 30 Nov 2026, 07:30 UTC = 08:30 WAT.
+    expect(openingToday(week, new Date('2026-11-30T07:30:00Z'))).toEqual({
+      openNow: true,
+      today: '08:00–21:00',
+    });
+    // 20:30 UTC Monday = 21:30 WAT: closed (the close time is exclusive).
+    expect(openingToday(week, new Date('2026-11-30T20:00:00Z')).openNow).toBe(false);
+    // 23:30 UTC Sunday = 00:30 WAT Monday.
+    expect(openingToday(week, new Date('2026-11-29T23:30:00Z')).today).toBe('08:00–21:00');
+  });
+  it('handles split days, closed days and bad data', () => {
+    const saturday1400 = new Date('2026-12-05T13:00:00Z');
+    expect(openingToday(week, saturday1400)).toEqual({
+      openNow: false,
+      today: '09:00–13:00, 15:00–20:00',
+    });
+    expect(openingToday(week, new Date('2026-11-29T10:00:00Z'))).toEqual({
+      openNow: false,
+      today: 'Closed',
+    });
+    expect(
+      openingToday(
+        { mon: [['21:00', '08:00'], ['x', 'y'], 'bad'] },
+        new Date('2026-11-30T10:00:00Z'),
+      ).today,
+    ).toBe('Closed');
+    expect(openingToday(null, new Date('2026-11-30T10:00:00Z')).today).toBe('Closed');
   });
 });

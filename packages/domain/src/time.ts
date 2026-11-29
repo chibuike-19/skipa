@@ -123,3 +123,34 @@ export function addMinutes(instant: Date, minutes: number): Date {
   assertValidInstant(instant);
   return new Date(instant.getTime() + minutes * 60_000);
 }
+
+const WEEKDAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
+const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/**
+ * Today's opening hours in WAT from a branch's `opening_hours` ({ mon: [["08:00", "21:00"]], … };
+ * a missing or empty day is closed) and whether the branch is open at `now` (store search, SH-26).
+ * Malformed ranges are ignored rather than trusted.
+ */
+export function openingToday(hours: unknown, now: Date): { openNow: boolean; today: string } {
+  const parts = watParts(now);
+  const weekday =
+    WEEKDAYS[new Date(`${parts.year}-${parts.month}-${parts.day}T00:00:00Z`).getUTCDay()] ?? 'mon';
+  const day = (hours as Record<string, unknown> | null)?.[weekday];
+  const ranges = (Array.isArray(day) ? day : []).filter(
+    (r): r is [string, string] =>
+      Array.isArray(r) &&
+      r.length === 2 &&
+      typeof r[0] === 'string' &&
+      typeof r[1] === 'string' &&
+      HHMM.test(r[0]) &&
+      HHMM.test(r[1]) &&
+      r[0] < r[1],
+  );
+  if (ranges.length === 0) return { openNow: false, today: 'Closed' };
+  const clock = `${parts.hour}:${parts.minute}`;
+  return {
+    openNow: ranges.some(([open, close]) => clock >= open && clock < close),
+    today: ranges.map(([open, close]) => `${open}–${close}`).join(', '),
+  };
+}

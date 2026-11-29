@@ -1,6 +1,6 @@
 // Only this file touches the tenancy tables (branches, branch_settings, qr_codes, feature_flags,
 // and the published branding a branch shows).
-import { and, count, desc, eq, like, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, ilike, inArray, like, or, sql } from 'drizzle-orm';
 
 import {
   auditLogInAudit,
@@ -277,4 +277,67 @@ export async function insertAudit(
   },
 ) {
   await tx.insert(auditLogInAudit).values({ actorType: 'user', ...row });
+}
+
+// ---- discovery (SH-26) ---------------------------------------------------------------------------
+
+/** Branches shoppers may find: the branch and its organisation are trading (or paused). */
+const DISCOVERABLE_BRANCH = ['live', 'paused'];
+const DISCOVERABLE_ORG = ['pilot', 'live', 'paused'];
+
+export async function searchBranches(tx: Tx, q: string | undefined, limit: number) {
+  const conditions = [
+    inArray(branches.status, DISCOVERABLE_BRANCH),
+    inArray(organisations.status, DISCOVERABLE_ORG),
+  ];
+  const text = q?.trim() ?? '';
+  if (text !== '') {
+    const pattern = `%${text.replace(/[%_\\]/g, (c) => `\\${c}`)}%`;
+    const match = or(
+      ilike(organisations.name, pattern),
+      ilike(branches.name, pattern),
+      ilike(branches.area, pattern),
+      ilike(branches.city, pattern),
+    );
+    if (match) conditions.push(match);
+  }
+  return tx
+    .select({
+      branchId: branches.id,
+      organisationId: branches.organisationId,
+      storeName: organisations.name,
+      branchName: branches.name,
+      area: branches.area,
+      latitude: branches.latitude,
+      longitude: branches.longitude,
+      openingHours: branches.openingHours,
+      status: branches.status,
+      skipaEnabled: branches.skipaEnabled,
+      organisationStatus: organisations.status,
+    })
+    .from(branches)
+    .innerJoin(organisations, eq(organisations.id, branches.organisationId))
+    .where(and(...conditions))
+    .orderBy(asc(organisations.name), asc(branches.name))
+    .limit(limit);
+}
+
+export function isDiscoverable(row: { status: string; organisationStatus: string }) {
+  return (
+    DISCOVERABLE_BRANCH.includes(row.status) && DISCOVERABLE_ORG.includes(row.organisationStatus)
+  );
+}
+
+/** The entrance QR a shopper scanned (SH-01). */
+export async function qrByCode(tx: Tx, code: string) {
+  const [row] = await tx
+    .select({
+      id: qrCodes.id,
+      branchId: qrCodes.branchId,
+      organisationId: qrCodes.organisationId,
+      active: qrCodes.active,
+    })
+    .from(qrCodes)
+    .where(eq(qrCodes.code, code));
+  return row;
 }

@@ -13,6 +13,10 @@ import { posRoutes } from './modules/pos/routes.ts';
 import { PosService } from './modules/pos/service.ts';
 import { DeliveryReports } from './modules/notifications/reports.ts';
 import { NotificationsService } from './modules/notifications/service.ts';
+import { shoppingRoutes } from './modules/shopping/routes.ts';
+import { ShoppingService } from './modules/shopping/service.ts';
+import { tourRoutes } from './modules/tours/routes.ts';
+import { ToursService } from './modules/tours/service.ts';
 import { tenancyRoutes } from './modules/tenancy/routes.ts';
 import { TenancyService } from './modules/tenancy/service.ts';
 import { deliveryWebhookRoutes } from './modules/notifications/webhooks.ts';
@@ -53,6 +57,8 @@ export interface Modules {
   tenancy: TenancyService;
   catalogue: CatalogueService;
   pos: PosService;
+  shopping: ShoppingService;
+  tours: ToursService;
   notifications: NotificationsService;
   routes: (app: FastifyInstance) => Promise<void>;
 }
@@ -127,6 +133,15 @@ export function composeModules(deps: {
     filesDir: config.FILES_DIR,
     ...(deps.now && { now: deps.now }),
   });
+  const shopping = new ShoppingService({
+    db,
+    tenancy,
+    catalogue,
+    analytics,
+    logger,
+    ...(deps.now && { now: deps.now }),
+  });
+  const tours = new ToursService({ db, ...(deps.now && { now: deps.now }) });
   const reports = new DeliveryReports({
     db,
     crypto,
@@ -143,6 +158,8 @@ export function composeModules(deps: {
     tenancy,
     catalogue,
     pos,
+    shopping,
+    tours,
     notifications,
     routes: async (app) => {
       await app.register(identityRoutes(identity));
@@ -150,6 +167,8 @@ export function composeModules(deps: {
       await app.register(tenancyRoutes(tenancy));
       await app.register(catalogueRoutes(catalogue));
       await app.register(posRoutes(pos));
+      await app.register(shoppingRoutes(shopping));
+      await app.register(tourRoutes(tours));
       await app.register(
         deliveryWebhookRoutes(reports, {
           resend: config.RESEND_WEBHOOK_SECRET,

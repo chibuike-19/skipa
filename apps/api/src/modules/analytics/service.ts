@@ -14,7 +14,8 @@ export type ServerEvent =
   | 'staff_invited'
   | 'random_check_rate_changed'
   | 'branch_switched_off'
-  | 'branch_switched_on';
+  | 'branch_switched_on'
+  | 'session_started';
 
 export interface EventContext {
   app?: 'shopper' | 'exit' | 'store' | 'admin';

@@ -5,6 +5,7 @@
 import { createHash } from 'node:crypto';
 
 import { hasPermission } from '@skipa/domain/rbac';
+import { openingToday } from '@skipa/domain/time';
 import {
   permissionsForChange,
   validateSettings,
@@ -340,6 +341,86 @@ export class TenancyService {
       ...(row.serviceDeskNote !== null && { serviceDesk: row.serviceDeskNote }),
       ...(row.phone !== null && { phone: row.phone }),
     };
+  }
+
+  // ---- discovery and check-in terms (SH-01, SH-26) ------------------------------------------------
+
+  /** Store search: by store name, branch name, area or city; distance is worked out on the phone. */
+  async searchStores(q: string | undefined, limit = 20) {
+    if ((q?.length ?? 0) > 100)
+      throw new AppError('SYS-400', {
+        message: 'search text is too long',
+        details: { field: 'q', reason: 'too_long' },
+      });
+    const take = Math.min(Math.max(Math.trunc(limit), 1), 50);
+    const now = this.now();
+    return this.deps.db.withPlatformTx(async (tx) => {
+      const rows = await repo.searchBranches(tx, q, take);
+      const out = [];
+      for (const row of rows) {
+        const brand = await this.brandFor(tx, row.organisationId);
+        const hours = openingToday(row.openingHours, now);
+        out.push({
+          branchId: row.branchId,
+          organisationId: row.organisationId,
+          storeName: row.storeName,
+          branchName: row.branchName,
+          area: row.area,
+          latitude: row.latitude === null ? null : Number(row.latitude),
+          longitude: row.longitude === null ? null : Number(row.longitude),
+          openNow: hours.openNow,
+          openingHoursToday: hours.today,
+          skipaStatus:
+            row.skipaEnabled && row.status === 'live' ? ('on' as const) : ('off' as const),
+          logoUrl: brand.logoSquareUrl ?? null,
+        });
+      }
+      return out;
+    });
+  }
+
+  /** GET /v1/branches/{id}: the store page, for branches shoppers may find. */
+  async discoverBranch(branchId: string) {
+    return this.deps.db.withPlatformTx(async (tx) => {
+      const row = await repo.branchPublic(tx, branchId);
+      if (!row || !repo.isDiscoverable(row))
+        throw new AppError('SYS-404', { message: 'no such store' });
+      return this.publicPageIn(tx, branchId);
+    });
+  }
+
+  /** Whether shoppers can use Skipa at the branch right now (cheap: no branding). */
+  async skipaOn(branchId: string): Promise<boolean> {
+    const row = await this.deps.db.withPlatformTx((tx) => repo.branchPublic(tx, branchId));
+    return (
+      row !== undefined &&
+      row.skipaEnabled &&
+      row.status === 'live' &&
+      row.organisationStatus !== 'ended'
+    );
+  }
+
+  /** The entrance QR behind a check-in; undefined when no such code exists. */
+  async qrForCheckIn(code: string) {
+    return this.deps.db.withPlatformTx((tx) => repo.qrByCode(tx, code));
+  }
+
+  /** What a shopping session needs from the branch settings (CS-06, CART-004, PY-11, SH-03). */
+  async sessionTerms(branchId: string, organisationId: string) {
+    return this.deps.db.withPlatformTx(async (tx) => {
+      const s = await repo.branchSettingsFor(tx, branchId, organisationId);
+      const channels: ('card' | 'bank_transfer' | 'ussd')[] = [];
+      if (s.channelCardEnabled) channels.push('card');
+      if (s.channelTransferEnabled) channels.push('bank_transfer');
+      if (s.channelUssdEnabled) channels.push('ussd');
+      return {
+        maxValueKobo: s.cartMaxValueKobo,
+        maxItems: s.cartMaxItems,
+        paymentChannels: channels,
+        exitWindowMinutes: s.exitWindowMinutes,
+        sessionTimeoutMinutes: s.sessionTimeoutMinutes,
+      };
+    });
   }
 
   // ---- QR codes (SH-01, SD-08) ------------------------------------------------------------------
