@@ -177,3 +177,29 @@ export async function isEmailSuppressed(tx: Tx, emailHmac: Buffer): Promise<bool
     .where(eq(emailSuppressions.emailHmac, emailHmac));
   return row !== undefined;
 }
+
+// ---- alerts (alert centre; Telegram fan-out arrives in M6) ----------------------------------------
+
+export interface NewAlert {
+  scope: 'platform' | 'organisation' | 'branch';
+  organisationId: string | null;
+  branchId: string | null;
+  severity: 'critical' | 'high' | 'medium' | 'low' | 'store';
+  code: string;
+  title: string;
+  body: string;
+  linkPath: string | null;
+  dedupeKey: string;
+}
+
+/** An open alert with the same dedupe key counts one more occurrence instead of a new row. */
+export async function raiseAlert(tx: Tx, alert: NewAlert, now: Date) {
+  await tx.execute(sql`
+    INSERT INTO alerts (scope, organisation_id, branch_id, severity, code, title, body, link_path,
+                        dedupe_key, first_seen_at, last_seen_at)
+    VALUES (${alert.scope}, ${alert.organisationId}, ${alert.branchId}, ${alert.severity},
+            ${alert.code}, ${alert.title}, ${alert.body}, ${alert.linkPath}, ${alert.dedupeKey},
+            ${now.toISOString()}::timestamptz, ${now.toISOString()}::timestamptz)
+    ON CONFLICT (dedupe_key) WHERE status <> 'resolved'
+      DO UPDATE SET occurrences = alerts.occurrences + 1, last_seen_at = EXCLUDED.last_seen_at`);
+}

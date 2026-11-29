@@ -56,6 +56,15 @@ export const JOBS = {
   // A failed pull is recorded and the next 5-minute run tries again (AD §6.7), so no retries.
   'sessions.timeout': { retryLimit: 3, expireInSeconds: 60, deleteAfterSeconds: 3_600 },
   'pos.pull_catalogue': { retryLimit: 0, expireInSeconds: 240, deleteAfterSeconds: 86_400 },
+  // Payment confirmation (AD §6.6). Each is idempotent: state is checked under the order lock.
+  'payments.verify': { retryLimit: 3, expireInSeconds: 15, deleteAfterSeconds: 604_800 },
+  'payments.process_webhook': {
+    retryLimit: 5,
+    expireInSeconds: 30,
+    retryDelay: 5,
+    deleteAfterSeconds: 604_800,
+  },
+  'payments.sweep_pending': { retryLimit: 3, expireInSeconds: 120, deleteAfterSeconds: 86_400 },
 } as const satisfies Record<string, JobDefinition>;
 
 /** Cron jobs (brief §8), evaluated in WAT. The worker registers them at start. */
@@ -64,6 +73,7 @@ export const SCHEDULES: Partial<Record<JobName, string>> = {
   'catalogue.stale_price_check': '*/15 * * * *',
   'pos.pull_catalogue': '*/5 * * * *',
   'sessions.timeout': '* * * * *',
+  'payments.sweep_pending': '*/5 * * * *',
 };
 
 export type JobName = keyof typeof JOBS;
@@ -80,6 +90,10 @@ export interface JobPayloads {
   /** Without an organisation (the cron run): one pull job per API-mode organisation. */
   'pos.pull_catalogue': { organisationId?: string };
   'sessions.timeout': Record<string, never>;
+  /** +10 s, +30 s, +2 min, +10 min after initialise; also from the sweep and the return URL. */
+  'payments.verify': { attemptId: string };
+  'payments.process_webhook': { eventId: string };
+  'payments.sweep_pending': Record<string, never>;
 }
 
 /** Cron jobs carry no requestId; the worker gives each run its own. */

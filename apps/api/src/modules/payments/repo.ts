@@ -1,8 +1,15 @@
 // Only this file touches the payments tables: orders, order_items, order_status_history,
 // payment_attempts (and the order counter in branch_counters).
-import { and, asc, count, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, count, eq, gte, inArray, lt, sql } from 'drizzle-orm';
 
-import { orderItems, orders, orderStatusHistory, paymentAttempts } from '../../db/schema.ts';
+import {
+  orderItems,
+  orders,
+  orderStatusHistory,
+  paymentAttempts,
+  paystackEvents,
+  strayCharges,
+} from '../../db/schema.ts';
 import type { Tx } from '../../platform/db.ts';
 
 export type OrderStatus =
@@ -128,6 +135,9 @@ export async function itemsOf(tx: Tx, orderId: string) {
   return tx
     .select({
       id: orderItems.id,
+      checkLevel: sql<'standard' | 'extra'>`${orderItems.checkLevel}`,
+      extraChecks: orderItems.extraChecks,
+      weightGrams: orderItems.weightGrams,
       productId: orderItems.productId,
       name: orderItems.name,
       barcode: orderItems.barcode,
@@ -180,6 +190,7 @@ const attemptColumns = {
   amountKobo: paymentAttempts.amountKobo,
   status: sql<AttemptStatus>`${paymentAttempts.status}`,
   accessCode: paymentAttempts.paystackAccessCode,
+  subaccountCode: paymentAttempts.subaccountCode,
   createdAt: paymentAttempts.createdAt,
 };
 export type AttemptRow = Awaited<ReturnType<typeof attemptsOf>>[number];
@@ -267,4 +278,194 @@ export async function setAttemptStatus(
         inArray(paymentAttempts.status, ['initialized', 'pending']),
       ),
     );
+}
+
+export async function lockAttemptByReference(tx: Tx, reference: string) {
+  const [row] = await tx
+    .select(attemptColumns)
+    .from(paymentAttempts)
+    .where(eq(paymentAttempts.reference, reference))
+    .for('update');
+  return row;
+}
+
+export async function attemptByReference(tx: Tx, reference: string) {
+  const [row] = await tx
+    .select({ ...attemptColumns, orderId: paymentAttempts.orderId })
+    .from(paymentAttempts)
+    .where(eq(paymentAttempts.reference, reference));
+  return row;
+}
+
+export async function countVerify(tx: Tx, id: string) {
+  await tx
+    .update(paymentAttempts)
+    .set({ verifyAttempts: sql`${paymentAttempts.verifyAttempts} + 1` })
+    .where(eq(paymentAttempts.id, id));
+}
+
+export type VerifiedVia = 'webhook' | 'poll' | 'client_nudge' | 'reconciliation';
+
+/** What Paystack told us about a charge, kept on the attempt (PY-06 evidence, reconciliation). */
+export async function recordCharge(
+  tx: Tx,
+  id: string,
+  charge: {
+    status: AttemptStatus;
+    transactionId: number;
+    channelPaid: string | null;
+    feesKobo: number | null;
+    gatewayResponse: string | null;
+    cardBin: string | null;
+    cardLast4: string | null;
+    cardBrand: string | null;
+    paidAt: Date | null;
+    via: VerifiedVia;
+    now: Date;
+  },
+) {
+  await tx
+    .update(paymentAttempts)
+    .set({
+      status: charge.status,
+      paystackTransactionId: charge.transactionId,
+      channelPaid: charge.channelPaid,
+      paystackFeesKobo: charge.feesKobo,
+      gatewayResponse: charge.gatewayResponse,
+      cardBin: charge.cardBin !== null && /^\d{6}$/.test(charge.cardBin) ? charge.cardBin : null,
+      cardLast4:
+        charge.cardLast4 !== null && /^\d{4}$/.test(charge.cardLast4) ? charge.cardLast4 : null,
+      cardBrand: charge.cardBrand,
+      paidAt: charge.paidAt,
+      verifiedAt: charge.now,
+      verifiedVia: charge.via,
+      updatedAt: charge.now,
+    })
+    .where(eq(paymentAttempts.id, id));
+}
+
+/** A final unsuccessful outcome for an attempt still open. */
+export async function closeAttempt(
+  tx: Tx,
+  id: string,
+  status: 'failed' | 'abandoned',
+  gatewayResponse: string | null,
+  via: VerifiedVia | null,
+  now: Date,
+) {
+  await tx
+    .update(paymentAttempts)
+    .set({
+      status,
+      gatewayResponse,
+      ...(via !== null && { verifiedAt: now, verifiedVia: via }),
+      updatedAt: now,
+    })
+    .where(
+      and(eq(paymentAttempts.id, id), inArray(paymentAttempts.status, ['initialized', 'pending'])),
+    );
+}
+
+export async function markPaid(
+  tx: Tx,
+  id: string,
+  paid: { paidAt: Date; exitValidUntil: Date; now: Date },
+) {
+  await tx
+    .update(orders)
+    .set({ paidAt: paid.paidAt, exitValidUntil: paid.exitValidUntil, updatedAt: paid.now })
+    .where(eq(orders.id, id));
+}
+
+/** Open attempts between 10 minutes and 24 hours old: verified by the sweep (PY-03). */
+export async function attemptsToSweep(tx: Tx, now: Date, limit = 500) {
+  return tx
+    .select({ id: paymentAttempts.id })
+    .from(paymentAttempts)
+    .where(
+      and(
+        inArray(paymentAttempts.status, ['initialized', 'pending']),
+        lt(paymentAttempts.createdAt, new Date(now.getTime() - 10 * 60_000)),
+        gte(paymentAttempts.createdAt, new Date(now.getTime() - 24 * 3_600_000)),
+      ),
+    )
+    .orderBy(asc(paymentAttempts.createdAt))
+    .limit(limit);
+}
+
+/** Open attempts past 24 hours: expired. */
+export async function expiredAttempts(tx: Tx, now: Date, limit = 500) {
+  return tx
+    .select({ id: paymentAttempts.id, reference: paymentAttempts.reference })
+    .from(paymentAttempts)
+    .where(
+      and(
+        inArray(paymentAttempts.status, ['initialized', 'pending']),
+        lt(paymentAttempts.createdAt, new Date(now.getTime() - 24 * 3_600_000)),
+      ),
+    )
+    .limit(limit);
+}
+
+// ---- stray charges (IR-02) ---------------------------------------------------------------------
+
+export async function insertStrayCharge(
+  tx: Tx,
+  row: {
+    organisationId: string;
+    orderId: string;
+    paymentAttemptId: string;
+    reference: string;
+    amountKobo: number;
+    cause: 'duplicate_charge' | 'superseded_attempt' | 'amount_mismatch' | 'order_not_payable';
+    now: Date;
+  },
+) {
+  const { now, ...values } = row;
+  const inserted = await tx
+    .insert(strayCharges)
+    .values({ ...values, detectedAt: now })
+    .onConflictDoNothing({ target: strayCharges.reference })
+    .returning({ id: strayCharges.id });
+  return inserted.length === 1;
+}
+
+// ---- webhook events (PY-04) --------------------------------------------------------------------
+
+export async function insertEvent(
+  tx: Tx,
+  row: {
+    dedupeKey: string;
+    eventType: string;
+    reference: string | null;
+    payload: unknown;
+    requestId: string | null;
+  },
+) {
+  const [inserted] = await tx
+    .insert(paystackEvents)
+    .values({ ...row, signatureValid: true })
+    .onConflictDoNothing({ target: paystackEvents.dedupeKey })
+    .returning({ id: paystackEvents.id });
+  return inserted?.id;
+}
+
+export async function eventById(tx: Tx, id: string) {
+  const [row] = await tx
+    .select({
+      id: paystackEvents.id,
+      eventType: paystackEvents.eventType,
+      reference: paystackEvents.reference,
+      processedAt: paystackEvents.processedAt,
+    })
+    .from(paystackEvents)
+    .where(eq(paystackEvents.id, id));
+  return row;
+}
+
+export async function finishEvent(tx: Tx, id: string, error: string | null, now: Date) {
+  await tx
+    .update(paystackEvents)
+    .set(error === null ? { processedAt: now, processError: null } : { processError: error })
+    .where(eq(paystackEvents.id, id));
 }

@@ -495,7 +495,7 @@ SKP-19 the Paystack availability breaker (NF-05).
 - Verify jobs, webhook, confirmation, receipts: SKP-17. Until then an order stays `pending`.
 - `payments_unavailable` / `PAY-001`: SKP-19.
 
-#### Choices made (tell me if any should change)
+#### Choices made (accepted by the lead, 29 Nov)
 
 1. **Order numbers are unique per branch, not platform-wide** (migration 0005). The schema made
    `order_number` globally unique, but branch codes are only unique within an organisation, so two
@@ -510,3 +510,59 @@ SKP-19 the Paystack availability breaker (NF-05).
 5. **A store without an active Paystack subaccount gets `PAY-002`** at "Pay" (logged as an error).
 6. **`transaction_charge` is sent even when it is 0** (pilot), so Paystack never falls back to the
    subaccount's percentage. AD §6.6 lists this for the sandbox test.
+
+### SKP-17 payment confirmation
+
+- On `feat/SKP-17-confirm` from `main` (after #30).
+- `POST /v1/webhooks/paystack` (PY-04, NF-09): HMAC-SHA512 of the raw body with the secret key,
+  constant-time compare; bad signature → 401 `PAY-009`, nothing stored. Each event is stored once
+  (`dedupe_key` = sha256 of event, data.id, status, reference) without customer email, names or
+  authorisation codes, and `payments.process_webhook` is queued in the same transaction.
+- Confirmation (`payments/confirm.ts`), shared by the webhook job, `payments.verify`, the sweep
+  and the nudge. Every path asks Paystack's verify endpoint; a webhook alone never pays an order.
+  Order and attempt are locked; state decides, so repeats are harmless.
+  - `success` with amount, NGN, reference and subaccount all matching → Paid, in one
+    transaction: attempt success (fees, channel, card BIN/last 4), other open attempts
+    superseded, order Paid (`paid_at` from Paystack), history, receipt (`LK-00001`, gap-free per
+    branch, exit token id, dispute evidence), exit plan, POS sale posting row (`sale:<orderId>`,
+    PosSale with the POS's product ids and the Skipa till), session ended `paid`, SSE
+    `order.updated` + `receipt.issued` on `order:<id>` and `receipt.issued` on `branch:<id>`,
+    `payment_succeeded` and `receipt_issued` analytics.
+  - Any mismatch → no receipt, attempt failed, `stray_charges` (`amount_mismatch`), `PAY-010`
+    critical alert, order failed if nothing else is open.
+  - Success on an order already paid → `stray_charges` (`superseded_attempt`, `duplicate_charge`,
+    or `order_not_payable` once refunded) and a `PAY-011` alert; never a second receipt.
+  - A failed order can still become Paid by a late success (IR-01).
+  - `failed`/`reversed` → attempt failed; order failed when no other attempt is open; the session
+    goes back to shopping.
+- `payments.verify` at +10 s, +30 s, +2 min, +10 min after initialise; `payments.sweep_pending`
+  every 5 minutes re-verifies attempts 10 min–24 h old and expires older ones after a last check.
+- `POST /v1/orders/{id}/verify` (202, once per 5 s per order) and `GET /v1/payments/return`
+  (302 to `/orders/<id>/confirming`, unknown reference → shopper home).
+- New modules: `receipts` (issue, receipt id for the order view), `exit` (plan at Paid: flag rules
+  from the branch settings and stratified random checks in `random_check_blocks`; pure rules in
+  `packages/domain/exit.ts`). Alerts go to the `alerts` table (Telegram fan-out is M6).
+- Local smoke (seed): webhook accepted in 5 ms; processing to Paid with receipt `LK-00001` 47 ms.
+- Tests: 16 confirmation integration tests (8.5 AC: 10× webhook → one Paid order; 15 minutes late
+  → receipt and POS sale; unconfirmed → no receipt; amount mismatch → no receipt + PAY-010; events
+  on commit within 5 s), 14 domain tests (random rate within 1 pp over 1,000 receipts at every
+  rate); 270 integration tests pass.
+
+#### Not in SKP-17
+
+- The store-initiated refund for a stray charge (IR-02, liability Skipa): refunds, M4. Stray
+  charges and alerts are recorded now.
+- Dispute webhooks are stored and marked processed; handling is M4.
+- The `/v1/stream` SSE endpoint, the receipt endpoints and the receipt email: SKP-18.
+
+#### Choices made (tell me if any should change)
+
+1. **The exit window starts when the receipt is issued**, not at Paystack's `paid_at`, so a
+   late confirmation still gives the full 30 minutes. `paid_at` keeps Paystack's time.
+2. **"abandoned" from Paystack is final only after 30 minutes.** Paystack reports `abandoned`
+   while the shopper is still on its page; earlier answers are treated as still pending.
+3. **A stray charge on a superseded or duplicate attempt is stored on the attempt as
+   `superseded`** with the Paystack transaction id, because only one attempt per order may be
+   `success`.
+4. **Webhook events other than `charge.success`** are stored and marked processed without
+   action until M4.

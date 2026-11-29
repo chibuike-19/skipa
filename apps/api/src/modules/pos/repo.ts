@@ -7,9 +7,39 @@ import {
   organisations,
   posConnections,
   posFiles,
+  posPostings,
   posSyncRuns,
 } from '../../db/schema.ts';
 import type { Tx } from '../../platform/db.ts';
+
+/** The till Skipa's sales are posted to in the store's POS (PO-03). */
+export async function skipaTill(tx: Tx, organisationId: string) {
+  const [row] = await tx
+    .select({ tillId: posConnections.skipaTillId })
+    .from(posConnections)
+    .where(eq(posConnections.organisationId, organisationId));
+  return row?.tillId ?? null;
+}
+
+/** Outbox row for the postings worker (M5); idempotent per source (CS-03). */
+export async function insertPosting(
+  tx: Tx,
+  row: {
+    organisationId: string;
+    branchId: string;
+    kind: 'sale' | 'refund' | 'chargeback';
+    sourceId: string;
+    idempotencyKey: string;
+    payload: unknown;
+    now: Date;
+  },
+) {
+  const { now, ...values } = row;
+  await tx
+    .insert(posPostings)
+    .values({ ...values, status: 'pending', nextAttemptAt: now, createdAt: now, updatedAt: now })
+    .onConflictDoNothing({ target: posPostings.idempotencyKey });
+}
 
 export async function connection(tx: Tx, organisationId: string) {
   const [row] = await tx

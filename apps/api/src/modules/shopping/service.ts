@@ -7,7 +7,7 @@
 import type { ServerAnalytics } from '../analytics/service.ts';
 import type { CatalogueService } from '../catalogue/service.ts';
 import type { TenancyService } from '../tenancy/service.ts';
-import type { Database } from '../../platform/db.ts';
+import type { Database, Tx } from '../../platform/db.ts';
 import { AppError } from '../../platform/errors.ts';
 import { uuidv7 } from '../../platform/ids.ts';
 import type { Logger } from '../../platform/logger.ts';
@@ -269,6 +269,15 @@ export class ShoppingService {
   /** A payment started on an order from this session. */
   async beginCheckout(sessionId: string) {
     await this.deps.db.withPlatformTx((tx) => repo.beginCheckout(tx, sessionId, this.now()));
+  }
+
+  /** Inside the transaction that marks the order Paid. */
+  async sessionPaidIn(tx: Tx, sessionId: string, now: Date) {
+    await repo.sessionPaid(tx, sessionId, now);
+  }
+
+  async checkoutFailedIn(tx: Tx, sessionId: string, now: Date) {
+    await repo.checkoutFailed(tx, sessionId, now);
   }
 
   private assertOpen(session: repo.SessionRow) {

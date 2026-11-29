@@ -450,6 +450,35 @@ export class TenancyService {
     });
   }
 
+  /** The branch code (LK) for order and receipt numbers, inside the caller's transaction. */
+  async branchCodeIn(tx: Tx, branchId: string): Promise<string> {
+    const account = await repo.paymentAccount(tx, branchId);
+    if (!account) throw new AppError('SYS-404', { message: 'no such branch' });
+    return account.branchCode;
+  }
+
+  /**
+   * The settings an order is judged by at the moment it is paid (EX-07, SH-23): flag rules, the
+   * random check rate and the exit window. Read inside the caller's transaction.
+   */
+  async exitTermsIn(tx: Tx, branchId: string, organisationId: string) {
+    const s = await repo.branchSettingsFor(tx, branchId, organisationId);
+    const extras = await repo.exitExtras(tx, branchId);
+    if (!extras) throw new AppError('SYS-404', { message: 'no such branch' });
+    return {
+      rules: {
+        extraChecks: s.ruleExtraChecksEnabled,
+        priceThreshold: { enabled: s.rulePriceThresholdEnabled, kobo: s.priceThresholdKobo },
+        itemCount: { enabled: s.ruleItemCountEnabled, largeBasketItems: s.largeBasketItems },
+        basketValue: { enabled: s.ruleBasketValueEnabled, kobo: s.basketValueThresholdKobo },
+        previousMismatch: s.rulePreviousMismatchEnabled,
+      },
+      previousMismatchDays: extras.previousMismatchDays,
+      randomRatePct: extras.rate,
+      exitWindowMinutes: s.exitWindowMinutes,
+    };
+  }
+
   // ---- QR codes (SH-01, SD-08) ------------------------------------------------------------------
 
   async qrCodes(actor: StaffIdentity, branchId: string) {

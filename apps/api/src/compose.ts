@@ -9,9 +9,11 @@ import { StaffService } from './modules/identity/staff-service.ts';
 import { IdentityService, type RegistrationClaims } from './modules/identity/service.ts';
 import { catalogueRoutes } from './modules/catalogue/routes.ts';
 import { CatalogueService } from './modules/catalogue/service.ts';
-import { paymentsRoutes } from './modules/payments/routes.ts';
+import { paymentsRoutes, paystackWebhookRoutes } from './modules/payments/routes.ts';
 import { PaymentsService } from './modules/payments/service.ts';
+import { ExitService } from './modules/exit/service.ts';
 import { posRoutes } from './modules/pos/routes.ts';
+import { ReceiptsService } from './modules/receipts/service.ts';
 import { PosService } from './modules/pos/service.ts';
 import { DeliveryReports } from './modules/notifications/reports.ts';
 import { NotificationsService } from './modules/notifications/service.ts';
@@ -154,12 +156,19 @@ export function composeModules(deps: {
     logger,
     ...(deps.now && { now: deps.now }),
   });
+  const receipts = new ReceiptsService({ db });
+  const exit = new ExitService({ tenancy });
   const payments = new PaymentsService({
     db,
     tenancy,
     catalogue,
     shopping,
     analytics,
+    queue: deps.queue,
+    receipts,
+    exit,
+    pos,
+    notifications,
     paystack: deps.paystack ?? paystackFor(config, logger),
     logger,
     callbackUrl: config.PAYSTACK_CALLBACK_URL,
@@ -194,7 +203,8 @@ export function composeModules(deps: {
       await app.register(catalogueRoutes(catalogue));
       await app.register(posRoutes(pos));
       await app.register(shoppingRoutes(shopping));
-      await app.register(paymentsRoutes(payments));
+      await app.register(paymentsRoutes(payments, config.SHOPPER_APP_URL));
+      await app.register(paystackWebhookRoutes(payments));
       await app.register(tourRoutes(tours));
       await app.register(
         deliveryWebhookRoutes(reports, {

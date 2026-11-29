@@ -121,6 +121,24 @@ export async function beginCheckout(tx: Tx, id: string, now: Date) {
     .where(and(eq(shoppingSessions.id, id), eq(shoppingSessions.status, 'active')));
 }
 
+/** The order was paid: the session is over (SH-03). */
+export async function sessionPaid(tx: Tx, id: string, now: Date) {
+  await tx
+    .update(shoppingSessions)
+    .set({ status: 'paid', endReason: 'paid', endedAt: now, lastActivityAt: now })
+    .where(
+      and(eq(shoppingSessions.id, id), inArray(shoppingSessions.status, ['active', 'checkout'])),
+    );
+}
+
+/** The payment failed: the shopper is back to shopping, and the idle timeout applies again. */
+export async function checkoutFailed(tx: Tx, id: string, now: Date) {
+  await tx
+    .update(shoppingSessions)
+    .set({ status: 'active', lastActivityAt: now })
+    .where(and(eq(shoppingSessions.id, id), eq(shoppingSessions.status, 'checkout')));
+}
+
 /**
  * sessions.timeout (SH-03): active sessions idle past their branch's session timeout end;
  * with items in the cart they count as abandoned. Sessions at checkout wait for the payment.

@@ -4,11 +4,17 @@
 // product; it keeps a snapshot of each line (DM-02). Paying starts a Paystack transaction on the
 // store's subaccount with Skipa's fee as transaction_charge and the store bearing Paystack's fee.
 // The order only becomes Paid when the server verifies the payment with Paystack (SKP-17).
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
+
 import { applyBps, kobo } from '@skipa/domain/money';
 
 import type { PaystackApi } from '../../integrations/paystack/types.ts';
 import type { ServerAnalytics } from '../analytics/service.ts';
 import type { CatalogueService } from '../catalogue/service.ts';
+import type { ExitService } from '../exit/service.ts';
+import type { NotificationsService } from '../notifications/service.ts';
+import type { PosService } from '../pos/service.ts';
+import type { ReceiptsService } from '../receipts/service.ts';
 import type { ShoppingService } from '../shopping/service.ts';
 import type { TenancyService } from '../tenancy/service.ts';
 import { currentRequestId } from '../../platform/context.ts';
@@ -16,6 +22,8 @@ import type { Database } from '../../platform/db.ts';
 import { AppError } from '../../platform/errors.ts';
 import { uuidv7 } from '../../platform/ids.ts';
 import type { Logger } from '../../platform/logger.ts';
+import type { Enqueuer } from '../../platform/queue.ts';
+import { PaymentConfirmations } from './confirm.ts';
 import * as repo from './repo.ts';
 
 export interface PaymentsDeps {
@@ -24,6 +32,11 @@ export interface PaymentsDeps {
   catalogue: CatalogueService;
   shopping: ShoppingService;
   analytics: ServerAnalytics;
+  queue: Enqueuer;
+  receipts: ReceiptsService;
+  exit: ExitService;
+  pos: PosService;
+  notifications: NotificationsService;
   paystack: PaystackApi;
   logger: Logger;
   /** Where Paystack's redirect checkout returns to (Q09). */
@@ -83,10 +96,12 @@ const checkoutUrl = (accessCode: string) => `https://checkout.paystack.com/${acc
 export class PaymentsService {
   private readonly deps: PaymentsDeps;
   private readonly now: () => Date;
+  readonly confirmations: PaymentConfirmations;
 
   constructor(deps: PaymentsDeps) {
     this.deps = deps;
     this.now = deps.now ?? (() => new Date());
+    this.confirmations = new PaymentConfirmations({ ...deps, now: this.now });
   }
 
   private owns(order: { deviceId: string; shopperId: string | null }, caller: Caller) {
@@ -277,8 +292,7 @@ export class PaymentsService {
       createdAt: order.createdAt.toISOString(),
       paidAt: order.paidAt?.toISOString() ?? null,
       exitValidUntil: order.exitValidUntil?.toISOString() ?? null,
-      // Receipts arrive with payment confirmation (SKP-17).
-      receiptId: null,
+      receiptId: await this.deps.receipts.receiptIdOf(order.id),
       pendingSince: pendingSince?.toISOString() ?? null,
       pendingTooLong:
         pendingSince !== null &&
@@ -406,6 +420,7 @@ export class PaymentsService {
     await this.deps.db.withPlatformTx(async (tx) => {
       const current = await repo.lockOrder(tx, order.id);
       await repo.attemptInitialised(tx, attempt.id, accessCode, this.now());
+      await this.confirmations.scheduleVerifies(tx, attempt.id);
       if (current && (current.status === 'created' || current.status === 'failed'))
         await repo.setStatus(
           tx,
@@ -444,4 +459,141 @@ export class PaymentsService {
       amountKobo: attempt.amountKobo,
     };
   }
+
+  // ---- confirmation entry points (PY-02–04, Q09) --------------------------------------------------
+
+  /**
+   * POST /v1/orders/{id}/verify: the phone asks for a check now (after the Paystack popup closes).
+   * Never trusted as success on its own: it only makes the server ask Paystack sooner.
+   */
+  async nudgeVerify(caller: Caller, orderId: string) {
+    const order = await this.deps.db.withPlatformTx((tx) => repo.orderById(tx, orderId));
+    if (!order || !this.owns(order, caller)) throw noOrder();
+    if (order.status === 'pending' || order.status === 'failed') {
+      const attempts = await this.deps.db.withPlatformTx((tx) => repo.attemptsOf(tx, order.id));
+      const open = attempts.filter((a) => a.status === 'initialized' || a.status === 'pending');
+      for (const a of open.slice(-2))
+        try {
+          await this.confirmations.verifyReference(a.reference, 'client_nudge');
+        } catch (error) {
+          // The jobs keep checking; the phone keeps waiting.
+          this.deps.logger.warn(
+            { event: 'payments.nudge_verify_failed', err: error, reference: a.reference },
+            'verify on nudge failed',
+          );
+        }
+    }
+    const fresh = await this.deps.db.withPlatformTx((tx) => repo.orderById(tx, orderId));
+    return this.view(fresh ?? order);
+  }
+
+  /**
+   * GET /v1/payments/return (Q09 redirect checkout): queue a verify now and send the shopper to
+   * the confirming screen. undefined when the reference is not one of ours.
+   */
+  async paymentReturn(reference: string): Promise<string | undefined> {
+    return this.deps.db.withPlatformTx(async (tx) => {
+      const attempt = await repo.attemptByReference(tx, reference);
+      if (!attempt) return undefined;
+      if (attempt.status === 'initialized' || attempt.status === 'pending')
+        await this.deps.queue.enqueue(
+          tx,
+          'payments.verify',
+          { attemptId: attempt.id },
+          { singletonKey: `${attempt.id}:return`, singletonSeconds: 10 },
+        );
+      return attempt.orderId;
+    });
+  }
+
+  /**
+   * POST /v1/webhooks/paystack (PY-04, NF-09): HMAC-SHA512 of the raw body with the secret key,
+   * compared in constant time. The event is stored once (dedupe key) and processed by a job.
+   */
+  async receiveWebhook(rawBody: Buffer, signature: string | undefined) {
+    const expected = createHmac('sha512', this.deps.paystack.webhookSecret)
+      .update(rawBody)
+      .digest('hex');
+    const given = Buffer.from(signature ?? '', 'utf8');
+    if (given.length !== expected.length || !timingSafeEqual(given, Buffer.from(expected))) {
+      this.deps.logger.warn(
+        { event: 'payments.webhook_rejected', code: 'PAY-009' },
+        'Paystack webhook signature invalid',
+      );
+      throw new AppError('PAY-009', { message: 'invalid webhook signature' });
+    }
+    let body: { event?: unknown; data?: Record<string, unknown> };
+    try {
+      body = JSON.parse(rawBody.toString('utf8')) as typeof body;
+    } catch {
+      throw new AppError('SYS-400', { message: 'webhook body is not JSON' });
+    }
+    const eventType = typeof body.event === 'string' ? body.event : 'unknown';
+    const data = body.data ?? {};
+    const reference = typeof data.reference === 'string' ? data.reference : null;
+    const field = (v: unknown) => (typeof v === 'string' || typeof v === 'number' ? String(v) : '');
+    const dedupeKey = createHash('sha256')
+      .update([eventType, field(data.id), field(data.status), reference ?? ''].join('\u0000'))
+      .digest('hex');
+    const stored = await this.deps.db.withPlatformTx(async (tx) => {
+      const id = await repo.insertEvent(tx, {
+        dedupeKey,
+        eventType,
+        reference,
+        payload: scrubWebhook(body),
+        requestId: currentRequestId() ?? null,
+      });
+      if (id !== undefined)
+        await this.deps.queue.enqueue(tx, 'payments.process_webhook', { eventId: id });
+      return id !== undefined;
+    });
+    this.deps.logger.info(
+      { event: 'payments.webhook', type: eventType, reference, duplicate: !stored },
+      'Paystack webhook',
+    );
+  }
+
+  /** payments.process_webhook: a charge event leads to a verify; others wait for M4 (disputes). */
+  async processWebhook(eventId: string) {
+    const event = await this.deps.db.withPlatformTx((tx) => repo.eventById(tx, eventId));
+    if (!event || event.processedAt !== null) return;
+    try {
+      if (event.eventType === 'charge.success' && event.reference !== null)
+        await this.confirmations.verifyReference(event.reference, 'webhook');
+      await this.deps.db.withPlatformTx((tx) => repo.finishEvent(tx, event.id, null, this.now()));
+    } catch (error) {
+      this.deps.logger.error(
+        { event: 'payments.webhook_failed', code: 'PAY-008', err: error, eventId },
+        'Paystack webhook processing failed',
+      );
+      await this.deps.db.withPlatformTx((tx) =>
+        repo.finishEvent(
+          tx,
+          event.id,
+          error instanceof Error ? error.message.slice(0, 500) : 'failed',
+          this.now(),
+        ),
+      );
+      throw error;
+    }
+  }
+}
+
+/**
+ * The stored copy of a webhook (AD §6.6): no customer email or name, no authorisation code, no
+ * account details. Amounts, ids, status, channel, card BIN/last 4 and metadata stay.
+ */
+export function scrubWebhook(body: { event?: unknown; data?: Record<string, unknown> }) {
+  const data = { ...(body.data ?? {}) };
+  if (data.customer !== null && typeof data.customer === 'object') {
+    const { id, customer_code } = data.customer as Record<string, unknown>;
+    data.customer = { id, customer_code };
+  }
+  if (data.authorization !== null && typeof data.authorization === 'object') {
+    const { bin, last4, brand, channel, card_type, bank, country_code } =
+      data.authorization as Record<string, unknown>;
+    data.authorization = { bin, last4, brand, channel, card_type, bank, country_code };
+  }
+  for (const key of ['ip_address', 'source']) Reflect.deleteProperty(data, key);
+  return { event: body.event, data };
 }
