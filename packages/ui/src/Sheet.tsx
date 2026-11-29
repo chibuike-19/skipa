@@ -28,7 +28,10 @@ export interface SheetAction {
 export interface SheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  glyph: Glyph;
+  /** Icon in a tinted circle beside the title… */
+  glyph?: Glyph;
+  /** …or custom art in its place (e.g. the Skipa app tile on the install prompt). */
+  art?: ReactNode;
   tone?: SheetTone;
   title: ReactNode;
   body: ReactNode;
@@ -43,6 +46,7 @@ export function Sheet({
   open,
   onOpenChange,
   glyph,
+  art,
   tone = 'neutral',
   title,
   body,
@@ -69,14 +73,17 @@ export function Sheet({
             className="h-[4px] w-[40px] self-center rounded-[2px] bg-(--sand-400)"
           />
           <div className="flex items-start gap-3">
-            <span
-              className={cx(
-                'flex size-[48px] flex-none items-center justify-center rounded-full',
-                TONE[tone],
-              )}
-            >
-              <Icon glyph={glyph} size={24} />
-            </span>
+            {art ??
+              (glyph !== undefined && (
+                <span
+                  className={cx(
+                    'flex size-[48px] flex-none items-center justify-center rounded-full',
+                    TONE[tone],
+                  )}
+                >
+                  <Icon glyph={glyph} size={24} />
+                </span>
+              ))}
             <div className="flex flex-col gap-1">
               <Dialog.Title className="t-h2 m-0">{title}</Dialog.Title>
               <Dialog.Description className="t-body m-0 text-secondary">{body}</Dialog.Description>

@@ -19,6 +19,8 @@ pnpm --filter @skipa/shopper build && pnpm --filter @skipa/shopper size && pnpm 
 | `/s/:sessionId/welcome`                | Guest or register (02.1)                                                                   | F1       |
 | `/register`, `/sign-in`                | Details, code, consent, registered; "I've used Skipa before" (SH-F02)                      | F1       |
 | `/s/:sessionId/scan`                   | Camera permission (01.6); the scanner replaces it in F2                                    | F1 / F2  |
+| `/?tour=replay`                        | Skipa home tour (SH-F11), also shown once on a phone's first visit                         | F1       |
+| Overlay                                | Add to home screen (SH-F09), offered once after a completed visit (wired in F3)            | F1 / F3  |
 | `/open-in-chrome.html`                 | Opera Mini page (AD-11)                                                                    | F0       |
 
 ## Try it on the mocks

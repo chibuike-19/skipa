@@ -19,6 +19,17 @@ export const starsQuery = {
 const ROW =
   't-body-strong flex min-h-[52px] items-center gap-3 border-b border-subtle px-[14px] text-primary no-underline last:border-b-0';
 
+/** Replays the Skipa home tour (D-22). */
+function TourRow() {
+  return (
+    <Link to="/" search={{ tour: 'replay' }} className={ROW}>
+      <Icon glyph="help" size={22} />
+      <span className="flex-1">{en.tour.replay}</span>
+      <Icon glyph="chevron-right" size={18} />
+    </Link>
+  );
+}
+
 function Registered({ shopper }: { shopper: Shopper }) {
   const navigate = useNavigate();
   const signOut = useSignOut();
@@ -48,6 +59,7 @@ function Registered({ shopper }: { shopper: Shopper }) {
           <span className="flex-1">{en.profile.receipts}</span>
           <Icon glyph="chevron-right" size={18} />
         </Link>
+        <TourRow />
       </nav>
       {(stars.data?.byStore.length ?? 0) > 0 && (
         <section aria-labelledby="your-stores" className="flex flex-col gap-2">
@@ -116,6 +128,7 @@ function Guest() {
           <span className="flex-1">{en.profile.receiptsOnPhone}</span>
           <Icon glyph="chevron-right" size={18} />
         </Link>
+        <TourRow />
       </nav>
     </>
   );

@@ -35,6 +35,8 @@ export function setupMockApi(): void {
   });
   beforeEach(() => {
     sent.length = 0;
+    // The Skipa home tour opens on a first visit; screens are tested without it (tours.test.tsx).
+    localStorage.setItem('skipa.tour.skipa_home', 'completed');
   });
   afterEach(() => {
     cleanup();

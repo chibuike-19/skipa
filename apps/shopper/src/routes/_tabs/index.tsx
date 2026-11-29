@@ -8,6 +8,7 @@ import { createFileRoute, Link, useNavigate } from '@tanstack/react-router';
 import { useTabViewed } from '../../analytics.ts';
 import { api } from '../../api.ts';
 import { CARD, StarsBadge, StoreMark } from '../../features/home/bits.tsx';
+import { HomeTour } from '../../features/tours/HomeTour.tsx';
 import { en } from '../../i18n/en.ts';
 import { firstName, naira, partOfDay, whenInSentence, whenShort } from '../../lib/format.ts';
 import { useVisits } from '../../lib/visits.ts';
@@ -23,6 +24,7 @@ function QrCard() {
   return (
     <section
       aria-labelledby="qr-card"
+      data-tour="home-qr"
       className="flex flex-col gap-3 rounded-lg bg-skipa-primary p-4 text-skipa-on-primary"
     >
       <span className="flex items-center gap-3">
@@ -129,7 +131,8 @@ function GuestCards() {
 function Home() {
   useTabViewed('home');
   const navigate = useNavigate();
-  const { shopper } = useSession();
+  const { shopper, status } = useSession();
+  const { tour } = Route.useSearch();
   return (
     <>
       <SkipaHeader
@@ -153,8 +156,19 @@ function Home() {
         <LastStore />
         {shopper === null ? <GuestCards /> : <RecentReceipts />}
       </main>
+      {status === 'ready' && (
+        <HomeTour
+          replay={tour === 'replay'}
+          onReplayStarted={() => void navigate({ to: '/', search: {}, replace: true })}
+        />
+      )}
     </>
   );
 }
 
-export const Route = createFileRoute('/_tabs/')({ component: Home });
+export const Route = createFileRoute('/_tabs/')({
+  // Profile → Help and app tour opens Skipa home with ?tour=replay (D-22).
+  validateSearch: (search: Record<string, unknown>): { tour?: 'replay' } =>
+    search.tour === 'replay' ? { tour: 'replay' } : {},
+  component: Home,
+});

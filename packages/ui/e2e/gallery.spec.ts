@@ -24,6 +24,8 @@ const OVERLAYS: [string, string][] = [
   ['Remove item', 'sheet-remove'],
   ['Switch off', 'dialog-switch-off'],
   ['Receipt panel', 'panel-receipt'],
+  ['Install', 'sheet-install'],
+  ['Tour', 'tour'],
 ];
 
 async function open(page: Page, brand: string) {

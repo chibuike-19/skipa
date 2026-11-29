@@ -44,6 +44,7 @@ import {
   Stepper,
   StoreHeader,
   TabBar,
+  Tour,
   Table,
   Tabs,
   TextArea,
@@ -795,6 +796,8 @@ function Overlays() {
   >(null);
   const [dialog, setDialog] = useState(false);
   const [panel, setPanel] = useState(false);
+  const [install, setInstall] = useState(false);
+  const [tourStep, setTourStep] = useState<number | null>(null);
   const [held, setHeld] = useState(false);
   return (
     <Section id="overlays" title="Sheet · Overlay">
@@ -847,6 +850,24 @@ function Overlays() {
             setPanel(true);
           }}
         />
+        <Button
+          variant="secondary"
+          size="md"
+          label="Install"
+          onClick={() => {
+            setInstall(true);
+          }}
+        />
+        <span data-gallery="tour-target">
+          <Button
+            variant="secondary"
+            size="md"
+            label="Tour"
+            onClick={() => {
+              setTourStep(1);
+            }}
+          />
+        </span>
         <Tooltip
           content={
             <>
@@ -863,6 +884,56 @@ function Overlays() {
           />
         </Tooltip>
       </Row>
+      <Sheet
+        open={install}
+        onOpenChange={setInstall}
+        art={
+          <span className="flex size-[64px] flex-none items-center justify-center rounded-[14px] bg-skipa-primary">
+            <Wordmark height={19} fg="var(--paper)" />
+          </span>
+        }
+        title="Add Skipa to your home screen"
+        body={
+          'One app for every Skipa store. Opens to Skipa home, with Adunni Mart one tap away. No app store, about 1\u00a0MB.'
+        }
+        primary={{
+          label: 'Add to home screen',
+          onClick: () => {
+            setInstall(false);
+          },
+        }}
+        secondary={{
+          label: 'Not now',
+          onClick: () => {
+            setInstall(false);
+          },
+        }}
+      />
+      <Tour
+        open={tourStep !== null}
+        step={tourStep ?? 1}
+        total={4}
+        target='[data-gallery="tour-target"]'
+        title="Start at the store’s QR code"
+        body="Every Skipa store has a QR code by the entrance. Scan it here to open that store and start shopping."
+        onNext={() => {
+          setTourStep((n) => (n === null || n >= 4 ? null : n + 1));
+        }}
+        onBack={() => {
+          setTourStep((n) => (n === null || n <= 1 ? n : n - 1));
+        }}
+        onSkip={() => {
+          setTourStep(null);
+        }}
+        copy={{
+          skip: 'Skip tour',
+          back: 'Back',
+          next: 'Next',
+          done: 'Done',
+          intro: 'Quick tour · 30 seconds',
+          counter: (step, total) => `${String(step)} of ${String(total)}`,
+        }}
+      />
       <Sheet
         open={sheet === 'not-included'}
         onOpenChange={() => {
