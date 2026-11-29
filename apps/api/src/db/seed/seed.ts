@@ -311,6 +311,15 @@ export async function runSeed(client: pg.ClientBase, { crypto, now = new Date() 
           ],
         ],
       ));
+    // A placeholder Paystack subaccount (PY-12) so seeded stores can take payments against the
+    // local fake. On staging, replace it with a subaccount created in the Paystack test dashboard.
+    await client.query(
+      `UPDATE organisations
+          SET paystack_subaccount_code = $2, paystack_subaccount_status = 'active',
+              settlement_bank_name = 'Test Bank', settlement_account_last4 = '0001'
+        WHERE id = $1 AND paystack_subaccount_code IS NULL`,
+      [org.id, `ACCT_seed${org.key}`],
+    );
     for (const b of org.branches) {
       counts.branches =
         (counts.branches ?? 0) +

@@ -1336,7 +1336,7 @@ export const orders = pgTable(
       foreignColumns: [shoppingSessions.id],
       name: 'orders_session_id_fkey',
     }),
-    unique('orders_order_number_key').on(table.orderNumber),
+    unique('orders_branch_order_number_key').on(table.branchId, table.orderNumber),
     unique('orders_device_id_idempotency_key_key').on(table.deviceId, table.idempotencyKey),
     pgPolicy('tenant_isolation', {
       as: 'permissive',

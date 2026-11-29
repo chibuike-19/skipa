@@ -240,6 +240,37 @@ export class ShoppingService {
     return { lines, itemCount, totalKobo, priceChanges, blocked, limitExceeded };
   }
 
+  // ---- checkout (PY-01) -----------------------------------------------------------------------
+
+  /**
+   * The session an order is created from: the caller's, still open, at a branch that still has
+   * Skipa on (otherwise the session ends, CART-002).
+   */
+  async sessionForOrder(caller: Caller, sessionId: string) {
+    this.deviceOf(caller);
+    const session = await this.deps.db.withPlatformTx((tx) => repo.lockSession(tx, sessionId));
+    if (!session || !this.owns(session, caller)) throw noSession();
+    this.assertOpen(session);
+    if (!(await this.deps.tenancy.skipaOn(session.branchId))) {
+      await this.deps.db.withPlatformTx((tx) =>
+        repo.endSession(tx, session.id, 'ended', 'switched_off', this.now()),
+      );
+      throw new AppError('CART-002', { message: 'Skipa was switched off at this branch' });
+    }
+    return {
+      id: session.id,
+      organisationId: session.organisationId,
+      branchId: session.branchId,
+      deviceId: session.deviceId,
+      shopperId: session.shopperId,
+    };
+  }
+
+  /** A payment started on an order from this session. */
+  async beginCheckout(sessionId: string) {
+    await this.deps.db.withPlatformTx((tx) => repo.beginCheckout(tx, sessionId, this.now()));
+  }
+
   private assertOpen(session: repo.SessionRow) {
     if (session.status === 'active' || session.status === 'checkout') return;
     if (session.endReason === 'switched_off')

@@ -96,6 +96,26 @@ export async function branchPublic(tx: Tx, branchId: string) {
   return row;
 }
 
+/** What a payment needs from the branch and its organisation (PY-12, CS-07). */
+export async function paymentAccount(tx: Tx, branchId: string) {
+  const [row] = await tx
+    .select({
+      branchId: branches.id,
+      branchCode: branches.code,
+      branchName: branches.name,
+      organisationId: organisations.id,
+      storeName: organisations.name,
+      plan: organisations.plan,
+      platformFeeBps: organisations.platformFeeBps,
+      subaccountCode: organisations.paystackSubaccountCode,
+      subaccountStatus: organisations.paystackSubaccountStatus,
+    })
+    .from(branches)
+    .innerJoin(organisations, eq(organisations.id, branches.organisationId))
+    .where(eq(branches.id, branchId));
+  return row;
+}
+
 export async function publishedBranding(tx: Tx, organisationId: string) {
   const [row] = await tx
     .select({

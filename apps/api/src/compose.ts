@@ -9,6 +9,8 @@ import { StaffService } from './modules/identity/staff-service.ts';
 import { IdentityService, type RegistrationClaims } from './modules/identity/service.ts';
 import { catalogueRoutes } from './modules/catalogue/routes.ts';
 import { CatalogueService } from './modules/catalogue/service.ts';
+import { paymentsRoutes } from './modules/payments/routes.ts';
+import { PaymentsService } from './modules/payments/service.ts';
 import { posRoutes } from './modules/pos/routes.ts';
 import { PosService } from './modules/pos/service.ts';
 import { DeliveryReports } from './modules/notifications/reports.ts';
@@ -20,6 +22,9 @@ import { ToursService } from './modules/tours/service.ts';
 import { tenancyRoutes } from './modules/tenancy/routes.ts';
 import { TenancyService } from './modules/tenancy/service.ts';
 import { deliveryWebhookRoutes } from './modules/notifications/webhooks.ts';
+import { FakePaystack } from './integrations/paystack/fake.ts';
+import { PaystackHttp } from './integrations/paystack/http.ts';
+import type { PaystackApi } from './integrations/paystack/types.ts';
 import { createRegistry, type ConnectorRegistry } from './integrations/pos/registry.ts';
 import type { AuthDeps } from './platform/auth.ts';
 import type { Config } from './platform/config.ts';
@@ -48,6 +53,11 @@ export type ModuleConfig = Pick<
   | 'STORE_APP_URL'
   | 'EXIT_APP_URL'
   | 'FILES_DIR'
+  | 'PAYSTACK_SECRET_KEY'
+  | 'PAYSTACK_PUBLIC_KEY'
+  | 'PAYSTACK_BASE_URL'
+  | 'PAYSTACK_CALLBACK_URL'
+  | 'PAYMENT_EMAIL_DOMAIN'
 >;
 
 export interface Modules {
@@ -58,6 +68,7 @@ export interface Modules {
   catalogue: CatalogueService;
   pos: PosService;
   shopping: ShoppingService;
+  payments: PaymentsService;
   tours: ToursService;
   notifications: NotificationsService;
   routes: (app: FastifyInstance) => Promise<void>;
@@ -71,6 +82,8 @@ export function composeModules(deps: {
   now?: () => Date;
   /** Tests may pass their own connectors; otherwise the built-in ones (AD §6.7). */
   connectors?: ConnectorRegistry;
+  /** Tests pass a FakePaystack they control. */
+  paystack?: PaystackApi;
 }): Modules {
   const { config, db, logger } = deps;
   const crypto = new PiiCrypto(config.PII_ENCRYPTION_KEY, config.PII_HMAC_KEY);
@@ -141,6 +154,18 @@ export function composeModules(deps: {
     logger,
     ...(deps.now && { now: deps.now }),
   });
+  const payments = new PaymentsService({
+    db,
+    tenancy,
+    catalogue,
+    shopping,
+    analytics,
+    paystack: deps.paystack ?? paystackFor(config, logger),
+    logger,
+    callbackUrl: config.PAYSTACK_CALLBACK_URL,
+    paymentEmailDomain: config.PAYMENT_EMAIL_DOMAIN,
+    ...(deps.now && { now: deps.now }),
+  });
   const tours = new ToursService({ db, ...(deps.now && { now: deps.now }) });
   const reports = new DeliveryReports({
     db,
@@ -159,6 +184,7 @@ export function composeModules(deps: {
     catalogue,
     pos,
     shopping,
+    payments,
     tours,
     notifications,
     routes: async (app) => {
@@ -168,6 +194,7 @@ export function composeModules(deps: {
       await app.register(catalogueRoutes(catalogue));
       await app.register(posRoutes(pos));
       await app.register(shoppingRoutes(shopping));
+      await app.register(paymentsRoutes(payments));
       await app.register(tourRoutes(tours));
       await app.register(
         deliveryWebhookRoutes(reports, {
@@ -177,4 +204,21 @@ export function composeModules(deps: {
       );
     },
   };
+}
+
+/**
+ * Paystack with the configured keys. Without keys (local and test only: config refuses to start a
+ * deployed environment without them) an in-memory fake stands in.
+ */
+function paystackFor(config: ModuleConfig, logger: Logger): PaystackApi {
+  if (config.PAYSTACK_SECRET_KEY !== undefined && config.PAYSTACK_PUBLIC_KEY !== undefined)
+    return new PaystackHttp({
+      secretKey: config.PAYSTACK_SECRET_KEY,
+      publicKey: config.PAYSTACK_PUBLIC_KEY,
+      baseUrl: config.PAYSTACK_BASE_URL,
+      logger,
+    });
+  if (config.APP_ENV === 'staging' || config.APP_ENV === 'production')
+    throw new Error('Paystack keys are required when deployed');
+  return new FakePaystack();
 }
