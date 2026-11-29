@@ -893,7 +893,9 @@ function Overlays() {
           </span>
         }
         title="Add Skipa to your home screen"
-        body="One app for every Skipa store. Opens to Skipa home, with Adunni Mart one tap away. No app store, about 1 MB."
+        body={
+          'One app for every Skipa store. Opens to Skipa home, with Adunni Mart one tap away. No app store, about 1\u00a0MB.'
+        }
         primary={{
           label: 'Add to home screen',
           onClick: () => {

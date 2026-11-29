@@ -325,7 +325,7 @@ export const en = {
   install: {
     title: 'Add Skipa to your home screen',
     body: (store: string | null) =>
-      `One app for every Skipa store. Opens to Skipa home${store === null ? '' : `, with ${store} one tap away`}. No app store, about 1 MB.`,
+      `One app for every Skipa store. Opens to Skipa home${store === null ? '' : `, with ${store} one tap away`}. No app store, about 1\u00a0MB.`,
     iosSteps: [
       { glyph: 'upload', before: 'Tap ', strong: 'Share', after: ' at the bottom of Safari' },
       { glyph: 'plus', before: 'Choose ', strong: 'Add to Home Screen', after: '' },
