@@ -445,3 +445,68 @@ rebase the next branch onto `main` and retarget it:
 3. **Unknown barcodes** must be 4–20 digits.
 4. **Shopper tours are per device**, also for signed-in shoppers (tour_progress only has device and
    user subjects).
+
+## 2026-11-29 (M2)
+
+M2 is split into four PRs: SKP-16 orders and payment attempts; SKP-17 payment confirmation
+(webhook, verify jobs, sweep, late success, stray charges, Paid → receipt, exit plan, POS
+posting); SKP-18 receipts for shoppers (exit QR, my receipts, email, rating, `/v1/stream`);
+SKP-19 the Paystack availability breaker (NF-05).
+
+### SKP-16 orders and payment attempts
+
+- On `feat/SKP-16-orders` from `main`.
+- New module `payments` (owns orders, order_items, order_status_history, payment_attempts):
+  - `POST /v1/orders` (PY-01, SH-16, CS-01, CS-03): the cart is re-priced from live prices; any
+    moved price or unsellable product → `CART-006` with `priceChanges` and `blocked`, nothing
+    charged; over the branch limits → `CART-004`; a switched-off channel → `PAY-003`; Skipa
+    switched off → the session ends, `CART-002`. Each line keeps name, barcode, category, check
+    level, extra checks, unit price and weight at the time of sale (DM-02). Order numbers are
+    gap-free per branch (`SKP-LK-00001`). Skipa's fee is snapshotted on the order: 0 on the pilot
+    plan, otherwise `platform_fee_bps` rounded half-up. Idempotency-Key per device, backed by the
+    `(device_id, idempotency_key)` unique key.
+  - `GET /v1/orders/{id}` (SH-18, SH-19): items, status, `pendingSince` (the open attempt) and
+    `pendingTooLong` after 2 minutes. Only the ordering device or the signed-in shopper; others 404.
+  - `POST /v1/orders/{id}/payment-attempts` (SH-17, PY-01, PY-11, PY-12): Paystack
+    `transaction/initialize` on the store's subaccount, `transaction_charge` = the order's fee,
+    `bearer: subaccount`, the one requested channel, the pseudonymous `o-<orderId>@…` email and
+    metadata `{order_id, attempt_id, request_id}`. A pending attempt on the same channel under 30
+    minutes old is handed back (a double tap, even two at once, makes one attempt and one Paystack
+    call); other open attempts are superseded. The order is locked only while choosing the
+    attempt, not during the Paystack call. A failed initialise marks the attempt failed (`PAY-002`)
+    so a retry never reuses a reference Paystack may have seen. Order → `pending`, session →
+    `checkout` (no longer timed out), `payment_started` analytics. Paid or later → `PAY-004`; no
+    active subaccount → `PAY-002`.
+- `integrations/paystack`: `PaystackHttp` (initialise 8 s, verify 5 s; every call logged with
+  method, path, status, duration and reference, never bodies, ER-05) and `FakePaystack` used
+  locally and in tests when no keys are set (config already refuses a deployed environment without
+  keys).
+- Migration `0005_order_number_per_branch`: order numbers unique per branch instead of platform
+  wide (see choices).
+- Seed: both seeded organisations get a placeholder active subaccount (`ACCT_seedadunni`,
+  `ACCT_seedharbour`). Staging needs real test-mode subaccounts from the Paystack dashboard.
+- Local smoke (seed): Lekki check-in 27 ms, order for 2 × Malt (₦800) 32 ms → `SKP-LK-00001`,
+  start payment 21 ms, read 5 ms.
+- Tests: 19 order/payment integration tests, 5 Paystack client unit tests; 254 integration tests
+  pass.
+
+#### Not in SKP-16
+
+- Verify jobs, webhook, confirmation, receipts: SKP-17. Until then an order stays `pending`.
+- `payments_unavailable` / `PAY-001`: SKP-19.
+
+#### Choices made (tell me if any should change)
+
+1. **Order numbers are unique per branch, not platform-wide** (migration 0005). The schema made
+   `order_number` globally unique, but branch codes are only unique within an organisation, so two
+   stores with an `LK` branch would collide on `SKP-LK-00001`. Receipts already work per branch.
+2. **Paystack references get a short random tail**: `SKP-LK-00001-A1-4F2C9A` instead of
+   `SKP-LK-00001-A1`, because references must be unique across Skipa's whole Paystack account and
+   order numbers no longer are.
+3. **Every order line must carry `expectedUnitPriceKobo`** (optional in the contract's
+   `CartLineInput`). Without the price the shopper saw, the server cannot tell them it changed.
+4. **Unsellable products at order time are `CART-006`** (with `blocked`), alongside price changes,
+   so the phone has one "your cart changed" path.
+5. **A store without an active Paystack subaccount gets `PAY-002`** at "Pay" (logged as an error).
+6. **`transaction_charge` is sent even when it is 0** (pilot), so Paystack never falls back to the
+   subaccount's percentage. AD §6.6 lists this for the sandbox test.

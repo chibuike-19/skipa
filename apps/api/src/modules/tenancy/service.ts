@@ -423,6 +423,33 @@ export class TenancyService {
     });
   }
 
+  /**
+   * What an order and its payment need (PY-11, PY-12, CS-07): the branch code for order numbers,
+   * the store's Paystack subaccount, and Skipa's fee, which is 0 while the store is on the pilot
+   * plan whatever its configured rate.
+   */
+  async paymentTerms(branchId: string) {
+    return this.deps.db.withPlatformTx(async (tx) => {
+      const account = await repo.paymentAccount(tx, branchId);
+      if (!account) throw new AppError('SYS-404', { message: 'no such branch' });
+      const s = await repo.branchSettingsFor(tx, branchId, account.organisationId);
+      return {
+        organisationId: account.organisationId,
+        branchCode: account.branchCode,
+        feeBps: account.plan === 'paid' ? account.platformFeeBps : 0,
+        subaccountCode:
+          account.subaccountStatus === 'active' ? account.subaccountCode : (null as string | null),
+        maxValueKobo: s.cartMaxValueKobo,
+        maxItems: s.cartMaxItems,
+        channels: {
+          card: s.channelCardEnabled,
+          bank_transfer: s.channelTransferEnabled,
+          ussd: s.channelUssdEnabled,
+        },
+      };
+    });
+  }
+
   // ---- QR codes (SH-01, SD-08) ------------------------------------------------------------------
 
   async qrCodes(actor: StaffIdentity, branchId: string) {

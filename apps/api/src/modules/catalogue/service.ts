@@ -909,6 +909,37 @@ export class CatalogueService {
     });
   }
 
+  /**
+   * Products for an order (PY-01, DM-02): the live price and status, plus what the order line
+   * keeps from the time of sale (name, category, check level, weight). Products the branch does
+   * not sell are absent; only `available` ones may be sold.
+   */
+  async saleLines(branchId: string, productIds: readonly string[]) {
+    const now = this.now();
+    return this.deps.db.withPlatformTx(async (tx) => {
+      const staleHours = await repo.staleHours(tx, branchId);
+      const rows = await repo.saleRows(tx, branchId, productIds);
+      return rows.map((p) => ({
+        productId: p.id,
+        barcode: p.barcode,
+        name: p.name,
+        categoryId: p.categoryId,
+        categoryName: p.categoryName,
+        checkLevel: p.checkLevel,
+        extraChecks: p.extraChecks,
+        weightGrams: p.weightGrams,
+        priceKobo: p.priceKobo,
+        status: catalogueStatus(
+          readiness({
+            ...p,
+            categoryActive: p.categoryId !== null && p.categoryActive,
+            priceStale: isPriceStale(p.priceSyncedAt, staleHours, now),
+          }),
+        ),
+      }));
+    });
+  }
+
   /** GET /v1/branches/{id}/catalogue: 304 when the phone already has this version (SH-11). */
   async catalogue(
     branchId: string,

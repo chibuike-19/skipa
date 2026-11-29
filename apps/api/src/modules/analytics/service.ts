@@ -15,7 +15,8 @@ export type ServerEvent =
   | 'random_check_rate_changed'
   | 'branch_switched_off'
   | 'branch_switched_on'
-  | 'session_started';
+  | 'session_started'
+  | 'payment_started';
 
 export interface EventContext {
   app?: 'shopper' | 'exit' | 'store' | 'admin';

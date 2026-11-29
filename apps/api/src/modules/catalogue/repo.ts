@@ -401,6 +401,45 @@ export async function quoteRows(tx: Tx, branchId: string, productIds: readonly s
   return branchProductRows(tx, branchId, [inArray(products.id, [...productIds])]);
 }
 
+/** What an order line keeps from the catalogue at the time of sale (DM-02). */
+export async function saleRows(tx: Tx, branchId: string, productIds: readonly string[]) {
+  if (productIds.length === 0) return [];
+  return tx
+    .select({
+      id: products.id,
+      barcode: products.barcode,
+      name: products.name,
+      categoryId: products.categoryId,
+      categoryName: categories.name,
+      checkLevel: categories.checkLevel,
+      extraChecks: products.extraChecks,
+      weightGrams: products.weightGrams,
+      soldByWeight: products.soldByWeight,
+      variablePrice: products.variablePrice,
+      soldThroughSkipa: products.soldThroughSkipa,
+      priceKobo: branchProducts.priceKobo,
+      priceSyncedAt: branchProducts.priceSyncedAt,
+      categoryActive: sql<boolean>`coalesce(${branchCategories.active}, false)`,
+    })
+    .from(branchProducts)
+    .innerJoin(products, eq(products.id, branchProducts.productId))
+    .leftJoin(categories, eq(categories.id, products.categoryId))
+    .leftJoin(
+      branchCategories,
+      and(
+        eq(branchCategories.branchId, branchProducts.branchId),
+        eq(branchCategories.categoryId, products.categoryId),
+      ),
+    )
+    .where(
+      and(
+        eq(branchProducts.branchId, branchId),
+        eq(products.deletedInPos, false),
+        inArray(products.id, [...productIds]),
+      ),
+    );
+}
+
 function branchProductRows(tx: Tx, branchId: string, filters: SQL[]) {
   return tx
     .select({

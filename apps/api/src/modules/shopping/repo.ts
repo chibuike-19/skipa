@@ -113,6 +113,14 @@ export async function endSession(
     .where(eq(shoppingSessions.id, id));
 }
 
+/** A payment started: the session waits for it and no longer times out (SH-03). */
+export async function beginCheckout(tx: Tx, id: string, now: Date) {
+  await tx
+    .update(shoppingSessions)
+    .set({ status: 'checkout', lastActivityAt: now })
+    .where(and(eq(shoppingSessions.id, id), eq(shoppingSessions.status, 'active')));
+}
+
 /**
  * sessions.timeout (SH-03): active sessions idle past their branch's session timeout end;
  * with items in the cart they count as abandoned. Sessions at checkout wait for the payment.

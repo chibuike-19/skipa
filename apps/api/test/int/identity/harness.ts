@@ -12,6 +12,7 @@ import { afterAll, inject } from 'vitest';
 
 import { buildApp } from '../../../src/app.ts';
 import { composeModules, type Modules } from '../../../src/compose.ts';
+import { FakePaystack } from '../../../src/integrations/paystack/fake.ts';
 import { sealContext, type SealedMessage } from '../../../src/modules/notifications/service.ts';
 import { PiiCrypto } from '../../../src/platform/crypto.ts';
 import { Database } from '../../../src/platform/db.ts';
@@ -40,6 +41,7 @@ export interface IdentityHarness {
   sql: pg.Client;
   clock: Clock;
   modules: Modules;
+  paystack: FakePaystack;
   crypto: PiiCrypto;
   logs: Record<string, unknown>[];
   /** Register a device and return its token. */
@@ -94,9 +96,15 @@ export async function identityHarness(): Promise<IdentityHarness> {
     STORE_APP_URL: 'https://stores.skipa.test',
     EXIT_APP_URL: 'https://exit.skipa.test',
     FILES_DIR: mkdtempSync(join(tmpdir(), 'skipa-files-')),
+    PAYSTACK_SECRET_KEY: undefined,
+    PAYSTACK_PUBLIC_KEY: undefined,
+    PAYSTACK_BASE_URL: 'https://api.paystack.co',
+    PAYSTACK_CALLBACK_URL: 'https://api.skipa.test/v1/payments/return',
+    PAYMENT_EMAIL_DOMAIN: 'pay.skipa.test',
   };
   const crypto = new PiiCrypto(config.PII_ENCRYPTION_KEY, config.PII_HMAC_KEY);
-  const modules = composeModules({ config, db, queue, logger, now: clock.now });
+  const paystack = new FakePaystack();
+  const modules = composeModules({ config, db, queue, logger, now: clock.now, paystack });
   const app = await buildApp({
     logger,
     release: config.RELEASE,
@@ -126,6 +134,7 @@ export async function identityHarness(): Promise<IdentityHarness> {
     sql,
     clock,
     modules,
+    paystack,
     crypto,
     logs,
     async device(client = 'shopper/1.0.0') {
