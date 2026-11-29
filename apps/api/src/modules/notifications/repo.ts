@@ -203,3 +203,9 @@ export async function raiseAlert(tx: Tx, alert: NewAlert, now: Date) {
     ON CONFLICT (dedupe_key) WHERE status <> 'resolved'
       DO UPDATE SET occurrences = alerts.occurrences + 1, last_seen_at = EXCLUDED.last_seen_at`);
 }
+
+export async function resolveAlert(tx: Tx, dedupeKey: string, now: Date) {
+  await tx.execute(sql`
+    UPDATE alerts SET status = 'resolved', resolved_at = ${now.toISOString()}::timestamptz
+     WHERE dedupe_key = ${dedupeKey} AND status <> 'resolved'`);
+}
