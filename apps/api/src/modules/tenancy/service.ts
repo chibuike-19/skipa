@@ -297,9 +297,14 @@ export class TenancyService {
     return `${this.deps.assetsBaseUrl.replace(/\/$/, '')}/${key}`;
   }
 
-  async brandFor(tx: Tx, organisationId: string): Promise<BrandTokens> {
+  /**
+   * The store's published brand, or Skipa's colours. `storeName` (e.g. on a receipt) names the
+   * store when it has not published a brand yet.
+   */
+  async brandFor(tx: Tx, organisationId: string, storeName?: string): Promise<BrandTokens> {
     const published = await repo.publishedBranding(tx, organisationId);
-    if (!published) return { ...SKIPA_BRAND };
+    if (!published)
+      return { ...SKIPA_BRAND, ...(storeName !== undefined && { displayName: storeName }) };
     const derived = published.derivedTokens as Record<string, unknown>;
     return {
       ...SKIPA_BRAND,
@@ -448,6 +453,12 @@ export class TenancyService {
         },
       };
     });
+  }
+
+  /** The organisation a branch belongs to, or undefined (SSE `branch:<id>` scope checks). */
+  async organisationOfBranch(branchId: string): Promise<string | undefined> {
+    const row = await this.deps.db.withPlatformTx((tx) => repo.paymentAccount(tx, branchId));
+    return row?.organisationId;
   }
 
   /** The branch code (LK) for order and receipt numbers, inside the caller's transaction. */

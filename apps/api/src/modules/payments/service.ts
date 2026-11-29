@@ -258,6 +258,12 @@ export class PaymentsService {
     return this.view(result);
   }
 
+  /** Whether the caller may follow this order's events (SSE `order:<id>`). */
+  async ownsOrder(caller: Caller, orderId: string): Promise<boolean> {
+    const order = await this.deps.db.withPlatformTx((tx) => repo.orderById(tx, orderId));
+    return order !== undefined && this.owns(order, caller);
+  }
+
   // ---- read (SH-18, SH-19) -----------------------------------------------------------------------
 
   async getOrder(caller: Caller, orderId: string) {

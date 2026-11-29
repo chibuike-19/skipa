@@ -1,6 +1,6 @@
 // The real app with every module wired (src/compose.ts), against the test database, with a
 // controllable clock and helpers to read the codes the API queued.
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, generateKeyPairSync, randomBytes } from 'node:crypto';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -18,6 +18,7 @@ import { PiiCrypto } from '../../../src/platform/crypto.ts';
 import { Database } from '../../../src/platform/db.ts';
 import { createLogger } from '../../../src/platform/logger.ts';
 import { PGBOSS_SCHEMA, Queue } from '../../../src/platform/queue.ts';
+import { RealtimeHub } from '../../../src/platform/realtime.ts';
 
 export const ORIGIN = 'http://localhost:5173';
 const key = () => randomBytes(32).toString('base64');
@@ -42,6 +43,8 @@ export interface IdentityHarness {
   clock: Clock;
   modules: Modules;
   paystack: FakePaystack;
+  /** The exit QR signing keys the app was given. */
+  exitKeys: { kid: string; privateKeyPem: string }[];
   crypto: PiiCrypto;
   logs: Record<string, unknown>[];
   /** Register a device and return its token. */
@@ -101,10 +104,20 @@ export async function identityHarness(): Promise<IdentityHarness> {
     PAYSTACK_BASE_URL: 'https://api.paystack.co',
     PAYSTACK_CALLBACK_URL: 'https://api.skipa.test/v1/payments/return',
     PAYMENT_EMAIL_DOMAIN: 'pay.skipa.test',
+    EXIT_TOKEN_SIGNING_KEYS: [
+      {
+        kid: 't1',
+        privateKeyPem: generateKeyPairSync('ed25519')
+          .privateKey.export({ format: 'pem', type: 'pkcs8' })
+          .toString(),
+      },
+    ],
   };
   const crypto = new PiiCrypto(config.PII_ENCRYPTION_KEY, config.PII_HMAC_KEY);
   const paystack = new FakePaystack();
-  const modules = composeModules({ config, db, queue, logger, now: clock.now, paystack });
+  const hub = new RealtimeHub(urls.platformUrl, logger);
+  await hub.start();
+  const modules = composeModules({ config, db, queue, logger, now: clock.now, paystack, hub });
   const app = await buildApp({
     logger,
     release: config.RELEASE,
@@ -118,6 +131,7 @@ export async function identityHarness(): Promise<IdentityHarness> {
   await app.ready();
   afterAll(async () => {
     await app.close();
+    await hub.stop();
     await queue.stop();
     await sql.end();
     await db.close();
@@ -135,6 +149,7 @@ export async function identityHarness(): Promise<IdentityHarness> {
     clock,
     modules,
     paystack,
+    exitKeys: config.EXIT_TOKEN_SIGNING_KEYS,
     crypto,
     logs,
     async device(client = 'shopper/1.0.0') {

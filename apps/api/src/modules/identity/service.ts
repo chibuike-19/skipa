@@ -821,6 +821,17 @@ export class IdentityService {
     };
   }
 
+  /** Where a shopper's receipts may be emailed (SH-21), inside the caller's transaction. */
+  async receiptEmailIn(tx: Tx, shopperId: string) {
+    const row = await repo.shopperProfile(tx, shopperId);
+    if (row?.status !== 'active') return undefined;
+    return {
+      email:
+        row.emailEnc === null ? null : this.deps.crypto.decrypt(row.emailEnc, 'pii.shoppers.email'),
+      emailReceipts: row.emailReceipts,
+    };
+  }
+
   async updateShopperProfile(
     shopperId: string,
     patch: {

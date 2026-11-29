@@ -13,7 +13,9 @@ import { paymentsRoutes, paystackWebhookRoutes } from './modules/payments/routes
 import { PaymentsService } from './modules/payments/service.ts';
 import { ExitService } from './modules/exit/service.ts';
 import { posRoutes } from './modules/pos/routes.ts';
+import { receiptRoutes } from './modules/receipts/routes.ts';
 import { ReceiptsService } from './modules/receipts/service.ts';
+import { streamRoutes } from './modules/realtime/routes.ts';
 import { PosService } from './modules/pos/service.ts';
 import { DeliveryReports } from './modules/notifications/reports.ts';
 import { NotificationsService } from './modules/notifications/service.ts';
@@ -34,7 +36,9 @@ import { PiiCrypto } from './platform/crypto.ts';
 import type { Database } from './platform/db.ts';
 import type { Logger } from './platform/logger.ts';
 import type { Enqueuer } from './platform/queue.ts';
+import { ExitTokens } from './platform/exit-tokens.ts';
 import { Counters } from './platform/rate-limit.ts';
+import type { RealtimeHub } from './platform/realtime.ts';
 import { DeviceTokens, SignedTokens } from './platform/tokens.ts';
 
 export type ModuleConfig = Pick<
@@ -60,6 +64,7 @@ export type ModuleConfig = Pick<
   | 'PAYSTACK_BASE_URL'
   | 'PAYSTACK_CALLBACK_URL'
   | 'PAYMENT_EMAIL_DOMAIN'
+  | 'EXIT_TOKEN_SIGNING_KEYS'
 >;
 
 export interface Modules {
@@ -71,6 +76,7 @@ export interface Modules {
   pos: PosService;
   shopping: ShoppingService;
   payments: PaymentsService;
+  receipts: ReceiptsService;
   tours: ToursService;
   notifications: NotificationsService;
   routes: (app: FastifyInstance) => Promise<void>;
@@ -86,6 +92,8 @@ export function composeModules(deps: {
   connectors?: ConnectorRegistry;
   /** Tests pass a FakePaystack they control. */
   paystack?: PaystackApi;
+  /** The API process's real-time hub; without it /v1/stream answers 500. */
+  hub?: RealtimeHub;
 }): Modules {
   const { config, db, logger } = deps;
   const crypto = new PiiCrypto(config.PII_ENCRYPTION_KEY, config.PII_HMAC_KEY);
@@ -156,7 +164,15 @@ export function composeModules(deps: {
     logger,
     ...(deps.now && { now: deps.now }),
   });
-  const receipts = new ReceiptsService({ db });
+  const receipts = new ReceiptsService({
+    db,
+    tenancy,
+    identity,
+    notifications,
+    exitTokens: new ExitTokens(config.EXIT_TOKEN_SIGNING_KEYS),
+    shopperAppUrl: config.SHOPPER_APP_URL,
+    ...(deps.now && { now: deps.now }),
+  });
   const exit = new ExitService({ tenancy });
   const payments = new PaymentsService({
     db,
@@ -194,6 +210,7 @@ export function composeModules(deps: {
     pos,
     shopping,
     payments,
+    receipts,
     tours,
     notifications,
     routes: async (app) => {
@@ -205,6 +222,8 @@ export function composeModules(deps: {
       await app.register(shoppingRoutes(shopping));
       await app.register(paymentsRoutes(payments, config.SHOPPER_APP_URL));
       await app.register(paystackWebhookRoutes(payments));
+      await app.register(receiptRoutes(receipts));
+      await app.register(streamRoutes({ hub: deps.hub, payments, shopping, tenancy }));
       await app.register(tourRoutes(tours));
       await app.register(
         deliveryWebhookRoutes(reports, {

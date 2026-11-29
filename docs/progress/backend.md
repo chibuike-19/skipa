@@ -555,7 +555,7 @@ SKP-19 the Paystack availability breaker (NF-05).
 - Dispute webhooks are stored and marked processed; handling is M4.
 - The `/v1/stream` SSE endpoint, the receipt endpoints and the receipt email: SKP-18.
 
-#### Choices made (tell me if any should change)
+#### Choices made (accepted by the lead, 29 Nov)
 
 1. **The exit window starts when the receipt is issued**, not at Paystack's `paid_at`, so a
    late confirmation still gives the full 30 minutes. `paid_at` keeps Paystack's time.
@@ -566,3 +566,49 @@ SKP-19 the Paystack availability breaker (NF-05).
    `success`.
 4. **Webhook events other than `charge.success`** are stored and marked processed without
    action until M4.
+
+### SKP-18 receipts for shoppers and the event stream
+
+- On `feat/SKP-18-receipts` from `main` (after #31).
+- `GET /v1/receipts/{id}` (SH-18–20, SH-23, PY-06): store brand (or the store's name when no
+  brand is published), branch, lines, total, payment method and card last 4, exit status (valid,
+  used, expired, refunded) and, only while valid, the signed exit QR. `ratingPrompt` once the order
+  has exited and is not yet rated. Only the paying device or signed-in shopper; others `RCPT-001`.
+- Exit QR (NF-10, `platform/exit-tokens.ts`): `v1.<kid>.<payload>.<sig>`, Ed25519, payload
+  `{j: exit token id (16 bytes, base64url), b: last 8 hex of the branch id, e: expiry}`; no
+  receipt data. The first key in `EXIT_TOKEN_SIGNING_KEYS` signs, all verify (rotation). 177
+  characters with a 2-character kid.
+- `GET /v1/me/receipts` (SH-21, SH-30): a signed-in shopper's receipts from every store, else the
+  device's; newest first, cursor pages (default 20, at most 50), optional `organisationId`.
+- `POST /v1/receipts/{id}/email` (SH-21, NT-06): to the address given, else the signed-in
+  shopper's email; bulk priority through the email budget; `receipt_deliveries` with the masked
+  address; 3 sends per receipt per hour. "Email my receipts" shoppers get it automatically when the
+  order is Paid (same transaction). New `receipt` email template.
+- `POST /v1/receipts/{id}/rating` (SH-24): 1–5 and an optional comment (trimmed, ≤ 500).
+- `GET /v1/stream` (AD §6.11): SSE for `order`, `session`, `device`, `shopper` (owner only),
+  `branch` (staff in scope, head office for its branches), `org` (head office) and `platform`
+  (super admins, who may also read any branch or org). One refused channel refuses the stream
+  (`AUTH-005`); without `channels`, the caller's own device and shopper channels. The API process
+  passes its realtime hub to the routes.
+- Local smoke (seed): receipt 5 ms, my receipts 3 ms.
+- Tests: 10 integration tests (receipt and QR, expiry/used/refunded, paging, email, opt-in email,
+  rating, SSE receipt within 5 s, channel refusals), 4 token unit tests; 280 integration tests
+  pass. Test fix: the fake Paystack's transaction ids start at a random offset (test files share
+  one database).
+
+#### Not in SKP-18
+
+- Refund details on the receipt (`refund`): M4.
+- Stars earned on the receipt screen: M4 (stars).
+- `session:<id>` events (`branch.status`, `catalogue.updated`): the channel can be read now; the
+  publishers come with the switch-off and catalogue changes follow-up.
+
+#### Choices made (tell me if any should change)
+
+1. **Receipt email goes through the existing email pipeline** (`notifications.send_email`,
+   retried, budget-guarded) instead of a separate `receipts.email` job.
+2. **A rating can be given any time after payment and changed later**; the prompt only appears
+   after the exit.
+3. **A guest must type an email address** to email a receipt; it is used for that send only and
+   not stored beyond the masked delivery log.
+4. **Super admins can read any branch or organisation stream** (live counters, view-as).

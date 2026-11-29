@@ -294,6 +294,7 @@ export class PaymentConfirmations {
       tenders: [{ channel, amountKobo: order.totalKobo, reference: attempt.reference }],
     });
     if (order.sessionId !== null) await this.deps.shopping.sessionPaidIn(tx, order.sessionId, now);
+    await this.deps.receipts.emailOnPaidIn(tx, receipt.id, order.shopperId);
 
     const event = { orderId: order.id, status: 'paid', receiptId: receipt.id };
     await publish(tx.$client, `order:${order.id}`, 'order.updated', event);

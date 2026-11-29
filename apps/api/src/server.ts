@@ -31,7 +31,7 @@ await queue.start();
 const hub = new RealtimeHub(config.DATABASE_PLATFORM_URL, logger);
 await hub.start();
 
-const modules = composeModules({ config, db, queue, logger });
+const modules = composeModules({ config, db, queue, logger, hub });
 
 const app = await buildApp({
   logger,

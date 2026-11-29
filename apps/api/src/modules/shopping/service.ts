@@ -240,6 +240,12 @@ export class ShoppingService {
     return { lines, itemCount, totalKobo, priceChanges, blocked, limitExceeded };
   }
 
+  /** Whether the caller may follow this session's events (SSE `session:<id>`). */
+  async ownsSession(caller: Caller, sessionId: string): Promise<boolean> {
+    const session = await this.deps.db.withPlatformTx((tx) => repo.sessionById(tx, sessionId));
+    return session !== undefined && this.owns(session, caller);
+  }
+
   // ---- checkout (PY-01) -----------------------------------------------------------------------
 
   /**
