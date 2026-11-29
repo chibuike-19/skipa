@@ -2,6 +2,50 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-11-29
+
+### Done — F1 part 1: Skipa home and store entry (PR to `main`, awaiting review)
+
+| Area                     | What                                                                                                                                                                                                                             | PRD                               |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
+| `packages/analytics`     | Tracking plan (client events of AD §9.1), `track()`: batches of 20 or 5 s to `POST /v1/events`, Dexie outbox, retry with backoff, personal data refused                                                                          | AN-01–06, NF-29                   |
+| `packages/mocks`         | Store search, receipts, visited stores, stars, Support conversations, FAQs, registration (code → token → register), avatar, tours; code lock after 5 tries; `empty-states` built                                                 | —                                 |
+| Skipa home               | Home, Stores (name/area, Near me with distance on the phone, Open now), store page in the store's brand, Support (conversations + FAQs), Profile (registered/guest), avatar picker, receipts across stores, in-app store QR scan | SH-25–30, D-10–D-15               |
+| Store entry              | `/q/:qrCode` loading (weak-signal after 4 s), switched off, payments unavailable (pay at till), first-visit intro, returning welcome (registered/guest), store switcher; guest or register; camera permission                    | SH-01, SH-02, SH-04, SH-05, NF-05 |
+| Registration and sign-in | Details → SMS code (wrong / expired / locked) → consent (privacy required, "Email my receipts", marketing unticked) → registered; "I've used Skipa before"                                                                       | SH-06–08                          |
+
+Budgets: entry JS 77 KB gz (≤ 170); first load upper bound 263 KB gz (< 500); Lighthouse on `/`:
+TTI 0.75 s, accessibility 1.0. Tests: shopper 128, analytics 30, mocks 28. NF-29 test: with Near
+me on, no request URL or body contains the position or a location key.
+
+### Next
+
+- F1 part 2: tours (Skipa home welcome + 4, store first visit 4; replay from Profile) and the install
+  prompt (Android and iPhone steps). The install prompt is "offered once, after a completed visit"
+  (canvas F09), so it is built now and wired to the receipt's exited state in F3.
+- F2: scanner, catalogue in Dexie, cart. The intro's and store page's "You can scan" categories
+  come with the cached catalogue.
+
+### Blocked / waiting on the lead (defaults apply if unanswered by 3 Dec 2026)
+
+- **Privacy notice URL and version** (data protection). Registration sends `privacyNoticeVersion`
+  and links the notice, but neither value is in the contract or the pack. Default:
+  `https://skipa.ng/privacy` and version `2026-11`, in one file (`apps/shopper/src/lib/privacy.ts`).
+- **Registering from Skipa home** (data protection; open canvas Q18). The canvas consent copy names
+  the store ("Adunni Mart keeps your name…", "Send me offers from Adunni Mart"); from Skipa home
+  there is no store. Default: "Skipa keeps your name, phone and receipts to run Skipa for you and
+  the stores you visit…" and "Send me offers from stores I visit".
+- **Marketing consent channel.** The canvas says "By SMS, at most twice a month"; AD-03 allows SMS
+  only for sign-in codes. Default: the channel is not named ("Optional. At most twice a month.").
+
+### Contract
+
+- **Turnstile on shopper code requests** (AD §12 threat table: "Turnstile on `/v1/auth/otp` for
+  shoppers after 2 requests"). `OtpRequest` has no field or header for the token, so the app
+  cannot send one. To raise with the backend agent; nothing sent until the contract has it.
+- Unknown entrance QR: `checkIn` documents no 404, so the mocks answer `SYS-400` and the app shows
+  "That isn't a Skipa store code" (noted in F0).
+
 ## 2026-11-28
 
 ### Done — F0 Foundations complete (pending review and merge)
