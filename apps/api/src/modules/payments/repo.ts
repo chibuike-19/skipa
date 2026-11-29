@@ -1,12 +1,13 @@
 // Only this file touches the payments tables: orders, order_items, order_status_history,
 // payment_attempts (and the order counter in branch_counters).
-import { and, asc, count, eq, gte, inArray, lt, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gte, inArray, lt, sql } from 'drizzle-orm';
 
 import {
   orderItems,
   orders,
   orderStatusHistory,
   paymentAttempts,
+  paystackCalls,
   paystackEvents,
   strayCharges,
 } from '../../db/schema.ts';
@@ -468,4 +469,52 @@ export async function finishEvent(tx: Tx, id: string, error: string | null, now:
     .update(paystackEvents)
     .set(error === null ? { processedAt: now, processError: null } : { processError: error })
     .where(eq(paystackEvents.id, id));
+}
+
+// ---- Paystack call outcomes (NF-05 breaker) ----------------------------------------------------
+
+export type PaystackOperation = 'initialize' | 'verify' | 'probe';
+
+export async function recordCall(
+  tx: Tx,
+  call: { operation: PaystackOperation; ok: boolean; timeout: boolean; at: Date },
+) {
+  await tx.insert(paystackCalls).values(call);
+}
+
+/** Initialise and verify calls since `since` (probes are the breaker's own and do not count). */
+export async function callsSince(tx: Tx, since: Date) {
+  const [row] = await tx
+    .select({
+      total: count(),
+      failed: sql<number>`count(*) FILTER (WHERE NOT ${paystackCalls.ok})::int`,
+    })
+    .from(paystackCalls)
+    .where(
+      and(gte(paystackCalls.at, since), inArray(paystackCalls.operation, ['initialize', 'verify'])),
+    );
+  return { total: row?.total ?? 0, failed: row?.failed ?? 0 };
+}
+
+export async function lastCalls(tx: Tx, since: Date, n: number) {
+  return tx
+    .select({ timeout: paystackCalls.timeout })
+    .from(paystackCalls)
+    .where(
+      and(gte(paystackCalls.at, since), inArray(paystackCalls.operation, ['initialize', 'verify'])),
+    )
+    .orderBy(desc(paystackCalls.at))
+    .limit(n);
+}
+
+export async function purgeCalls(tx: Tx, before: Date) {
+  await tx.delete(paystackCalls).where(lt(paystackCalls.at, before));
+}
+
+/** One breaker tick at a time across processes, for the length of the transaction. */
+export async function tryBreakerLock(tx: Tx): Promise<boolean> {
+  const result = await tx.execute<{ locked: boolean }>(
+    sql`SELECT pg_try_advisory_xact_lock(hashtext('payments.availability')) AS locked`,
+  );
+  return result.rows[0]?.locked === true;
 }

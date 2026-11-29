@@ -9,9 +9,37 @@ import {
   brandingVersions,
   featureFlags,
   organisations,
+  platformSettings,
   qrCodes,
 } from '../../db/schema.ts';
 import type { Tx } from '../../platform/db.ts';
+
+// ---- platform settings ----------------------------------------------------------------------
+
+export async function platformSetting(tx: Tx, key: string, lock = false) {
+  const query = tx
+    .select({ value: platformSettings.value })
+    .from(platformSettings)
+    .where(eq(platformSettings.key, key));
+  const [row] = lock ? await query.for('update') : await query;
+  return row?.value;
+}
+
+export async function savePlatformSetting(
+  tx: Tx,
+  key: string,
+  value: unknown,
+  by: string | null,
+  now: Date,
+) {
+  await tx
+    .insert(platformSettings)
+    .values({ key, value, updatedBy: by, updatedAt: now })
+    .onConflictDoUpdate({
+      target: platformSettings.key,
+      set: { value, updatedBy: by, updatedAt: now },
+    });
+}
 
 // ---- branches ----------------------------------------------------------------------------------
 

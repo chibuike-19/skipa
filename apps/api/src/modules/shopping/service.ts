@@ -90,7 +90,8 @@ export class ShoppingService {
     if (!qr?.active) throw invalid('qrCode', 'unknown_code', 'this QR code is not a Skipa store');
     const branch = await this.deps.tenancy.publicPage(qr.branchId);
     const terms = await this.deps.tenancy.sessionTerms(qr.branchId, qr.organisationId);
-    const on = branch.skipaStatus === 'on';
+    // payments_unavailable still opens a session: the store page says "pay at the till" (NF-05).
+    const on = branch.skipaStatus !== 'off';
     const now = this.now();
 
     const sessionId = await this.deps.db.withPlatformTx(async (tx) => {
@@ -144,8 +145,11 @@ export class ShoppingService {
     return {
       sessionId,
       branch,
-      // M2 adds 'payments_unavailable' from the Paystack availability breaker (NF-05).
-      status: on ? ('active' as const) : ('switched_off' as const),
+      status: !on
+        ? ('switched_off' as const)
+        : branch.skipaStatus === 'payments_unavailable'
+          ? ('payments_unavailable' as const)
+          : ('active' as const),
       catalogueVersion: on ? await this.deps.catalogue.currentVersion(qr.branchId) : 0,
       limits: { maxValueKobo: terms.maxValueKobo, maxItems: terms.maxItems },
       paymentChannels: terms.paymentChannels,

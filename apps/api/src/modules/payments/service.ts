@@ -23,6 +23,7 @@ import { AppError } from '../../platform/errors.ts';
 import { uuidv7 } from '../../platform/ids.ts';
 import type { Logger } from '../../platform/logger.ts';
 import type { Enqueuer } from '../../platform/queue.ts';
+import { MonitoredPaystack, PaymentsAvailability } from './availability.ts';
 import { PaymentConfirmations } from './confirm.ts';
 import * as repo from './repo.ts';
 
@@ -97,11 +98,20 @@ export class PaymentsService {
   private readonly deps: PaymentsDeps;
   private readonly now: () => Date;
   readonly confirmations: PaymentConfirmations;
+  readonly availability: PaymentsAvailability;
+  /** Every Paystack call goes through this, so the breaker sees its outcome (NF-05). */
+  private readonly paystack: PaystackApi;
 
   constructor(deps: PaymentsDeps) {
     this.deps = deps;
     this.now = deps.now ?? (() => new Date());
-    this.confirmations = new PaymentConfirmations({ ...deps, now: this.now });
+    this.availability = new PaymentsAvailability({ ...deps, now: this.now });
+    this.paystack = new MonitoredPaystack(deps.paystack, this.availability);
+    this.confirmations = new PaymentConfirmations({
+      ...deps,
+      paystack: this.paystack,
+      now: this.now,
+    });
   }
 
   private owns(order: { deviceId: string; shopperId: string | null }, caller: Caller) {
@@ -135,6 +145,7 @@ export class PaymentsService {
     if (earlier) return this.view(earlier);
 
     const session = await this.deps.shopping.sessionForOrder(caller, input.sessionId);
+    await this.availability.assertAvailable();
     const terms = await this.deps.tenancy.paymentTerms(session.branchId);
     if (!terms.channels[input.channel])
       throw new AppError('PAY-003', {
@@ -322,6 +333,8 @@ export class PaymentsService {
   ) {
     const found = await this.deps.db.withPlatformTx((tx) => repo.orderById(tx, orderId));
     if (!found || !this.owns(found, caller)) throw noOrder();
+    // NF-05: no new charge that Skipa may not be able to confirm.
+    await this.availability.assertAvailable();
     const terms = await this.deps.tenancy.paymentTerms(found.branchId);
     const now = this.now();
 
@@ -396,7 +409,7 @@ export class PaymentsService {
     let accessCode: string;
     const requestId = currentRequestId();
     try {
-      const init = await this.deps.paystack.initialize({
+      const init = await this.paystack.initialize({
         email: `o-${order.id}@${this.deps.paymentEmailDomain}`,
         amountKobo: attempt.amountKobo,
         reference: attempt.reference,
@@ -461,7 +474,7 @@ export class PaymentsService {
       reference: attempt.reference,
       accessCode,
       authorizationUrl: checkoutUrl(accessCode),
-      publicKey: this.deps.paystack.publicKey,
+      publicKey: this.paystack.publicKey,
       amountKobo: attempt.amountKobo,
     };
   }
@@ -517,7 +530,7 @@ export class PaymentsService {
    * compared in constant time. The event is stored once (dedupe key) and processed by a job.
    */
   async receiveWebhook(rawBody: Buffer, signature: string | undefined) {
-    const expected = createHmac('sha512', this.deps.paystack.webhookSecret)
+    const expected = createHmac('sha512', this.paystack.webhookSecret)
       .update(rawBody)
       .digest('hex');
     const given = Buffer.from(signature ?? '', 'utf8');

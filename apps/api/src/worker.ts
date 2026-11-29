@@ -108,6 +108,14 @@ await registerHandlers(boss, logger, handlers, {
   'payments.process_webhook': { pollingIntervalSeconds: 1, localConcurrency: 4 },
 });
 await registerSchedules(boss, handlers);
+
+// payments.availability (NF-05): a 30-second tick in this process; an advisory lock inside the
+// tick keeps several workers from acting at once.
+const availabilityTick = setInterval(() => {
+  modules.payments.availability.tick().catch((error: unknown) => {
+    logger.error({ event: 'payments.availability_tick_failed', err: error }, 'breaker tick failed');
+  });
+}, 30_000);
 logger.info({ event: 'process.started' }, 'worker running');
 
 let shuttingDown = false;
@@ -115,6 +123,7 @@ async function shutdown(signal: string) {
   if (shuttingDown) return;
   shuttingDown = true;
   logger.info({ event: 'process.shutdown', signal }, 'shutting down');
+  clearInterval(availabilityTick);
   await queue.stop();
   await db.close();
   await flushSentry();

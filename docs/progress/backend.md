@@ -612,3 +612,54 @@ SKP-19 the Paystack availability breaker (NF-05).
 3. **A guest must type an email address** to email a receipt; it is used for that send only and
    not stored beyond the masked delivery log.
 4. **Super admins can read any branch or organisation stream** (live counters, view-as).
+
+### SKP-19 Paystack availability breaker (NF-05)
+
+- On `feat/SKP-19-availability`, branched from SKP-18 (#32) and targeting `main`; the PR carries
+  #32's commit until it merges.
+- Every Paystack call (initialise, verify) goes through `MonitoredPaystack`, which records its
+  outcome in the new `paystack_calls` table (migration 0006; no personal data, kept a day).
+  Timeouts, network errors, 429 and 5xx count as failures; a 4xx answer means Paystack is up.
+- `payments.availability` tick every 30 s in the worker (advisory lock, one worker acts): opens the
+  breaker when more than half of at least 4 calls in the last 2 minutes failed, or the last 5
+  calls all timed out; `PAY-001` critical alert and error log. While open a probe (verify of a
+  made-up reference) runs once a minute; an answer closes the breaker and resolves the alert.
+  Calls from before a close do not count again.
+- While unavailable: store page `skipaStatus: payments_unavailable`, check-in
+  `status: payments_unavailable` (the session still opens, the phone says "pay at the till"),
+  new orders and payment attempts → 503 `PAY-001`. Verify jobs, the sweep and webhooks keep
+  running, so payments already made still get their receipts.
+- State lives in `platform_settings.paymentsBreaker` (tenancy owns the table). A super admin can
+  force `forced_available` / `forced_unavailable` / back to `auto` through
+  `payments.availability.force()`; the HTTP route comes with the admin APIs (M6).
+- Tests: 6 integration tests (trip on failures, trip on a timeout run, no trip on too few calls,
+  probe and close, forced states, receipts still issued while open), 2 unit tests; 286
+  integration tests pass.
+
+#### Not in SKP-19
+
+- **Store search still says `on`**: `StoreSearchResult.skipaStatus` in the contract has only
+  `on`/`off`. Showing "pay at the till" in search needs an additive contract change
+  (`payments_unavailable`), to agree with the frontend agent.
+- The super admin route to force the breaker: M6 admin APIs.
+- Cart quotes do not carry the state; the phone learns it at check-in, on the store page and from
+  `PAY-001` at "Pay".
+
+#### Choices made (tell me if any should change)
+
+1. **At least 4 calls in the 2-minute window** before the failure rate can open the breaker, so
+   one or two failures at a quiet time do not send every store to the tills.
+2. **Check-in still opens a session while payments are unavailable** (status
+   `payments_unavailable`), so the visit is counted and the shopper can scan to see prices.
+3. **Starting a payment on an existing order is refused while unavailable** (PAY-001), even for
+   a pending attempt that could be resumed.
+
+## M2 status
+
+All four M2 backend PRs are open or merged: #30 (orders), #31 (confirmation), #32 (receipts and
+stream), SKP-19 (breaker). Covered acceptance criteria (PRD 8.5): webhook ×10 → one Paid order;
+15 minutes late → receipt and POS posting; unconfirmed → no receipt; amount mismatch → no receipt
+
+- PAY-010; double tap → one attempt; pending > 2 min → `pendingTooLong`; channels switchable per
+  branch (PY-11); receipt event < 5 s. Waiting for staging and the Paystack sandbox: the nightly
+  sandbox suite (AD §13.2), including `transaction_charge: 0` and the fee split.

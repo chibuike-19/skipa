@@ -49,6 +49,10 @@ export class NotificationsService {
     await repo.raiseAlert(tx, alert, now);
   }
 
+  async resolveAlertIn(tx: Tx, dedupeKey: string, now = new Date()) {
+    await repo.resolveAlert(tx, dedupeKey, now);
+  }
+
   /** SMS is for shopper sign-in and registration codes only (brief §2). */
   async sendSms(tx: Tx, input: MessageInput): Promise<string> {
     if (!input.to.startsWith('+234')) throw new Error('SMS goes only to +234 numbers');

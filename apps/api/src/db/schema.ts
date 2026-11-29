@@ -511,6 +511,27 @@ export const emailSuppressions = pgTable(
   ],
 );
 
+export const paystackCalls = pgTable(
+  'paystack_calls',
+  {
+    id: uuid()
+      .default(sql`uuidv7()`)
+      .primaryKey()
+      .notNull(),
+    operation: text().notNull(),
+    ok: boolean().notNull(),
+    timeout: boolean().default(false).notNull(),
+    at: timestamp({ withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('paystack_calls_at_idx').using('btree', table.at.asc().nullsLast()),
+    check(
+      'paystack_calls_operation_check',
+      sql`operation = ANY (ARRAY['initialize'::text, 'verify'::text, 'probe'::text])`,
+    ),
+  ],
+);
+
 export const notifications = pgTable(
   'notifications',
   {

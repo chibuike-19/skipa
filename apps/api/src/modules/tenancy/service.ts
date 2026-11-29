@@ -326,8 +326,8 @@ export class TenancyService {
     const row = await repo.branchPublic(tx, branchId);
     if (!row) throw new AppError('SYS-404', { message: 'no such branch' });
     const brand = await this.brandFor(tx, row.organisationId);
-    // M2 adds 'payments_unavailable' from the Paystack availability breaker (NF-05).
     const on = row.skipaEnabled && row.status === 'live' && row.organisationStatus !== 'ended';
+    const payments = await this.paymentsAvailableIn(tx);
     return {
       branchId: row.branchId,
       organisationId: row.organisationId,
@@ -338,7 +338,12 @@ export class TenancyService {
       latitude: row.latitude === null ? null : Number(row.latitude),
       longitude: row.longitude === null ? null : Number(row.longitude),
       openingHours: row.openingHours as Record<string, unknown>,
-      skipaStatus: on ? ('on' as const) : ('off' as const),
+      // NF-05: Skipa is on but Paystack is not confirming payments → "pay at the till".
+      skipaStatus: !on
+        ? ('off' as const)
+        : payments
+          ? ('on' as const)
+          : ('payments_unavailable' as const),
       brand: {
         ...brand,
         ...(row.welcomeMessageOverride !== null && { welcomeMessage: row.welcomeMessageOverride }),
@@ -375,6 +380,8 @@ export class TenancyService {
           longitude: row.longitude === null ? null : Number(row.longitude),
           openNow: hours.openNow,
           openingHoursToday: hours.today,
+          // The search result's contract has only on/off; "pay at the till" (NF-05) shows on the
+          // store page and at check-in.
           skipaStatus:
             row.skipaEnabled && row.status === 'live' ? ('on' as const) : ('off' as const),
           logoUrl: brand.logoSquareUrl ?? null,
@@ -453,6 +460,33 @@ export class TenancyService {
         },
       };
     });
+  }
+
+  // ---- platform settings and payment availability (NF-05) -------------------------------------
+
+  /** The Paystack availability breaker's state is a platform setting; payments owns its logic. */
+  static readonly PAYMENTS_BREAKER = 'paymentsBreaker';
+
+  async platformSettingIn(tx: Tx, key: string, lock = false): Promise<unknown> {
+    return repo.platformSetting(tx, key, lock);
+  }
+
+  async savePlatformSettingIn(tx: Tx, key: string, value: unknown, by: string | null) {
+    await repo.savePlatformSetting(tx, key, value, by, this.now());
+  }
+
+  /** False while the breaker is open or a super admin forced payments off. */
+  async paymentsAvailableIn(tx: Tx): Promise<boolean> {
+    const state = await repo.platformSetting(tx, TenancyService.PAYMENTS_BREAKER);
+    return !(
+      state !== null &&
+      typeof state === 'object' &&
+      (state as { available?: unknown }).available === false
+    );
+  }
+
+  async paymentsAvailable(): Promise<boolean> {
+    return this.deps.db.withPlatformTx((tx) => this.paymentsAvailableIn(tx));
   }
 
   /** The organisation a branch belongs to, or undefined (SSE `branch:<id>` scope checks). */
