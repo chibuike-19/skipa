@@ -1,7 +1,7 @@
 // System, Identity, Auth, Account, Analytics, Monitoring: what the four app shells call (F0).
 import { apiError, empty, json, mock, readJson, type MockDefinition } from '../http.ts';
-import { SHOPPER, STAFF, type Surface } from '../seed.ts';
-import { auth } from '../state.ts';
+import { STAFF, type Surface } from '../seed.ts';
+import { auth, type OtpPurpose } from '../state.ts';
 
 /** Which app is calling: the client sends `X-Skipa-Client: <app>/<version>` (brief §4). */
 export function surfaceOf(request: Request): Surface | undefined {
@@ -52,7 +52,11 @@ export const platformMocks: MockDefinition[] = [
         body.purpose === 'shopper_register' || body.purpose === 'shopper_sign_in'
           ? 'shopper'
           : (STAFF_SURFACE[body.purpose as keyof typeof STAFF_SURFACE] ?? body.surface ?? 'store');
-      const challengeId = auth.startChallenge(surface, body.destination);
+      const challengeId = auth.startChallenge(
+        surface,
+        body.destination,
+        body.purpose as OtpPurpose,
+      );
       return json(
         {
           challengeId,
@@ -81,9 +85,22 @@ export const platformMocks: MockDefinition[] = [
       const body = await readJson<{ challengeId?: string; code?: string }>(request);
       const challenge =
         body?.challengeId === undefined ? undefined : auth.challenge(body.challengeId);
-      if (challenge === undefined) return apiError('AUTH-003', 'unknown or expired challenge');
-      if (body?.code === OTP.wrongCode) return apiError('AUTH-002');
-      if (body?.code === OTP.expiredCode) return apiError('AUTH-003');
+      if (challenge === undefined || body?.challengeId === undefined)
+        return apiError('AUTH-003', 'unknown or expired challenge');
+      if (auth.isLocked(body.challengeId)) return apiError('AUTH-004');
+      if (body.code === OTP.wrongCode) {
+        return auth.failAttempt(body.challengeId) ? apiError('AUTH-004') : apiError('AUTH-002');
+      }
+      if (body.code === OTP.expiredCode) return apiError('AUTH-003');
+      // Shopper registration returns a registration token for /v1/auth/register; every other
+      // purpose signs in (contract: verifyOtp summary).
+      if (challenge.purpose === 'shopper_register') {
+        return json({
+          token: auth.startRegistration(challenge.destination),
+          expiresAt: minutesFromNow(30),
+          surface: 'shopper',
+        });
+      }
       auth.signIn(challenge.surface);
       return json({
         token: `mock.${crypto.randomUUID()}`,
@@ -121,9 +138,89 @@ export const platformMocks: MockDefinition[] = [
     [{ headers: { 'X-Skipa-Client': 'store/0.0.0' } }],
   ),
 
-  mock('getMe', () => (auth.isSignedIn('shopper') ? json({ ...SHOPPER }) : apiError('AUTH-001')), [
-    { headers: { 'X-Skipa-Client': 'shopper/0.0.0' } },
-  ]),
+  mock(
+    'registerShopper',
+    async ({ request }) => {
+      const body = await readJson<{
+        registrationToken?: string;
+        name?: string;
+        email?: string;
+        privacyNoticeVersion?: string;
+        marketingConsent?: boolean;
+        emailReceipts?: boolean;
+      }>(request);
+      if (
+        body?.registrationToken === undefined ||
+        body.name === undefined ||
+        body.name.trim().length < 2 ||
+        body.privacyNoticeVersion === undefined ||
+        body.marketingConsent === undefined
+      )
+        return apiError(
+          'SYS-400',
+          'registrationToken, name, privacyNoticeVersion and marketingConsent are required',
+        );
+      const ok = auth.completeRegistration(body.registrationToken, {
+        name: body.name.trim(),
+        ...(body.email === undefined ? {} : { email: body.email }),
+        ...(body.emailReceipts === undefined ? {} : { emailReceipts: body.emailReceipts }),
+        marketingConsent: body.marketingConsent,
+      });
+      if (!ok) return apiError('AUTH-003', 'unknown or used registration token');
+      return json(
+        {
+          token: `mock.${crypto.randomUUID()}`,
+          expiresAt: minutesFromNow(90 * 24 * 60),
+          surface: 'shopper',
+        },
+        201,
+      );
+    },
+    [
+      {
+        body: {
+          registrationToken: 'reg.unknown',
+          name: 'Ngozi Adeyemi',
+          privacyNoticeVersion: '2026-11',
+          marketingConsent: false,
+        },
+      },
+    ],
+  ),
+
+  mock(
+    'getMe',
+    () => (auth.isSignedIn('shopper') ? json({ ...auth.shopper() }) : apiError('AUTH-001')),
+    [{ headers: { 'X-Skipa-Client': 'shopper/0.0.0' } }],
+  ),
+
+  mock(
+    'updateMe',
+    async ({ request }) => {
+      if (!auth.isSignedIn('shopper')) return apiError('AUTH-001');
+      const body = await readJson<Record<string, unknown>>(request);
+      const allowed = ['name', 'email', 'avatar', 'emailReceipts', 'marketingConsent'];
+      const patch = Object.fromEntries(
+        Object.entries(body ?? {}).filter(([k]) => allowed.includes(k)),
+      );
+      return json({ ...auth.updateShopper(patch) });
+    },
+    [{ body: { avatar: 'ata' } }],
+  ),
+
+  mock(
+    'saveTourProgress',
+    async ({ request }) => {
+      const body = await readJson<{ status?: string; stepReached?: number }>(request);
+      return body?.status === undefined || body.stepReached === undefined
+        ? apiError('SYS-400', 'status and stepReached are required')
+        : empty(204);
+    },
+    [
+      { params: { tourKey: 'skipa_home' }, body: { status: 'completed', stepReached: 4 } },
+      { params: { tourKey: 'store_first_visit' }, body: { status: 'skipped', stepReached: 2 } },
+    ],
+  ),
 
   mock(
     'ingestEvents',

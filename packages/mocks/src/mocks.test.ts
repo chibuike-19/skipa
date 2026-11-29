@@ -263,10 +263,10 @@ describe('sign-in', () => {
 
 describe('unmocked and live operations', () => {
   it('an operation without a mock answers 501 MOCK-501, never invented data', async () => {
-    const res = await fetch(`${API}/v1/me/stars`);
+    const res = await fetch(`${API}/v1/auth/sessions`);
     expect(res.status).toBe(501);
     expect(await getJson<{ error: { code: string; message: string } }>(res)).toMatchObject({
-      error: { code: 'MOCK-501', message: expect.stringContaining('getStars') as string },
+      error: { code: 'MOCK-501', message: expect.stringContaining('listMySessions') as string },
     });
   });
 
@@ -292,5 +292,91 @@ describe('unmocked and live operations', () => {
     expect(() => readMockConfig({ VITE_MOCK_LIVE_TAGS: 'Shoping' })).toThrow(
       /unknown tags: Shoping/,
     );
+  });
+});
+
+describe('Skipa home and shopper accounts (F1)', () => {
+  const asShopper = { 'X-Skipa-Client': 'shopper/0.0.0' };
+
+  async function code(purpose: string, destination = '+2348031234567') {
+    const res = await post('/v1/auth/otp', { destination, purpose });
+    return (await getJson<{ challengeId: string }>(res)).challengeId;
+  }
+
+  it('registers a shopper: code → registration token → register with consent → signed in', async () => {
+    const challengeId = await code('shopper_register');
+    const verified = await post('/v1/auth/otp/verify', { challengeId, code: '482160' });
+    const { token } = await getJson<{ token: string }>(verified);
+    expect(token).toMatch(/^reg\./);
+    // A registration token is not a sign-in.
+    expect((await fetch(`${API}/v1/me`, { headers: asShopper })).status).toBe(401);
+    const reg = await post('/v1/auth/register', {
+      registrationToken: token,
+      name: 'Ngozi Adeyemi',
+      email: 'ngozi@mail.example',
+      privacyNoticeVersion: '2026-11',
+      marketingConsent: false,
+      emailReceipts: true,
+    });
+    expect(reg.status).toBe(201);
+    const me = await getJson<{ name: string; phoneMasked: string; marketingConsent: boolean }>(
+      await fetch(`${API}/v1/me`, { headers: asShopper }),
+    );
+    expect(me).toMatchObject({
+      name: 'Ngozi Adeyemi',
+      phoneMasked: '+234 *** *** 4567',
+      marketingConsent: false,
+    });
+    // The token works once.
+    const again = await post('/v1/auth/register', {
+      registrationToken: token,
+      name: 'Ngozi Adeyemi',
+      privacyNoticeVersion: '2026-11',
+      marketingConsent: false,
+    });
+    expect((await getJson<{ error: { code: string } }>(again)).error.code).toBe('AUTH-003');
+  });
+
+  it('locks a code after 5 wrong tries (AUTH-004)', async () => {
+    const challengeId = await code('shopper_sign_in');
+    const codes: string[] = [];
+    for (let i = 0; i < 6; i++) {
+      const res = await post('/v1/auth/otp/verify', { challengeId, code: OTP.wrongCode });
+      codes.push((await getJson<{ error: { code: string } }>(res)).error.code);
+    }
+    expect(codes).toEqual(['AUTH-002', 'AUTH-002', 'AUTH-002', 'AUTH-002', 'AUTH-004', 'AUTH-004']);
+  });
+
+  it('searches stores by name or area, never by location', async () => {
+    const all = await getJson<{ storeName: string }[]>(await fetch(`${API}/v1/stores`));
+    expect(all).toHaveLength(3);
+    const lekki = await getJson<{ branchName: string }[]>(await fetch(`${API}/v1/stores?q=lekki`));
+    expect(lekki.map((s) => s.branchName)).toEqual(['Lekki Phase 1']);
+    expect(await getJson<unknown[]>(await fetch(`${API}/v1/stores?q=Ajah`))).toEqual([]);
+  });
+
+  it('shows the seeded account only when signed in, and changes the avatar', async () => {
+    const guest = await getJson<{ data: unknown[] }>(await fetch(`${API}/v1/me/receipts`));
+    expect(guest.data).toEqual([]);
+    const challengeId = await code('shopper_sign_in');
+    await post('/v1/auth/otp/verify', { challengeId, code: '123456' });
+    const mine = await getJson<{ data: { receiptNumber: string }[] }>(
+      await fetch(`${API}/v1/me/receipts?limit=2`),
+    );
+    expect(mine.data.map((r) => r.receiptNumber)).toEqual(['LK-04822', 'VI-01377']);
+    const patched = await fetch(`${API}/v1/me`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ avatar: 'ata' }),
+    });
+    expect(await getJson<{ avatar: string }>(patched)).toMatchObject({ avatar: 'ata' });
+  });
+
+  it('empty-states empties every list', async () => {
+    setScenario('empty-states');
+    expect(await getJson<unknown[]>(await fetch(`${API}/v1/stores`))).toEqual([]);
+    expect(
+      (await getJson<{ data: unknown[] }>(await fetch(`${API}/v1/me/support/tickets`))).data,
+    ).toEqual([]);
   });
 });

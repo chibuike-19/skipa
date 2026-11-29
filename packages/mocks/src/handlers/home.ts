@@ -1,0 +1,149 @@
+// Skipa home (F1): store search, store pages, the shopper's receipts, visited stores, stars,
+// Support tab conversations and Skipa FAQs (SH-F10, D-10–D-14).
+import { openingToday } from '@skipa/domain/time';
+
+import { apiError, json, mock, type MockDefinition } from '../http.ts';
+import { getScenario } from '../scenarios.ts';
+import {
+  BRANCHES,
+  ORG,
+  SHOPPER_RECEIPTS,
+  SHOPPER_TICKETS,
+  SKIPA_FAQS,
+  type SeedBranch,
+} from '../seed.ts';
+import { auth, issuedReceipts } from '../state.ts';
+
+const empty = (): boolean => getScenario() === 'empty-states';
+
+function skipaStatus(seed: SeedBranch): 'on' | 'off' {
+  return getScenario() === 'branch-switched-off' && seed.code === 'LK' ? 'off' : 'on';
+}
+
+function searchResult(seed: SeedBranch) {
+  const b = seed.branch;
+  const hours = openingToday(b.openingHours, new Date());
+  return {
+    branchId: b.branchId,
+    organisationId: b.organisationId,
+    storeName: b.storeName,
+    branchName: b.branchName,
+    area: b.area,
+    latitude: b.latitude,
+    longitude: b.longitude,
+    openNow: hours.openNow,
+    openingHoursToday: hours.today,
+    skipaStatus: skipaStatus(seed),
+    logoUrl: b.brand.logoSquareUrl,
+  };
+}
+
+const matches = (seed: SeedBranch, q: string): boolean => {
+  const b = seed.branch;
+  return [b.storeName, b.branchName, b.area, b.address]
+    .join(' ')
+    .toLowerCase()
+    .includes(q.toLowerCase());
+};
+
+export const homeMocks: MockDefinition[] = [
+  mock(
+    'searchStores',
+    ({ url }) => {
+      if (empty()) return json([]);
+      const q = (url.searchParams.get('q') ?? '').trim();
+      const limit = Math.min(Number(url.searchParams.get('limit') ?? 50) || 50, 50);
+      return json(
+        BRANCHES.filter((s) => q === '' || matches(s, q))
+          .slice(0, limit)
+          .map(searchResult),
+      );
+    },
+    [{}, { query: { q: 'lekki' } }, { query: { q: 'Ajah' } }],
+  ),
+
+  mock(
+    'listMyReceipts',
+    ({ url }) => {
+      if (empty()) return json({ data: [], nextCursor: null });
+      // Guests see receipts issued on this device in this tab; registered shoppers their account.
+      const seeded = auth.isSignedIn('shopper') ? [...SHOPPER_RECEIPTS] : [];
+      const all = [...issuedReceipts(), ...seeded].sort((a, b) =>
+        b.issuedAt.localeCompare(a.issuedAt),
+      );
+      const org = url.searchParams.get('organisationId');
+      const byOrg = org === null ? all : all.filter((r) => storeOrg(r.storeName) === org);
+      const limit = Number(url.searchParams.get('limit') ?? 20) || 20;
+      return json({ data: byOrg.slice(0, limit), nextCursor: null });
+    },
+    [{}, { query: { limit: '2' } }],
+  ),
+
+  mock(
+    'listVisitedStores',
+    () => {
+      if (!auth.isSignedIn('shopper')) return apiError('AUTH-001');
+      if (empty()) return json([]);
+      return json([
+        {
+          organisationId: ORG.adunni,
+          storeName: 'Adunni Mart',
+          logoUrl: BRANCHES[0]?.branch.brand.logoSquareUrl ?? null,
+          lastVisitAt: SHOPPER_RECEIPTS[0].issuedAt,
+          lastBranchId: BRANCHES[0]?.branch.branchId,
+        },
+        {
+          organisationId: ORG.harbour,
+          storeName: 'Harbour Grocers',
+          logoUrl: BRANCHES[2]?.branch.brand.logoSquareUrl ?? null,
+          lastVisitAt: SHOPPER_RECEIPTS[1].issuedAt,
+          lastBranchId: BRANCHES[2]?.branch.branchId,
+        },
+      ]);
+    },
+    [{}],
+  ),
+
+  mock(
+    'getStars',
+    () => {
+      if (!auth.isSignedIn('shopper')) return apiError('AUTH-001');
+      const total = auth.shopper().starsTotal;
+      const harbour = Math.min(12, total);
+      return json({
+        total,
+        byStore: [
+          { organisationId: ORG.adunni, storeName: 'Adunni Mart', stars: total - harbour },
+          { organisationId: ORG.harbour, storeName: 'Harbour Grocers', stars: harbour },
+        ],
+        recent: [
+          {
+            delta: 1,
+            reason: 'Visit',
+            storeName: 'Adunni Mart',
+            createdAt: SHOPPER_RECEIPTS[0].issuedAt,
+          },
+        ],
+      });
+    },
+    [{}],
+  ),
+
+  mock(
+    'listMyTickets',
+    () => {
+      if (empty() || !auth.isSignedIn('shopper')) return json({ data: [], nextCursor: null });
+      return json({ data: [...SHOPPER_TICKETS], nextCursor: null });
+    },
+    [{}],
+  ),
+
+  mock('listSuggestedFaqs', () => json(SKIPA_FAQS.map((f) => ({ ...f }))), [
+    {},
+    { query: { screen: 'support' } },
+  ]),
+];
+
+function storeOrg(storeName: string): string | undefined {
+  return BRANCHES.find((b) => b.branch.storeName === storeName)?.branch.organisationId;
+}

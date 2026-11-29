@@ -5,12 +5,18 @@ import type { AnyHandler } from 'msw';
 import type { MockConfig } from './config.ts';
 import { OPERATIONS } from './generated/operations.ts';
 import { exitMocks } from './handlers/exit.ts';
+import { homeMocks } from './handlers/home.ts';
 import { platformMocks } from './handlers/platform.ts';
 import { createStreamHandler } from './handlers/realtime.ts';
 import { shoppingMocks } from './handlers/shopping.ts';
 import { fallbackHandlers, type MockDefinition } from './http.ts';
 
-export const MOCKS: readonly MockDefinition[] = [...platformMocks, ...shoppingMocks, ...exitMocks];
+export const MOCKS: readonly MockDefinition[] = [
+  ...platformMocks,
+  ...homeMocks,
+  ...shoppingMocks,
+  ...exitMocks,
+];
 
 /** Operation IDs served by a mock (the stream included). */
 export const MOCKED_OPERATIONS = new Set<string>([...MOCKS.map((m) => m.operationId), 'stream']);
@@ -31,4 +37,5 @@ export { readMockConfig, LIVE_TAGS, type MockConfig, type MockEnv } from './conf
 export { SCENARIOS, getScenario, setScenario, isScenario, type Scenario } from './scenarios.ts';
 export { resetState } from './state.ts';
 export { OTP } from './handlers/platform.ts';
-export { BRANCHES, STAFF, SHOPPER } from './seed.ts';
+export { BRANCHES, STAFF, SHOPPER, SHOPPER_RECEIPTS, SHOPPER_TICKETS } from './seed.ts';
+export { MAX_CODE_ATTEMPTS } from './state.ts';
