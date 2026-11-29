@@ -6,7 +6,13 @@ import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
-import { isPosRowError, type PosProduct, type PosRowError } from '@skipa/domain/pos';
+import {
+  isPosRowError,
+  type PosProduct,
+  type PosRowError,
+  type PosSale,
+  type PosSaleLine,
+} from '@skipa/domain/pos';
 
 import {
   PosConnectorError,
@@ -72,6 +78,48 @@ export class PosService {
   constructor(deps: PosDeps) {
     this.deps = deps;
     this.now = deps.now ?? (() => new Date());
+  }
+
+  /**
+   * Queue the sale for the store's POS (PO-03) in the transaction that marks the order Paid. The
+   * postings worker sends it (M5); the key `sale:<orderId>` is also the POS idempotency key.
+   */
+  async queueSaleIn(
+    tx: Tx,
+    sale: Omit<PosSale, 'idempotencyKey' | 'tillId' | 'lines'> & {
+      orderId: string;
+      organisationId: string;
+      branchId: string;
+      lines: (Omit<PosSaleLine, 'posProductId'> & { productId: string })[];
+    },
+  ) {
+    const posIds = await this.deps.catalogue.posProductIdsIn(
+      tx,
+      sale.lines.map((l) => l.productId),
+    );
+    const idempotencyKey = `sale:${sale.orderId}`;
+    const payload: PosSale = {
+      idempotencyKey,
+      receiptNumber: sale.receiptNumber,
+      branchCode: sale.branchCode,
+      tillId: (await repo.skipaTill(tx, sale.organisationId)) ?? 'SKIPA',
+      paidAt: sale.paidAt,
+      lines: sale.lines.map(({ productId, ...line }) => ({
+        ...line,
+        posProductId: posIds.get(productId) ?? productId,
+      })),
+      totalKobo: sale.totalKobo,
+      tenders: sale.tenders,
+    };
+    await repo.insertPosting(tx, {
+      organisationId: sale.organisationId,
+      branchId: sale.branchId,
+      kind: 'sale',
+      sourceId: sale.orderId,
+      idempotencyKey,
+      payload,
+      now: this.now(),
+    });
   }
 
   private connector(conn: Connection): PosConnector | undefined {

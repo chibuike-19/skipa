@@ -44,6 +44,11 @@ export class NotificationsService {
     this.crypto = deps.crypto;
   }
 
+  /** Raise (or count again) an alert for the alert centre, inside the caller's transaction. */
+  async raiseAlertIn(tx: Tx, alert: repo.NewAlert, now = new Date()) {
+    await repo.raiseAlert(tx, alert, now);
+  }
+
   /** SMS is for shopper sign-in and registration codes only (brief §2). */
   async sendSms(tx: Tx, input: MessageInput): Promise<string> {
     if (!input.to.startsWith('+234')) throw new Error('SMS goes only to +234 numbers');

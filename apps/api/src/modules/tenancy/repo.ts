@@ -96,6 +96,19 @@ export async function branchPublic(tx: Tx, branchId: string) {
   return row;
 }
 
+/** Exit settings kept outside the settings form: random rate and mismatch look-back. */
+export async function exitExtras(tx: Tx, branchId: string) {
+  const [row] = await tx
+    .select({
+      rate: branches.randomCheckRatePct,
+      previousMismatchDays: sql<number>`coalesce(${branchSettings.previousMismatchDays}, 90)`,
+    })
+    .from(branches)
+    .leftJoin(branchSettings, eq(branchSettings.branchId, branches.id))
+    .where(eq(branches.id, branchId));
+  return row;
+}
+
 /** What a payment needs from the branch and its organisation (PY-12, CS-07). */
 export async function paymentAccount(tx: Tx, branchId: string) {
   const [row] = await tx

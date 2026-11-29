@@ -84,6 +84,15 @@ const handlers: JobHandlers = {
   'sessions.timeout': async () => {
     await modules.shopping.timeOutIdleSessions();
   },
+  'payments.verify': async (job) => {
+    await modules.payments.confirmations.verifyAttempt(job.data.attemptId);
+  },
+  'payments.process_webhook': async (job) => {
+    await modules.payments.processWebhook(job.data.eventId);
+  },
+  'payments.sweep_pending': async () => {
+    await modules.payments.confirmations.sweep();
+  },
   'pos.pull_catalogue': async (job) => {
     if (job.data.organisationId === undefined) await modules.pos.schedulePulls();
     else await modules.pos.pullCatalogue(job.data.organisationId);
@@ -94,6 +103,9 @@ await registerHandlers(boss, logger, handlers, {
   'notifications.send_sms': { pollingIntervalSeconds: 1, localConcurrency: 4 },
   'notifications.send_email': { pollingIntervalSeconds: 1, localConcurrency: 2 },
   'notifications.sms_delivery_check': { pollingIntervalSeconds: 2 },
+  // A receipt within 5 s of Paystack confirming (8.5 AC): poll the payment queues every second.
+  'payments.verify': { pollingIntervalSeconds: 1, localConcurrency: 4 },
+  'payments.process_webhook': { pollingIntervalSeconds: 1, localConcurrency: 4 },
 });
 await registerSchedules(boss, handlers);
 logger.info({ event: 'process.started' }, 'worker running');

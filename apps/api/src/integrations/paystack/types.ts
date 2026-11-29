@@ -42,6 +42,8 @@ export interface VerifiedTransaction {
 
 export interface PaystackApi {
   readonly publicKey: string;
+  /** Paystack signs webhooks with the secret key (HMAC-SHA512, AD §11.4). */
+  readonly webhookSecret: string;
   initialize(request: InitializeRequest): Promise<InitializeResult>;
   /** undefined when Paystack has no transaction with this reference. */
   verify(reference: string): Promise<VerifiedTransaction | undefined>;

@@ -69,11 +69,13 @@ export interface PaystackHttpOptions {
 
 export class PaystackHttp implements PaystackApi {
   readonly publicKey: string;
+  readonly webhookSecret: string;
   private readonly options: PaystackHttpOptions;
 
   constructor(options: PaystackHttpOptions) {
     this.options = options;
     this.publicKey = options.publicKey;
+    this.webhookSecret = options.secretKey;
   }
 
   private async call(

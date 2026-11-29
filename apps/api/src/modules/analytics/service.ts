@@ -16,7 +16,10 @@ export type ServerEvent =
   | 'branch_switched_off'
   | 'branch_switched_on'
   | 'session_started'
-  | 'payment_started';
+  | 'payment_started'
+  | 'payment_succeeded'
+  | 'payment_failed'
+  | 'receipt_issued';
 
 export interface EventContext {
   app?: 'shopper' | 'exit' | 'store' | 'admin';

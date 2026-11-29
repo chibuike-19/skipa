@@ -401,6 +401,14 @@ export async function quoteRows(tx: Tx, branchId: string, productIds: readonly s
   return branchProductRows(tx, branchId, [inArray(products.id, [...productIds])]);
 }
 
+export async function posProductIds(tx: Tx, productIds: readonly string[]) {
+  if (productIds.length === 0) return [];
+  return tx
+    .select({ id: products.id, posProductId: products.posProductId })
+    .from(products)
+    .where(inArray(products.id, [...productIds]));
+}
+
 /** What an order line keeps from the catalogue at the time of sale (DM-02). */
 export async function saleRows(tx: Tx, branchId: string, productIds: readonly string[]) {
   if (productIds.length === 0) return [];

@@ -909,6 +909,12 @@ export class CatalogueService {
     });
   }
 
+  /** The POS's own ids for products, for sale postings (PO-03). Inside the caller's transaction. */
+  async posProductIdsIn(tx: Tx, productIds: readonly string[]): Promise<Map<string, string>> {
+    const rows = await repo.posProductIds(tx, productIds);
+    return new Map(rows.map((r) => [r.id, r.posProductId]));
+  }
+
   /**
    * Products for an order (PY-01, DM-02): the live price and status, plus what the order line
    * keeps from the time of sale (name, category, check level, weight). Products the branch does

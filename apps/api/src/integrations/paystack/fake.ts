@@ -26,6 +26,8 @@ export interface FakeTransaction {
 
 export class FakePaystack implements PaystackApi {
   readonly publicKey = 'pk_fake_local';
+  /** Tests sign webhooks with this (a fresh value per instance). */
+  readonly webhookSecret = randomBytes(24).toString('hex');
   readonly transactions = new Map<string, FakeTransaction>();
   /** Every initialise request in order, including the ones that failed. */
   readonly initializeCalls: InitializeRequest[] = [];
