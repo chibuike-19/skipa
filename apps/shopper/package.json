@@ -18,16 +18,19 @@
     "@skipa/analytics": "workspace:*",
     "@skipa/api-client": "workspace:*",
     "@skipa/contracts": "workspace:*",
+    "@skipa/domain": "workspace:*",
     "@skipa/tokens": "workspace:*",
     "@skipa/ui": "workspace:*",
     "@tanstack/react-query": "5.108.4",
     "@tanstack/react-router": "1.170.46",
+    "barcode-detector": "3.2.4",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "workbox-core": "7.4.1",
     "workbox-precaching": "7.4.1",
     "workbox-routing": "7.4.1",
-    "workbox-window": "7.4.1"
+    "workbox-window": "7.4.1",
+    "zxing-wasm": "3.1.7"
   },
   "devDependencies": {
     "@skipa/config": "workspace:*",
