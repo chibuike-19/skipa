@@ -137,6 +137,38 @@ describe('seed', () => {
     ]);
   });
 
+  it('connects each organisation to its POS and maps every department', async () => {
+    const connections = await platform.query<{
+      organisation_id: string;
+      connector_key: string;
+      mode: string;
+      status: string;
+      config_enc: Buffer;
+    }>(
+      `SELECT organisation_id, connector_key, mode, status, config_enc FROM pos_connections
+        WHERE organisation_id = ANY($1) ORDER BY connector_key`,
+      [ORGANISATIONS.map((o) => o.id)],
+    );
+    expect(connections.rows.map((c) => [c.connector_key, c.mode, c.status])).toEqual([
+      ['generic_csv', 'file', 'live'],
+      ['mock_pos', 'api', 'live'],
+    ]);
+    const mock = connections.rows.find((c) => c.connector_key === 'mock_pos');
+    if (!mock) throw new Error('no mock_pos connection');
+    expect(
+      JSON.parse(crypto.decrypt(mock.config_enc, `pos_connection:${mock.organisation_id}`)),
+    ).toEqual({ seedOrganisation: 'adunni' });
+    // Every product's department is mapped, to the category the product is in.
+    const unmapped = await one<{ n: number }>(
+      `SELECT count(*)::int AS n FROM products p
+         LEFT JOIN pos_department_mappings m
+           ON m.organisation_id = p.organisation_id AND m.pos_department = p.pos_department
+        WHERE p.organisation_id = ANY($1) AND m.category_id IS DISTINCT FROM p.category_id`,
+      [ORGANISATIONS.map((o) => o.id)],
+    );
+    expect(unmapped.n).toBe(0);
+  });
+
   it('prices about 1,300 products at every branch, with valid barcodes and every edge case', async () => {
     const perBranch = await platform.query<{ code: string; n: number }>(
       `SELECT b.code, count(*)::int AS n FROM branch_products bp JOIN branches b ON b.id = bp.branch_id

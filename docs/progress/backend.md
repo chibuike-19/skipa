@@ -335,3 +335,61 @@ rebase the next branch onto `main` and retarget it:
    sellable. Default: keep.
 3. **Local data ages.** Seeded prices are older than 24 h after a day, so most products show "price
    updating" until SKP-15's POS sync refreshes them (or the database is re-seeded).
+
+### SKP-15 POS product import (29 Nov)
+
+- On `feat/SKP-15-pos-import`, branched from SKP-12 (#25, not yet merged) and targeting `main`;
+  the PR includes #25's commit until that merges.
+- Shared format `packages/domain/pos.ts` (PosProduct, PosSale, PosRefund, PosPostResult as AD §6.7)
+  and `posProductProblem` (row checks; GS1 check digit for files only).
+- `integrations/pos/`: `PosConnector` interface, `generic_csv` (product files, spec in
+  `docs/pos/generic_csv.md`, optional `variable_price` / `sold_by_weight` columns), `mock_pos`
+  (serves the seed's catalogue for `config.seedOrganisation`; `MockPosState` for price/stock
+  changes, removed and added products, and outages), registry (`mock_pos` is left out when
+  `APP_ENV=production`).
+- New module `modules/pos`: 5-minute `pos.pull_catalogue` (cron fans out one job per API-mode
+  organisation, one at a time per organisation; failures are recorded as `POS-002` sync runs and
+  the next run retries), product file upload (`uploadPosFile`, 202) and list (`listPosFiles`),
+  health (`getPosHealth`: mode, connector, status, last sync/success, failures in 24 h;
+  `pendingPostings` 0 until M5). A live connection whose pull fails is marked `failing` and goes
+  back to `live` on the next success. `pos.import_file` now routes product files here and weights
+  files to the catalogue.
+- Catalogue sync (`modules/catalogue/sync.ts`, pure, plus bulk upserts): match on
+  `pos_product_id`; the POS owns name, barcode, department, variable price, sold by weight; the
+  store keeps weight, extra checks, till-only and category. New products go to their department's
+  mapped category, otherwise none (off the shopper catalogue until placed). `active=false` →
+  `deleted_in_pos`. Every confirmed price is fresh again; changed or new prices are appended to
+  `product_price_history`. Snapshots rebuild (debounced).
+- Seed: `pos_connections` (Adunni `mock_pos` API mode, Harbour `generic_csv` file mode, both live,
+  config encrypted) and department → category mappings. Re-running `pnpm db:seed` adds them.
+- Local smoke: the first pull refreshed all 2,606 stale Adunni prices in 80 ms; an identical pull
+  changes nothing (60 ms); the Lekki snapshot rebuilt in 26 ms. This closes SKP-12 note 3 once the
+  worker runs.
+- Tests: 24 new unit tests (connectors, sync plan, domain row checks); 13 POS integration tests
+  (pull, PO-02 price change visible in the snapshot, identical pull, PO-10 till-only, removal,
+  2-hour outage and recovery with no duplicate history, scheduling, file import with line errors,
+  duplicate file, manager branch scope, refusals, health) and a seed test. 220 integration tests pass.
+
+#### Not in SKP-15 (M5 or later)
+
+- Sale/refund postings, sales and shift-close files, `pos.post`, circuit breaker and alerts.
+- `posPush` webhook (no connector pushes yet; `mock_pos` is pull-only) and the admin
+  `configurePos` endpoint (M6; the seed creates the connections).
+- The `pnpm test:pos-conformance <key>` script: the catalogue half of the suite is in
+  `test/int/pos/pos.int.test.ts`; the script wraps it with the posting checks in M5.
+- Pushing `catalogue.updated` to active shopping sessions waits for sessions (SKP-13).
+
+#### Choices made (tell me if any should change)
+
+1. **Unmapped departments.** A new product whose POS department has no mapping gets no category,
+   so shoppers cannot buy it until head office places it (category create with `posDepartments`,
+   or a move). The alternative is a catch-all category, which would put products on sale nobody
+   chose.
+2. **A pulled product's category never changes after creation.** A later department change in the
+   POS does not move it; the store's placement wins.
+3. **Barcode clashes.** A product whose barcode already belongs to another live product is
+   rejected for that row (`barcode … already belongs to product …`) until the POS is fixed.
+4. **Product files from managers** may only contain their own branches; head office may send any
+   branch. API-mode stores cannot upload product files.
+5. **No history for the seeded prices.** The first pull writes history only for prices that
+   change; seeded prices have no history row.

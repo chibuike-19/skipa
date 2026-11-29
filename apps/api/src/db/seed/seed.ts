@@ -568,6 +568,36 @@ export async function runSeed(client: pg.ClientBase, { crypto, now = new Date() 
           priceRows,
         ));
     }
+
+    // POS: the connection (AD §7.5: Adunni via mock_pos, Harbour via generic_csv) and each POS
+    // department mapped to its standard category, so synced products land where the seed has them.
+    const posConfig = org.connector === 'mock_pos' ? { seedOrganisation: org.key } : {};
+    counts.pos_connections =
+      (counts.pos_connections ?? 0) +
+      (await insertMany(
+        client,
+        'pos_connections',
+        ['id', 'organisation_id', 'connector_key', 'mode', 'config_enc', 'skipa_till_id', 'status'],
+        [
+          [
+            seedId(`pos:${org.key}`),
+            org.id,
+            org.connector,
+            org.posMode,
+            crypto.encrypt(JSON.stringify(posConfig), `pos_connection:${org.id}`),
+            'SKIPA-01',
+            'live',
+          ],
+        ],
+      ));
+    counts.pos_department_mappings =
+      (counts.pos_department_mappings ?? 0) +
+      (await insertMany(
+        client,
+        'pos_department_mappings',
+        ['organisation_id', 'pos_department', 'category_id'],
+        STANDARD_CATEGORIES.map((c) => [org.id, c.key.toUpperCase(), categoryIds.get(c.key)]),
+      ));
   }
 
   // Shoppers: 50, all five avatars, phone and email encrypted --------------------------------

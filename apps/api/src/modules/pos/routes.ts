@@ -1,0 +1,69 @@
+// POS routes: product file upload and list (12.1, PO-02) and integration health (PO-09).
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+
+import { requireSession, requireStaff } from '../../platform/auth.ts';
+import { AppError } from '../../platform/errors.ts';
+import { MultipartError, parseMultipart, boundaryOf } from '../../platform/multipart.ts';
+import { addRoute } from '../../platform/route.ts';
+import { MAX_PRODUCT_FILE_BYTES, type PosService } from './service.ts';
+
+function context(request: FastifyRequest) {
+  const actor = request.auth.user;
+  if (!actor) throw new AppError('AUTH-001');
+  return { actor, ip: request.ip };
+}
+
+function bad(message: string, field = 'file') {
+  return new AppError('SYS-400', { message, details: { field, reason: 'multipart' } });
+}
+
+export function posRoutes(pos: PosService) {
+  return (app: FastifyInstance): Promise<void> => {
+    // Uploads arrive as multipart/form-data; the body is kept raw and parsed in the route.
+    app.addContentTypeParser(
+      'multipart/form-data',
+      { parseAs: 'buffer', bodyLimit: MAX_PRODUCT_FILE_BYTES + 64 * 1024 },
+      (_request, body, done) => {
+        done(null, body);
+      },
+    );
+    const guard = [requireSession({ surfaces: ['store'] }), requireStaff()];
+
+    addRoute(app, 'getPosHealth', { preHandler: guard }, (request) =>
+      pos.health(context(request).actor),
+    );
+
+    addRoute(app, 'listPosFiles', { preHandler: guard }, (request) =>
+      pos.listFiles(context(request).actor),
+    );
+
+    addRoute(app, 'uploadPosFile', { preHandler: guard }, async (request, reply) => {
+      if (!Buffer.isBuffer(request.body)) throw bad('send the file as multipart/form-data');
+      let parts;
+      try {
+        parts = parseMultipart(request.body, boundaryOf(request.headers['content-type']));
+      } catch (error) {
+        if (error instanceof MultipartError) throw bad(error.message);
+        throw error;
+      }
+      const files = parts.filter((p) => p.field === 'file');
+      const [file] = files;
+      if (!file || files.length > 1) throw bad('expected exactly one "file" part');
+      const kind =
+        parts
+          .find((p) => p.field === 'kind')
+          ?.data.toString('utf8')
+          .trim() || 'products';
+      // Weights files have their own route (importWeights); this one takes product files.
+      if (kind !== 'products')
+        throw new AppError('SYS-400', {
+          message: 'only product files are uploaded here',
+          details: { field: 'kind', reason: 'unsupported' },
+        });
+      const posFile = await pos.uploadProductFile(context(request), file);
+      reply.code(202);
+      return posFile;
+    });
+    return Promise.resolve();
+  };
+}

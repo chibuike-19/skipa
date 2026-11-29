@@ -9,11 +9,14 @@ import { StaffService } from './modules/identity/staff-service.ts';
 import { IdentityService, type RegistrationClaims } from './modules/identity/service.ts';
 import { catalogueRoutes } from './modules/catalogue/routes.ts';
 import { CatalogueService } from './modules/catalogue/service.ts';
+import { posRoutes } from './modules/pos/routes.ts';
+import { PosService } from './modules/pos/service.ts';
 import { DeliveryReports } from './modules/notifications/reports.ts';
 import { NotificationsService } from './modules/notifications/service.ts';
 import { tenancyRoutes } from './modules/tenancy/routes.ts';
 import { TenancyService } from './modules/tenancy/service.ts';
 import { deliveryWebhookRoutes } from './modules/notifications/webhooks.ts';
+import { createRegistry, type ConnectorRegistry } from './integrations/pos/registry.ts';
 import type { AuthDeps } from './platform/auth.ts';
 import type { Config } from './platform/config.ts';
 import { PiiCrypto } from './platform/crypto.ts';
@@ -26,6 +29,7 @@ import { DeviceTokens, SignedTokens } from './platform/tokens.ts';
 export type ModuleConfig = Pick<
   Config,
   | 'RELEASE'
+  | 'APP_ENV'
   | 'OTP_PEPPER'
   | 'OTP_DEV_FIXED_CODE'
   | 'DEVICE_TOKEN_SECRET'
@@ -48,6 +52,7 @@ export interface Modules {
   staff: StaffService;
   tenancy: TenancyService;
   catalogue: CatalogueService;
+  pos: PosService;
   notifications: NotificationsService;
   routes: (app: FastifyInstance) => Promise<void>;
 }
@@ -58,6 +63,8 @@ export function composeModules(deps: {
   queue: Enqueuer;
   logger: Logger;
   now?: () => Date;
+  /** Tests may pass their own connectors; otherwise the built-in ones (AD §6.7). */
+  connectors?: ConnectorRegistry;
 }): Modules {
   const { config, db, logger } = deps;
   const crypto = new PiiCrypto(config.PII_ENCRYPTION_KEY, config.PII_HMAC_KEY);
@@ -110,6 +117,16 @@ export function composeModules(deps: {
     filesDir: config.FILES_DIR,
     ...(deps.now && { now: deps.now }),
   });
+  const pos = new PosService({
+    db,
+    queue: deps.queue,
+    crypto,
+    logger,
+    catalogue,
+    connectors: deps.connectors ?? createRegistry({ includeMock: config.APP_ENV !== 'production' }),
+    filesDir: config.FILES_DIR,
+    ...(deps.now && { now: deps.now }),
+  });
   const reports = new DeliveryReports({
     db,
     crypto,
@@ -125,12 +142,14 @@ export function composeModules(deps: {
     staff,
     tenancy,
     catalogue,
+    pos,
     notifications,
     routes: async (app) => {
       await app.register(identityRoutes(identity));
       await app.register(staffRoutes(staff));
       await app.register(tenancyRoutes(tenancy));
       await app.register(catalogueRoutes(catalogue));
+      await app.register(posRoutes(pos));
       await app.register(
         deliveryWebhookRoutes(reports, {
           resend: config.RESEND_WEBHOOK_SECRET,
