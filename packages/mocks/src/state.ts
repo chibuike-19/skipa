@@ -5,7 +5,14 @@ import { addKobo, kobo, multiplyKobo } from '@skipa/domain/money';
 
 import { resetIdempotency } from './http.ts';
 import { getScenario } from './scenarios.ts';
-import { branchById, fixtures, SHOPPER, type Surface } from './seed.ts';
+import {
+  branchById,
+  CATALOGUE_CATEGORIES,
+  fixtures,
+  productById,
+  SHOPPER,
+  type Surface,
+} from './seed.ts';
 
 type Nullable<T, K extends keyof T> = Omit<T, K> & { [P in K]: string | null };
 type Order = Nullable<
@@ -67,6 +74,8 @@ interface State {
   /** The signed-in shopper (registration or sign-in), changed by updateMe. */
   shopper: Shopper;
   orderSeq: number;
+  /** Not-found and not-included scans the phones reported (by clientEventId: replays are harmless). */
+  unknownBarcodes: Map<string, UnknownBarcode>;
   listeners: Set<Listener>;
   timers: Set<ReturnType<typeof setTimeout>>;
 }
@@ -79,6 +88,7 @@ const state: State = {
   registrations: new Map(),
   shopper: { ...SHOPPER },
   orderSeq: 4815,
+  unknownBarcodes: new Map(),
   listeners: new Set(),
   timers: new Set(),
 };
@@ -95,6 +105,7 @@ export function resetState(): void {
   state.registrations.clear();
   state.shopper = { ...SHOPPER };
   state.orderSeq = 4815;
+  state.unknownBarcodes.clear();
   resetIdempotency();
 }
 resetState();
@@ -170,6 +181,22 @@ export const auth = {
   isSignedIn: (surface: Surface) => state.signedIn.has(surface),
 };
 
+// ---------- unknown barcodes (SH-12, SH-13) ----------
+
+export interface UnknownBarcode {
+  clientEventId: string;
+  barcode: string;
+  reason: 'not_found' | 'category_off' | 'till_only' | 'price_stale' | 'missing_weight';
+  typed: boolean;
+  scannedAt: string;
+}
+
+export function recordUnknownBarcodes(items: readonly UnknownBarcode[]): void {
+  for (const item of items) state.unknownBarcodes.set(item.clientEventId, item);
+}
+
+export const reportedUnknownBarcodes = (): UnknownBarcode[] => [...state.unknownBarcodes.values()];
+
 // ---------- orders and payments ----------
 
 interface LineInput {
@@ -183,10 +210,10 @@ export type CreateOrderResult =
 export function createOrder(sessionBranchId: string, lines: LineInput[]): CreateOrderResult {
   const items: OrderItem[] = [];
   for (const line of lines) {
-    const product = fixtures.catalogue.products.find((p) => p.id === line.productId);
+    const product = productById(line.productId);
     if (product === undefined) return { ok: false, reason: 'unknown_product' };
     if (product.status !== 'available') return { ok: false, reason: 'not_sellable' };
-    const category = fixtures.catalogue.categories.find((c) => c.id === product.categoryId);
+    const category = CATALOGUE_CATEGORIES.find((c) => c.id === product.categoryId);
     const unit = kobo(product.priceKobo);
     items.push({
       id: crypto.randomUUID(),

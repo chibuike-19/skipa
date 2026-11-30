@@ -59,6 +59,18 @@ export default defineConfig(({ command, mode }) => {
     ],
     server: { port: 5173, strictPort: true },
     preview: { port: 5173, strictPort: true },
-    build: { target: 'es2022', sourcemap: true },
+    build: {
+      target: 'es2022',
+      sourcemap: true,
+      rolldownOptions: {
+        output: {
+          // Dexie is shared by the analytics outbox and the shop database; its own chunk keeps its
+          // size visible to size-limit (brief §12).
+          codeSplitting: {
+            groups: [{ name: 'dexie', test: /[\\/]node_modules[\\/].*dexie[\\/]/ }],
+          },
+        },
+      },
+    },
   };
 });

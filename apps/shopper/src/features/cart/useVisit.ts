@@ -1,0 +1,94 @@
+// Everything the scan and cart screens share for one visit: the session, the catalogue, the cart
+// with its totals and limit, and the link to the API (cart sync after changes, branch switch-off
+// and catalogue updates by SSE on `session:<id>`, polling the cart every 10 s when SSE is down).
+import { subscribeRealtime } from '@skipa/api-client';
+import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useMemo } from 'react';
+
+import { useOnline } from '../../lib/online.ts';
+import { sessionQrCode, type ShoppingSession } from '../../lib/visits.ts';
+import { loadCatalogue, type Catalogue } from '../scan/catalogue.ts';
+import { overLimit, totals, type CartQuote } from './cart-model.ts';
+import { openCart, syncCart, useCart, type CartState } from './cart-store.ts';
+
+/** "Shown on the next sync, within 10 s" (SH-F03 03.10) when the stream is down. */
+export const CART_POLL_MS = 10_000;
+
+export const catalogueQuery = (branchId: string) =>
+  queryOptions({
+    queryKey: ['catalogue', branchId],
+    queryFn: () => loadCatalogue(branchId),
+    // Runs offline too: loadCatalogue falls back to the copy on the phone.
+    networkMode: 'always',
+    staleTime: 5 * 60_000,
+    gcTime: Infinity,
+    retry: 1,
+  });
+
+export interface Visit {
+  session: ShoppingSession;
+  catalogue: Catalogue | undefined;
+  catalogueError: unknown;
+  retryCatalogue: () => void;
+  cart: CartState;
+  quote: CartQuote | null;
+  itemCount: number;
+  totalKobo: number;
+  limit: 'value' | 'items' | null;
+  online: boolean;
+}
+
+export function useVisit(session: ShoppingSession): Visit {
+  const { sessionId, branch } = session;
+  const queryClient = useQueryClient();
+  const catalogue = useQuery(catalogueQuery(branch.branchId));
+  const cart = useCart(sessionId);
+  const online = useOnline();
+
+  useEffect(() => {
+    void openCart(sessionId, branch.branchId, sessionQrCode(sessionId));
+  }, [sessionId, branch.branchId]);
+
+  // Back online: send the cart so prices and the branch status are fresh.
+  useEffect(() => {
+    if (online && cart.loaded) void syncCart(sessionId).catch(() => undefined);
+  }, [online, cart.loaded, sessionId]);
+
+  useEffect(() => {
+    const sub = subscribeRealtime({
+      baseUrl: import.meta.env.VITE_API_URL,
+      channels: [`session:${sessionId}`],
+      onEvent: (event) => {
+        if (event.type === 'catalogue.updated')
+          void queryClient.invalidateQueries({ queryKey: ['catalogue', branch.branchId] });
+        if (event.type === 'branch.status' || event.type === 'catalogue.updated')
+          void syncCart(sessionId).catch(() => undefined);
+      },
+      poll: () => {
+        if (navigator.onLine) void syncCart(sessionId).catch(() => undefined);
+      },
+      pollIntervalMs: CART_POLL_MS,
+    });
+    return () => {
+      sub.close();
+    };
+  }, [sessionId, branch.branchId, queryClient]);
+
+  const t = useMemo(() => totals(cart.lines, cart.quote), [cart.lines, cart.quote]);
+  // Checked on the phone with the session's limits (the server applies the same ones), so it is
+  // right offline and straight after an edit.
+  const limit = overLimit(t, session.limits);
+
+  return {
+    session,
+    catalogue: catalogue.data,
+    catalogueError: catalogue.error,
+    retryCatalogue: () => void catalogue.refetch(),
+    cart,
+    quote: cart.quote,
+    itemCount: t.itemCount,
+    totalKobo: t.totalKobo,
+    limit,
+    online,
+  };
+}

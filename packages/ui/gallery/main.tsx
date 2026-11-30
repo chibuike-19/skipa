@@ -13,6 +13,7 @@ import {
   BrandScope,
   Breadcrumbs,
   Button,
+  CartBar,
   Checkbox,
   ColourField,
   ConfirmDialog,
@@ -26,8 +27,11 @@ import {
   NavTabs,
   OtpField,
   Pagination,
+  ProductRow,
   ProgressBar,
   RadioGroup,
+  ScanToast,
+  Scanner,
   Segmented,
   SelectField,
   Sheet,
@@ -56,6 +60,9 @@ import {
   Wordmark,
   type AvatarId,
   type ButtonVariant,
+  type CartBarState,
+  type ProductRowState,
+  type ScannerState,
   type FeedbackKind,
   type FeedbackTone,
   type Glyph,
@@ -1071,6 +1078,152 @@ function Overlays() {
   );
 }
 
+const SCANNER_COPY = {
+  label: 'Barcode scanner',
+  offline: 'No connection. Scanning still works; you’ll need data to pay.',
+  torchOn: 'Turn on torch',
+  torchOff: 'Turn off torch',
+  typeBarcode: 'Type the barcode',
+  deniedTitle: 'Your camera is off for this site',
+  deniedBody:
+    'Allow camera access in your browser settings, or type the number printed under each barcode.',
+  noCameraTitle: 'We can’t find a camera',
+  noCameraBody: 'Type the number printed under each barcode instead.',
+  typeInstead: 'Type the barcode instead',
+};
+
+const ROW_COPY = {
+  each: (u: string) => `${u} each`,
+  removed: (n: string) => `${n} removed`,
+  undo: 'Undo',
+  remove: 'Remove',
+  quantity: (n: string) => `Quantity of ${n}`,
+  removeItem: 'Remove item',
+  oneFewer: 'One fewer',
+  oneMore: 'Add one more',
+};
+
+const SCANNER_STATES: [ScannerState, boolean][] = [
+  ['ready', false],
+  ['reading', false],
+  ['added', false],
+  ['ready', true],
+  ['denied', false],
+];
+
+const BAR_STATES: [CartBarState, string, string, string?][] = [
+  ['default', '13 items', '₦31,300'],
+  ['empty', '0 items', '₦0'],
+  [
+    'limit',
+    '9 items',
+    '₦155,500',
+    'Skipa takes baskets up to ₦150,000. Remove items, or pay for this basket at the till.',
+  ],
+  [
+    'offline',
+    '4 items',
+    '₦12,750',
+    'You’re offline. Keep scanning; Pay works when you’re back online.',
+  ],
+  ['checking', '13 items', '₦31,300'],
+  ['off', '13 items', '₦31,300'],
+];
+
+const PRODUCT_ROWS: [ProductRowState, string, string, number, string, string?, string?][] = [
+  ['default', 'Parboiled rice 5 kg', '₦9,800', 1, '₦9,800'],
+  ['default', 'Vegetable oil 1 L', '₦3,200', 2, '₦6,400'],
+  ['price-changed', 'Vegetable oil 1 L', '₦3,450', 2, '₦6,900', '₦6,400', 'Price went up ₦250'],
+  [
+    'paused',
+    'Groundnut paste 340 g',
+    '₦2,100',
+    1,
+    '₦2,100',
+    undefined,
+    'Price updating. Pay at the till',
+  ],
+  ['removed', 'Vegetable oil 1 L', '₦3,200', 2, '₦6,400'],
+];
+
+function Shopper() {
+  return (
+    <Section id="shopper" title="Scanner · CartBar · ProductRow" wide>
+      <Row>
+        {SCANNER_STATES.map(([state, offline]) => (
+          <div key={`${state}-${String(offline)}`} className="flex h-[440px] w-[300px] flex-col">
+            <Scanner
+              state={state}
+              offline={offline}
+              hint={state === 'reading' ? 'Reading barcode…' : 'Point at a barcode. Hold still.'}
+              torch={{ on: false, onToggle: noop }}
+              onType={noop}
+              copy={SCANNER_COPY}
+              {...(state === 'added'
+                ? {
+                    toast: (
+                      <ScanToast
+                        title="Added: Evaporated milk 160 g"
+                        detail="₦650 · 4 items · ₦12,750"
+                        undoLabel="Undo"
+                        onUndo={noop}
+                      />
+                    ),
+                  }
+                : {})}
+            />
+          </div>
+        ))}
+      </Row>
+      <Row>
+        {BAR_STATES.map(([state, count, total, notice]) => (
+          <div key={state} className="w-[360px]">
+            <CartBar
+              state={state}
+              countLabel={count}
+              total={total}
+              payLabel={
+                state === 'empty'
+                  ? 'Scan an item to start'
+                  : state === 'off'
+                    ? 'Pay at the till today'
+                    : `Pay ${total}`
+              }
+              checkingLabel="Checking prices…"
+              onPay={noop}
+              secondary={{ glyph: 'scan', label: 'Scan another item', onClick: noop }}
+              {...(notice === undefined ? {} : { notice })}
+              footer={
+                <>
+                  Powered by <Wordmark height={14} />
+                </>
+              }
+            />
+          </div>
+        ))}
+      </Row>
+      <div className="flex w-[360px] flex-col gap-2">
+        {PRODUCT_ROWS.map(([state, name, unit, qty, total, oldTotal, note]) => (
+          <ProductRow
+            key={`${state}-${name}`}
+            state={state}
+            name={name}
+            unit={unit}
+            quantity={qty}
+            total={total}
+            {...(oldTotal === undefined ? {} : { oldTotal })}
+            {...(note === undefined ? {} : { note })}
+            onQuantity={noop}
+            onRemove={noop}
+            onUndo={noop}
+            copy={ROW_COPY}
+          />
+        ))}
+      </div>
+    </Section>
+  );
+}
+
 function Gallery() {
   return (
     <TooltipProvider>
@@ -1113,6 +1266,7 @@ function Gallery() {
           <States />
           <Dashboard />
           <Tables />
+          <Shopper />
           <BrandArt />
         </main>
       </BrandScope>

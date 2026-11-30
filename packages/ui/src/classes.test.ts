@@ -30,6 +30,11 @@ const NOT_CLASSES = new Set([
   'aria-hidden',
   'aria-label',
   'date-range',
+  // Tour targets and ProductRow / CartBar states.
+  'data-cart-pay',
+  'data-cart-total',
+  'data-scanner-frame',
+  'price-changed',
   ...Object.keys(GLYPHS),
   ...Object.keys(STATUSES),
 ]);

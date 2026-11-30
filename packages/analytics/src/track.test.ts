@@ -74,6 +74,20 @@ describe('tracking plan', () => {
     ).toEqual({ barcode: '6151100030010', typed: true });
   });
 
+  it('accepts UUIDs whose digit runs look like a card number', () => {
+    const props = {
+      product_id: '0193a1f2-3333-7000-8000-000000000010',
+      price_kobo: 980_000,
+      quantity: 1,
+      cart_value_kobo: 980_000,
+    };
+    expect(assertSafeProperties('cart_item_added', props)).toEqual(props);
+    // A card number is still refused in a free-text value.
+    expect(() => assertSafeProperties('help_opened', { screen: '4084 0840 8408 4081' })).toThrow(
+      /personal data/,
+    );
+  });
+
   it('never has a key that could carry a location (NF-29)', () => {
     for (const keys of Object.values(PLAN))
       for (const k of keys as readonly string[])
@@ -185,5 +199,6 @@ describe('Dexie outbox', () => {
     for (let i = 0; i < OUTBOX_LIMIT + 2; i++) await box.add(event(i));
     expect(await box.count()).toBe(OUTBOX_LIMIT);
     expect((await box.peek(1))[0]?.clientEventId).toBe('id-2');
-  });
+    // 2,002 sequential writes to fake IndexedDB: about 2 s alone, longer on a busy CI runner.
+  }, 30_000);
 });

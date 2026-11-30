@@ -94,6 +94,8 @@ const FORBIDDEN_KEYS =
 const EMAIL = /[^\s@]+@[^\s@]+\.[^\s@]+/;
 const PHONE = /(\+?234|\b0)[789][01]\d{8}\b/;
 const CARD = /\b(?:\d[ -]?){13,19}\b/;
+/** IDs are UUIDs; their hex groups can hold long digit runs that look like a card number. */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * Drop anything not in the plan and refuse personal data. Returns the cleaned properties, or throws
@@ -109,7 +111,8 @@ export function assertSafeProperties<N extends ClientEventName>(
     if (!allowed.includes(key)) continue;
     if (FORBIDDEN_KEYS.test(key)) throw new Error(`analytics: ${name}.${key} is personal data`);
     // Barcodes are 8–14 digits and may look like a phone or card number; they are product codes.
-    if (typeof value === 'string' && key !== 'barcode') {
+    // UUIDs (product, category, FAQ IDs) are identifiers, never personal data.
+    if (typeof value === 'string' && key !== 'barcode' && !UUID.test(value)) {
       if (EMAIL.test(value) || PHONE.test(value) || CARD.test(value))
         throw new Error(`analytics: ${name}.${key} looks like personal data`);
     }

@@ -43,7 +43,8 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
       return request;
     },
     async onResponse({ request, response }) {
-      if (response.ok || options.onError === undefined) return undefined;
+      // 304 Not Modified is an answer, not a failure (catalogue `sinceVersion`, ETag).
+      if (response.ok || response.status === 304 || options.onError === undefined) return undefined;
       const body: unknown = await response
         .clone()
         .json()

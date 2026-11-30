@@ -21,6 +21,8 @@ import { Route as ProfileAvatarRouteImport } from './routes/profile.avatar'
 import { Route as ProfileReceiptsRouteImport } from './routes/profile.receipts'
 import { Route as QQrCodeRouteImport } from './routes/q.$qrCode'
 import { Route as StoresBranchIdRouteImport } from './routes/stores.$branchId'
+import { Route as SSessionIdCartRouteImport } from './routes/s.$sessionId.cart'
+import { Route as SSessionIdPayRouteImport } from './routes/s.$sessionId.pay'
 import { Route as SSessionIdScanRouteImport } from './routes/s.$sessionId.scan'
 import { Route as SSessionIdWelcomeRouteImport } from './routes/s.$sessionId.welcome'
 
@@ -83,6 +85,16 @@ const StoresBranchIdRoute = StoresBranchIdRouteImport.update({
   path: '/stores/$branchId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SSessionIdCartRoute = SSessionIdCartRouteImport.update({
+  id: '/s/$sessionId/cart',
+  path: '/s/$sessionId/cart',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SSessionIdPayRoute = SSessionIdPayRouteImport.update({
+  id: '/s/$sessionId/pay',
+  path: '/s/$sessionId/pay',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SSessionIdScanRoute = SSessionIdScanRouteImport.update({
   id: '/s/$sessionId/scan',
   path: '/s/$sessionId/scan',
@@ -106,6 +118,8 @@ export interface FileRoutesByFullPath {
   '/profile/receipts': typeof ProfileReceiptsRoute
   '/q/$qrCode': typeof QQrCodeRoute
   '/stores/$branchId': typeof StoresBranchIdRoute
+  '/s/$sessionId/cart': typeof SSessionIdCartRoute
+  '/s/$sessionId/pay': typeof SSessionIdPayRoute
   '/s/$sessionId/scan': typeof SSessionIdScanRoute
   '/s/$sessionId/welcome': typeof SSessionIdWelcomeRoute
 }
@@ -121,6 +135,8 @@ export interface FileRoutesByTo {
   '/q/$qrCode': typeof QQrCodeRoute
   '/stores/$branchId': typeof StoresBranchIdRoute
   '/': typeof TabsIndexRoute
+  '/s/$sessionId/cart': typeof SSessionIdCartRoute
+  '/s/$sessionId/pay': typeof SSessionIdPayRoute
   '/s/$sessionId/scan': typeof SSessionIdScanRoute
   '/s/$sessionId/welcome': typeof SSessionIdWelcomeRoute
 }
@@ -138,6 +154,8 @@ export interface FileRoutesById {
   '/q/$qrCode': typeof QQrCodeRoute
   '/stores/$branchId': typeof StoresBranchIdRoute
   '/_tabs/': typeof TabsIndexRoute
+  '/s/$sessionId/cart': typeof SSessionIdCartRoute
+  '/s/$sessionId/pay': typeof SSessionIdPayRoute
   '/s/$sessionId/scan': typeof SSessionIdScanRoute
   '/s/$sessionId/welcome': typeof SSessionIdWelcomeRoute
 }
@@ -155,6 +173,8 @@ export interface FileRouteTypes {
     | '/profile/receipts'
     | '/q/$qrCode'
     | '/stores/$branchId'
+    | '/s/$sessionId/cart'
+    | '/s/$sessionId/pay'
     | '/s/$sessionId/scan'
     | '/s/$sessionId/welcome'
   fileRoutesByTo: FileRoutesByTo
@@ -170,6 +190,8 @@ export interface FileRouteTypes {
     | '/q/$qrCode'
     | '/stores/$branchId'
     | '/'
+    | '/s/$sessionId/cart'
+    | '/s/$sessionId/pay'
     | '/s/$sessionId/scan'
     | '/s/$sessionId/welcome'
   id:
@@ -186,6 +208,8 @@ export interface FileRouteTypes {
     | '/q/$qrCode'
     | '/stores/$branchId'
     | '/_tabs/'
+    | '/s/$sessionId/cart'
+    | '/s/$sessionId/pay'
     | '/s/$sessionId/scan'
     | '/s/$sessionId/welcome'
   fileRoutesById: FileRoutesById
@@ -199,6 +223,8 @@ export interface RootRouteChildren {
   ProfileReceiptsRoute: typeof ProfileReceiptsRoute
   QQrCodeRoute: typeof QQrCodeRoute
   StoresBranchIdRoute: typeof StoresBranchIdRoute
+  SSessionIdCartRoute: typeof SSessionIdCartRoute
+  SSessionIdPayRoute: typeof SSessionIdPayRoute
   SSessionIdScanRoute: typeof SSessionIdScanRoute
   SSessionIdWelcomeRoute: typeof SSessionIdWelcomeRoute
 }
@@ -289,6 +315,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StoresBranchIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/s/$sessionId/cart': {
+      id: '/s/$sessionId/cart'
+      path: '/s/$sessionId/cart'
+      fullPath: '/s/$sessionId/cart'
+      preLoaderRoute: typeof SSessionIdCartRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/s/$sessionId/pay': {
+      id: '/s/$sessionId/pay'
+      path: '/s/$sessionId/pay'
+      fullPath: '/s/$sessionId/pay'
+      preLoaderRoute: typeof SSessionIdPayRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/s/$sessionId/scan': {
       id: '/s/$sessionId/scan'
       path: '/s/$sessionId/scan'
@@ -331,6 +371,8 @@ const rootRouteChildren: RootRouteChildren = {
   ProfileReceiptsRoute: ProfileReceiptsRoute,
   QQrCodeRoute: QQrCodeRoute,
   StoresBranchIdRoute: StoresBranchIdRoute,
+  SSessionIdCartRoute: SSessionIdCartRoute,
+  SSessionIdPayRoute: SSessionIdPayRoute,
   SSessionIdScanRoute: SSessionIdScanRoute,
   SSessionIdWelcomeRoute: SSessionIdWelcomeRoute,
 }

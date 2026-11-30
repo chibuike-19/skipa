@@ -12,6 +12,7 @@
       "dist/assets/*.js",
       "!dist/assets/sentry-*.js",
       "!dist/assets/outbox-dexie-*.js",
+      "!dist/assets/dexie-*.js",
       "!dist/assets/ponyfill-*.js",
       "dist/assets/index-*.css",
       "dist/assets/*.woff2"
@@ -26,13 +27,13 @@
     "limit": "35 KB"
   },
   {
-    "name": "Analytics outbox (Dexie), loaded after first paint",
-    "path": "dist/assets/outbox-dexie-*.js",
+    "name": "Dexie (analytics outbox and the shop's catalogue and cart), loaded after first paint",
+    "path": ["dist/assets/dexie-*.js", "dist/assets/outbox-dexie-*.js"],
     "gzip": true,
     "limit": "35 KB"
   },
   {
-    "name": "QR reader fallback (zxing-wasm ponyfill JS), loaded only on Scan store QR",
+    "name": "Barcode and QR reader fallback (zxing-wasm ponyfill JS), loaded only on the scan screens",
     "path": "dist/assets/ponyfill-*.js",
     "gzip": true,
     "limit": "20 KB"

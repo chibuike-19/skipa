@@ -3,19 +3,21 @@
 // (NF-05); first visit → intro; returning → welcome (with the store switcher, D-14).
 import { ApiError, unwrap } from '@skipa/api-client';
 import { Button, Feedback, Icon, Spinner, State, Wordmark } from '@skipa/ui';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 
 import { setTrackContext, track } from '../analytics.ts';
 import { api } from '../api.ts';
 import { ErrorScreen } from '../errors.tsx';
+import { catalogueQuery } from '../features/cart/useVisit.ts';
 import { StoreSwitcher, useCanSwitchStore } from '../features/entry/StoreSwitcher.tsx';
 import { StoreCover, StoreFrame } from '../features/home/StoreFrame.tsx';
 import { StarsBadge } from '../features/home/bits.tsx';
 import { en } from '../i18n/en.ts';
 import { dayAndPart, firstName, shortDate } from '../lib/format.ts';
 import { PRIVACY_NOTICE_URL } from '../lib/privacy.ts';
+import { BARCODE_FORMATS } from '../lib/barcode.ts';
 import { isStoreCode } from '../lib/qr.ts';
 import {
   isFirstVisit,
@@ -249,8 +251,8 @@ function Welcome({ session }: { session: ShoppingSession }) {
 }
 
 /** A visit begins: keep the session on the phone, remember the store, tag analytics. */
-function startVisit(session: ShoppingSession): void {
-  saveShoppingSession(session);
+function startVisit(session: ShoppingSession, qrCode: string): void {
+  saveShoppingSession(session, qrCode);
   setTrackContext({ sessionId: session.sessionId, branchId: session.branch.branchId });
   recordVisit({
     branchId: session.branch.branchId,
@@ -285,6 +287,7 @@ function CheckIn() {
   const { from } = Route.useSearch();
   const navigate = useNavigate();
   const { shopper, status } = useSession();
+  const queryClient = useQueryClient();
   const valid = isStoreCode(qrCode);
   const entryPoint = from === undefined ? 'store_qr' : ENTRY[from];
 
@@ -295,7 +298,15 @@ function CheckIn() {
     queryFn: async () => {
       const session = await unwrap(api.POST('/v1/check-ins', { body: { qrCode, entryPoint } }));
       const first = isFirstVisit(session.branch.branchId);
-      if (session.status === 'active') startVisit(session);
+      if (session.status === 'active') {
+        startVisit(session, qrCode);
+        // The product list downloads while the shopper reads the welcome (SH-11, 01.1).
+        void queryClient.query(catalogueQuery(session.branch.branchId)).catch(() => undefined);
+        // So is the barcode reader, on phones without a built-in one (iPhone).
+        void import('../features/scan/detector.ts').then((m) => {
+          m.warmUpDetector(BARCODE_FORMATS);
+        });
+      }
       return { session, first };
     },
     enabled: valid && status === 'ready',
