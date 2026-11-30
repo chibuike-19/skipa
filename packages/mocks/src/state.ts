@@ -74,6 +74,8 @@ interface State {
   /** The signed-in shopper (registration or sign-in), changed by updateMe. */
   shopper: Shopper;
   orderSeq: number;
+  /** Check-ins in this tab: session → branch, so orders are placed where the shopper is. */
+  sessions: Map<string, string>;
   /** Not-found and not-included scans the phones reported (by clientEventId: replays are harmless). */
   unknownBarcodes: Map<string, UnknownBarcode>;
   listeners: Set<Listener>;
@@ -89,6 +91,7 @@ const state: State = {
   shopper: { ...SHOPPER },
   orderSeq: 4815,
   unknownBarcodes: new Map(),
+  sessions: new Map(),
   listeners: new Set(),
   timers: new Set(),
 };
@@ -106,6 +109,7 @@ export function resetState(): void {
   state.shopper = { ...SHOPPER };
   state.orderSeq = 4815;
   state.unknownBarcodes.clear();
+  state.sessions.clear();
   resetIdempotency();
 }
 resetState();
@@ -181,6 +185,15 @@ export const auth = {
   isSignedIn: (surface: Surface) => state.signedIn.has(surface),
 };
 
+// ---------- shopping sessions ----------
+
+export function recordSession(sessionId: string, branchId: string): void {
+  state.sessions.set(sessionId, branchId);
+}
+
+export const sessionBranch = (sessionId: string): string | undefined =>
+  state.sessions.get(sessionId);
+
 // ---------- unknown barcodes (SH-12, SH-13) ----------
 
 export interface UnknownBarcode {
@@ -207,14 +220,19 @@ interface LineInput {
 export type CreateOrderResult =
   { ok: true; order: Order } | { ok: false; reason: 'unknown_product' | 'not_sellable' };
 
-export function createOrder(sessionBranchId: string, lines: LineInput[]): CreateOrderResult {
+export function createOrder(
+  sessionBranchId: string,
+  lines: LineInput[],
+  /** The price the API charges for line `index` (scenarios change it). */
+  unitPrice: (productId: string, index: number, catalogue: number) => number = (_p, _i, c) => c,
+): CreateOrderResult {
   const items: OrderItem[] = [];
-  for (const line of lines) {
+  for (const [index, line] of lines.entries()) {
     const product = productById(line.productId);
     if (product === undefined) return { ok: false, reason: 'unknown_product' };
     if (product.status !== 'available') return { ok: false, reason: 'not_sellable' };
     const category = CATALOGUE_CATEGORIES.find((c) => c.id === product.categoryId);
-    const unit = kobo(product.priceKobo);
+    const unit = kobo(unitPrice(product.id, index, product.priceKobo));
     items.push({
       id: crypto.randomUUID(),
       name: product.name,

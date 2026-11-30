@@ -83,7 +83,12 @@ describe('client', () => {
     const error = await unwrap(
       api.POST('/v1/orders', {
         params: { header: idempotencyHeader(crypto.randomUUID()) },
-        body: { sessionId: SESSION, items: [{ productId: PRODUCT, quantity: 1 }], channel: 'card' },
+        // The phone still expects the old price (₦400); the mock raised it by ₦250.
+        body: {
+          sessionId: SESSION,
+          items: [{ productId: PRODUCT, quantity: 1, expectedUnitPriceKobo: 40_000 }],
+          channel: 'card',
+        },
       }),
     ).catch((e: unknown) => e as ApiError);
     expect(error).toMatchObject({

@@ -35,6 +35,7 @@ const NOT_CLASSES = new Set([
   'data-cart-total',
   'data-scanner-frame',
   'price-changed',
+  'pending-long',
   ...Object.keys(GLYPHS),
   ...Object.keys(STATUSES),
 ]);

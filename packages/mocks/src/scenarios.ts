@@ -40,7 +40,12 @@ export const SCENARIOS = {
     milestone: 'F2',
     built: true,
     about:
-      'The first cart line costs ₦250 more than when it was scanned; creating the order fails with CART-006',
+      'The first cart line costs ₦250 more than when it was scanned; an order at the old price fails with CART-006',
+  },
+  'receipt-used': {
+    milestone: 'F3',
+    built: true,
+    about: 'Receipts come back already used at the exit (RCPT-002 on the shopper side)',
   },
   'cart-limit': {
     milestone: 'F2',
