@@ -49,6 +49,7 @@ import {
   StatusChip,
   STATUSES,
   StepBar,
+  StarRating,
   Stepper,
   StoreHeader,
   TabBar,
@@ -1380,6 +1381,34 @@ function Pay() {
   );
 }
 
+const RATING_WORDS = ['Poor', 'Not great', 'OK', 'Good', 'Excellent'] as const;
+
+function Rating() {
+  const [score, setScore] = useState<number | null>(4);
+  return (
+    <Section id="rating" title="StarRating">
+      <Row>
+        <StarRating
+          value={null}
+          onChange={noop}
+          legend="How was your visit?"
+          words={RATING_WORDS}
+          caption="Tap a star"
+          starLabel={(n, w) => `${String(n)} of 5, ${w}`}
+        />
+        <StarRating
+          value={score}
+          onChange={setScore}
+          legend="How was your visit?"
+          words={RATING_WORDS}
+          caption={`${RATING_WORDS[(score ?? 1) - 1] ?? ''}. Thanks! Add a comment if you like.`}
+          starLabel={(n, w) => `${String(n)} of 5, ${w}`}
+        />
+      </Row>
+    </Section>
+  );
+}
+
 function Gallery() {
   return (
     <TooltipProvider>
@@ -1417,6 +1446,7 @@ function Gallery() {
             <Headers />
             <BrandInputs />
             <Overlays />
+            <Rating />
           </div>
           <Feedbacks />
           <States />

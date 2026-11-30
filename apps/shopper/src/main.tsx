@@ -24,13 +24,18 @@ startMonitoring({
 // Chrome offers installation early; keep the event for the prompt after a visit (SH-04).
 listenForInstall();
 
-// Unknown barcodes left from an earlier visit go to the store when the app opens online (iOS has
-// no Background Sync). Only loaded when something is waiting, so Dexie stays out of first load.
+// Unknown barcodes, ratings and refund requests left from earlier go to the API when the app opens
+// online (iOS has no Background Sync). Only loaded when something is waiting, so Dexie stays out of first load.
 function flushQueuedBarcodes(): void {
-  if (localStorage.getItem('skipa.unknownBarcodesWaiting') !== '1') return;
-  void import('./features/scan/unknown-outbox.ts')
-    .then((m) => m.flushUnknownBarcodes())
-    .catch(() => undefined);
+  if (localStorage.getItem('skipa.unknownBarcodesWaiting') === '1')
+    void import('./features/scan/unknown-outbox.ts')
+      .then((m) => m.flushUnknownBarcodes())
+      .catch(() => undefined);
+  // Ratings and refund requests made offline go the same way.
+  if (localStorage.getItem('skipa.mutationsWaiting') === '1')
+    void import('./features/outbox/mutations.ts')
+      .then((m) => m.flushMutations())
+      .catch(() => undefined);
 }
 window.addEventListener('online', flushQueuedBarcodes);
 setTimeout(flushQueuedBarcodes, 3_000);

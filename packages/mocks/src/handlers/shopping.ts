@@ -12,6 +12,8 @@ import {
 import * as db from '../state.ts';
 
 const LK = fixtures.checkIn.branch.branchId;
+/** `receipt-exits`: how long after paying the mocked exit check happens. */
+export const RECEIPT_EXIT_AFTER_MS = 20_000;
 const ORDER_ID = fixtures.orderPending.id;
 
 function catalogueFor(branchId: string) {
@@ -307,8 +309,14 @@ export const shoppingMocks: MockDefinition[] = [
   mock(
     'getReceipt',
     ({ params }) => {
-      const receipt = db.getReceipt(params.receiptId ?? '');
+      let receipt = db.getReceipt(params.receiptId ?? '');
       if (receipt === undefined) return apiError('SYS-404', 'unknown receipt');
+      // `receipt-exits`: the shopper walks through the exit about 20 s after paying.
+      if (
+        getScenario() === 'receipt-exits' &&
+        Date.now() - Date.parse(receipt.issuedAt) > RECEIPT_EXIT_AFTER_MS
+      )
+        receipt = db.exitReceipt(receipt.id) ?? receipt;
       // `receipt-used`: the exit device has already scanned this code.
       return getScenario() === 'receipt-used'
         ? json({
@@ -321,8 +329,78 @@ export const shoppingMocks: MockDefinition[] = [
   ),
 
   mock(
+    'emailReceipt',
+    async ({ params, request }) => {
+      if (getScenario() === 'email-failed') return apiError('SYS-500', 'email provider down');
+      const body = await readJson<{ email?: string }>(request);
+      const to = body?.email ?? db.auth.shopper().email;
+      if (typeof to !== 'string' || to === '') return apiError('SYS-400', 'email is required');
+      return db.emailReceipt(params.receiptId ?? '', to)
+        ? empty(202)
+        : apiError('RCPT-001', 'unknown receipt');
+    },
+    [
+      {
+        params: { receiptId: fixtures.receipt.id },
+        headers: { 'Idempotency-Key': '0193a1f2-0000-7000-8000-0000000000f3' },
+        body: { email: 'ada.n@mail.example' },
+      },
+    ],
+  ),
+
+  mock(
+    'rateVisit',
+    async ({ params, request }) => {
+      const body = await readJson<{ score?: number; comment?: string }>(request);
+      const score = body?.score;
+      if (typeof score !== 'number' || score < 1 || score > 5)
+        return apiError('SYS-400', 'score must be 1–5');
+      const rating = { score, ...(body?.comment === undefined ? {} : { comment: body.comment }) };
+      return db.rateReceipt(params.receiptId ?? '', rating)
+        ? empty(204)
+        : apiError('RCPT-001', 'unknown receipt');
+    },
+    [{ params: { receiptId: fixtures.receipt.id }, body: { score: 5, comment: 'Quick exit' } }],
+  ),
+
+  mock(
+    'requestRefund',
+    async ({ params, request }) => {
+      const body = await readJson<Partial<db.RefundRequestInput>>(request);
+      if (typeof body?.reason !== 'string' || typeof body.clientRequestId !== 'string')
+        return apiError('SYS-400', 'reason and clientRequestId are required');
+      const refund = db.requestRefund(params.receiptId ?? '', {
+        ...body,
+        reason: body.reason,
+        clientRequestId: body.clientRequestId,
+      });
+      if (refund === undefined) return apiError('RCPT-001', 'unknown receipt');
+      if (refund === 'exists') return apiError('SYS-409', 'a refund was already requested');
+      return json(refund, 201);
+    },
+    [
+      {
+        params: { receiptId: fixtures.receipt.id },
+        headers: { 'Idempotency-Key': '0193a1f2-0000-7000-8000-0000000000f4' },
+        body: {
+          reason: 'charged_twice',
+          note: 'Two debits on my statement',
+          clientRequestId: '0193a1f2-0000-7000-8000-0000000000c1',
+        },
+      },
+    ],
+  ),
+
+  mock(
     'getMyRefund',
     ({ params }) => {
+      const mine = db.getRefund(params.refundId ?? '');
+      if (mine !== undefined) {
+        const scenario = getScenario();
+        const overrides =
+          scenario in REFUND_STATES ? REFUND_STATES[scenario as keyof typeof REFUND_STATES] : {};
+        return json({ ...mine, ...overrides });
+      }
       if (params.refundId !== fixtures.refund.id) return apiError('SYS-404', 'unknown refund');
       const scenario = getScenario();
       const overrides =

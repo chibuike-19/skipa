@@ -16,6 +16,7 @@ import { GLYPHS } from './Icon.tsx';
 import { HOLD_MS, HoldButton } from './Overlay.tsx';
 import { ProductRow } from './ProductRow.tsx';
 import { Scanner } from './Scanner.tsx';
+import { StarRating } from './StarRating.tsx';
 import { Sheet } from './Sheet.tsx';
 import { STATUSES, StatusChip, type Status } from './StatusChip.tsx';
 
@@ -413,5 +414,25 @@ describe('ExitQr (NF-10)', () => {
     const img = screen.getByRole('img', { name: 'Exit code for receipt LK-04822' });
     const path = img.querySelector('path');
     expect(path?.getAttribute('d')?.length ?? 0).toBeGreaterThan(500);
+  });
+});
+
+describe('StarRating (SH-24)', () => {
+  it('is a radio group of five named stars', async () => {
+    const onChange = vi.fn();
+    render(
+      <StarRating
+        value={null}
+        onChange={onChange}
+        legend="How was your visit?"
+        words={['Poor', 'Not great', 'OK', 'Good', 'Excellent']}
+        caption="Tap a star"
+        starLabel={(n, w) => `${String(n)} of 5, ${w}`}
+      />,
+    );
+    expect(screen.getByRole('radiogroup', { name: 'How was your visit?' })).toBeTruthy();
+    expect(screen.getAllByRole('radio')).toHaveLength(5);
+    await userEvent.click(screen.getByRole('radio', { name: '4 of 5, Good' }));
+    expect(onChange).toHaveBeenCalledWith(4);
   });
 });

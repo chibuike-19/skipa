@@ -146,3 +146,4 @@ export {
   type ReceiptRow,
   type ReceiptState,
 } from './ReceiptCard.tsx';
+export { StarRating, type StarRatingProps } from './StarRating.tsx';

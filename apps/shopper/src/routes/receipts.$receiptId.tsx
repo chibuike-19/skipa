@@ -2,15 +2,20 @@
 // with no signal at the exit. The time left is counted on the phone; "used" comes from the API on
 // the next check. Expired or used codes are crossed out with what to do instead.
 import { formatWatDate, formatWatTime } from '@skipa/domain/time';
-import { Button, ReceiptCard, Sheet, State, type ReceiptState } from '@skipa/ui';
-import { useQuery } from '@tanstack/react-query';
-import { createFileRoute, useNavigate } from '@tanstack/react-router';
+import { subscribeRealtime } from '@skipa/api-client';
+import { Button, Feedback, Icon, ReceiptCard, Sheet, State, type ReceiptState } from '@skipa/ui';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { createFileRoute, Link, useNavigate } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 
+import { waitingRefund } from '../features/outbox/mutations.ts';
 import { PayFrame } from '../features/pay/PayFrame.tsx';
+import { EmailReceiptSheet } from '../features/receipt/EmailReceiptSheet.tsx';
+import { ExitedView } from '../features/receipt/ExitedView.tsx';
 import { receiptQuery, type Receipt } from '../features/receipt/receipt-cache.ts';
 import { en } from '../i18n/en.ts';
 import { naira } from '../lib/format.ts';
+import { useSession } from '../session.tsx';
 
 /** Canvas 05.1: "Under 5 minutes left". */
 export const EXPIRING_MS = 5 * 60_000;
@@ -76,6 +81,40 @@ function ReceiptScreen() {
   const receipt = useQuery(receiptQuery(receiptId));
   const [now, setNow] = useState(() => Date.now());
   const [itemsOpen, setItemsOpen] = useState(false);
+  const [emailOpen, setEmailOpen] = useState(false);
+  const [toast, setToast] = useState<{ ok: boolean; title: string; body?: string } | null>(null);
+  const [showReceipt, setShowReceipt] = useState(false);
+  const { shopper } = useSession();
+  const queryClient = useQueryClient();
+  const orderId = receipt.data?.receipt.orderId;
+  const refundWaiting = useQuery({
+    queryKey: ['refund-waiting', receiptId],
+    queryFn: () => waitingRefund(receiptId),
+    networkMode: 'always',
+  });
+
+  // The exit check arrives by SSE on the order's channel (polling every 15 s is the fallback).
+  useEffect(() => {
+    if (orderId === undefined) return;
+    const sub = subscribeRealtime({
+      baseUrl: import.meta.env.VITE_API_URL,
+      channels: [`order:${orderId}`],
+      onEvent: () => void queryClient.invalidateQueries({ queryKey: ['receipt', receiptId] }),
+    });
+    return () => {
+      sub.close();
+    };
+  }, [orderId, receiptId, queryClient]);
+
+  useEffect(() => {
+    if (toast === null) return;
+    const t = setTimeout(() => {
+      setToast(null);
+    }, 6_000);
+    return () => {
+      clearTimeout(t);
+    };
+  }, [toast]);
 
   // The countdown runs on the phone, offline too.
   useEffect(() => {
@@ -107,8 +146,38 @@ function ReceiptScreen() {
   const state = receiptState(r, now);
   const savedAt = receipt.data?.savedAt ?? null;
   const items = r.itemCount ?? r.items.reduce((n, i) => n + i.quantity, 0);
+
+  // Through the exit, not rated yet: "You're all done", stars and the rating (05.4).
+  if (
+    r.exit.status === 'used' &&
+    r.ratingPrompt === true &&
+    typeof r.rating !== 'number' &&
+    !showReceipt
+  )
+    return (
+      <PayFrame brand={r.store} branchName={r.branchName}>
+        <ExitedView
+          receipt={r}
+          onViewReceipt={() => {
+            setShowReceipt(true);
+          }}
+        />
+      </PayFrame>
+    );
+
+  const refund = r.refund ?? null;
   return (
     <PayFrame brand={r.store} branchName={r.branchName}>
+      {toast !== null && (
+        <div className="fixed inset-x-4 top-[76px] z-30 mx-auto max-w-[448px]">
+          <Feedback
+            kind="toast"
+            tone={toast.ok ? 'success' : 'error'}
+            title={toast.title}
+            {...(toast.body === undefined ? {} : { body: toast.body })}
+          />
+        </div>
+      )}
       <main className="flex flex-1 flex-col gap-3 overflow-y-auto bg-page p-4">
         {savedAt !== null && (
           <p role="status" className="t-caption m-0 text-muted">
@@ -119,16 +188,63 @@ function ReceiptScreen() {
         {(state === 'valid' || state === 'expiring') && (
           <p className="t-caption m-0 text-center text-muted">{en.receipt.brightness}</p>
         )}
-        <Button
-          variant="secondary"
-          full
-          icon="receipt"
-          label={en.receipt.allItems(items)}
-          onClick={() => {
-            setItemsOpen(true);
-          }}
-        />
+        <div className="grid grid-cols-2 gap-2">
+          <Button
+            variant="secondary"
+            full
+            icon="mail"
+            label={en.receipt.emailIt}
+            onClick={() => {
+              setEmailOpen(true);
+            }}
+          />
+          <Button
+            variant="secondary"
+            full
+            icon="receipt"
+            label={en.receipt.allItems(items)}
+            onClick={() => {
+              setItemsOpen(true);
+            }}
+          />
+        </div>
+        {refund !== null ? (
+          <Link
+            to="/refunds/$refundId"
+            params={{ refundId: refund.id }}
+            className="t-body-strong flex min-h-[48px] items-center justify-center gap-2 text-link"
+          >
+            <Icon glyph="refund" size={20} />
+            {en.receipt.refundStatus(en.refund.chip[refund.status])}
+          </Link>
+        ) : refundWaiting.data === true ? (
+          <p className="t-caption m-0 text-center text-muted">{en.receipt.refundWaiting}</p>
+        ) : (
+          state !== 'refunded' && (
+            <Link
+              to="/receipts/$receiptId/refund"
+              params={{ receiptId: r.id }}
+              className="t-body-strong flex min-h-[48px] items-center justify-center text-link"
+            >
+              {en.receipt.requestRefund}
+            </Link>
+          )
+        )}
       </main>
+      <EmailReceiptSheet
+        receiptId={r.id}
+        defaultEmail={shopper?.email ?? null}
+        open={emailOpen}
+        onOpenChange={setEmailOpen}
+        onDone={(result) => {
+          setEmailOpen(false);
+          setToast(
+            result.ok
+              ? { ok: true, title: en.receipt.sent, body: en.receipt.sentTo(result.to) }
+              : { ok: false, title: result.message },
+          );
+        }}
+      />
       <Sheet
         open={itemsOpen}
         onOpenChange={setItemsOpen}

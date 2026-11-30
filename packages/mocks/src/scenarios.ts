@@ -42,6 +42,16 @@ export const SCENARIOS = {
     about:
       'The first cart line costs ₦250 more than when it was scanned; an order at the old price fails with CART-006',
   },
+  'receipt-exits': {
+    milestone: 'F3',
+    built: true,
+    about: 'About 20 s after paying, the exit device clears the receipt (You’re all done, rating)',
+  },
+  'email-failed': {
+    milestone: 'F3',
+    built: true,
+    about: 'Emailing a receipt fails (NOTIF-005 copy: the receipt is still in the app)',
+  },
   'receipt-used': {
     milestone: 'F3',
     built: true,
