@@ -1,10 +1,10 @@
 // Scan and cart (SH-F03, SH-09–16) on the mocks. The test browser has no camera, so the scanner
 // shows "We can't find a camera" and items are typed, through the same lookup as camera reads.
 import { CATALOGUE_PRODUCTS, reportedUnknownBarcodes } from '@skipa/mocks';
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { SYNC_DEBOUNCE_MS } from '../features/cart/cart-store.ts';
+import { forgetCarts, SYNC_DEBOUNCE_MS } from '../features/cart/cart-store.ts';
 import { flushUnknownBarcodes } from '../features/scan/unknown-outbox.ts';
 import { recordVisit } from '../lib/visits.ts';
 import { renderAt, sent, sentEvents, setupMockApi } from '../test/harness.tsx';
@@ -284,8 +284,9 @@ describe('cart (SH-14–16)', () => {
     const { router } = await openScanner();
     await scanAndWait('Sardines in oil 125 g');
     const path = router.state.location.pathname.replace(/scan$/, 'cart');
-    await new Promise((r) => setTimeout(r, 50));
-    const { forgetCarts } = await import('../features/cart/cart-store.ts');
+    cleanup();
+    // Let the saved cart and its sync settle, then forget everything held in memory.
+    await new Promise((r) => setTimeout(r, SYNC_DEBOUNCE_MS + 200));
     forgetCarts();
     renderAt(path);
     expect(await screen.findAllByText('Sardines in oil 125 g')).not.toHaveLength(0);
