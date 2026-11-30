@@ -100,6 +100,22 @@ export const BUILT_IN_TEMPLATES = [
       'Skipa',
     ].join('\n'),
   ),
+  // EXIT-004 (AD §6.9): store alert by email to the branch managers, never SMS.
+  t(
+    'exit_offline',
+    'email',
+    'Exit phone offline at {{branchName}}',
+    [
+      'Hello {{name}},',
+      '',
+      '{{deviceLabel}} at {{branchName}} has had no connection since {{since}} (WAT).',
+      'Exit checks are paused on that phone until it reconnects.',
+      '',
+      'Check its Wi-Fi or mobile data, or use another exit phone.',
+      '',
+      'Skipa',
+    ].join('\n'),
+  ),
 ] as const satisfies readonly Template[];
 
 export type TemplateKey = (typeof BUILT_IN_TEMPLATES)[number]['key'];

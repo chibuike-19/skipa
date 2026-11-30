@@ -90,6 +90,9 @@ const handlers: JobHandlers = {
   'payments.process_webhook': async (job) => {
     await modules.payments.processWebhook(job.data.eventId);
   },
+  'exit.checker_signals': async () => {
+    await modules.exit.computeCheckerSignals();
+  },
   'exit.abandon_open_checks': async () => {
     await modules.exit.abandonOpenChecks();
   },
@@ -119,6 +122,16 @@ const availabilityTick = setInterval(() => {
     logger.error({ event: 'payments.availability_tick_failed', err: error }, 'breaker tick failed');
   });
 }, 30_000);
+
+// exit.heartbeat_monitor (NF-26): a 15-second tick; an advisory lock keeps it to one worker.
+const heartbeatTick = setInterval(() => {
+  modules.exit.monitorHeartbeats().catch((error: unknown) => {
+    logger.error(
+      { event: 'exit.heartbeat_monitor_failed', err: error },
+      'heartbeat monitor failed',
+    );
+  });
+}, 15_000);
 logger.info({ event: 'process.started' }, 'worker running');
 
 let shuttingDown = false;
@@ -127,6 +140,7 @@ async function shutdown(signal: string) {
   shuttingDown = true;
   logger.info({ event: 'process.shutdown', signal }, 'shutting down');
   clearInterval(availabilityTick);
+  clearInterval(heartbeatTick);
   await queue.stop();
   await db.close();
   await flushSentry();

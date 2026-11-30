@@ -823,6 +823,11 @@ export class IdentityService {
     };
   }
 
+  /** Who gets a branch's store alerts by email: its active managers. */
+  async branchManagersIn(tx: Tx, branchId: string) {
+    return repo.branchManagers(tx, branchId);
+  }
+
   /** Where a shopper's receipts may be emailed (SH-21), inside the caller's transaction. */
   async receiptEmailIn(tx: Tx, shopperId: string) {
     const row = await repo.shopperProfile(tx, shopperId);

@@ -183,6 +183,7 @@ export function composeModules(deps: {
     notifications,
     analytics,
     exitTokens,
+    identity,
     logger,
     ...(deps.now && { now: deps.now }),
   });

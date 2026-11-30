@@ -495,6 +495,12 @@ export class TenancyService {
     return row?.organisationId;
   }
 
+  /** Whether the branch is open now by its WAT opening hours (alerts that only matter in hours). */
+  async branchOpenNowIn(tx: Tx, branchId: string, now: Date): Promise<boolean> {
+    const row = await repo.branchPublic(tx, branchId);
+    return row !== undefined && openingToday(row.openingHours, now).openNow;
+  }
+
   /** A branch's name, code and organisation, inside the caller's transaction. */
   async branchIn(tx: Tx, branchId: string) {
     return repo.branchName(tx, branchId);

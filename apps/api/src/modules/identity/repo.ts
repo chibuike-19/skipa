@@ -705,3 +705,13 @@ export async function insertAudit(
 ) {
   await tx.insert(auditLogInAudit).values({ actorType: 'user', ...row });
 }
+
+/** Active store managers assigned to a branch (store alerts by email, AD §6.9). */
+export async function branchManagers(tx: Tx, branchId: string) {
+  const result = await tx.execute<{ id: string; email: string; name: string }>(sql`
+    SELECT u.id, u.email, u.name FROM users u
+      JOIN user_branches ub ON ub.user_id = u.id
+     WHERE ub.branch_id = ${branchId} AND u.role = 'store_manager' AND u.status = 'active'
+     ORDER BY u.id`);
+  return result.rows;
+}

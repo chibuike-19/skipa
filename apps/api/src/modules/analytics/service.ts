@@ -20,7 +20,9 @@ export type ServerEvent =
   | 'payment_succeeded'
   | 'payment_failed'
   | 'receipt_issued'
-  | 'exit_check_completed';
+  | 'exit_check_completed'
+  | 'exit_device_offline'
+  | 'exit_device_online';
 
 export interface EventContext {
   app?: 'shopper' | 'exit' | 'store' | 'admin';
