@@ -3,7 +3,14 @@
 // order's paid time, read-only.
 import { and, eq, inArray, isNull, lt, sql } from 'drizzle-orm';
 
-import { exitCheckItems, exitChecks, exitPlans, randomCheckBlocks } from '../../db/schema.ts';
+import {
+  checkerSignals,
+  exitCheckItems,
+  exitChecks,
+  exitDevices,
+  exitPlans,
+  randomCheckBlocks,
+} from '../../db/schema.ts';
 import type { Tx } from '../../platform/db.ts';
 
 export async function lockBlock(tx: Tx, branchId: string) {
@@ -352,4 +359,171 @@ export async function shiftStats(tx: Tx, checkerUserId: string, branchId: string
      WHERE c.checker_user_id = ${checkerUserId} AND c.branch_id = ${branchId}
        AND c.started_at >= ${since.toISOString()}::timestamptz`);
   return result.rows[0];
+}
+
+// ---- exit devices (NF-26, EX-10) ---------------------------------------------------------------
+
+const deviceColumns = {
+  id: exitDevices.id,
+  organisationId: exitDevices.organisationId,
+  branchId: exitDevices.branchId,
+  deviceId: exitDevices.deviceId,
+  label: exitDevices.label,
+  status: exitDevices.status,
+  lastHeartbeatAt: exitDevices.lastHeartbeatAt,
+  offlineSince: exitDevices.offlineSince,
+  offlineAlertedAt: exitDevices.offlineAlertedAt,
+};
+export type DeviceRow = NonNullable<Awaited<ReturnType<typeof lockDevice>>>;
+
+export async function lockDevice(tx: Tx, id: string) {
+  const [row] = await tx
+    .select(deviceColumns)
+    .from(exitDevices)
+    .where(eq(exitDevices.id, id))
+    .for('update');
+  return row;
+}
+
+/** An exit phone not registered at sign-in is registered by its first heartbeat. */
+export async function ensureDevice(
+  tx: Tx,
+  row: { organisationId: string; branchId: string; deviceId: string; label: string },
+) {
+  await tx
+    .insert(exitDevices)
+    .values(row)
+    .onConflictDoUpdate({
+      target: exitDevices.deviceId,
+      set: { organisationId: row.organisationId, branchId: row.branchId },
+    });
+  const [found] = await tx
+    .select(deviceColumns)
+    .from(exitDevices)
+    .where(eq(exitDevices.deviceId, row.deviceId))
+    .for('update');
+  return found;
+}
+
+export async function heartbeat(tx: Tx, id: string, now: Date) {
+  await tx
+    .update(exitDevices)
+    .set({ status: 'online', lastHeartbeatAt: now, offlineSince: null, offlineAlertedAt: null })
+    .where(eq(exitDevices.id, id));
+}
+
+/** Online phones silent since `before` (45 s): offline from their last heartbeat. */
+export async function markQuietOffline(tx: Tx, before: Date) {
+  return tx
+    .update(exitDevices)
+    .set({ status: 'offline', offlineSince: exitDevices.lastHeartbeatAt })
+    .where(and(eq(exitDevices.status, 'online'), lt(exitDevices.lastHeartbeatAt, before)))
+    .returning(deviceColumns);
+}
+
+/** Offline phones silent since `before` (60 s) and not yet alerted. */
+export async function offlineToAlert(tx: Tx, before: Date) {
+  return tx
+    .select(deviceColumns)
+    .from(exitDevices)
+    .where(
+      and(
+        eq(exitDevices.status, 'offline'),
+        isNull(exitDevices.offlineAlertedAt),
+        lt(exitDevices.lastHeartbeatAt, before),
+      ),
+    )
+    .for('update', { skipLocked: true });
+}
+
+export async function markAlerted(tx: Tx, id: string, now: Date) {
+  await tx.update(exitDevices).set({ offlineAlertedAt: now }).where(eq(exitDevices.id, id));
+}
+
+/** The monitor's tick runs in one worker at a time. */
+export async function tryMonitorLock(tx: Tx): Promise<boolean> {
+  const result = await tx.execute<{ locked: boolean }>(
+    sql`SELECT pg_try_advisory_xact_lock(hashtext('exit.heartbeat_monitor')) AS locked`,
+  );
+  return result.rows[0]?.locked === true;
+}
+
+// ---- checker signals (EX-08, Q22) --------------------------------------------------------------
+
+export type CheckerStats = {
+  user_id: string;
+  organisation_id: string;
+  branch_id: string;
+  flagged: number;
+  mismatches: number;
+  branch_flagged: number;
+  branch_mismatches: number;
+  median_flagged_ms: number | null;
+  large_baskets: number;
+  large_not_weighed: number;
+};
+
+/** Per checker and branch, over completed flagged checks in the window. */
+export async function checkerStats(tx: Tx, from: Date, to: Date) {
+  const result = await tx.execute<CheckerStats>(sql`
+    WITH flagged AS (
+      SELECT c.checker_user_id, c.organisation_id, c.branch_id, c.result, c.duration_ms,
+             c.actual_weight_grams,
+             (c.flag_reasons ? 'item_count' OR c.flag_reasons ? 'basket_value') AS large
+        FROM exit_checks c
+       WHERE c.decision = 'flagged' AND c.result IN ('match', 'mismatch')
+         AND c.completed_at >= ${from.toISOString()}::timestamptz
+         AND c.completed_at < ${to.toISOString()}::timestamptz),
+    branch AS (
+      SELECT branch_id, count(*)::int AS flagged,
+             count(*) FILTER (WHERE result = 'mismatch')::int AS mismatches
+        FROM flagged GROUP BY branch_id)
+    SELECT f.checker_user_id AS user_id, f.organisation_id, f.branch_id,
+           count(*)::int AS flagged,
+           count(*) FILTER (WHERE f.result = 'mismatch')::int AS mismatches,
+           b.flagged AS branch_flagged, b.mismatches AS branch_mismatches,
+           (percentile_cont(0.5) WITHIN GROUP (ORDER BY f.duration_ms))::int AS median_flagged_ms,
+           count(*) FILTER (WHERE f.large)::int AS large_baskets,
+           count(*) FILTER (WHERE f.large AND f.actual_weight_grams IS NULL)::int
+             AS large_not_weighed
+      FROM flagged f JOIN branch b ON b.branch_id = f.branch_id
+     GROUP BY f.checker_user_id, f.organisation_id, f.branch_id, b.flagged, b.mismatches`);
+  return result.rows;
+}
+
+export async function insertSignal(
+  tx: Tx,
+  row: {
+    organisationId: string;
+    branchId: string;
+    userId: string;
+    signal: 'low_mismatch_rate' | 'fast_flagged_checks' | 'large_basket_not_weighed';
+    windowStart: Date;
+    windowEnd: Date;
+    metrics: Record<string, number>;
+  },
+) {
+  const inserted = await tx
+    .insert(checkerSignals)
+    .values(row)
+    .onConflictDoNothing()
+    .returning({ id: checkerSignals.id });
+  return inserted.length === 1;
+}
+
+/** The latest signals for a branch (one window per checker and signal). */
+export async function signalsOf(tx: Tx, branchIds: readonly string[], since: Date) {
+  const result = await tx.execute<{
+    user_id: string;
+    name: string;
+    signal: 'low_mismatch_rate' | 'fast_flagged_checks' | 'large_basket_not_weighed';
+    metrics: Record<string, unknown>;
+    window_end: string;
+  }>(sql`
+    SELECT DISTINCT ON (s.user_id, s.signal) s.user_id, u.name, s.signal, s.metrics, s.window_end
+      FROM checker_signals s JOIN users u ON u.id = s.user_id
+     WHERE s.branch_id = ANY(${`{${branchIds.join(',')}}`}::uuid[])
+       AND s.window_end >= ${since.toISOString()}::timestamptz
+     ORDER BY s.user_id, s.signal, s.window_end DESC`);
+  return result.rows;
 }

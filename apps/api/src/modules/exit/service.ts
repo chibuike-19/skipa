@@ -20,7 +20,10 @@ import {
   type RandomRate,
 } from '@skipa/domain/exit';
 
+import { formatWatTime, startOfWatDay, watDate } from '@skipa/domain/time';
+
 import type { ServerAnalytics } from '../analytics/service.ts';
+import type { IdentityService } from '../identity/service.ts';
 import type { NotificationsService } from '../notifications/service.ts';
 import type { PaymentsService } from '../payments/service.ts';
 import type { ReceiptsService } from '../receipts/service.ts';
@@ -50,6 +53,7 @@ export interface ExitDeps {
   notifications: NotificationsService;
   analytics: ServerAnalytics;
   exitTokens: ExitTokens;
+  identity: IdentityService;
   logger: Logger;
   now?: () => Date;
 }
@@ -81,6 +85,12 @@ const MISMATCH_REASONS = new Set([
   'weight_out_of_tolerance',
   'other',
 ]);
+
+/** NF-26, AD §6.5: offline after 45 s without a heartbeat; the manager is alerted at 60 s. */
+const OFFLINE_AFTER_MS = 45_000;
+const ALERT_AFTER_MS = 60_000;
+/** EX-08: signals over the trailing 30 days, computed each morning. */
+const SIGNAL_WINDOW_DAYS = 30;
 
 const noCheck = () => new AppError('EXIT-003', { message: 'no open check with this id' });
 
@@ -767,5 +777,226 @@ export class ExitService {
         random,
       },
     );
+  }
+
+  // ---- exit phones (NF-26, EX-10) ------------------------------------------------------------------
+
+  /**
+   * POST /v1/exit/heartbeat, every 15 s from the exit app. A phone not registered at sign-in is
+   * registered by its device token; coming back after being offline clears the alert.
+   */
+  async heartbeat(checker: Checker, deviceId: string | undefined) {
+    const branchId = this.branchOf(checker);
+    const organisationId = checker.user.organisationId ?? '';
+    const now = this.now();
+    await this.deps.db.withPlatformTx(async (tx) => {
+      let device =
+        checker.session.exitDeviceId !== undefined && checker.session.exitDeviceId !== null
+          ? await repo.lockDevice(tx, checker.session.exitDeviceId)
+          : undefined;
+      if (!device && deviceId !== undefined)
+        device = await repo.ensureDevice(tx, {
+          organisationId,
+          branchId,
+          deviceId,
+          label: 'Exit phone',
+        });
+      if (!device)
+        throw new AppError('SYS-400', {
+          message: 'an exit phone needs its device token',
+          details: { header: 'X-Skipa-Device' },
+        });
+      await repo.heartbeat(tx, device.id, now);
+      if (device.status === 'offline' && device.lastHeartbeatAt !== null) {
+        const secondsOffline = Math.round(
+          (now.getTime() - device.lastHeartbeatAt.getTime()) / 1000,
+        );
+        await this.deviceStatus(tx, device, 'online', secondsOffline);
+        if (device.offlineAlertedAt !== null)
+          await this.deps.notifications.resolveAlertIn(tx, `EXIT-004:${device.id}`, now);
+      }
+    });
+  }
+
+  /**
+   * exit.heartbeat_monitor, every 15 s in the worker (one worker at a time): phones silent for 45 s
+   * go offline on the dashboard; at 60 s, during the branch's opening hours, the managers get an
+   * EXIT-004 alert on the dashboard and by email.
+   */
+  async monitorHeartbeats() {
+    const now = this.now();
+    return this.deps.db.withPlatformTx(async (tx) => {
+      if (!(await repo.tryMonitorLock(tx))) return undefined;
+      const quiet = await repo.markQuietOffline(tx, new Date(now.getTime() - OFFLINE_AFTER_MS));
+      for (const d of quiet) await this.deviceStatus(tx, d, 'offline', null);
+
+      let alerted = 0;
+      for (const d of await repo.offlineToAlert(tx, new Date(now.getTime() - ALERT_AFTER_MS))) {
+        await repo.markAlerted(tx, d.id, now);
+        // Phones switched off at closing time are not an incident.
+        if (!(await this.tenancy.branchOpenNowIn(tx, d.branchId, now))) continue;
+        alerted++;
+        const since = d.lastHeartbeatAt ?? now;
+        const branch = await this.tenancy.branchIn(tx, d.branchId);
+        this.deps.logger.warn(
+          {
+            event: 'exit.device_offline',
+            code: 'EXIT-004',
+            exitDeviceId: d.id,
+            branchId: d.branchId,
+          },
+          'exit phone offline',
+        );
+        await this.deps.notifications.raiseAlertIn(
+          tx,
+          {
+            scope: 'branch',
+            organisationId: d.organisationId,
+            branchId: d.branchId,
+            severity: 'store',
+            code: 'EXIT-004',
+            title: `${d.label} is offline: checks are paused`,
+            body: `No connection since ${formatWatTime(since)} (WAT)`,
+            linkPath: '/exit-devices',
+            dedupeKey: `EXIT-004:${d.id}`,
+          },
+          now,
+        );
+        for (const m of await this.deps.identity.branchManagersIn(tx, d.branchId))
+          await this.deps.notifications.sendEmail(tx, {
+            to: m.email,
+            destinationMasked: m.email.replace(/^(.).*@/, '$1***@'),
+            templateKey: 'exit_offline',
+            priority: 'critical',
+            params: {
+              name: m.name,
+              deviceLabel: d.label,
+              branchName: branch?.name ?? 'your branch',
+              since: formatWatTime(since),
+            },
+            recipient: { type: 'user', id: m.id },
+            organisationId: d.organisationId,
+            related: { type: 'exit_device', id: d.id },
+          });
+        await this.deps.analytics.track(
+          tx,
+          'exit_device_offline',
+          { app: 'exit', organisationId: d.organisationId, branchId: d.branchId },
+          {
+            device_id: d.id,
+            seconds_offline: Math.round((now.getTime() - since.getTime()) / 1000),
+          },
+        );
+      }
+      return { offline: quiet.length, alerted };
+    });
+  }
+
+  private async deviceStatus(
+    tx: Tx,
+    d: { id: string; organisationId: string; branchId: string; label: string },
+    status: 'online' | 'offline',
+    secondsOffline: number | null,
+  ) {
+    const data = { exitDeviceId: d.id, label: d.label, status };
+    await publish(tx.$client, `branch:${d.branchId}`, 'exit.device_status', data);
+    await publish(tx.$client, `org:${d.organisationId}`, 'exit.device_status', data);
+    if (status === 'online')
+      await this.deps.analytics.track(
+        tx,
+        'exit_device_online',
+        { app: 'exit', organisationId: d.organisationId, branchId: d.branchId },
+        { device_id: d.id, seconds_offline: secondsOffline },
+      );
+  }
+
+  // ---- unusual checker patterns (EX-08, Q22: signals, never accusations) ------------------------
+
+  /**
+   * exit.checker_signals, 06:00 WAT: over the last 30 days of completed flagged checks, per checker
+   * and branch: a mismatch rate under a third of the branch's (at least 100 flagged checks); a
+   * median flagged check under 6 seconds (at least 20); large baskets completed without a weight
+   * (at least 5, and a fifth of their large baskets).
+   */
+  async computeCheckerSignals() {
+    const windowEnd = startOfWatDay(watDate(this.now()));
+    const windowStart = new Date(windowEnd.getTime() - SIGNAL_WINDOW_DAYS * 86_400_000);
+    return this.deps.db.withPlatformTx(async (tx) => {
+      let created = 0;
+      for (const s of await repo.checkerStats(tx, windowStart, windowEnd)) {
+        const base = {
+          organisationId: s.organisation_id,
+          branchId: s.branch_id,
+          userId: s.user_id,
+          windowStart,
+          windowEnd,
+        };
+        const branchRate = s.branch_flagged > 0 ? s.branch_mismatches / s.branch_flagged : 0;
+        const rate = s.flagged > 0 ? s.mismatches / s.flagged : 0;
+        if (s.flagged >= 100 && branchRate > 0 && rate < branchRate / 3)
+          created += Number(
+            await repo.insertSignal(tx, {
+              ...base,
+              signal: 'low_mismatch_rate',
+              metrics: {
+                flaggedChecks: s.flagged,
+                mismatchRateBps: Math.round(rate * 10_000),
+                branchMismatchRateBps: Math.round(branchRate * 10_000),
+              },
+            }),
+          );
+        if (s.flagged >= 20 && s.median_flagged_ms !== null && s.median_flagged_ms < 6_000)
+          created += Number(
+            await repo.insertSignal(tx, {
+              ...base,
+              signal: 'fast_flagged_checks',
+              metrics: { flaggedChecks: s.flagged, medianDurationMs: s.median_flagged_ms },
+            }),
+          );
+        if (s.large_not_weighed >= 5 && s.large_not_weighed * 5 >= s.large_baskets)
+          created += Number(
+            await repo.insertSignal(tx, {
+              ...base,
+              signal: 'large_basket_not_weighed',
+              metrics: { largeBaskets: s.large_baskets, notWeighed: s.large_not_weighed },
+            }),
+          );
+      }
+      if (created > 0)
+        this.deps.logger.info(
+          { event: 'exit.checker_signals', created },
+          'checker signals computed',
+        );
+      return created;
+    });
+  }
+
+  /** GET /v1/store/exit-checks/signals: the latest signals for a branch (last 7 days' runs). */
+  async checkerSignals(actor: StaffIdentity, branchId: string | undefined) {
+    const organisationId = actor.organisationId;
+    if (organisationId === null) throw new AppError('AUTH-005', { message: 'no organisation' });
+    const branchIds = await this.deps.db.withPlatformTx(async (tx) => {
+      if (branchId === undefined)
+        return actor.role === 'head_office_admin'
+          ? this.tenancy.branchIdsOfOrganisationIn(tx, organisationId)
+          : [...actor.branchIds];
+      const branch = await this.tenancy.branchIn(tx, branchId);
+      const allowed =
+        branch?.organisationId === organisationId &&
+        (actor.role === 'head_office_admin' || actor.branchIds.includes(branchId));
+      if (!allowed) throw new AppError('AUTH-005', { message: 'no access to this branch' });
+      return [branchId];
+    });
+    if (branchIds.length === 0) return [];
+    const rows = await this.deps.db.withPlatformTx((tx) =>
+      repo.signalsOf(tx, branchIds, new Date(this.now().getTime() - 7 * 86_400_000)),
+    );
+    return rows.map((r) => ({
+      userId: r.user_id,
+      name: r.name,
+      signal: r.signal,
+      metrics: r.metrics,
+      windowEnd: new Date(r.window_end).toISOString(),
+    }));
   }
 }

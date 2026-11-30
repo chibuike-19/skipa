@@ -58,6 +58,27 @@ export function exitRoutes(exit: ExitService) {
       ),
     );
 
+    addRoute(
+      app,
+      'exitHeartbeat',
+      { preHandler: atExit, config: perChecker(20) },
+      async (request, reply) => {
+        await exit.heartbeat(checker(request), request.auth.deviceId);
+        return reply.code(204).send();
+      },
+    );
+
+    addRoute(
+      app,
+      'listCheckerSignals',
+      { preHandler: [requireSession({ surfaces: ['store'] }), requirePermission('exit_log.read')] },
+      (request) =>
+        exit.checkerSignals(
+          request.auth.user as StaffIdentity,
+          (request.query as { branchId?: string }).branchId,
+        ),
+    );
+
     addRoute(app, 'shiftSummary', { preHandler: atExit }, (request) =>
       exit.shiftSummary(checker(request)),
     );

@@ -55,6 +55,16 @@ describe('branch settings (CS-06, EX-11, PY-11)', () => {
     });
   });
 
+  it('6.6 AC: a random check rate below 1% (or between the allowed steps) cannot be saved', async () => {
+    for (const rate of [0, 0.5, 3, 25]) {
+      const res = await patchSettings(ho, {
+        settings: { randomCheckRatePct: rate },
+        reason: 'Trying a rate that is not allowed',
+      });
+      expect(res.statusCode).toBe(400);
+    }
+  });
+
   it('head office changes settings; the change is logged with before, after and reason', async () => {
     const res = await patchSettings(ho, {
       settings: {

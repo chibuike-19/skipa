@@ -705,7 +705,7 @@ and alert, and checker signals.
 - Stars for the visit (`stars.award` at exit): M4.
 - Hand-over: not in the contract; the next checker signs in on the same phone.
 
-#### Choices made (tell me if any should change)
+#### Choices made (accepted by the lead, 30 Nov)
 
 1. **A random check, or a recent mismatch, flags every line**; rule flags (extra checks, price)
    flag only their lines; a large basket flags none until the weight is outside tolerance.
@@ -715,3 +715,39 @@ and alert, and checker signals.
    store has the receipt, otherwise `not_found`.
 4. **Invalid lookups are recorded as checks** (result `invalid`), so they show in the log and the
    shift summary.
+
+### SKP-21 exit phones and checker signals
+
+- On `feat/SKP-21-exit-devices` from `main` (after #36).
+- `POST /v1/exit/heartbeat` (NF-26, EX-10), every 15 s from the exit app: the session's exit phone
+  (registered at sign-in) or, if none, the phone registered now from its device token ("Exit
+  phone"). Coming back online publishes `exit.device_status`, logs `exit_device_online` and
+  resolves the `EXIT-004` alert.
+- `exit.heartbeat_monitor`, a 15-second tick in the worker (advisory lock): silent 45 s → offline
+  (`exit.device_status` on branch and org streams); silent 60 s during the branch's opening hours →
+  `EXIT-004` branch alert, email to the branch's managers (new `exit_offline` template, critical
+  priority), `exit_device_offline` analytics. One alert per outage.
+- `exit.checker_signals` at 06:00 WAT (EX-08, Q22): per checker and branch over the last 30 days of
+  completed flagged checks: mismatch rate under a third of the branch's (≥ 100 flagged checks);
+  median flagged check under 6 s (≥ 20); large baskets completed without a weight (≥ 5 and a fifth
+  of them). Stored once per window; `GET /v1/store/exit-checks/signals` lists the latest per
+  checker for the manager's branches (head office: all).
+- Tests: 4 integration tests (45 s offline, 60 s alert and email, one alert per outage, clear on
+  return; no alert while closed; registration by device token; the three signals); 304
+  integration tests pass.
+
+#### Choices made (tell me if any should change)
+
+1. **No offline alert outside opening hours**: phones switched off at closing time are not an
+   incident. The phone still shows offline on the dashboard.
+2. **Signal thresholds** beyond AD §6.5: 30-day window; fast checks need at least 20 flagged
+   checks; "not weighed" needs at least 5 large baskets and a fifth of the checker's.
+3. **An exit phone without a sign-in label registers itself** on the first heartbeat as
+   "Exit phone".
+
+## M3 status
+
+Both M3 PRs are open or merged: #36 (lookups and checks), SKP-21 (phones and signals). 6.6 AC with
+tests: one-scan clear; no double use (two checkers at once); random rate within 1 pp over 1,000
+receipts (SKP-17); every check on the dashboard stream within 5 s; no endpoint for offline checks;
+manager alert within 60 s of the last heartbeat; a rate below 1% (or between the allowed steps) cannot be saved (test added in SKP-21).
