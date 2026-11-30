@@ -199,5 +199,6 @@ describe('Dexie outbox', () => {
     for (let i = 0; i < OUTBOX_LIMIT + 2; i++) await box.add(event(i));
     expect(await box.count()).toBe(OUTBOX_LIMIT);
     expect((await box.peek(1))[0]?.clientEventId).toBe('id-2');
-  });
+    // 2,002 sequential writes to fake IndexedDB: about 2 s alone, longer on a busy CI runner.
+  }, 30_000);
 });
