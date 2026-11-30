@@ -9,7 +9,18 @@ import { useOnline } from '../../lib/online.ts';
 import { sessionQrCode, type ShoppingSession } from '../../lib/visits.ts';
 import { loadCatalogue, type Catalogue } from '../scan/catalogue.ts';
 import { overLimit, totals, type CartQuote } from './cart-model.ts';
-import { openCart, syncCart, useCart, type CartState } from './cart-store.ts';
+import {
+  cart as cartActions,
+  DEFAULT_TIMEOUT_MINUTES,
+  isIdle,
+  openCart,
+  syncCart,
+  useCart,
+  type CartState,
+} from './cart-store.ts';
+
+/** How often an open scan or cart screen checks for the timeout. */
+const IDLE_CHECK_MS = 30_000;
 
 /** "Shown on the next sync, within 10 s" (SH-F03 03.10) when the stream is down. */
 export const CART_POLL_MS = 10_000;
@@ -48,6 +59,21 @@ export function useVisit(session: ShoppingSession): Visit {
   useEffect(() => {
     void openCart(sessionId, branch.branchId, sessionQrCode(sessionId));
   }, [sessionId, branch.branchId]);
+
+  // The timeout (SH-03): checked on opening, every 30 s, and when the app comes back to the front.
+  const timeoutMinutes = session.sessionTimeoutMinutes ?? DEFAULT_TIMEOUT_MINUTES;
+  useEffect(() => {
+    const check = () => {
+      if (isIdle(cartActions.state(sessionId), timeoutMinutes)) cartActions.timeOut(sessionId);
+    };
+    check();
+    const timer = setInterval(check, IDLE_CHECK_MS);
+    document.addEventListener('visibilitychange', check);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', check);
+    };
+  }, [sessionId, timeoutMinutes, cart.loaded]);
 
   // Back online: send the cart so prices and the branch status are fresh.
   useEffect(() => {

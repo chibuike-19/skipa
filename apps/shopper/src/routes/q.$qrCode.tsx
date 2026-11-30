@@ -4,12 +4,13 @@
 import { ApiError, unwrap } from '@skipa/api-client';
 import { Button, Feedback, Icon, Spinner, State, Wordmark } from '@skipa/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { createFileRoute, useNavigate } from '@tanstack/react-router';
+import { createFileRoute, Navigate, useNavigate } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 
 import { setTrackContext, track } from '../analytics.ts';
 import { api } from '../api.ts';
 import { ErrorScreen } from '../errors.tsx';
+import { carryOverSavedCart } from '../features/cart/cart-store.ts';
 import { catalogueQuery } from '../features/cart/useVisit.ts';
 import { StoreSwitcher, useCanSwitchStore } from '../features/entry/StoreSwitcher.tsx';
 import { StoreCover, StoreFrame } from '../features/home/StoreFrame.tsx';
@@ -298,8 +299,15 @@ function CheckIn() {
     queryFn: async () => {
       const session = await unwrap(api.POST('/v1/check-ins', { body: { qrCode, entryPoint } }));
       const first = isFirstVisit(session.branch.branchId);
+      let carried = 0;
       if (session.status === 'active') {
         startVisit(session, qrCode);
+        // A cart saved at this branch in the last 24 h joins the new visit (SH-03, IR-13).
+        carried = await carryOverSavedCart(
+          session.sessionId,
+          session.branch.branchId,
+          qrCode,
+        ).catch(() => 0);
         // The product list downloads while the shopper reads the welcome (SH-11, 01.1).
         void queryClient.query(catalogueQuery(session.branch.branchId)).catch(() => undefined);
         // So is the barcode reader, on phones without a built-in one (iPhone).
@@ -307,7 +315,7 @@ function CheckIn() {
           m.warmUpDetector(BARCODE_FORMATS);
         });
       }
-      return { session, first };
+      return { session, first, carried };
     },
     enabled: valid && status === 'ready',
     staleTime: Infinity,
@@ -345,6 +353,9 @@ function CheckIn() {
         onCheckAgain={() => void checkIn.refetch()}
       />
     );
+  // Back from a paused visit or Skipa home's "Continue": straight to the cart, prices re-checked.
+  if (from === 'resume' && (checkIn.data?.carried ?? 0) > 0)
+    return <Navigate to="/s/$sessionId/cart" params={{ sessionId: session.sessionId }} replace />;
   if (checkIn.data?.first === true)
     return (
       <Intro

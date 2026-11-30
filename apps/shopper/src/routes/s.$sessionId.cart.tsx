@@ -17,7 +17,8 @@ import {
   unitPrice,
   type CartLine,
 } from '../features/cart/cart-model.ts';
-import { cart } from '../features/cart/cart-store.ts';
+import { cart, savedItems } from '../features/cart/cart-store.ts';
+import { TimedOut } from '../features/cart/TimedOut.tsx';
 import { useVisit } from '../features/cart/useVisit.ts';
 import { useStoreSession } from '../features/entry/useStoreSession.tsx';
 import { StarsBadge } from '../features/home/bits.tsx';
@@ -158,22 +159,15 @@ function CartScreen({ session }: { session: ShoppingSession }) {
     [...(visit.catalogue?.categories.values() ?? [])].filter((c) => c.active).map((c) => c.name),
   );
   const here = stars.data?.byStore.find((s) => s.organisationId === branch.organisationId);
+  if (visit.cart.problem === 'timed_out')
+    return <TimedOut session={session} itemCount={savedItems(lines)} />;
 
   return (
     <StoreFrame brand={branch.brand} branchName={branch.branchName} footer={false} onBack={toScan}>
       {visit.cart.problem === 'switched_off' && (
         <Feedback kind="banner" tone="warning" title={en.cart.offTitle} body={en.cart.offBody} />
       )}
-      {visit.cart.problem === 'timed_out' ? (
-        <main className="flex flex-1 flex-col justify-center">
-          <State
-            art="error"
-            title={en.cart.timedOutTitle}
-            body={en.cart.timedOutBody}
-            action={{ label: en.common.goHome, onClick: () => void navigate({ to: '/' }) }}
-          />
-        </main>
-      ) : lines.length === 0 && removed.length === 0 && visit.cart.loaded ? (
+      {lines.length === 0 && removed.length === 0 && visit.cart.loaded ? (
         <main className="flex flex-1 flex-col justify-center">
           <State
             art="basket"
@@ -191,12 +185,10 @@ function CartScreen({ session }: { session: ShoppingSession }) {
           <div className="flex flex-1 flex-col gap-2 overflow-y-auto px-4 pb-3">{rows}</div>
         </main>
       )}
-      {visit.cart.problem !== 'timed_out' && (
-        <CartFooter
-          visit={visit}
-          secondary={{ glyph: 'scan', label: en.cart.scanAnother, onClick: toScan }}
-        />
-      )}
+      <CartFooter
+        visit={visit}
+        secondary={{ glyph: 'scan', label: en.cart.scanAnother, onClick: toScan }}
+      />
     </StoreFrame>
   );
 }

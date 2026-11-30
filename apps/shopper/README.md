@@ -21,6 +21,7 @@ pnpm --filter @skipa/shopper build && pnpm --filter @skipa/shopper size && pnpm 
 | `/s/:sessionId/scan`                   | Camera permission (01.6), scanner, added + Undo, offline, not included, type the barcode, not on the list, price updating (03.1–03.4) | F2       |
 | `/s/:sessionId/cart`                   | Cart, remove + Undo, price changed, paused item, empty, limit, switched off (03.6–03.10)                                              | F2       |
 | `/s/:sessionId/pay`                    | Placeholder after the price check; Pay arrives in F3                                                                                  | F2 / F3  |
+| (scan and cart)                        | Session timed out (01.7): continue with the saved cart (24 h per branch) or start a new one                                           | F2       |
 | `/?tour=replay`                        | Skipa home tour (SH-F11), also shown once on a phone's first visit                                                                    | F1       |
 | Overlay                                | Add to home screen (SH-F09), offered once after a completed visit (wired in F3)                                                       | F1 / F3  |
 | `/open-in-chrome.html`                 | Opera Mini page (AD-11)                                                                                                               | F0       |
@@ -38,6 +39,11 @@ pnpm --filter @skipa/shopper build && pnpm --filter @skipa/shopper size && pnpm 
   noodles, `04252614` chewing gum (UPC-E), `6154000057038` till only, `6150000100096` category off,
   `6150000100072` price being updated, `6151100054326` not on the list. Any phone without a
   camera (or a desktop browser) shows "Type the barcode instead".
+- Saved cart: add items, then open Skipa home ("Continue at …, N items saved") or scan the same
+  entrance QR again; the items come back. `session-timed-out` shows "Welcome back" (01.7) on the
+  first cart sync; on the phone it also appears after 60 minutes without a cart change.
+- `pnpm test:e2e`: scan → cart timing with a fake camera, the zxing reader and the CPU slowed 4×
+  (also in CI, `ui` job).
 
 ## What stays on the phone
 

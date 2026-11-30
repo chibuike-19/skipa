@@ -4,13 +4,22 @@ import { unwrap } from '@skipa/api-client';
 import { Button, Icon, SkeletonRows, SkipaHeader } from '@skipa/ui';
 import { useQuery } from '@tanstack/react-query';
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router';
+import { useState } from 'react';
 
 import { useTabViewed } from '../../analytics.ts';
 import { api } from '../../api.ts';
+import { savedCartSummary } from '../../features/cart/saved-cart.ts';
 import { CARD, StarsBadge, StoreMark } from '../../features/home/bits.tsx';
 import { HomeTour } from '../../features/tours/HomeTour.tsx';
 import { en } from '../../i18n/en.ts';
-import { firstName, naira, partOfDay, whenInSentence, whenShort } from '../../lib/format.ts';
+import {
+  firstName,
+  naira,
+  partOfDay,
+  timeAgo,
+  whenInSentence,
+  whenShort,
+} from '../../lib/format.ts';
 import { useVisits } from '../../lib/visits.ts';
 import { useSession } from '../../session.tsx';
 
@@ -48,19 +57,40 @@ function QrCard() {
 
 function LastStore() {
   const { last } = useVisits();
+  // A cart saved in the last 24 h at that store (SH-03): the card resumes it (canvas 10.1).
+  const [saved] = useState(() => savedCartSummary());
   if (last === null) return null;
-  return (
-    <Link
-      to="/stores/$branchId"
-      params={{ branchId: last.branchId }}
-      className={`${CARD} flex items-center gap-3 px-[14px] py-3 text-primary no-underline`}
-    >
+  const resume =
+    saved !== null && saved.branchId === last.branchId && saved.qrCode !== null
+      ? { ...saved, qrCode: saved.qrCode }
+      : null;
+  const inner = (
+    <>
       <StoreMark name={last.storeName} logoUrl={last.logoUrl} />
       <span className="flex min-w-0 flex-1 flex-col">
         <b className="t-body-strong">{en.home.lastStore(`${last.storeName} ${last.branchName}`)}</b>
-        <span className="t-caption text-muted">{en.home.lastVisit(whenInSentence(last.at))}</span>
+        <span className="t-caption text-muted">
+          {resume === null
+            ? en.home.lastVisit(whenInSentence(last.at))
+            : en.home.savedCart(resume.itemCount, timeAgo(resume.updatedAt))}
+        </span>
       </span>
       <Icon glyph="chevron-right" size={20} />
+    </>
+  );
+  const className = `${CARD} flex items-center gap-3 px-[14px] py-3 text-primary no-underline`;
+  return resume === null ? (
+    <Link to="/stores/$branchId" params={{ branchId: last.branchId }} className={className}>
+      {inner}
+    </Link>
+  ) : (
+    <Link
+      to="/q/$qrCode"
+      params={{ qrCode: resume.qrCode }}
+      search={{ from: 'resume' }}
+      className={className}
+    >
+      {inner}
     </Link>
   );
 }

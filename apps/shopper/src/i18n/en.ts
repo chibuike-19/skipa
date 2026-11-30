@@ -34,6 +34,8 @@ export const en = {
     qrButton: 'Scan store QR code',
     lastStore: (store: string) => `Continue at ${store}`,
     lastVisit: (when: string) => `Last visit ${when}`,
+    savedCart: (items: number, ago: string) =>
+      `${items === 1 ? '1 item' : `${String(items)} items`} saved · ${ago}`,
     recent: 'Recent receipts',
     seeAll: 'See all',
     findStore: 'Find a Skipa store near you',
@@ -303,8 +305,18 @@ export const en = {
     newTotal: 'New total',
     removeThis: 'Remove this item',
     checkCart: 'Check my cart',
-    timedOutTitle: 'Your session timed out',
-    timedOutBody: 'Scan the QR code by the entrance to start again.',
+  },
+  // SH-F01 01.7 session timed out (SH-03)
+  timedOut: {
+    title: 'Welcome back',
+    away: (minutes: number) =>
+      `You were away for over ${minutes === 60 ? 'an hour' : `${String(minutes)} minutes`}, so we paused your visit.`,
+    saved: (n: number) =>
+      `Your ${n === 1 ? 'item is' : `${String(n)} items are`} still saved on this phone.`,
+    continue: (n: number) => `Continue with ${n === 1 ? '1 item' : `${String(n)} items`}`,
+    startNew: 'Start a new cart',
+    startAgain: 'Start again',
+    recheck: 'We’ll re-check prices before you pay.',
   },
   pay: {
     title: (total: string) => `Pay ${total}`,
@@ -415,6 +427,22 @@ export const en = {
       },
     ],
     replay: 'Help and app tour',
+    // SH-F11 store-1…store-3 (store-4, Need help, arrives with the help overlay in F3)
+    store: (store: string) => [
+      {
+        title: 'Scan as you shop',
+        body: `Point at the barcode on anything ${store} sells on Skipa. Items it doesn’t sell tell you to pay at a till.`,
+      },
+      {
+        title: 'Your total, as you go',
+        body: 'The total updates with every scan. Tap it to open your cart and change quantities or remove things.',
+      },
+      {
+        title: 'Pay on your phone',
+        body: 'Pay by card, transfer or USSD. Then show the receipt code at the express exit.',
+      },
+    ],
+    startShopping: 'Start shopping',
   },
   // SH-F09 add to home screen (D-15, SH-04)
   install: {
