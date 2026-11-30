@@ -13,6 +13,7 @@
       "!dist/assets/sentry-*.js",
       "!dist/assets/outbox-dexie-*.js",
       "!dist/assets/dexie-*.js",
+      "!dist/assets/inline-*.js",
       "!dist/assets/ponyfill-*.js",
       "dist/assets/index-*.css",
       "dist/assets/*.woff2"
@@ -37,5 +38,11 @@
     "path": "dist/assets/ponyfill-*.js",
     "gzip": true,
     "limit": "20 KB"
+  },
+  {
+    "name": "Paystack inline checkout (@paystack/inline-js), loaded only when Pay is tapped",
+    "path": "dist/assets/inline-*.js",
+    "gzip": true,
+    "limit": "30 KB"
   }
 ]

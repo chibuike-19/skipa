@@ -7,6 +7,9 @@ import { Avatar, AVATARS } from './Brand.tsx';
 import { BrandScope } from './BrandScope.tsx';
 import { Button } from './Button.tsx';
 import { CartBar } from './CartBar.tsx';
+import { ExitQr } from './ExitQr.tsx';
+import { PayMethod } from './PayMethod.tsx';
+import { PayStatus } from './PayStatus.tsx';
 import { Stepper } from './Control.tsx';
 import { OtpField, TextField } from './Field.tsx';
 import { GLYPHS } from './Icon.tsx';
@@ -349,5 +352,62 @@ describe('Scanner', () => {
     expect(torch.getAttribute('aria-pressed')).toBe('false');
     await userEvent.click(torch);
     expect(onToggle).toHaveBeenCalledOnce();
+  });
+});
+
+describe('PayMethod (SH-17, PY-11)', () => {
+  it('a channel off at the store is shown but cannot be chosen', async () => {
+    const onChange = vi.fn();
+    render(
+      <PayMethod
+        value="card"
+        onChange={onChange}
+        legend="How do you want to pay?"
+        note="Paid securely through Paystack."
+        options={[
+          { value: 'card', title: 'Card', description: 'Verve, Visa or Mastercard' },
+          {
+            value: 'ussd',
+            title: 'USSD',
+            description: 'Not available at this store',
+            disabled: true,
+          },
+        ]}
+      />,
+    );
+    expect(screen.getByRole('radiogroup', { name: 'How do you want to pay?' })).toBeTruthy();
+    const ussd = screen.getByRole('radio', { name: /USSD/ });
+    expect(ussd).toHaveProperty('disabled', true);
+    await userEvent.click(ussd);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.getByRole('radio', { name: /Card/ }).getAttribute('aria-checked')).toBe('true');
+  });
+});
+
+describe('PayStatus', () => {
+  it('announces the state and keeps the "don’t pay again" note while confirming', () => {
+    render(
+      <PayStatus
+        state="pending"
+        chip="Confirming"
+        title="Confirming your payment"
+        amount="₦31,300"
+        body="Keep this screen open."
+        dontPayAgain="Please don’t pay again."
+      />,
+    );
+    expect(
+      screen.getByRole('heading', { name: 'Confirming your payment' }).closest('[aria-live]'),
+    ).not.toBeNull();
+    expect(screen.getByRole('note').textContent).toBe('Please don’t pay again.');
+  });
+});
+
+describe('ExitQr (NF-10)', () => {
+  it('draws the payload as a scannable matrix with an accessible name', () => {
+    render(<ExitQr value="v1.k1.payload" label="Exit code for receipt LK-04822" />);
+    const img = screen.getByRole('img', { name: 'Exit code for receipt LK-04822' });
+    const path = img.querySelector('path');
+    expect(path?.getAttribute('d')?.length ?? 0).toBeGreaterThan(500);
   });
 });

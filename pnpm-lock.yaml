@@ -473,6 +473,9 @@ importers:
 
   apps/shopper:
     dependencies:
+      '@paystack/inline-js':
+        specifier: 2.28.2
+        version: 2.28.2
       '@skipa/analytics':
         specifier: workspace:*
         version: link:../../packages/analytics
@@ -867,6 +870,9 @@ importers:
       '@skipa/tokens':
         specifier: workspace:*
         version: link:../tokens
+      qrcode:
+        specifier: 1.5.4
+        version: 1.5.4
       react:
         specifier: 19.3.1
         version: 19.3.1
@@ -2458,6 +2464,10 @@ packages:
 
   '@paulirish/trace_engine@0.0.67':
     resolution: {integrity: sha512-AWZSKQDwbWKIO//xGvM8isSyDgEDZWDq12SbMQMxl6eE9ZgWaoc9n/2d7REjwcRANyA1Zjo1rVfJiSRFFGKUww==}
+
+  '@paystack/inline-js@2.28.2':
+    resolution: {integrity: sha512-6Hn1QgqB6OC/bKNKPBKh/yG0z35xclInf6KtoQ+B006gPNbqGBgysuCDzkEEJ6fB+iaxVHbFVcrPT/t8smvqHA==}
+    engines: {node: '>= 22.0.0'}
 
   '@pinojs/redact@0.4.0':
     resolution: {integrity: sha512-k2ENnmBugE/rzQfEcdWHcCY+/FM3VLzH9cYEsbdsoqrvzAKRhUZeRNhAZvB8OitQJ1TBed3yqWtdjzS6wJKBwg==}
@@ -8506,6 +8516,8 @@ snapshots:
   '@paulirish/trace_engine@0.0.67':
     dependencies:
       third-party-web: 0.30.0
+
+  '@paystack/inline-js@2.28.2': {}
 
   '@pinojs/redact@0.4.0': {}
 

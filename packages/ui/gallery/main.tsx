@@ -17,6 +17,7 @@ import {
   Checkbox,
   ColourField,
   ConfirmDialog,
+  ExitQr,
   Feedback,
   HoldButton,
   Icon,
@@ -27,7 +28,10 @@ import {
   NavTabs,
   OtpField,
   Pagination,
+  PayMethod,
+  PayStatus,
   ProductRow,
+  ReceiptCard,
   ProgressBar,
   RadioGroup,
   ScanToast,
@@ -61,7 +65,10 @@ import {
   type AvatarId,
   type ButtonVariant,
   type CartBarState,
+  type PayChannel,
+  type PayStatusState,
   type ProductRowState,
+  type ReceiptState,
   type ScannerState,
   type FeedbackKind,
   type FeedbackTone,
@@ -1224,6 +1231,155 @@ function Shopper() {
   );
 }
 
+const QR_SAMPLE = 'v1.k1.eyJqIjoiMDE5M2ExZjIiLCJiIjoiYTEiLCJlIjoxNzk1NTI5MTQxfQ.c2lnbmF0dXJl';
+
+const PAY_STATUSES: [PayStatusState, string, string, string, string?, string?][] = [
+  [
+    'pending',
+    'Confirming',
+    'Confirming your payment',
+    'Paystack is checking with your bank. This usually takes a few seconds. Keep this screen open.',
+  ],
+  [
+    'pending-long',
+    'Still confirming',
+    'This is taking longer than usual',
+    'We couldn’t confirm your payment yet. Don’t pay again; we’re still checking.',
+  ],
+  [
+    'confirmed',
+    'Paid',
+    'Payment confirmed',
+    'Paid at 14:36. Your receipt is ready.',
+    'Show my receipt',
+  ],
+  [
+    'failed',
+    'Not paid',
+    'Payment didn’t go through',
+    'Your payment wasn’t completed. You haven’t been charged.',
+    'Try again',
+    'Choose another way to pay',
+  ],
+  [
+    'unavailable',
+    'Paused',
+    'Please pay at the till',
+    'We can’t confirm payments right now, so we’ve stopped new payments. You haven’t been charged.',
+    'OK, I’ll go to the till',
+  ],
+];
+
+const RECEIPTS: [ReceiptState, string, string, string][] = [
+  [
+    'valid',
+    'Paid · valid for exit',
+    'Until 15:06',
+    'Show this code at the express exit. It works once.',
+  ],
+  [
+    'expiring',
+    'Paid · 4 min left to exit',
+    'Until 15:06',
+    'Head to the express exit now. After 15:06, show this receipt at a till.',
+  ],
+  [
+    'used',
+    'Already used for exit',
+    'Used 14:39',
+    'This code was scanned at the exit at 14:39. If that wasn’t you, tap Need help.',
+  ],
+];
+
+function Pay() {
+  const [channel, setChannel] = useState<PayChannel>('card');
+  return (
+    <Section id="pay" title="PayMethod · PayStatus · Receipt · ExitQr" wide>
+      <Row>
+        <div className="w-[328px]">
+          <PayMethod
+            value={channel}
+            onChange={setChannel}
+            legend="How do you want to pay?"
+            note="Paid securely through Paystack. Skipa never sees your card details."
+            options={[
+              { value: 'card', title: 'Card', description: 'Verve, Visa or Mastercard' },
+              {
+                value: 'bank_transfer',
+                title: 'Bank transfer',
+                description: 'Transfer from your banking app',
+              },
+              {
+                value: 'ussd',
+                title: 'USSD',
+                description: 'Not available at this store',
+                disabled: true,
+              },
+            ]}
+          />
+        </div>
+        <ExitQr value={QR_SAMPLE} label="Exit code for receipt LK-04822" />
+        <ExitQr value={QR_SAMPLE} label="Used exit code" invalid size={120} />
+      </Row>
+      <Row>
+        {PAY_STATUSES.map(([state, chip, title, body, primary, secondary]) => (
+          <div key={state} className="flex h-[620px] w-[320px] flex-col">
+            <PayStatus
+              state={state}
+              chip={chip}
+              title={title}
+              amount="₦31,300"
+              body={body}
+              {...(state.startsWith('pending')
+                ? {
+                    dontPayAgain:
+                      'Please don’t pay again. If money left your account, it will reach the store or come back to you.',
+                  }
+                : {})}
+              {...(state === 'failed' ? { reference: 'Reference for support: SKP-LK-04815' } : {})}
+              {...(primary === undefined
+                ? {}
+                : {
+                    primary: {
+                      label: primary,
+                      onClick: noop,
+                      ...(state === 'confirmed' ? { variant: 'success' as const } : {}),
+                    },
+                  })}
+              {...(secondary === undefined
+                ? {}
+                : { secondary: { label: secondary, onClick: noop } })}
+            />
+          </div>
+        ))}
+      </Row>
+      <Row>
+        {RECEIPTS.map(([state, band, right, help]) => (
+          <div key={state} className="w-[328px]">
+            <ReceiptCard
+              state={state}
+              band={band}
+              bandRight={right}
+              receiptNumber="LK-04822"
+              qrPayload={QR_SAMPLE}
+              qrLabel="Exit code for receipt LK-04822"
+              instruction={help}
+              rows={[
+                { label: 'Store', value: <b>Adunni Mart, Lekki Phase 1</b> },
+                { label: 'Paid', value: '22 Nov 2026, 14:36 WAT' },
+                { label: 'Items', value: '13 items' },
+                { label: 'Method', value: 'Card ••••4567' },
+              ]}
+              totalLabel="Total"
+              total="₦31,300"
+            />
+          </div>
+        ))}
+      </Row>
+    </Section>
+  );
+}
+
 function Gallery() {
   return (
     <TooltipProvider>
@@ -1267,6 +1423,7 @@ function Gallery() {
           <Dashboard />
           <Tables />
           <Shopper />
+          <Pay />
           <BrandArt />
         </main>
       </BrandScope>

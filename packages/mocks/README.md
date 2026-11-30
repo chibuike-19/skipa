@@ -37,7 +37,7 @@ contract** (`pnpm mocks:validate`, run in CI's `contract` job and by `pnpm test`
 ## Scenarios
 
 `default`, `payment-success`, `payment-pending-long`, `payment-failed`, `payments-unavailable`,
-`branch-switched-off`, `price-changed`, `cart-limit`, `switched-off-mid-visit`, `session-timed-out`,
+`branch-switched-off`, `price-changed`, `cart-limit`, `receipt-used`, `switched-off-mid-visit`, `session-timed-out`,
 `offline`, `server-error`, `exit-clear`, `exit-flagged`,
 `exit-large-basket`, `exit-random`, `exit-invalid-used|expired|unpaid|other-branch`,
 `exit-no-connection`, `refund-requested|awaiting-head-office|approved|declined|paid`.

@@ -1,6 +1,7 @@
 // What a shopping visit keeps on the phone (brief §10, ADR-11): the branch's catalogue for offline
 // scanning, the cart (saved 24 h per branch, IR-13) and the unknown-barcode outbox. One IndexedDB
 // database, opened on first use, so Dexie loads with the store screens and not with Skipa home.
+import type { Schema } from '@skipa/api-client';
 import { Dexie, type Table } from 'dexie';
 
 import type { CartLine } from '../cart/cart-model.ts';
@@ -53,8 +54,17 @@ export interface QueuedUnknown {
   item: UnknownBarcodeItem;
 }
 
+/** A receipt as the API sent it, so it opens with no signal at the exit (SH-F05). */
+export interface StoredReceipt {
+  id: string;
+  orderId: string;
+  savedAt: string;
+  receipt: Schema<'Receipt'>;
+}
+
 class ShopDb extends Dexie {
   products!: Table<StoredProduct, [string, string]>;
+  receipts!: Table<StoredReceipt, string>;
   catalogues!: Table<StoredCatalogue, string>;
   carts!: Table<StoredCart, string>;
   unknowns!: Table<QueuedUnknown, number>;
@@ -66,6 +76,7 @@ class ShopDb extends Dexie {
       carts: 'sessionId, branchId, updatedAt',
       unknowns: '++seq, &clientEventId',
     });
+    this.version(2).stores({ receipts: 'id, orderId' });
   }
 }
 
@@ -84,5 +95,6 @@ export async function clearShopDb(): Promise<void> {
     d.catalogues.clear(),
     d.carts.clear(),
     d.unknowns.clear(),
+    d.receipts.clear(),
   ]);
 }

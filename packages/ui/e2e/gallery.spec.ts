@@ -16,6 +16,7 @@ const SECTIONS = [
   'dashboard',
   'table',
   'shopper',
+  'pay',
   'brand',
 ];
 const OVERLAYS: [string, string][] = [

@@ -1,0 +1,160 @@
+// Receipt with the exit QR (SH-F05 05.1, 05.3; SH-20, SH-23, NF-10): opens from the phone's copy
+// with no signal at the exit. The time left is counted on the phone; "used" comes from the API on
+// the next check. Expired or used codes are crossed out with what to do instead.
+import { formatWatDate, formatWatTime } from '@skipa/domain/time';
+import { Button, ReceiptCard, Sheet, State, type ReceiptState } from '@skipa/ui';
+import { useQuery } from '@tanstack/react-query';
+import { createFileRoute, useNavigate } from '@tanstack/react-router';
+import { useEffect, useState } from 'react';
+
+import { PayFrame } from '../features/pay/PayFrame.tsx';
+import { receiptQuery, type Receipt } from '../features/receipt/receipt-cache.ts';
+import { en } from '../i18n/en.ts';
+import { naira } from '../lib/format.ts';
+
+/** Canvas 05.1: "Under 5 minutes left". */
+export const EXPIRING_MS = 5 * 60_000;
+
+export function receiptState(r: Receipt, now: number): ReceiptState {
+  if (r.exit.status === 'refunded') return 'refunded';
+  if (r.exit.status === 'used') return 'used';
+  const left = Date.parse(r.exit.validUntil) - now;
+  if (r.exit.status === 'expired' || left <= 0) return 'expired';
+  return left < EXPIRING_MS ? 'expiring' : 'valid';
+}
+
+const watTime = (iso: string): string => formatWatTime(new Date(iso));
+
+function Card({ r, now }: { r: Receipt; now: number }) {
+  const state = receiptState(r, now);
+  const until = watTime(r.exit.validUntil);
+  const minutesLeft = Math.ceil((Date.parse(r.exit.validUntil) - now) / 60_000);
+  const usedAt = typeof r.exit.usedAt === 'string' ? watTime(r.exit.usedAt) : '';
+  const band = {
+    valid: [en.receipt.valid, en.receipt.until(until), en.receipt.validHelp],
+    expiring: [
+      en.receipt.expiring(minutesLeft),
+      en.receipt.until(until),
+      en.receipt.expiringHelp(until),
+    ],
+    expired: [en.receipt.expired, en.receipt.expiredAt(until), en.receipt.expiredHelp],
+    used: [en.receipt.used, en.receipt.usedAt(usedAt), en.receipt.usedHelp(usedAt)],
+    refunded: [en.receipt.refunded, '', en.receipt.refundedHelp],
+  }[state];
+  const issued = new Date(r.issuedAt);
+  const items = r.itemCount ?? r.items.reduce((n, i) => n + i.quantity, 0);
+  return (
+    <ReceiptCard
+      state={state}
+      band={band[0] ?? ''}
+      {...(band[1] === '' ? {} : { bandRight: band[1] })}
+      receiptNumber={r.receiptNumber}
+      qrPayload={r.exit.qrPayload ?? null}
+      qrLabel={en.receipt.qrLabel(r.receiptNumber)}
+      instruction={band[2] ?? ''}
+      rows={[
+        { label: en.receipt.store, value: <b>{`${r.store.displayName}, ${r.branchName}`}</b> },
+        { label: en.receipt.paid, value: `${formatWatDate(issued)}, ${formatWatTime(issued)} WAT` },
+        { label: en.receipt.items, value: en.cart.items(items) },
+        {
+          label: en.receipt.method,
+          value:
+            typeof r.cardLast4 === 'string'
+              ? `${r.paymentMethod} ••••${r.cardLast4}`
+              : r.paymentMethod,
+        },
+      ]}
+      totalLabel={en.receipt.total}
+      total={naira(r.totalKobo)}
+    />
+  );
+}
+
+function ReceiptScreen() {
+  const { receiptId } = Route.useParams();
+  const navigate = useNavigate();
+  const receipt = useQuery(receiptQuery(receiptId));
+  const [now, setNow] = useState(() => Date.now());
+  const [itemsOpen, setItemsOpen] = useState(false);
+
+  // The countdown runs on the phone, offline too.
+  useEffect(() => {
+    const t = setInterval(() => {
+      setNow(Date.now());
+    }, 15_000);
+    return () => {
+      clearInterval(t);
+    };
+  }, []);
+
+  const r = receipt.data?.receipt;
+  if (r === undefined)
+    return (
+      <PayFrame brand={null}>
+        <main className="flex flex-1 flex-col justify-center">
+          {receipt.isError ? (
+            <State
+              art="error"
+              title={en.receipt.notFound}
+              body=""
+              action={{ label: en.common.goHome, onClick: () => void navigate({ to: '/' }) }}
+            />
+          ) : null}
+        </main>
+      </PayFrame>
+    );
+
+  const state = receiptState(r, now);
+  const savedAt = receipt.data?.savedAt ?? null;
+  const items = r.itemCount ?? r.items.reduce((n, i) => n + i.quantity, 0);
+  return (
+    <PayFrame brand={r.store} branchName={r.branchName}>
+      <main className="flex flex-1 flex-col gap-3 overflow-y-auto bg-page p-4">
+        {savedAt !== null && (
+          <p role="status" className="t-caption m-0 text-muted">
+            {en.receipt.offline(watTime(savedAt))}
+          </p>
+        )}
+        <Card r={r} now={now} />
+        {(state === 'valid' || state === 'expiring') && (
+          <p className="t-caption m-0 text-center text-muted">{en.receipt.brightness}</p>
+        )}
+        <Button
+          variant="secondary"
+          full
+          icon="receipt"
+          label={en.receipt.allItems(items)}
+          onClick={() => {
+            setItemsOpen(true);
+          }}
+        />
+      </main>
+      <Sheet
+        open={itemsOpen}
+        onOpenChange={setItemsOpen}
+        glyph="receipt"
+        title={en.receipt.itemsTitle}
+        body={`${r.receiptNumber} · ${naira(r.totalKobo)}`}
+        primary={{
+          label: en.receipt.close,
+          onClick: () => {
+            setItemsOpen(false);
+          },
+        }}
+      >
+        <ul className="m-0 flex max-h-[50vh] list-none flex-col overflow-y-auto p-0">
+          {r.items.map((i) => (
+            <li key={i.id} className="flex justify-between gap-3 border-b border-subtle py-2">
+              <span className="t-body">
+                {i.name} × {i.quantity}
+              </span>
+              <span className="t-money-sm">{naira(i.lineTotalKobo)}</span>
+            </li>
+          ))}
+        </ul>
+      </Sheet>
+    </PayFrame>
+  );
+}
+
+export const Route = createFileRoute('/receipts/$receiptId')({ component: ReceiptScreen });

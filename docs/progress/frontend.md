@@ -2,6 +2,47 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-11-30 (evening)
+
+### Done — F3 part 1: pay, confirming, receipt with exit QR (PR to `main`)
+
+| Area          | What                                                                                                                                                                                            | PRD                          |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| Pay           | Card / bank transfer / USSD (channels from the session, others shown as not available), order + payment attempt each with an Idempotency-Key, Paystack inline (`resumeTransaction(accessCode)`) | SH-17, PY-01, PY-11          |
+| Paystack      | Lazy-loaded on Pay only (21 KB gz). Closed → "You closed Paystack before paying", order kept and paid again with a new attempt. Window can't load (15 s or error) → redirect fallback (Q09)     | SH-17, Q09                   |
+| Confirming    | SSE on `order:<id>` + 3 s polling + one verify nudge. "Payment confirmed" only when the API says Paid and the receipt exists. After 2 min (or `pendingTooLong`): wait, don't pay again          | SH-18, SH-19, PY-03, PAY-007 |
+| Failed / till | Failed with the order number as reference, Try again pays the same order; PAY-001 → "Please pay at the till"; CART-006 at order time → back to the cart                                         | NF-05, CART-006              |
+| Receipt       | Exit QR (`qrcode`, error correction H, ink on white, never branded), valid / under 5 min / expired (counted on the phone) / used (from the API), all items, brightness hint; saved in IndexedDB | SH-20, SH-23, NF-10, BR-06   |
+| After paying  | The saved cart is deleted, so Continue no longer offers it                                                                                                                                      | SH-03                        |
+| `packages/ui` | PayMethod, PayStatus, ReceiptCard, ExitQr (gallery section `pay`)                                                                                                                               | —                            |
+
+8.5 AC from the UI side, tested in `pay.test.tsx`:
+
+- **Never shows success before Paid:** Paystack's success leads to Confirming with "Please don't
+  pay again"; "Payment confirmed" and "Show my receipt" appear only after the mocked API marks the
+  order Paid with a receipt.
+- **Double tap on Pay sends one request with one key:** two taps → one `POST /v1/orders` and one
+  `POST …/payment-attempts`, each with one Idempotency-Key; Paystack opens once.
+
+Checked by hand: the exit QR with the Skipa mark in its centre decodes to the exact payload (zxing).
+Budgets: entry 78.3 KB gz, first-load upper bound 311 KB gz, Paystack 21.1 KB gz (only on Pay).
+Tests: shopper 177, ui 573, mocks 33.
+
+### Next — F3 part 2 and 3
+
+- Part 2: email receipt (AD-02: email only), rating, stars, After exit / install offer, refund
+  request and status (with "Record refund payment" wording, AD-07).
+- Part 3: Need help (chat, FAQ match, payment status, message store with optional guest email),
+  Support tab threads, store tour step 4.
+
+### Notes
+
+- **CSP (infra):** when the web apps get their CSP (AD §8.8), the shopper needs
+  `frame-src https://checkout.paystack.com` and `connect-src https://api.paystack.co` for the
+  inline checkout. Nothing loads Paystack's script from their CDN: `@paystack/inline-js` is bundled.
+- **Contract:** PAY-001 is HTTP 503 but `createOrder` / `startPayment` document no 503 (raised in
+  F0); the app handles it anyway.
+
 ## 2026-11-30 (later)
 
 ### Done — F2 part 2: timeout, saved cart, first store visit tour (PR to `main`)

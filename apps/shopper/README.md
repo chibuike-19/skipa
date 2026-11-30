@@ -20,7 +20,9 @@ pnpm --filter @skipa/shopper build && pnpm --filter @skipa/shopper size && pnpm 
 | `/register`, `/sign-in`                | Details, code, consent, registered; "I've used Skipa before" (SH-F02)                                                                 | F1       |
 | `/s/:sessionId/scan`                   | Camera permission (01.6), scanner, added + Undo, offline, not included, type the barcode, not on the list, price updating (03.1–03.4) | F2       |
 | `/s/:sessionId/cart`                   | Cart, remove + Undo, price changed, paused item, empty, limit, switched off (03.6–03.10)                                              | F2       |
-| `/s/:sessionId/pay`                    | Placeholder after the price check; Pay arrives in F3                                                                                  | F2 / F3  |
+| `/s/:sessionId/pay`                    | Choose how to pay, Paystack (inline, redirect fallback), closed without paying, pay at the till (04.1–04.2, 04.6)                     | F3       |
+| `/orders/:orderId/confirming`          | Confirming, still confirming (2 min), confirmed, failed (04.3–04.5)                                                                   | F3       |
+| `/receipts/:receiptId`                 | Receipt with exit QR: valid, under 5 min, expired, used; all items; opens offline (05.1, 05.3)                                        | F3       |
 | (scan and cart)                        | Session timed out (01.7): continue with the saved cart (24 h per branch) or start a new one                                           | F2       |
 | `/?tour=replay`                        | Skipa home tour (SH-F11), also shown once on a phone's first visit                                                                    | F1       |
 | Overlay                                | Add to home screen (SH-F09), offered once after a completed visit (wired in F3)                                                       | F1 / F3  |
@@ -42,6 +44,9 @@ pnpm --filter @skipa/shopper build && pnpm --filter @skipa/shopper size && pnpm 
 - Saved cart: add items, then open Skipa home ("Continue at …, N items saved") or scan the same
   entrance QR again; the items come back. `session-timed-out` shows "Welcome back" (01.7) on the
   first cart sync; on the phone it also appears after 60 minutes without a cart change.
+- Paying on the mocks: Pay opens a stand-in "Paystack (mock)" window (dev with mocks only). Pay
+  → Confirming → Payment confirmed after about 4 s → Show my receipt. Scenarios
+  `payment-failed`, `payment-pending-long` (the "taking longer" copy after 2 min), `receipt-used`.
 - `pnpm test:e2e`: scan → cart timing with a fake camera, the zxing reader and the CPU slowed 4×
   (also in CI, `ui` job).
 

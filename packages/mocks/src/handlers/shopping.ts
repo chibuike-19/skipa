@@ -122,10 +122,12 @@ export const shoppingMocks: MockDefinition[] = [
           : status === 'payments_unavailable'
             ? 'payments_unavailable'
             : 'on';
+      const sessionId = crypto.randomUUID();
+      db.recordSession(sessionId, seed.branch.branchId);
       return json(
         {
           ...fixtures.checkIn,
-          sessionId: crypto.randomUUID(),
+          sessionId,
           branch: { ...seed.branch, skipaStatus },
           status,
           limits: cartLimits(),
@@ -212,17 +214,28 @@ export const shoppingMocks: MockDefinition[] = [
   mock(
     'createOrder',
     async ({ request }) => {
-      if (getScenario() === 'price-changed') return apiError('CART-006');
       const body = await readJson<{
         sessionId?: string;
-        items?: { productId: string; quantity: number }[];
-        branchId?: string;
+        items?: { productId: string; quantity: number; expectedUnitPriceKobo?: number }[];
       }>(request);
       if (body?.sessionId === undefined || !Array.isArray(body.items) || body.items.length === 0) {
         return apiError('SYS-400', 'sessionId and at least one item are required');
       }
-      // Sessions are not tracked by the mock; orders are placed at Lekki Phase 1.
-      const result = db.createOrder(LK, body.items);
+      // `price-changed`: the first line went up ₦250; an order still expecting the old price is
+      // refused (CART-006), one that accepted the new price goes through.
+      const priceOf = (productId: string, index: number, catalogue: number) =>
+        catalogue + (getScenario() === 'price-changed' && index === 0 ? PRICE_RISE_KOBO : 0);
+      const changed = body.items.some((line, i) => {
+        const p = productById(line.productId);
+        return (
+          p !== undefined &&
+          line.expectedUnitPriceKobo !== undefined &&
+          line.expectedUnitPriceKobo !== priceOf(p.id, i, p.priceKobo)
+        );
+      });
+      if (changed) return apiError('CART-006');
+      // Orders are placed at the branch the session checked in at (Lekki for unknown sessions).
+      const result = db.createOrder(db.sessionBranch(body.sessionId) ?? LK, body.items, priceOf);
       if (!result.ok)
         return apiError('SYS-400', `cart has a ${result.reason.replace('_', ' ')} product`);
       return json(result.order, 201);
@@ -295,7 +308,14 @@ export const shoppingMocks: MockDefinition[] = [
     'getReceipt',
     ({ params }) => {
       const receipt = db.getReceipt(params.receiptId ?? '');
-      return receipt === undefined ? apiError('SYS-404', 'unknown receipt') : json(receipt);
+      if (receipt === undefined) return apiError('SYS-404', 'unknown receipt');
+      // `receipt-used`: the exit device has already scanned this code.
+      return getScenario() === 'receipt-used'
+        ? json({
+            ...receipt,
+            exit: { ...receipt.exit, status: 'used', usedAt: new Date().toISOString() },
+          })
+        : json(receipt);
     },
     [{ params: { receiptId: fixtures.receipt.id } }],
   ),

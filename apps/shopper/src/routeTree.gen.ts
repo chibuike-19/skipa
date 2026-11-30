@@ -20,7 +20,9 @@ import { Route as TabsSupportRouteImport } from './routes/_tabs/support'
 import { Route as ProfileAvatarRouteImport } from './routes/profile.avatar'
 import { Route as ProfileReceiptsRouteImport } from './routes/profile.receipts'
 import { Route as QQrCodeRouteImport } from './routes/q.$qrCode'
+import { Route as ReceiptsReceiptIdRouteImport } from './routes/receipts.$receiptId'
 import { Route as StoresBranchIdRouteImport } from './routes/stores.$branchId'
+import { Route as OrdersOrderIdConfirmingRouteImport } from './routes/orders.$orderId.confirming'
 import { Route as SSessionIdCartRouteImport } from './routes/s.$sessionId.cart'
 import { Route as SSessionIdPayRouteImport } from './routes/s.$sessionId.pay'
 import { Route as SSessionIdScanRouteImport } from './routes/s.$sessionId.scan'
@@ -80,9 +82,19 @@ const QQrCodeRoute = QQrCodeRouteImport.update({
   path: '/q/$qrCode',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ReceiptsReceiptIdRoute = ReceiptsReceiptIdRouteImport.update({
+  id: '/receipts/$receiptId',
+  path: '/receipts/$receiptId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const StoresBranchIdRoute = StoresBranchIdRouteImport.update({
   id: '/stores/$branchId',
   path: '/stores/$branchId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OrdersOrderIdConfirmingRoute = OrdersOrderIdConfirmingRouteImport.update({
+  id: '/orders/$orderId/confirming',
+  path: '/orders/$orderId/confirming',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SSessionIdCartRoute = SSessionIdCartRouteImport.update({
@@ -117,7 +129,9 @@ export interface FileRoutesByFullPath {
   '/profile/avatar': typeof ProfileAvatarRoute
   '/profile/receipts': typeof ProfileReceiptsRoute
   '/q/$qrCode': typeof QQrCodeRoute
+  '/receipts/$receiptId': typeof ReceiptsReceiptIdRoute
   '/stores/$branchId': typeof StoresBranchIdRoute
+  '/orders/$orderId/confirming': typeof OrdersOrderIdConfirmingRoute
   '/s/$sessionId/cart': typeof SSessionIdCartRoute
   '/s/$sessionId/pay': typeof SSessionIdPayRoute
   '/s/$sessionId/scan': typeof SSessionIdScanRoute
@@ -133,8 +147,10 @@ export interface FileRoutesByTo {
   '/profile/avatar': typeof ProfileAvatarRoute
   '/profile/receipts': typeof ProfileReceiptsRoute
   '/q/$qrCode': typeof QQrCodeRoute
+  '/receipts/$receiptId': typeof ReceiptsReceiptIdRoute
   '/stores/$branchId': typeof StoresBranchIdRoute
   '/': typeof TabsIndexRoute
+  '/orders/$orderId/confirming': typeof OrdersOrderIdConfirmingRoute
   '/s/$sessionId/cart': typeof SSessionIdCartRoute
   '/s/$sessionId/pay': typeof SSessionIdPayRoute
   '/s/$sessionId/scan': typeof SSessionIdScanRoute
@@ -152,8 +168,10 @@ export interface FileRoutesById {
   '/profile/avatar': typeof ProfileAvatarRoute
   '/profile/receipts': typeof ProfileReceiptsRoute
   '/q/$qrCode': typeof QQrCodeRoute
+  '/receipts/$receiptId': typeof ReceiptsReceiptIdRoute
   '/stores/$branchId': typeof StoresBranchIdRoute
   '/_tabs/': typeof TabsIndexRoute
+  '/orders/$orderId/confirming': typeof OrdersOrderIdConfirmingRoute
   '/s/$sessionId/cart': typeof SSessionIdCartRoute
   '/s/$sessionId/pay': typeof SSessionIdPayRoute
   '/s/$sessionId/scan': typeof SSessionIdScanRoute
@@ -172,7 +190,9 @@ export interface FileRouteTypes {
     | '/profile/avatar'
     | '/profile/receipts'
     | '/q/$qrCode'
+    | '/receipts/$receiptId'
     | '/stores/$branchId'
+    | '/orders/$orderId/confirming'
     | '/s/$sessionId/cart'
     | '/s/$sessionId/pay'
     | '/s/$sessionId/scan'
@@ -188,8 +208,10 @@ export interface FileRouteTypes {
     | '/profile/avatar'
     | '/profile/receipts'
     | '/q/$qrCode'
+    | '/receipts/$receiptId'
     | '/stores/$branchId'
     | '/'
+    | '/orders/$orderId/confirming'
     | '/s/$sessionId/cart'
     | '/s/$sessionId/pay'
     | '/s/$sessionId/scan'
@@ -206,8 +228,10 @@ export interface FileRouteTypes {
     | '/profile/avatar'
     | '/profile/receipts'
     | '/q/$qrCode'
+    | '/receipts/$receiptId'
     | '/stores/$branchId'
     | '/_tabs/'
+    | '/orders/$orderId/confirming'
     | '/s/$sessionId/cart'
     | '/s/$sessionId/pay'
     | '/s/$sessionId/scan'
@@ -222,7 +246,9 @@ export interface RootRouteChildren {
   ProfileAvatarRoute: typeof ProfileAvatarRoute
   ProfileReceiptsRoute: typeof ProfileReceiptsRoute
   QQrCodeRoute: typeof QQrCodeRoute
+  ReceiptsReceiptIdRoute: typeof ReceiptsReceiptIdRoute
   StoresBranchIdRoute: typeof StoresBranchIdRoute
+  OrdersOrderIdConfirmingRoute: typeof OrdersOrderIdConfirmingRoute
   SSessionIdCartRoute: typeof SSessionIdCartRoute
   SSessionIdPayRoute: typeof SSessionIdPayRoute
   SSessionIdScanRoute: typeof SSessionIdScanRoute
@@ -308,11 +334,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof QQrCodeRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/receipts/$receiptId': {
+      id: '/receipts/$receiptId'
+      path: '/receipts/$receiptId'
+      fullPath: '/receipts/$receiptId'
+      preLoaderRoute: typeof ReceiptsReceiptIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/stores/$branchId': {
       id: '/stores/$branchId'
       path: '/stores/$branchId'
       fullPath: '/stores/$branchId'
       preLoaderRoute: typeof StoresBranchIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/orders/$orderId/confirming': {
+      id: '/orders/$orderId/confirming'
+      path: '/orders/$orderId/confirming'
+      fullPath: '/orders/$orderId/confirming'
+      preLoaderRoute: typeof OrdersOrderIdConfirmingRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/s/$sessionId/cart': {
@@ -370,7 +410,9 @@ const rootRouteChildren: RootRouteChildren = {
   ProfileAvatarRoute: ProfileAvatarRoute,
   ProfileReceiptsRoute: ProfileReceiptsRoute,
   QQrCodeRoute: QQrCodeRoute,
+  ReceiptsReceiptIdRoute: ReceiptsReceiptIdRoute,
   StoresBranchIdRoute: StoresBranchIdRoute,
+  OrdersOrderIdConfirmingRoute: OrdersOrderIdConfirmingRoute,
   SSessionIdCartRoute: SSessionIdCartRoute,
   SSessionIdPayRoute: SSessionIdPayRoute,
   SSessionIdScanRoute: SSessionIdScanRoute,

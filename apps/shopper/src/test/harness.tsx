@@ -21,6 +21,7 @@ export interface SentRequest {
   method: string;
   url: string;
   body: string;
+  idempotencyKey: string | null;
 }
 
 export const sent: SentRequest[] = [];
@@ -32,7 +33,14 @@ export function setupMockApi(): void {
       void request
         .clone()
         .text()
-        .then((body) => sent.push({ method: request.method, url: request.url, body }));
+        .then((body) =>
+          sent.push({
+            method: request.method,
+            url: request.url,
+            body,
+            idempotencyKey: request.headers.get('Idempotency-Key'),
+          }),
+        );
     });
     server.listen({ onUnhandledFrame: 'error' });
   });
