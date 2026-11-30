@@ -22,8 +22,22 @@ type Order = Nullable<
   status: string;
   pendingTooLong: boolean;
 };
-type Receipt = Omit<typeof fixtures.receipt, 'exit'> & {
+type Refund = Omit<
+  typeof fixtures.refund,
+  'paymentMethod' | 'paidAt' | 'recordedByName' | 'declineReason' | 'note' | 'ticketId'
+> & {
+  status: string;
+  note: string | null;
+  declineReason: string | null;
+  paymentMethod: string | null;
+  paidAt: string | null;
+  recordedByName: string | null;
+  ticketId: string | null;
+};
+type Receipt = Omit<typeof fixtures.receipt, 'exit' | 'rating' | 'refund'> & {
   exit: Nullable<typeof fixtures.receipt.exit, 'usedAt'>;
+  rating: number | null;
+  refund: Refund | null;
 };
 type OrderItem = (typeof fixtures.orderPending.items)[number];
 
@@ -74,6 +88,13 @@ interface State {
   /** The signed-in shopper (registration or sign-in), changed by updateMe. */
   shopper: Shopper;
   orderSeq: number;
+  /** Refund requests, by ID; `refundRequests` maps clientRequestId → refund ID (replays). */
+  refunds: Map<string, Refund>;
+  refundRequests: Map<string, string>;
+  /** Ratings given, by receipt (SH-24). */
+  ratings: Map<string, { score: number; comment?: string }>;
+  /** Receipts emailed (SH-21): receipt ID → address. */
+  emailed: Map<string, string>;
   /** Check-ins in this tab: session → branch, so orders are placed where the shopper is. */
   sessions: Map<string, string>;
   /** Not-found and not-included scans the phones reported (by clientEventId: replays are harmless). */
@@ -92,6 +113,10 @@ const state: State = {
   orderSeq: 4815,
   unknownBarcodes: new Map(),
   sessions: new Map(),
+  refunds: new Map(),
+  refundRequests: new Map(),
+  ratings: new Map(),
+  emailed: new Map(),
   listeners: new Set(),
   timers: new Set(),
 };
@@ -110,6 +135,10 @@ export function resetState(): void {
   state.orderSeq = 4815;
   state.unknownBarcodes.clear();
   state.sessions.clear();
+  state.refunds.clear();
+  state.refundRequests.clear();
+  state.ratings.clear();
+  state.emailed.clear();
   resetIdempotency();
 }
 resetState();
@@ -334,6 +363,81 @@ function issueReceipt(order: Order, at: Date): Receipt {
 export function getReceipt(id: string): Receipt | undefined {
   return state.receipts.get(id);
 }
+
+/** The exit device cleared this receipt (EX-01): the code is used and the visit is over. */
+export function exitReceipt(id: string): Receipt | undefined {
+  const receipt = state.receipts.get(id);
+  if (receipt === undefined || receipt.exit.status === 'used') return receipt;
+  receipt.exit = { ...receipt.exit, status: 'used', usedAt: new Date().toISOString() };
+  receipt.ratingPrompt = receipt.rating === null;
+  const order = state.orders.get(receipt.orderId);
+  if (order !== undefined) order.status = 'exited';
+  publish(`order:${receipt.orderId}`, 'exit.check_recorded', {
+    orderId: receipt.orderId,
+    receiptId: id,
+  });
+  return receipt;
+}
+
+export function rateReceipt(id: string, rating: { score: number; comment?: string }): boolean {
+  const receipt = state.receipts.get(id);
+  if (receipt === undefined) return false;
+  state.ratings.set(id, rating);
+  receipt.rating = rating.score;
+  receipt.ratingPrompt = false;
+  return true;
+}
+
+export const ratingFor = (id: string) => state.ratings.get(id);
+
+export function emailReceipt(id: string, to: string): boolean {
+  if (!state.receipts.has(id)) return false;
+  state.emailed.set(id, to);
+  return true;
+}
+
+export const emailedTo = (id: string): string | undefined => state.emailed.get(id);
+
+export interface RefundRequestInput {
+  reason: string;
+  note?: string;
+  clientRequestId: string;
+  contactEmail?: string;
+}
+
+/** A whole-order refund request (SH-22); the same clientRequestId returns the same refund. */
+export function requestRefund(
+  receiptId: string,
+  input: RefundRequestInput,
+): Refund | 'exists' | undefined {
+  const receipt = state.receipts.get(receiptId);
+  if (receipt === undefined) return undefined;
+  const replay = state.refundRequests.get(input.clientRequestId);
+  if (replay !== undefined) return state.refunds.get(replay);
+  if (receipt.refund !== null) return 'exists';
+  const refund: Refund = {
+    id: crypto.randomUUID(),
+    orderId: receipt.orderId,
+    receiptNumber: receipt.receiptNumber,
+    amountKobo: receipt.totalKobo,
+    status: 'requested',
+    reason: input.reason,
+    note: input.note ?? null,
+    createdAt: new Date().toISOString(),
+    needsHeadOffice: receipt.totalKobo > 5_000_000,
+    declineReason: null,
+    paymentMethod: null,
+    paidAt: null,
+    recordedByName: null,
+    ticketId: crypto.randomUUID(),
+  };
+  state.refunds.set(refund.id, refund);
+  state.refundRequests.set(input.clientRequestId, refund.id);
+  receipt.refund = refund;
+  return refund;
+}
+
+export const getRefund = (id: string): Refund | undefined => state.refunds.get(id);
 
 /** Receipts issued in this tab (paid orders), as ReceiptListItem rows. */
 export function issuedReceipts() {

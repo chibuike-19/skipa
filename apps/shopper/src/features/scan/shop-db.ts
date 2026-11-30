@@ -62,7 +62,21 @@ export interface StoredReceipt {
   receipt: Schema<'Receipt'>;
 }
 
+/** A rating or refund request made offline, sent when the phone is back online (brief §10). */
+export interface QueuedMutation {
+  seq?: number;
+  /** The request's own ID: clientRequestId for refunds, a UUID for ratings. */
+  id: string;
+  kind: 'rating' | 'refund';
+  receiptId: string;
+  body: unknown;
+  /** Refunds are idempotent: the same key on every send. */
+  idempotencyKey?: string;
+  queuedAt: string;
+}
+
 class ShopDb extends Dexie {
+  mutations!: Table<QueuedMutation, number>;
   products!: Table<StoredProduct, [string, string]>;
   receipts!: Table<StoredReceipt, string>;
   catalogues!: Table<StoredCatalogue, string>;
@@ -77,6 +91,7 @@ class ShopDb extends Dexie {
       unknowns: '++seq, &clientEventId',
     });
     this.version(2).stores({ receipts: 'id, orderId' });
+    this.version(3).stores({ mutations: '++seq, &id, receiptId' });
   }
 }
 
@@ -96,5 +111,6 @@ export async function clearShopDb(): Promise<void> {
     d.carts.clear(),
     d.unknowns.clear(),
     d.receipts.clear(),
+    d.mutations.clear(),
   ]);
 }

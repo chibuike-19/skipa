@@ -2,6 +2,31 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-12-01
+
+### Done — F3 part 2: after paying (PR to `main`)
+
+| Area              | What                                                                                                                                                                                          | PRD                 |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| Email the receipt | "Email it to me" (email only, AD-02), filled in for registered shoppers, Idempotency-Key; "Receipt sent by email"; on failure "We couldn't email your receipt. It's still here." (NOTIF-005)  | SH-21               |
+| After exit        | When the exit check reaches the phone (SSE on the order, 15 s polling): You're all done, +1 star (registered) or register to claim it (guest), rating 1–5 with a comment, install offer once  | SH-24, ST-01, SH-04 |
+| Rating            | `POST …/rating`, `rating_submitted`; with no signal it is kept in IndexedDB and sent later                                                                                                    | SH-24               |
+| Refund request    | Whole order, the contract's six reasons, note, optional email for guests (AD-10), clientRequestId + Idempotency-Key (double tap = one request), kept offline and sent later                   | SH-22, PY-07        |
+| Refund status     | Requested, waiting for head office, approved, declined (with the store's reason), paid: "Refund paid by the store", how and when, who recorded it. AD-07 copy on every screen, no SMS (AD-03) | SH-32, AD-07, AD-08 |
+| `packages/ui`     | StarRating (gallery section `rating`)                                                                                                                                                         | —                   |
+
+Mocks: email, rating and refund request handlers; refund status scenarios now apply to refunds made
+in the tab; `receipt-exits` and `email-failed`. Tests: shopper 185, ui 579, mocks 33.
+
+### Defaults chosen (tell me if you want otherwise)
+
+- **"You're all done" shows when the exit is recorded and the receipt asks for a rating**
+  (`ratingPrompt`), until the shopper rates or taps View receipt. Opening an exited receipt later
+  shows it as used, with the rating still offered.
+- **Refund reasons:** all six from the contract (the canvas shows four; "I changed my mind" and
+  "I didn't leave with the items" added).
+- **"Message store support"** on the refund and receipt screens arrives with Support in part 3.
+
 ## 2026-11-30 (evening)
 
 ### Done — F3 part 1: pay, confirming, receipt with exit QR (PR to `main`)
