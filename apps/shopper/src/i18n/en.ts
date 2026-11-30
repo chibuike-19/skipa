@@ -122,6 +122,7 @@ export const en = {
       resolved: 'Resolved',
     },
     loading: 'Loading your conversations',
+    newReply: 'New reply',
   },
   // SH-F10 10.6 Profile (Skipa brand, D-13)
   profile: {
@@ -445,6 +446,90 @@ export const en = {
     thanksBody: (store: string) => `${store} reads every comment.`,
     queued: 'Saved. We’ll send your rating when you’re back online.',
   },
+  // SH-F08 Need help: chat, answers, payment status, message store, sent (HP-01–09, AD-10, AD-03)
+  help: {
+    title: 'Help',
+    context: (where: string, screen: string) => `${where} · on ${screen}`,
+    screens: {
+      home: 'Skipa home',
+      scan: 'Scanner',
+      cart: 'Cart',
+      pay: 'Pay',
+      confirming: 'Confirming payment',
+      receipt: 'Receipt',
+      refund: 'Refund',
+    },
+    close: 'Close help',
+    who: 'Skipa help',
+    hello: 'Hi! I can answer common questions, or pass you to the store’s team.',
+    helloSkipa: 'Hi! I can answer common questions about Skipa.',
+    chipsStart: 'Tap a question or type your own.',
+    chipsMore: 'Other questions',
+    askLabel: 'Ask a question',
+    askPlaceholder: 'Type your question',
+    send: 'Send question',
+    thinking: 'Looking that up…',
+    notSure: 'I’m not sure about that one, and I don’t want to guess. The store can answer it.',
+    notSureSkipa:
+      'I’m not sure about that one. If it’s about a visit, open the receipt and tap Need help so the store gets the details.',
+    helped: 'That helped',
+    stillNeed: 'I still need help',
+    glad: 'Glad that helped.',
+    offline: 'You’re offline. Answers need data; your question is still here.',
+    messageStore: 'Message store support',
+    orderStatus: (order: string, state: string) => `Order ${order} · ${state}`,
+    paymentStates: {
+      created: 'Not paid yet',
+      pending: 'Confirming',
+      paid: 'Paid',
+      failed: 'Not paid',
+      exited: 'Paid · exited',
+      refund_requested: 'Refund requested',
+      awaiting_head_office: 'Refund waiting for head office',
+      refunded: 'Refunded',
+      partially_refunded: 'Partly refunded',
+      disputed: 'Disputed',
+      chargeback_won: 'Chargeback won',
+      chargeback_lost: 'Chargeback lost',
+    } as Record<string, string>,
+    formTitle: (store: string) => `Message ${store} support`,
+    formBody: (branch: string) =>
+      `A store manager at ${branch} will reply here and in the Support tab, usually within 15 minutes.`,
+    whatsWrong: 'What’s wrong?',
+    whatsWrongEmpty: 'Tell the store what happened.',
+    guestEmail: 'Email for the reply',
+    guestEmailHint: 'Optional. Replies always appear in the Support tab on this phone.',
+    attached: 'We’ll attach these for you',
+    thisChat: 'this chat',
+    sendToStore: 'Send to store',
+    sentTitle: 'Message sent',
+    sentBody: (store: string) =>
+      `A manager at ${store} will reply here and in the Support tab, usually within 15 minutes.`,
+    sentTicket: (n: string) => `Ticket ${n} · order and payment details attached`,
+    sentTicketNoOrder: (n: string) => `Ticket ${n}`,
+    queued: 'Saved. We’ll send your message when you’re back online.',
+    seeConversation: 'See the conversation',
+    back: 'Back',
+    failed: 'We couldn’t send your message. Try again.',
+  },
+  // SH-F10 10.5, SH-F08 thread: reply, store replied, resolved + rate (HP-11, HP-14)
+  thread: {
+    title: (n: string) => `Ticket ${n}`,
+    you: 'You',
+    reply: 'Reply',
+    replyLabel: 'Your reply',
+    replyPlaceholder: 'Write a message',
+    send: 'Send',
+    sending: 'Sending…',
+    queued: 'Waiting to send',
+    resolvedBy: (who: string, when: string) => `Marked resolved by ${who} at ${when}`,
+    resolved: (when: string) => `Marked resolved at ${when}`,
+    rateLegend: 'How was the support?',
+    sendRating: 'Send rating',
+    thanks: 'Thanks. The store sees your rating.',
+    stillNotSorted: 'Still not sorted? Reply',
+    notFound: 'We can’t find that conversation',
+  },
   // SH-F07 refund request and status (AD-07: the store pays the shopper back itself)
   refund: {
     title: 'Request a refund',
@@ -620,7 +705,7 @@ export const en = {
       },
     ],
     replay: 'Help and app tour',
-    // SH-F11 store-1…store-3 (store-4, Need help, arrives with the help overlay in F3)
+    // SH-F11 store-1…store-4
     store: (store: string) => [
       {
         title: 'Scan as you shop',
@@ -633,6 +718,10 @@ export const en = {
       {
         title: 'Pay on your phone',
         body: 'Pay by card, transfer or USSD. Then show the receipt code at the express exit.',
+      },
+      {
+        title: 'Stuck? Ask for help',
+        body: `Need help is on every screen. It answers common questions and gets ${store}’s team for anything about payment.`,
       },
     ],
     startShopping: 'Start shopping',

@@ -9,12 +9,14 @@ import { homeMocks } from './handlers/home.ts';
 import { platformMocks } from './handlers/platform.ts';
 import { createStreamHandler } from './handlers/realtime.ts';
 import { shoppingMocks } from './handlers/shopping.ts';
+import { supportMocks } from './handlers/support.ts';
 import { fallbackHandlers, type MockDefinition } from './http.ts';
 
 export const MOCKS: readonly MockDefinition[] = [
   ...platformMocks,
   ...homeMocks,
   ...shoppingMocks,
+  ...supportMocks,
   ...exitMocks,
 ];
 
@@ -37,6 +39,10 @@ export { readMockConfig, LIVE_TAGS, type MockConfig, type MockEnv } from './conf
 export { SCENARIOS, getScenario, setScenario, isScenario, type Scenario } from './scenarios.ts';
 export {
   emailedTo,
+  getTicket,
+  storeReplies,
+  ticketMessages,
+  ticketsOpened,
   exitReceipt,
   ratingFor,
   reportedUnknownBarcodes,

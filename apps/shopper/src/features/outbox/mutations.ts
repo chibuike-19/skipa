@@ -1,6 +1,7 @@
-// Ratings and refund requests made with no signal (brief §10 outbox): kept in IndexedDB and sent
-// when the phone is back online or the app opens (iOS has no Background Sync). Refunds carry their
-// clientRequestId and Idempotency-Key, so a request sent twice is created once.
+// Ratings, refund requests and support messages made with no signal (brief §10 outbox): kept in
+// IndexedDB and sent when the phone is back online or the app opens (iOS has no Background Sync).
+// Refunds, tickets and messages carry their client ID and Idempotency-Key, so a request sent twice
+// is created once.
 import { ApiError, idempotencyHeader, unwrap, type Schema } from '@skipa/api-client';
 
 import { api } from '../../api.ts';
@@ -44,12 +45,68 @@ export async function queueRefund(
   markWaiting(true);
 }
 
+export async function queueTicket(
+  body: Schema<'TicketCreate'>,
+  idempotencyKey: string,
+): Promise<void> {
+  await shopDb().mutations.put({
+    id: body.clientRequestId,
+    kind: 'ticket',
+    receiptId: body.branchId,
+    body,
+    idempotencyKey,
+    queuedAt: new Date().toISOString(),
+  });
+  markWaiting(true);
+}
+
+export async function queueMessage(
+  ticketId: string,
+  body: Schema<'MessageCreate'>,
+  idempotencyKey: string,
+): Promise<void> {
+  await shopDb().mutations.put({
+    id: body.clientMessageId,
+    kind: 'message',
+    receiptId: ticketId,
+    body,
+    idempotencyKey,
+    queuedAt: new Date().toISOString(),
+  });
+  markWaiting(true);
+}
+
+/** Replies to a ticket still waiting to send, for the thread to show. */
+export async function waitingMessages(ticketId: string): Promise<Schema<'MessageCreate'>[]> {
+  const rows = await shopDb().mutations.where('receiptId').equals(ticketId).toArray();
+  return rows.filter((r) => r.kind === 'message').map((r) => r.body as Schema<'MessageCreate'>);
+}
+
 export async function waitingRefund(receiptId: string): Promise<boolean> {
   const rows = await shopDb().mutations.where('receiptId').equals(receiptId).toArray();
   return rows.some((r) => r.kind === 'refund');
 }
 
 async function send(m: QueuedMutation): Promise<void> {
+  const key = idempotencyHeader(m.idempotencyKey ?? m.id);
+  if (m.kind === 'ticket') {
+    await unwrap(
+      api.POST('/v1/support/tickets', {
+        params: { header: key },
+        body: m.body as Schema<'TicketCreate'>,
+      }),
+    );
+    return;
+  }
+  if (m.kind === 'message') {
+    await unwrap(
+      api.POST('/v1/support/tickets/{ticketId}/messages', {
+        params: { path: { ticketId: m.receiptId }, header: key },
+        body: m.body as Schema<'MessageCreate'>,
+      }),
+    );
+    return;
+  }
   const params = { path: { receiptId: m.receiptId } };
   if (m.kind === 'rating')
     await unwrap(
@@ -58,7 +115,7 @@ async function send(m: QueuedMutation): Promise<void> {
   else
     await unwrap(
       api.POST('/v1/receipts/{receiptId}/refund-requests', {
-        params: { ...params, header: idempotencyHeader(m.idempotencyKey ?? m.id) },
+        params: { ...params, header: key },
         body: m.body as Schema<'RefundRequest'>,
       }),
     );

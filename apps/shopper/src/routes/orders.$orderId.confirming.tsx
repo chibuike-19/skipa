@@ -92,10 +92,30 @@ function Confirming() {
   }, [paid, o, orderId]);
 
   const amount = naira(o?.totalKobo ?? pending?.totalKobo ?? 0);
-  const frame = (child: React.ReactNode) => (
+  const branch = session?.branch ?? null;
+  const frame = (
+    child: React.ReactNode | ((openHelp: (mode?: 'chat' | 'form') => void) => React.ReactNode),
+  ) => (
     <PayFrame
-      brand={session?.branch.brand ?? null}
-      {...(session === null ? {} : { branchName: session.branch.branchName })}
+      brand={branch?.brand ?? null}
+      {...(branch === null ? {} : { branchName: branch.branchName })}
+      help={{
+        screen: 'confirming',
+        store:
+          branch === null
+            ? null
+            : {
+                branchId: branch.branchId,
+                storeName: branch.storeName,
+                branchName: branch.branchName,
+              },
+        order: {
+          id: orderId,
+          ...(o === undefined
+            ? {}
+            : { number: o.orderNumber, status: o.status, totalKobo: o.totalKobo }),
+        },
+      }}
     >
       {child}
     </PayFrame>
@@ -153,7 +173,7 @@ function Confirming() {
 
   const since = typeof o?.pendingSince === 'string' ? Date.parse(o.pendingSince) : seenAt;
   const long = o?.pendingTooLong === true || now - since >= PENDING_LONG_MS;
-  return frame(
+  return frame((openHelp) => (
     <PayStatus
       state={long ? 'pending-long' : 'pending'}
       chip={long ? en.payStatus.longChip : en.payStatus.pendingChip}
@@ -168,8 +188,25 @@ function Confirming() {
       }
       dontPayAgain={en.payStatus.dontPayAgain}
       {...(o === undefined ? {} : { reference: `${en.payStatus.reference} ${o.orderNumber}` })}
-    />,
-  );
+      // 04.3: Need help? while confirming; after 2 minutes, straight to the store's team.
+      secondary={
+        long && branch !== null
+          ? {
+              label: en.help.messageStore,
+              icon: 'support',
+              onClick: () => {
+                openHelp('form');
+              },
+            }
+          : {
+              label: en.common.needHelp,
+              onClick: () => {
+                openHelp();
+              },
+            }
+      }
+    />
+  ));
 }
 
 export const Route = createFileRoute('/orders/$orderId/confirming')({ component: Confirming });

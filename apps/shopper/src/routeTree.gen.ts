@@ -23,6 +23,7 @@ import { Route as QQrCodeRouteImport } from './routes/q.$qrCode'
 import { Route as ReceiptsReceiptIdRouteImport } from './routes/receipts.$receiptId'
 import { Route as RefundsRefundIdRouteImport } from './routes/refunds.$refundId'
 import { Route as StoresBranchIdRouteImport } from './routes/stores.$branchId'
+import { Route as SupportTicketIdRouteImport } from './routes/support.$ticketId'
 import { Route as OrdersOrderIdConfirmingRouteImport } from './routes/orders.$orderId.confirming'
 import { Route as ReceiptsReceiptIdRefundRouteImport } from './routes/receipts.$receiptId_.refund'
 import { Route as SSessionIdCartRouteImport } from './routes/s.$sessionId.cart'
@@ -99,6 +100,11 @@ const StoresBranchIdRoute = StoresBranchIdRouteImport.update({
   path: '/stores/$branchId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SupportTicketIdRoute = SupportTicketIdRouteImport.update({
+  id: '/support/$ticketId',
+  path: '/support/$ticketId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const OrdersOrderIdConfirmingRoute = OrdersOrderIdConfirmingRouteImport.update({
   id: '/orders/$orderId/confirming',
   path: '/orders/$orderId/confirming',
@@ -144,6 +150,7 @@ export interface FileRoutesByFullPath {
   '/receipts/$receiptId': typeof ReceiptsReceiptIdRoute
   '/refunds/$refundId': typeof RefundsRefundIdRoute
   '/stores/$branchId': typeof StoresBranchIdRoute
+  '/support/$ticketId': typeof SupportTicketIdRoute
   '/orders/$orderId/confirming': typeof OrdersOrderIdConfirmingRoute
   '/receipts/$receiptId/refund': typeof ReceiptsReceiptIdRefundRoute
   '/s/$sessionId/cart': typeof SSessionIdCartRoute
@@ -164,6 +171,7 @@ export interface FileRoutesByTo {
   '/receipts/$receiptId': typeof ReceiptsReceiptIdRoute
   '/refunds/$refundId': typeof RefundsRefundIdRoute
   '/stores/$branchId': typeof StoresBranchIdRoute
+  '/support/$ticketId': typeof SupportTicketIdRoute
   '/': typeof TabsIndexRoute
   '/orders/$orderId/confirming': typeof OrdersOrderIdConfirmingRoute
   '/receipts/$receiptId/refund': typeof ReceiptsReceiptIdRefundRoute
@@ -187,6 +195,7 @@ export interface FileRoutesById {
   '/receipts/$receiptId': typeof ReceiptsReceiptIdRoute
   '/refunds/$refundId': typeof RefundsRefundIdRoute
   '/stores/$branchId': typeof StoresBranchIdRoute
+  '/support/$ticketId': typeof SupportTicketIdRoute
   '/_tabs/': typeof TabsIndexRoute
   '/orders/$orderId/confirming': typeof OrdersOrderIdConfirmingRoute
   '/receipts/$receiptId_/refund': typeof ReceiptsReceiptIdRefundRoute
@@ -211,6 +220,7 @@ export interface FileRouteTypes {
     | '/receipts/$receiptId'
     | '/refunds/$refundId'
     | '/stores/$branchId'
+    | '/support/$ticketId'
     | '/orders/$orderId/confirming'
     | '/receipts/$receiptId/refund'
     | '/s/$sessionId/cart'
@@ -231,6 +241,7 @@ export interface FileRouteTypes {
     | '/receipts/$receiptId'
     | '/refunds/$refundId'
     | '/stores/$branchId'
+    | '/support/$ticketId'
     | '/'
     | '/orders/$orderId/confirming'
     | '/receipts/$receiptId/refund'
@@ -253,6 +264,7 @@ export interface FileRouteTypes {
     | '/receipts/$receiptId'
     | '/refunds/$refundId'
     | '/stores/$branchId'
+    | '/support/$ticketId'
     | '/_tabs/'
     | '/orders/$orderId/confirming'
     | '/receipts/$receiptId_/refund'
@@ -273,6 +285,7 @@ export interface RootRouteChildren {
   ReceiptsReceiptIdRoute: typeof ReceiptsReceiptIdRoute
   RefundsRefundIdRoute: typeof RefundsRefundIdRoute
   StoresBranchIdRoute: typeof StoresBranchIdRoute
+  SupportTicketIdRoute: typeof SupportTicketIdRoute
   OrdersOrderIdConfirmingRoute: typeof OrdersOrderIdConfirmingRoute
   ReceiptsReceiptIdRefundRoute: typeof ReceiptsReceiptIdRefundRoute
   SSessionIdCartRoute: typeof SSessionIdCartRoute
@@ -381,6 +394,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StoresBranchIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/support/$ticketId': {
+      id: '/support/$ticketId'
+      path: '/support/$ticketId'
+      fullPath: '/support/$ticketId'
+      preLoaderRoute: typeof SupportTicketIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/orders/$orderId/confirming': {
       id: '/orders/$orderId/confirming'
       path: '/orders/$orderId/confirming'
@@ -453,6 +473,7 @@ const rootRouteChildren: RootRouteChildren = {
   ReceiptsReceiptIdRoute: ReceiptsReceiptIdRoute,
   RefundsRefundIdRoute: RefundsRefundIdRoute,
   StoresBranchIdRoute: StoresBranchIdRoute,
+  SupportTicketIdRoute: SupportTicketIdRoute,
   OrdersOrderIdConfirmingRoute: OrdersOrderIdConfirmingRoute,
   ReceiptsReceiptIdRefundRoute: ReceiptsReceiptIdRefundRoute,
   SSessionIdCartRoute: SSessionIdCartRoute,

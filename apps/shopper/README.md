@@ -25,6 +25,8 @@ pnpm --filter @skipa/shopper build && pnpm --filter @skipa/shopper size && pnpm 
 | `/receipts/:receiptId`                 | Receipt with exit QR (valid, under 5 min, expired, used), email it (05.2), after exit: all done, star, rating, install offer (05.4–05.5) | F3       |
 | `/receipts/:receiptId/refund`          | Request a refund, whole order (07.1), kept offline and sent later                                                                        | F3       |
 | `/refunds/:refundId`                   | Refund status: requested, waiting for head office, approved, declined, paid by the store                                                 | F3       |
+| `/support/:ticketId`                   | A support conversation: messages, reply (kept offline), resolved → rate or reply to reopen                                               | F3       |
+| Overlay                                | Need help (SH-F08): answers, payment status, message the store (guest email optional), sent                                              | F3       |
 | (scan and cart)                        | Session timed out (01.7): continue with the saved cart (24 h per branch) or start a new one                                              | F2       |
 | `/?tour=replay`                        | Skipa home tour (SH-F11), also shown once on a phone's first visit                                                                       | F1       |
 | Overlay                                | Add to home screen (SH-F09), offered once after a completed visit (wired in F3)                                                          | F1 / F3  |
@@ -52,6 +54,9 @@ pnpm --filter @skipa/shopper build && pnpm --filter @skipa/shopper size && pnpm 
 - After paying: `receipt-exits` clears the exit about 20 s after paying (You're all done, rating);
   `email-failed`; refund status scenarios `refund-awaiting-head-office`, `refund-approved`,
   `refund-declined`, `refund-paid` apply to refunds you request.
+- Need help is in the header of every store and pay screen and on Skipa home. Try "What can I
+  scan here?" or "My payment is taking long" (on Confirming). Anything it doesn't know offers
+  Message store support; with `ticket-replied` the store answers about 5 s later.
 - `pnpm test:e2e`: scan → cart timing with a fake camera, the zxing reader and the CPU slowed 4×
   (also in CI, `ui` job).
 

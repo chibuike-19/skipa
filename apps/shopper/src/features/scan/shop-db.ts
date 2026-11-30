@@ -62,15 +62,16 @@ export interface StoredReceipt {
   receipt: Schema<'Receipt'>;
 }
 
-/** A rating or refund request made offline, sent when the phone is back online (brief §10). */
+/** A rating, refund request or support message made offline, sent when back online (brief §10). */
 export interface QueuedMutation {
   seq?: number;
-  /** The request's own ID: clientRequestId for refunds, a UUID for ratings. */
+  /** The request's own ID: clientRequestId / clientMessageId, or a UUID for ratings. */
   id: string;
-  kind: 'rating' | 'refund';
+  kind: 'rating' | 'refund' | 'ticket' | 'message';
+  /** What it is for: the receipt (rating, refund), the ticket (message) or the branch (ticket). */
   receiptId: string;
   body: unknown;
-  /** Refunds are idempotent: the same key on every send. */
+  /** Refunds, tickets and messages are idempotent: the same key on every send. */
   idempotencyKey?: string;
   queuedAt: string;
 }

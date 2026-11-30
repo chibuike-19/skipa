@@ -163,7 +163,20 @@ function CartScreen({ session }: { session: ShoppingSession }) {
     return <TimedOut session={session} itemCount={savedItems(lines)} />;
 
   return (
-    <StoreFrame brand={branch.brand} branchName={branch.branchName} footer={false} onBack={toScan}>
+    <StoreFrame
+      brand={branch.brand}
+      branchName={branch.branchName}
+      footer={false}
+      onBack={toScan}
+      help={{
+        screen: 'cart',
+        store: {
+          branchId: branch.branchId,
+          storeName: branch.storeName,
+          branchName: branch.branchName,
+        },
+      }}
+    >
       {visit.cart.problem === 'switched_off' && (
         <Feedback kind="banner" tone="warning" title={en.cart.offTitle} body={en.cart.offBody} />
       )}

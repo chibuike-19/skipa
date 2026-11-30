@@ -2,12 +2,13 @@
 // with no signal at the exit. The time left is counted on the phone; "used" comes from the API on
 // the next check. Expired or used codes are crossed out with what to do instead.
 import { formatWatDate, formatWatTime } from '@skipa/domain/time';
-import { subscribeRealtime } from '@skipa/api-client';
+import { subscribeRealtime, unwrap } from '@skipa/api-client';
 import { Button, Feedback, Icon, ReceiptCard, Sheet, State, type ReceiptState } from '@skipa/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 
+import { api } from '../api.ts';
 import { waitingRefund } from '../features/outbox/mutations.ts';
 import { PayFrame } from '../features/pay/PayFrame.tsx';
 import { EmailReceiptSheet } from '../features/receipt/EmailReceiptSheet.tsx';
@@ -87,6 +88,14 @@ function ReceiptScreen() {
   const { shopper } = useSession();
   const queryClient = useQueryClient();
   const orderId = receipt.data?.receipt.orderId;
+  // The order says which branch, so Need help can reach that store's team (online only).
+  const orderInfo = useQuery({
+    queryKey: ['order', orderId],
+    queryFn: () =>
+      unwrap(api.GET('/v1/orders/{orderId}', { params: { path: { orderId: orderId ?? '' } } })),
+    enabled: orderId !== undefined,
+    staleTime: 60_000,
+  });
   const refundWaiting = useQuery({
     queryKey: ['refund-waiting', receiptId],
     queryFn: () => waitingRefund(receiptId),
@@ -166,109 +175,138 @@ function ReceiptScreen() {
     );
 
   const refund = r.refund ?? null;
+  const o = orderInfo.data;
+  const help = {
+    screen: 'receipt' as const,
+    store:
+      o === undefined
+        ? null
+        : { branchId: o.branchId, storeName: r.store.displayName, branchName: r.branchName },
+    order: {
+      id: r.orderId,
+      number: o?.orderNumber ?? r.receiptNumber,
+      ...(o === undefined ? {} : { status: o.status }),
+      totalKobo: r.totalKobo,
+    },
+  };
   return (
-    <PayFrame brand={r.store} branchName={r.branchName}>
-      {toast !== null && (
-        <div className="fixed inset-x-4 top-[76px] z-30 mx-auto max-w-[448px]">
-          <Feedback
-            kind="toast"
-            tone={toast.ok ? 'success' : 'error'}
-            title={toast.title}
-            {...(toast.body === undefined ? {} : { body: toast.body })}
-          />
-        </div>
-      )}
-      <main className="flex flex-1 flex-col gap-3 overflow-y-auto bg-page p-4">
-        {savedAt !== null && (
-          <p role="status" className="t-caption m-0 text-muted">
-            {en.receipt.offline(watTime(savedAt))}
-          </p>
-        )}
-        <Card r={r} now={now} />
-        {(state === 'valid' || state === 'expiring') && (
-          <p className="t-caption m-0 text-center text-muted">{en.receipt.brightness}</p>
-        )}
-        <div className="grid grid-cols-2 gap-2">
-          <Button
-            variant="secondary"
-            full
-            icon="mail"
-            label={en.receipt.emailIt}
-            onClick={() => {
-              setEmailOpen(true);
+    <PayFrame brand={r.store} branchName={r.branchName} help={help}>
+      {(openHelp) => (
+        <>
+          {toast !== null && (
+            <div className="fixed inset-x-4 top-[76px] z-30 mx-auto max-w-[448px]">
+              <Feedback
+                kind="toast"
+                tone={toast.ok ? 'success' : 'error'}
+                title={toast.title}
+                {...(toast.body === undefined ? {} : { body: toast.body })}
+              />
+            </div>
+          )}
+          <main className="flex flex-1 flex-col gap-3 overflow-y-auto bg-page p-4">
+            {savedAt !== null && (
+              <p role="status" className="t-caption m-0 text-muted">
+                {en.receipt.offline(watTime(savedAt))}
+              </p>
+            )}
+            <Card r={r} now={now} />
+            {(state === 'valid' || state === 'expiring') && (
+              <p className="t-caption m-0 text-center text-muted">{en.receipt.brightness}</p>
+            )}
+            <div className="grid grid-cols-2 gap-2">
+              <Button
+                variant="secondary"
+                full
+                icon="mail"
+                label={en.receipt.emailIt}
+                onClick={() => {
+                  setEmailOpen(true);
+                }}
+              />
+              <Button
+                variant="secondary"
+                full
+                icon="receipt"
+                label={en.receipt.allItems(items)}
+                onClick={() => {
+                  setItemsOpen(true);
+                }}
+              />
+            </div>
+            {(state === 'expired' || state === 'used') && help.store !== null && (
+              <Button
+                size="lg"
+                full
+                icon="support"
+                label={en.help.messageStore}
+                onClick={() => {
+                  openHelp('form');
+                }}
+              />
+            )}
+            {refund !== null ? (
+              <Link
+                to="/refunds/$refundId"
+                params={{ refundId: refund.id }}
+                className="t-body-strong flex min-h-[48px] items-center justify-center gap-2 text-link"
+              >
+                <Icon glyph="refund" size={20} />
+                {en.receipt.refundStatus(en.refund.chip[refund.status])}
+              </Link>
+            ) : refundWaiting.data === true ? (
+              <p className="t-caption m-0 text-center text-muted">{en.receipt.refundWaiting}</p>
+            ) : (
+              state !== 'refunded' && (
+                <Link
+                  to="/receipts/$receiptId/refund"
+                  params={{ receiptId: r.id }}
+                  className="t-body-strong flex min-h-[48px] items-center justify-center text-link"
+                >
+                  {en.receipt.requestRefund}
+                </Link>
+              )
+            )}
+          </main>
+          <EmailReceiptSheet
+            receiptId={r.id}
+            defaultEmail={shopper?.email ?? null}
+            open={emailOpen}
+            onOpenChange={setEmailOpen}
+            onDone={(result) => {
+              setEmailOpen(false);
+              setToast(
+                result.ok
+                  ? { ok: true, title: en.receipt.sent, body: en.receipt.sentTo(result.to) }
+                  : { ok: false, title: result.message },
+              );
             }}
           />
-          <Button
-            variant="secondary"
-            full
-            icon="receipt"
-            label={en.receipt.allItems(items)}
-            onClick={() => {
-              setItemsOpen(true);
+          <Sheet
+            open={itemsOpen}
+            onOpenChange={setItemsOpen}
+            glyph="receipt"
+            title={en.receipt.itemsTitle}
+            body={`${r.receiptNumber} · ${naira(r.totalKobo)}`}
+            primary={{
+              label: en.receipt.close,
+              onClick: () => {
+                setItemsOpen(false);
+              },
             }}
-          />
-        </div>
-        {refund !== null ? (
-          <Link
-            to="/refunds/$refundId"
-            params={{ refundId: refund.id }}
-            className="t-body-strong flex min-h-[48px] items-center justify-center gap-2 text-link"
           >
-            <Icon glyph="refund" size={20} />
-            {en.receipt.refundStatus(en.refund.chip[refund.status])}
-          </Link>
-        ) : refundWaiting.data === true ? (
-          <p className="t-caption m-0 text-center text-muted">{en.receipt.refundWaiting}</p>
-        ) : (
-          state !== 'refunded' && (
-            <Link
-              to="/receipts/$receiptId/refund"
-              params={{ receiptId: r.id }}
-              className="t-body-strong flex min-h-[48px] items-center justify-center text-link"
-            >
-              {en.receipt.requestRefund}
-            </Link>
-          )
-        )}
-      </main>
-      <EmailReceiptSheet
-        receiptId={r.id}
-        defaultEmail={shopper?.email ?? null}
-        open={emailOpen}
-        onOpenChange={setEmailOpen}
-        onDone={(result) => {
-          setEmailOpen(false);
-          setToast(
-            result.ok
-              ? { ok: true, title: en.receipt.sent, body: en.receipt.sentTo(result.to) }
-              : { ok: false, title: result.message },
-          );
-        }}
-      />
-      <Sheet
-        open={itemsOpen}
-        onOpenChange={setItemsOpen}
-        glyph="receipt"
-        title={en.receipt.itemsTitle}
-        body={`${r.receiptNumber} · ${naira(r.totalKobo)}`}
-        primary={{
-          label: en.receipt.close,
-          onClick: () => {
-            setItemsOpen(false);
-          },
-        }}
-      >
-        <ul className="m-0 flex max-h-[50vh] list-none flex-col overflow-y-auto p-0">
-          {r.items.map((i) => (
-            <li key={i.id} className="flex justify-between gap-3 border-b border-subtle py-2">
-              <span className="t-body">
-                {i.name} × {i.quantity}
-              </span>
-              <span className="t-money-sm">{naira(i.lineTotalKobo)}</span>
-            </li>
-          ))}
-        </ul>
-      </Sheet>
+            <ul className="m-0 flex max-h-[50vh] list-none flex-col overflow-y-auto p-0">
+              {r.items.map((i) => (
+                <li key={i.id} className="flex justify-between gap-3 border-b border-subtle py-2">
+                  <span className="t-body">
+                    {i.name} × {i.quantity}
+                  </span>
+                  <span className="t-money-sm">{naira(i.lineTotalKobo)}</span>
+                </li>
+              ))}
+            </ul>
+          </Sheet>
+        </>
+      )}
     </PayFrame>
   );
 }

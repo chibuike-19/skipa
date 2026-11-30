@@ -1,10 +1,10 @@
 // Skipa home · Support tab (SH-F10 10.5, D-12, SH-27): conversations with every store and Skipa's
-// common questions. Order problems start from the receipt's Need help (F3), so the store gets the
-// order details; the thread screens arrive with it.
+// common questions. Order problems start from the receipt's Need help, so the store gets the order
+// details; each conversation opens its thread (/support/:ticketId).
 import { unwrap } from '@skipa/api-client';
 import { Icon, SkeletonRows, SkipaHeader, StatusChip, type Status } from '@skipa/ui';
 import { useQuery } from '@tanstack/react-query';
-import { createFileRoute } from '@tanstack/react-router';
+import { createFileRoute, Link } from '@tanstack/react-router';
 
 import { useTabViewed } from '../../analytics.ts';
 import { api } from '../../api.ts';
@@ -34,21 +34,30 @@ function Conversations() {
   return (
     <ul className={`${CARD} m-0 flex list-none flex-col p-0`}>
       {rows.map((t) => (
-        <li
-          key={t.id}
-          className="flex items-start gap-3 border-b border-subtle px-[14px] py-3 last:border-b-0"
-        >
-          <StoreMark name={t.storeName ?? ''} logoUrl={null} size={36} />
-          <span className="flex min-w-0 flex-1 flex-col gap-[3px]">
-            <span className="flex justify-between gap-2">
-              <b className="t-body-strong">{t.storeName}</b>
-              <span className="t-caption text-muted">
-                {whenShort(t.lastMessageAt ?? t.createdAt)}
+        <li key={t.id} className="border-b border-subtle last:border-b-0">
+          <Link
+            to="/support/$ticketId"
+            params={{ ticketId: t.id }}
+            className="flex items-start gap-3 px-[14px] py-3 text-primary no-underline"
+          >
+            <StoreMark name={t.storeName ?? ''} logoUrl={null} size={36} />
+            <span className="flex min-w-0 flex-1 flex-col gap-[3px]">
+              <span className="flex justify-between gap-2">
+                <b className="t-body-strong">{t.storeName}</b>
+                <span className="t-caption text-muted">
+                  {whenShort(t.lastMessageAt ?? t.createdAt)}
+                </span>
               </span>
+              <span
+                className={`t-caption ${t.unreadForShopper === true ? 'font-semibold text-primary' : 'text-secondary'}`}
+              >
+                {`${t.category} · ${t.ticketNumber}`}
+                {t.unreadForShopper === true && ` · ${en.support.newReply}`}
+              </span>
+              <StatusChip status={CHIP[t.status]} label={en.support.status[t.status]} size="sm" />
             </span>
-            <span className="t-caption text-secondary">{`${t.category} · ${t.ticketNumber}`}</span>
-            <StatusChip status={CHIP[t.status]} label={en.support.status[t.status]} size="sm" />
-          </span>
+            <Icon glyph="chevron-right" size={20} className="self-center text-muted" />
+          </Link>
         </li>
       ))}
     </ul>

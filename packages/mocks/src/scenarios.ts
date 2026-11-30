@@ -138,8 +138,8 @@ export const SCENARIOS = {
   },
   'ticket-replied': {
     milestone: 'F3',
-    built: false,
-    about: 'Support ticket with a store reply (support handlers, F3)',
+    built: true,
+    about: 'The store replies to a new support ticket about 5 s after it opens',
   },
   'empty-states': {
     milestone: 'F1',

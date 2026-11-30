@@ -14,6 +14,7 @@ import {
   Breadcrumbs,
   Button,
   CartBar,
+  ChatBubble,
   Checkbox,
   ColourField,
   ConfirmDialog,
@@ -31,6 +32,7 @@ import {
   PayMethod,
   PayStatus,
   ProductRow,
+  QuestionChips,
   ReceiptCard,
   ProgressBar,
   RadioGroup,
@@ -1409,6 +1411,30 @@ function Rating() {
   );
 }
 
+function HelpChat() {
+  return (
+    <Section id="help" title="Help · ChatBubble · QuestionChips">
+      <div className="flex w-[328px] flex-col gap-3">
+        <ChatBubble from="them" who="Skipa help" bot>
+          Hi! I can answer common questions, or pass you to the store’s team.
+        </ChatBubble>
+        <ChatBubble from="me">My payment is taking long</ChatBubble>
+        <ChatBubble from="them" who="Skipa help" bot status="Order SKP-LK-04822 · Confirming">
+          Your payment of ₦31,300 is still being confirmed by Paystack. Please don’t pay again.
+        </ChatBubble>
+        <ChatBubble from="them" who="Bisi, Adunni Mart Lekki">
+          We can see your payment came through. Your receipt is ready.
+        </ChatBubble>
+        <QuestionChips
+          label="Tap a question or type your own."
+          questions={['How do I pay?', 'What can I scan here?', 'Is my data safe?']}
+          onAsk={noop}
+        />
+      </div>
+    </Section>
+  );
+}
+
 function Gallery() {
   return (
     <TooltipProvider>
@@ -1447,6 +1473,7 @@ function Gallery() {
             <BrandInputs />
             <Overlays />
             <Rating />
+            <HelpChat />
           </div>
           <Feedbacks />
           <States />
