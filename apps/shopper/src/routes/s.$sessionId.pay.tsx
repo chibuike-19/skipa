@@ -200,7 +200,19 @@ function PayScreen({ session }: { session: ShoppingSession }) {
 
   const methodWord = channel === null ? '' : en.pay.methodWord[channel];
   return (
-    <PayFrame brand={branch.brand} branchName={branch.branchName} onBack={back}>
+    <PayFrame
+      brand={branch.brand}
+      branchName={branch.branchName}
+      onBack={back}
+      help={{
+        screen: 'pay',
+        store: {
+          branchId: branch.branchId,
+          storeName: branch.storeName,
+          branchName: branch.branchName,
+        },
+      }}
+    >
       <main className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
         <div className="flex items-baseline justify-between border-b border-subtle pb-3">
           <span className="t-body text-secondary">

@@ -9,6 +9,7 @@ import { useState } from 'react';
 import { useTabViewed } from '../../analytics.ts';
 import { api } from '../../api.ts';
 import { savedCartSummary } from '../../features/cart/saved-cart.ts';
+import { HelpHost } from '../../features/help/HelpHost.tsx';
 import { CARD, StarsBadge, StoreMark } from '../../features/home/bits.tsx';
 import { HomeTour } from '../../features/tours/HomeTour.tsx';
 import { en } from '../../i18n/en.ts';
@@ -164,35 +165,42 @@ function Home() {
   const { shopper, status } = useSession();
   const { tour } = Route.useSearch();
   return (
-    <>
-      <SkipaHeader
-        copy={{ profile: en.header.profile }}
-        avatar={
-          shopper === null
-            ? undefined
-            : { id: shopper.avatar, onClick: () => void navigate({ to: '/profile' }) }
-        }
-      />
-      <main className="flex flex-col gap-4 p-4">
-        <div className="flex flex-col items-start gap-2">
-          <h1 className="t-h1 m-0">
-            {shopper === null
-              ? en.home.helloGuest
-              : en.home.hello(partOfDay(new Date()), firstName(shopper.name))}
-          </h1>
-          {shopper !== null && <StarsBadge count={shopper.starsTotal} />}
-        </div>
-        <QrCard />
-        <LastStore />
-        {shopper === null ? <GuestCards /> : <RecentReceipts />}
-      </main>
-      {status === 'ready' && (
-        <HomeTour
-          replay={tour === 'replay'}
-          onReplayStarted={() => void navigate({ to: '/', search: {}, replace: true })}
-        />
+    <HelpHost target={{ screen: 'home', store: null, order: null }}>
+      {(openHelp) => (
+        <>
+          <SkipaHeader
+            copy={{ profile: en.header.profile, help: en.header.help }}
+            onHelp={() => {
+              openHelp();
+            }}
+            avatar={
+              shopper === null
+                ? undefined
+                : { id: shopper.avatar, onClick: () => void navigate({ to: '/profile' }) }
+            }
+          />
+          <main className="flex flex-col gap-4 p-4">
+            <div className="flex flex-col items-start gap-2">
+              <h1 className="t-h1 m-0">
+                {shopper === null
+                  ? en.home.helloGuest
+                  : en.home.hello(partOfDay(new Date()), firstName(shopper.name))}
+              </h1>
+              {shopper !== null && <StarsBadge count={shopper.starsTotal} />}
+            </div>
+            <QrCard />
+            <LastStore />
+            {shopper === null ? <GuestCards /> : <RecentReceipts />}
+          </main>
+          {status === 'ready' && (
+            <HomeTour
+              replay={tour === 'replay'}
+              onReplayStarted={() => void navigate({ to: '/', search: {}, replace: true })}
+            />
+          )}
+        </>
       )}
-    </>
+    </HelpHost>
   );
 }
 

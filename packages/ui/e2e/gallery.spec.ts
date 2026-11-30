@@ -18,6 +18,7 @@ const SECTIONS = [
   'shopper',
   'pay',
   'rating',
+  'help',
   'brand',
 ];
 const OVERLAYS: [string, string][] = [

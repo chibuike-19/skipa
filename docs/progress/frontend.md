@@ -2,6 +2,38 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-12-01 (later)
+
+### Done — F3 part 3: Need help, store support, Support tab (PR to `main`). F3 complete.
+
+| Area              | What                                                                                                                                                                                         | PRD                 |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| Need help         | In the header of every store and pay screen and on Skipa home; opens in the store's brand, knowing the screen, branch and order. Store and Skipa questions as chips; typed questions matched | NT-01, HP-01–03     |
+| Answers           | `POST /v1/help/match`; payment questions answered from the order's real state ("still being confirmed… don't pay again") with the order chip; not sure → says so and offers the store's team | HP-04–06            |
+| Message the store | Form with the order, amount, time, device and this chat attached; guests may leave an **email** (AD-10, never a phone); replies "here and in the Support tab" (no SMS, AD-03); kept offline  | HP-07–09, AD-10     |
+| Shortcuts         | Confirming: Need help?, and after 2 min Message store support. Receipt expired/used: Message store support. Refund status: opens the refund's conversation                                   | SH-19, SH-23, SH-32 |
+| Support           | Support tab rows open `/support/:ticketId`: messages live by SSE (`ticket:<id>`, polling fallback), reply (kept offline), resolved → "How was the support?" or "Still not sorted? Reply"     | SH-27, HP-11, HP-14 |
+| Store tour        | Step 4, "Stuck? Ask for help", spotlights the header's Need help                                                                                                                             | SH-31               |
+| Analytics         | `help_opened`, `help_chat_question_asked`, `help_chat_resolved`                                                                                                                              | AN-01               |
+| `packages/ui`     | ChatBubble, QuestionChips, FullScreen (gallery section `help`); `data-help` on the headers' Need help                                                                                        | —                   |
+
+Mocks: FAQ matching (store and Skipa FAQs, payment state from the order), tickets with messages and
+ratings, guests see the tickets opened on their device, refund requests open their ticket;
+`ticket-replied` built. The overlay is loaded the first time it opens (no first-load cost).
+Tests: shopper 192, ui 589, mocks 33.
+
+### F3 acceptance
+
+- SH-17–24, SH-32, HP-01–09 built and tested on the mocks.
+- 8.5 AC (UI side): never shows success before Paid; a double tap on Pay sends one request with
+  one key — both tested in `pay.test.tsx`.
+
+### Next
+
+- F4 Exit mode (`apps/exit`): email sign-in, scanner (same pipeline, QR), results, checklist,
+  weigh keypad, no-connection controller, shift summary, tablet layout, tour.
+- Switch shopper areas from mocks to staging as the backend's endpoints land.
+
 ## 2026-12-01
 
 ### Done — F3 part 2: after paying (PR to `main`)

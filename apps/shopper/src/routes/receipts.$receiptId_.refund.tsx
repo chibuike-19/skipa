@@ -46,6 +46,14 @@ function RefundRequest() {
   const action = useRef<IdempotentAction<Schema<'Refund'>> | null>(null);
 
   const r = receipt.data?.receipt;
+  // The order says which branch, so Need help can reach that store's team (online only).
+  const order = useQuery({
+    queryKey: ['order', r?.orderId],
+    queryFn: () =>
+      unwrap(api.GET('/v1/orders/{orderId}', { params: { path: { orderId: r?.orderId ?? '' } } })),
+    enabled: r !== undefined,
+    staleTime: 60_000,
+  });
   const back = () => void navigate({ to: '/receipts/$receiptId', params: { receiptId } });
   if (r === undefined)
     return (
@@ -103,7 +111,27 @@ function RefundRequest() {
 
   const items = r.itemCount ?? r.items.reduce((n, i) => n + i.quantity, 0);
   return (
-    <PayFrame brand={r.store} branchName={r.branchName} onBack={back}>
+    <PayFrame
+      brand={r.store}
+      branchName={r.branchName}
+      onBack={back}
+      help={{
+        screen: 'refund',
+        store:
+          order.data === undefined
+            ? null
+            : {
+                branchId: order.data.branchId,
+                storeName: r.store.displayName,
+                branchName: r.branchName,
+              },
+        order: {
+          id: r.orderId,
+          number: order.data?.orderNumber ?? r.receiptNumber,
+          totalKobo: r.totalKobo,
+        },
+      }}
+    >
       <main className="flex flex-1 flex-col gap-[14px] overflow-y-auto bg-page p-4">
         <h1 className="t-h1 m-0">{en.refund.title}</h1>
         <div className="flex items-baseline justify-between rounded-md border border-subtle bg-surface px-[14px] py-3">

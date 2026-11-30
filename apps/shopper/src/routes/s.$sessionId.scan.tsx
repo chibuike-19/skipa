@@ -312,7 +312,19 @@ function ScanScreen({ session }: { session: ShoppingSession }) {
   else body = <ScanView visit={visit} catalogue={visit.catalogue} />;
 
   return (
-    <StoreFrame brand={branch.brand} branchName={branch.branchName} footer={false}>
+    <StoreFrame
+      brand={branch.brand}
+      branchName={branch.branchName}
+      footer={false}
+      help={{
+        screen: 'scan',
+        store: {
+          branchId: branch.branchId,
+          storeName: branch.storeName,
+          branchName: branch.branchName,
+        },
+      }}
+    >
       {body}
     </StoreFrame>
   );

@@ -147,3 +147,10 @@ export {
   type ReceiptState,
 } from './ReceiptCard.tsx';
 export { StarRating, type StarRatingProps } from './StarRating.tsx';
+export {
+  ChatBubble,
+  QuestionChips,
+  type ChatBubbleProps,
+  type QuestionChipsProps,
+} from './Help.tsx';
+export { FullScreen, type FullScreenProps } from './FullScreen.tsx';

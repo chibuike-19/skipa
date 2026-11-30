@@ -8,6 +8,8 @@ import { BrandScope } from './BrandScope.tsx';
 import { Button } from './Button.tsx';
 import { CartBar } from './CartBar.tsx';
 import { ExitQr } from './ExitQr.tsx';
+import { FullScreen } from './FullScreen.tsx';
+import { ChatBubble, QuestionChips } from './Help.tsx';
 import { PayMethod } from './PayMethod.tsx';
 import { PayStatus } from './PayStatus.tsx';
 import { Stepper } from './Control.tsx';
@@ -434,5 +436,47 @@ describe('StarRating (SH-24)', () => {
     expect(screen.getAllByRole('radio')).toHaveLength(5);
     await userEvent.click(screen.getByRole('radio', { name: '4 of 5, Good' }));
     expect(onChange).toHaveBeenCalledWith(4);
+  });
+});
+
+describe('Help chat', () => {
+  it('names who answered, and chips ask their question', async () => {
+    const onAsk = vi.fn();
+    render(
+      <>
+        <ChatBubble from="them" who="Skipa help" bot status="Order SKP-LK-04822 · Confirming">
+          Please don’t pay again.
+        </ChatBubble>
+        <QuestionChips label="Other questions" questions={['How do I pay?']} onAsk={onAsk} />
+      </>,
+    );
+    expect(screen.getByText('Skipa help')).toBeTruthy();
+    // The mark beside "Skipa help" is decorative: no unnamed image (axe svg-img-alt).
+    expect(document.querySelector('svg[role="img"][aria-label=""]')).toBeNull();
+    expect(screen.getByText('Order SKP-LK-04822 · Confirming')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'How do I pay?' }));
+    expect(onAsk).toHaveBeenCalledWith('How do I pay?');
+  });
+});
+
+describe('FullScreen', () => {
+  it('is a named dialog that closes on Escape and from Close', async () => {
+    const onOpenChange = vi.fn();
+    render(
+      <FullScreen
+        open
+        onOpenChange={onOpenChange}
+        title="Help"
+        subtitle="Adunni Mart · on Cart"
+        closeLabel="Close help"
+      >
+        <p>Body</p>
+      </FullScreen>,
+    );
+    expect(screen.getByRole('dialog', { name: 'Help' })).toBeTruthy();
+    await userEvent.keyboard('{Escape}');
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    await userEvent.click(screen.getByRole('button', { name: 'Close help' }));
+    expect(onOpenChange).toHaveBeenCalledTimes(2);
   });
 });

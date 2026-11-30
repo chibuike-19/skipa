@@ -32,6 +32,7 @@ const NOT_CLASSES = new Set([
   'date-range',
   // Tour targets and ProductRow / CartBar states.
   'data-cart-pay',
+  'data-help',
   'data-cart-total',
   'data-scanner-frame',
   'price-changed',

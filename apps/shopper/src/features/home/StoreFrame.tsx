@@ -5,12 +5,14 @@ import type { ReactNode } from 'react';
 
 import { en } from '../../i18n/en.ts';
 import { brandColours, type BrandTokens } from '../../lib/brand.ts';
+import { HelpHost, type HelpTarget } from '../help/HelpHost.tsx';
 
 export function StoreFrame({
   brand,
   branchName,
   onBack,
   onSwitchStore,
+  help,
   children,
   footer = true,
 }: {
@@ -18,25 +20,44 @@ export function StoreFrame({
   branchName?: string;
   onBack?: () => void;
   onSwitchStore?: () => void;
+  /** Need help in the header (SH-F08), with what it should know about this screen. */
+  help?: HelpTarget;
   children: ReactNode;
   footer?: boolean;
 }) {
   return (
     <BrandScope brand={brandColours(brand)} className="flex flex-1 flex-col bg-page">
-      <StoreHeader
-        storeName={brand.displayName}
-        logoUrl={brand.logoWideUrl ?? null}
-        {...(branchName === undefined ? {} : { branch: branchName })}
-        {...(onBack === undefined ? {} : { onBack })}
-        {...(onSwitchStore === undefined ? {} : { onSwitchStore })}
-        copy={{ back: en.header.back, switchStore: en.header.switchStore }}
-      />
-      {children}
-      {footer && (
-        <footer className="t-caption flex items-center justify-center gap-[6px] py-3 text-muted">
-          {en.storePage.poweredBy} <Wordmark height={14} />
-        </footer>
-      )}
+      <HelpHost target={help}>
+        {(openHelp) => (
+          <>
+            <StoreHeader
+              storeName={brand.displayName}
+              logoUrl={brand.logoWideUrl ?? null}
+              {...(branchName === undefined ? {} : { branch: branchName })}
+              {...(onBack === undefined ? {} : { onBack })}
+              {...(onSwitchStore === undefined ? {} : { onSwitchStore })}
+              {...(help === undefined
+                ? {}
+                : {
+                    onHelp: () => {
+                      openHelp();
+                    },
+                  })}
+              copy={{
+                back: en.header.back,
+                switchStore: en.header.switchStore,
+                help: en.header.help,
+              }}
+            />
+            {children}
+            {footer && (
+              <footer className="t-caption flex items-center justify-center gap-[6px] py-3 text-muted">
+                {en.storePage.poweredBy} <Wordmark height={14} />
+              </footer>
+            )}
+          </>
+        )}
+      </HelpHost>
     </BrandScope>
   );
 }

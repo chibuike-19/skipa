@@ -1,6 +1,5 @@
-// First store visit tour (SH-F11 store-1…, D-22, SH-31): on the scanner, in the store's brand,
-// once per phone: what to scan, the running total, Pay. The canvas's fourth step points at Need
-// help, which arrives with the help overlay (F3); it is added there.
+// First store visit tour (SH-F11 store-1…4, D-22, SH-31): on the scanner, in the store's brand,
+// once per phone: what to scan, the running total, Pay, and Need help in the header.
 import { Tour } from '@skipa/ui';
 import { useEffect } from 'react';
 
@@ -12,6 +11,7 @@ const TARGETS = [
   '[data-scanner-frame]',
   '[data-cart-total]',
   '[data-cart-pay]',
+  '[data-help]',
 ] as const;
 const TOTAL = TARGETS.length - 1;
 

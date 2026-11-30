@@ -193,9 +193,22 @@ function RefundStatusScreen() {
         </ol>
         <p className="t-caption m-0 text-muted">{en.refund.howPaid}</p>
       </main>
-      <div className="bg-page p-4">
+      <div className="flex flex-col gap-2 bg-page p-4">
+        {typeof r.ticketId === 'string' && r.status !== 'paid' && (
+          <Button
+            variant={r.status === 'declined' ? 'primary' : 'secondary'}
+            size="lg"
+            full
+            icon="support"
+            label={en.help.messageStore}
+            onClick={() => {
+              if (typeof r.ticketId === 'string')
+                void navigate({ to: '/support/$ticketId', params: { ticketId: r.ticketId } });
+            }}
+          />
+        )}
         <Button
-          variant="secondary"
+          variant={r.status === 'declined' ? 'tertiary' : 'secondary'}
           size="lg"
           full
           label={receipt === null ? en.common.goHome : en.refund.backToReceipt}

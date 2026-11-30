@@ -95,6 +95,10 @@ interface State {
   ratings: Map<string, { score: number; comment?: string }>;
   /** Receipts emailed (SH-21): receipt ID → address. */
   emailed: Map<string, string>;
+  /** Support tickets opened in this tab, their messages, and replays by client ID. */
+  tickets: Map<string, MockTicket>;
+  messages: Map<string, MockMessage[]>;
+  clientIds: Map<string, string>;
   /** Check-ins in this tab: session → branch, so orders are placed where the shopper is. */
   sessions: Map<string, string>;
   /** Not-found and not-included scans the phones reported (by clientEventId: replays are harmless). */
@@ -102,6 +106,9 @@ interface State {
   listeners: Set<Listener>;
   timers: Set<ReturnType<typeof setTimeout>>;
 }
+
+/** Ticket numbers handed out in this tab (T-LK-1043, …). */
+let ticketSeq = 1042;
 
 const state: State = {
   orders: new Map(),
@@ -117,6 +124,9 @@ const state: State = {
   refundRequests: new Map(),
   ratings: new Map(),
   emailed: new Map(),
+  tickets: new Map(),
+  messages: new Map(),
+  clientIds: new Map(),
   listeners: new Set(),
   timers: new Set(),
 };
@@ -139,6 +149,10 @@ export function resetState(): void {
   state.refundRequests.clear();
   state.ratings.clear();
   state.emailed.clear();
+  state.tickets.clear();
+  state.messages.clear();
+  state.clientIds.clear();
+  ticketSeq = 1042;
   resetIdempotency();
 }
 resetState();
@@ -213,6 +227,128 @@ export const auth = {
   signOut: (surface: Surface) => state.signedIn.delete(surface),
   isSignedIn: (surface: Surface) => state.signedIn.has(surface),
 };
+
+// ---------- support (HP-01–14) ----------
+
+export interface MockTicket {
+  id: string;
+  ticketNumber: string;
+  status: 'new' | 'in_progress' | 'waiting_for_shopper' | 'resolved';
+  category: string;
+  branchId: string;
+  storeName: string;
+  orderId: string | null;
+  lastMessageAt: string;
+  unreadForShopper: boolean;
+  createdAt: string;
+  resolvedAt: string | null;
+  rating: number | null;
+}
+
+export interface MockMessage {
+  id: string;
+  authorType: 'shopper' | 'store' | 'skipa' | 'bot' | 'system';
+  authorName?: string;
+  body: string;
+  createdAt: string;
+}
+
+export function createTicket(input: {
+  branchId: string;
+  storeName: string;
+  code: string;
+  orderId: string | null;
+  category: string;
+  message: string;
+  clientRequestId: string;
+}): MockTicket {
+  const replay = state.clientIds.get(input.clientRequestId);
+  const existing = replay === undefined ? undefined : state.tickets.get(replay);
+  if (existing !== undefined) return existing;
+  ticketSeq += 1;
+  const now = new Date().toISOString();
+  const ticket: MockTicket = {
+    id: crypto.randomUUID(),
+    ticketNumber: `T-${input.code}-${String(ticketSeq)}`,
+    status: 'new',
+    category: input.category,
+    branchId: input.branchId,
+    storeName: input.storeName,
+    orderId: input.orderId,
+    lastMessageAt: now,
+    unreadForShopper: false,
+    createdAt: now,
+    resolvedAt: null,
+    rating: null,
+  };
+  state.tickets.set(ticket.id, ticket);
+  state.clientIds.set(input.clientRequestId, ticket.id);
+  state.messages.set(ticket.id, [
+    { id: crypto.randomUUID(), authorType: 'shopper', body: input.message, createdAt: now },
+  ]);
+  return ticket;
+}
+
+export const ticketsOpened = (): MockTicket[] => [...state.tickets.values()];
+export const getTicket = (id: string): MockTicket | undefined => state.tickets.get(id);
+export const ticketMessages = (id: string): MockMessage[] | undefined => state.messages.get(id);
+
+export function addMessage(
+  ticketId: string,
+  message: Omit<MockMessage, 'id' | 'createdAt'>,
+  clientMessageId?: string,
+): MockMessage | undefined {
+  const list = state.messages.get(ticketId) ?? [];
+  if (clientMessageId !== undefined) {
+    const replay = state.clientIds.get(clientMessageId);
+    const prior = list.find((m) => m.id === replay);
+    if (prior !== undefined) return prior;
+  }
+  const m: MockMessage = {
+    ...message,
+    id: crypto.randomUUID(),
+    createdAt: new Date().toISOString(),
+  };
+  state.messages.set(ticketId, [...list, m]);
+  if (clientMessageId !== undefined) state.clientIds.set(clientMessageId, m.id);
+  const t = state.tickets.get(ticketId);
+  if (t !== undefined) {
+    t.lastMessageAt = m.createdAt;
+    if (message.authorType === 'store') {
+      t.unreadForShopper = true;
+      t.status = 'waiting_for_shopper';
+    } else if (t.status === 'resolved' || t.status === 'waiting_for_shopper')
+      t.status = 'in_progress';
+  }
+  publish(`ticket:${ticketId}`, 'ticket.message', { ticketId, messageId: m.id });
+  return m;
+}
+
+/** The store's reply (`ticket-replied`, or a test): Bisi answers, optionally closing the ticket. */
+export function storeReplies(ticketId: string, body: string, resolve = false): void {
+  addMessage(ticketId, { authorType: 'store', authorName: 'Bisi K.', body });
+  const t = state.tickets.get(ticketId);
+  if (t !== undefined && resolve) {
+    t.status = 'resolved';
+    t.resolvedAt = new Date().toISOString();
+    publish(`ticket:${ticketId}`, 'ticket.updated', { ticketId, status: 'resolved' });
+  }
+}
+
+export function later(ms: number, run: () => void): void {
+  const timer = setTimeout(() => {
+    state.timers.delete(timer);
+    run();
+  }, ms);
+  state.timers.add(timer);
+}
+
+export function rateTicket(id: string, score: number): boolean {
+  const t = state.tickets.get(id);
+  if (t === undefined) return false;
+  t.rating = score;
+  return true;
+}
 
 // ---------- shopping sessions ----------
 
@@ -429,8 +565,21 @@ export function requestRefund(
     paymentMethod: null,
     paidAt: null,
     recordedByName: null,
-    ticketId: crypto.randomUUID(),
+    ticketId: null,
   };
+  // Every refund request opens a conversation with the store (SH-32), listed in Support.
+  const order = state.orders.get(receipt.orderId);
+  const seed = branchById(order?.branchId ?? '');
+  if (seed !== undefined)
+    refund.ticketId = createTicket({
+      branchId: seed.branch.branchId,
+      storeName: `${seed.branch.storeName} ${seed.branch.branchName}`,
+      code: seed.code,
+      orderId: receipt.orderId,
+      category: 'refund',
+      message: input.note ?? `Refund requested: ${input.reason.replace(/_/g, ' ')}`,
+      clientRequestId: input.clientRequestId,
+    }).id;
   state.refunds.set(refund.id, refund);
   state.refundRequests.set(input.clientRequestId, refund.id);
   receipt.refund = refund;

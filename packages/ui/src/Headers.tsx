@@ -63,7 +63,12 @@ export function SkipaHeader({
         )}
       </div>
       {onHelp !== undefined && (
-        <button type="button" onClick={onHelp} className={cx(helpButton, 'text-skipa-primary')}>
+        <button
+          type="button"
+          data-help
+          onClick={onHelp}
+          className={cx(helpButton, 'text-skipa-primary')}
+        >
           <Icon glyph="help" size={20} />
           {copy.help ?? 'Need help?'}
         </button>
@@ -183,7 +188,7 @@ export function StoreHeader({
         )}
       </div>
       {onHelp !== undefined && (
-        <button type="button" onClick={onHelp} className={cx(helpButton, 'text-current')}>
+        <button type="button" data-help onClick={onHelp} className={cx(helpButton, 'text-current')}>
           <Icon glyph="help" size={20} />
           {copy.help ?? 'Need help?'}
         </button>

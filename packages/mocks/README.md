@@ -42,8 +42,10 @@ contract** (`pnpm mocks:validate`, run in CI's `contract` job and by `pnpm test`
 `exit-large-basket`, `exit-random`, `exit-invalid-used|expired|unpaid|other-branch`,
 `exit-no-connection`, `refund-requested|awaiting-head-office|approved|declined|paid`.
 
+`ticket-replied`: the store answers a new support ticket about 5 s after it opens.
+
 **Listed, not built yet** (selecting them changes nothing): `exit-mismatch` (needs `recordWeight`,
-F4), `ticket-replied` (F3).
+F4).
 
 The catalogue is the pack fixture's three products plus a basket's worth from the canvas cart, one
 in each status (`seed.ts`). The fixture's three barcodes have invalid GS1 check digits; the app

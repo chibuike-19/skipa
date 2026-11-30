@@ -6,13 +6,15 @@ import { apiError, json, mock, type MockDefinition } from '../http.ts';
 import { getScenario } from '../scenarios.ts';
 import {
   BRANCHES,
+  fixtures,
   ORG,
   SHOPPER_RECEIPTS,
   SHOPPER_TICKETS,
   SKIPA_FAQS,
   type SeedBranch,
 } from '../seed.ts';
-import { auth, issuedReceipts } from '../state.ts';
+import { auth, issuedReceipts, ticketsOpened } from '../state.ts';
+import { storeFaqs } from './support.ts';
 
 const empty = (): boolean => getScenario() === 'empty-states';
 
@@ -132,16 +134,31 @@ export const homeMocks: MockDefinition[] = [
   mock(
     'listMyTickets',
     () => {
-      if (empty() || !auth.isSignedIn('shopper')) return json({ data: [], nextCursor: null });
-      return json({ data: [...SHOPPER_TICKETS], nextCursor: null });
+      if (empty()) return json({ data: [], nextCursor: null });
+      // Tickets opened on this device (guests too), newest first; the seeded ones when signed in.
+      const opened = ticketsOpened().sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      const seeded = auth.isSignedIn('shopper') ? [...SHOPPER_TICKETS] : [];
+      return json({ data: [...opened, ...seeded], nextCursor: null });
     },
     [{}],
   ),
 
-  mock('listSuggestedFaqs', () => json(SKIPA_FAQS.map((f) => ({ ...f }))), [
-    {},
-    { query: { screen: 'support' } },
-  ]),
+  mock(
+    'listSuggestedFaqs',
+    ({ url }) => {
+      // With a branch: that store's questions first (HP-02), then Skipa's.
+      const branchId = url.searchParams.get('branchId');
+      return json([
+        ...(branchId === null ? [] : storeFaqs(branchId)),
+        ...SKIPA_FAQS.map((f) => ({ ...f })),
+      ]);
+    },
+    [
+      {},
+      { query: { screen: 'support' } },
+      { query: { screen: 'scan', branchId: fixtures.checkIn.branch.branchId } },
+    ],
+  ),
 ];
 
 function storeOrg(storeName: string): string | undefined {
