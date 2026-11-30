@@ -2,6 +2,34 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-11-30 (later)
+
+### Done — F2 part 2: timeout, saved cart, first store visit tour (PR to `main`)
+
+| Area                   | What                                                                                                                                                                                        | PRD              |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
+| Session timed out      | After `sessionTimeoutMinutes` (60 when the session doesn't say) without a cart change, or on `CART-001`: "Welcome back… Your N items are still saved", Continue / Start a new cart (01.7)   | SH-03, Q07       |
+| Saved cart             | Kept in IndexedDB 24 h per branch. A new check-in at that branch (QR, home, resume) carries it over; prices are re-checked by the cart sync. Start a new cart deletes it and ends the visit | SH-03, IR-13     |
+| Skipa home             | The "Continue at …" card says "N items saved · 2 hours ago" and resumes the cart (`/q/:qrCode?from=resume` → cart). Read from localStorage, so home doesn't load Dexie                      | SH-25, D-10      |
+| First store visit tour | On the scanner, once per phone, in the store's brand: what to scan, the running total, Pay. `PUT /v1/tours/store_first_visit` and tour events                                               | SH-31, D-22      |
+| Scan timing in CI      | Playwright (`apps/shopper/e2e`): fake camera showing a drawn EAN-13, built-in detector removed (zxing, the iPhone path), CPU 4×. Locally 176–230 ms per item; the test fails above 1 s      | SH-10, brief §12 |
+
+Budgets: entry JS 77.9 KB gz, first-load upper bound 290.1 KB gz. Tests: shopper 166 + 1 e2e.
+
+### Decision made (default, tell me if you want it otherwise)
+
+- **Tour step 4 (Need help) waits for F3.** The canvas's store tour ends on the Need help button,
+  which comes with the help overlay in F3. Spotlighting a button that isn't there would be wrong,
+  so the tour has 3 steps now ("Start shopping" on step 3) and step 4 is added with Need help.
+- **Rescanning the entrance QR also restores the cart**, not only "Continue": within 24 h at the
+  same branch, the shopper's items come back however they re-enter. F3 clears the saved cart once
+  the order is paid.
+
+### Next
+
+- F3: pay, receipt with exit QR, refunds, help (Need help completes the store tour), Support tab.
+- Device lab: scan → cart on the reference Android Go phone and an iPhone (brief §12).
+
 ## 2026-11-30
 
 ### Done — F2 part 1: scanner, catalogue on the phone, cart (PR to `main`, awaiting review)
@@ -42,13 +70,6 @@ its own chunk, after first paint; zxing JS 14.5 KB. The ~950 KB reader WebAssemb
 precached (Android phones with a built-in detector never need it): it loads at check-in and the
 service worker keeps it, so iPhones can scan offline. Tests: shopper 159, ui 536, mocks 33,
 analytics 31, api-client 14.
-
-### Next — F2 part 2
-
-- Session timed out (01.7, SH-03): "Welcome back… Continue with N items / Start a new cart", saved
-  cart kept 24 h per branch and re-priced on resume; "Continue your cart" on Skipa home.
-- First-store-visit tour (SH-F11 store-1…4) on the scanner, total, Pay and Need help.
-- Playwright timing for scan → cart with CPU throttling in CI (the fake-camera rig used above).
 
 ### Notes for the backend agent
 

@@ -1,61 +1,29 @@
 // Scan and cart (SH-F03, SH-09–16) on the mocks. The test browser has no camera, so the scanner
 // shows "We can't find a camera" and items are typed, through the same lookup as camera reads.
-import { CATALOGUE_PRODUCTS, reportedUnknownBarcodes } from '@skipa/mocks';
+import { reportedUnknownBarcodes } from '@skipa/mocks';
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { forgetCarts, SYNC_DEBOUNCE_MS } from '../features/cart/cart-store.ts';
 import { flushUnknownBarcodes } from '../features/scan/unknown-outbox.ts';
 import { recordVisit } from '../lib/visits.ts';
-import { renderAt, sent, sentEvents, setupMockApi } from '../test/harness.tsx';
-import type { Scenario } from '@skipa/mocks';
+import {
+  openScanner,
+  product,
+  renderAt,
+  scanAndWait,
+  sent,
+  sentEvents,
+  setOnline,
+  setupMockApi,
+  type,
+} from '../test/harness.tsx';
 
 setupMockApi();
-
-const product = (name: string) => {
-  const p = CATALOGUE_PRODUCTS.find((x) => x.name === name);
-  if (p === undefined) throw new Error(name);
-  return p;
-};
-
-function setOnline(online: boolean): void {
-  Object.defineProperty(navigator, 'onLine', { value: online, configurable: true });
-  window.dispatchEvent(new Event(online ? 'online' : 'offline'));
-}
 
 afterEach(() => {
   setOnline(true);
 });
-
-/** Returning guest at Adunni Mart Lekki → Start scanning → camera explained → no camera here. */
-async function openScanner(scenario: Scenario = 'default') {
-  recordVisit({
-    branchId: '0193a1f2-0000-7000-8000-0000000000a1',
-    organisationId: '0193a1f2-0000-7000-8000-00000000000a',
-    storeName: 'Adunni Mart',
-    branchName: 'Lekki Phase 1',
-    logoUrl: null,
-    at: '2026-11-20T10:00:00Z',
-  });
-  const app = renderAt('/q/QR-ADU-LKI-01', scenario);
-  fireEvent.click(await screen.findByRole('button', { name: 'Start scanning' }));
-  fireEvent.click(await screen.findByRole('button', { name: 'Allow camera' }));
-  await screen.findByRole('heading', { name: 'We can’t find a camera' });
-  return app;
-}
-
-async function type(barcode: string) {
-  const buttons = screen.queryAllByRole('button', { name: /Type the barcode/ });
-  if (buttons[0] !== undefined) fireEvent.click(buttons[0]);
-  const field = await screen.findByLabelText(/Barcode number/);
-  fireEvent.change(field, { target: { value: barcode } });
-  fireEvent.click(screen.getByRole('button', { name: 'Add item' }));
-}
-
-async function scanAndWait(name: string) {
-  await type(product(name).barcode);
-  await screen.findByText(`Added: ${name}`);
-}
 
 const cartBar = () => screen.getByRole('contentinfo');
 

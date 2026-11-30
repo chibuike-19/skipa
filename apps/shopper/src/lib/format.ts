@@ -87,3 +87,15 @@ const whole = new Intl.NumberFormat('en-NG', { maximumFractionDigits: 0 });
 
 /** "1.2" under 10 km, "18" from there on. */
 export const kmText = (km: number): string => (km < 10 ? oneDecimal : whole).format(km);
+
+const relative = new Intl.RelativeTimeFormat('en-NG', { numeric: 'auto' });
+
+/** "just now", "5 minutes ago", "2 hours ago"; after a day, "yesterday, 14:36" style. */
+export function timeAgo(iso: string, now: Date = new Date()): string {
+  const minutes = Math.floor((now.getTime() - Date.parse(iso)) / 60_000);
+  if (minutes < 1) return 'just now';
+  if (minutes < 60) return relative.format(-minutes, 'minute');
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return relative.format(-hours, 'hour');
+  return whenInSentence(iso, now);
+}

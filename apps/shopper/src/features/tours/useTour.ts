@@ -38,12 +38,13 @@ export function useTour(tour: TourKey, total: number) {
   const [state, setState] = useState<{ step: number; replay: boolean } | null>(null);
 
   const start = useCallback(
-    (replay: boolean) => {
-      // A replay skips the welcome card and goes straight to the first step.
-      const step = replay ? 1 : 0;
+    (replay: boolean, welcome = true) => {
+      // A replay skips the welcome card and goes straight to the first step; so do tours that
+      // have no welcome card (the first store visit, SH-F11 store-1…).
+      const step = replay || !welcome ? 1 : 0;
       setState({ step, replay });
       track('tour_started', { tour, step_reached: step, replay });
-      if (!replay) save(tour, 'seen', 0, false);
+      if (!replay) save(tour, 'seen', step, false);
     },
     [tour],
   );

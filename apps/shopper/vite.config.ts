@@ -14,7 +14,12 @@ export default defineConfig(({ command, mode }) => {
   const mocks = command === 'serve' && env.VITE_USE_MOCKS === 'true';
   return {
     plugins: [
-      tanstackRouter({ target: 'react', autoCodeSplitting: true }),
+      tanstackRouter({
+        target: 'react',
+        autoCodeSplitting: true,
+        // Screen tests sit next to their routes.
+        routeFileIgnorePattern: '\\.test\\.tsx?$',
+      }),
       react(),
       tailwindcss(),
       preloadInter(),

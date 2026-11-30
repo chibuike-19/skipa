@@ -2,7 +2,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { renderAt, sent, sentEvents, setupMockApi } from '../../test/harness.tsx';
+import { openScanner, renderAt, sent, sentEvents, setupMockApi } from '../../test/harness.tsx';
 
 setupMockApi();
 
@@ -99,5 +99,35 @@ describe('Skipa home tour', () => {
         properties: { tour: 'skipa_home', step_reached: 1, replay: true },
       }),
     );
+  });
+});
+
+describe('first store visit tour (SH-F11 store-…)', () => {
+  it('shows once on the scanner: what to scan, the total, Pay', async () => {
+    localStorage.removeItem('skipa.tour.store_first_visit');
+    await openScanner();
+    const first = await screen.findByRole('dialog', { name: 'Scan as you shop' });
+    expect(within(first).getByText('1 of 3')).toBeTruthy();
+    expect(within(first).getByText(/anything Adunni Mart sells on Skipa/)).toBeTruthy();
+    fireEvent.click(within(first).getByRole('button', { name: 'Next' }));
+    await screen.findByRole('dialog', { name: 'Your total, as you go' });
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    const last = await screen.findByRole('dialog', { name: 'Pay on your phone' });
+    fireEvent.click(within(last).getByRole('button', { name: 'Start shopping' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    const reports = sent
+      .filter((r) => r.url.endsWith('/v1/tours/store_first_visit'))
+      .map((r) => JSON.parse(r.body) as Record<string, unknown>);
+    expect(reports).toContainEqual({ status: 'completed', stepReached: 3 });
+    const events = await sentEvents();
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        name: 'tour_started',
+        properties: { tour: 'store_first_visit', step_reached: 1, replay: false },
+      }),
+    );
+    expect(localStorage.getItem('skipa.tour.store_first_visit')).toBe('completed');
   });
 });

@@ -49,7 +49,8 @@ jobs:
 
   ui:
     # Frontend (brief §7 F0, §8.2, §13): CSS colour lint, then the component gallery screenshotted in
-    # the three brand modes (Skipa, Adunni Mart, Harbour Grocers) with axe on every page and overlay.
+    # the three brand modes (Skipa, Adunni Mart, Harbour Grocers) with axe on every page and overlay,
+    # then the shopper's scan → cart timing (brief §12, SH-10) on the dev server with mocks.
     # Runs in the Playwright image on x64 so screenshots render the same way every run. Missing
     # baselines are written and uploaded as the `ui-screenshots` artifact, and the job fails until
     # they are reviewed and committed to packages/ui/e2e/__screenshots__.
@@ -71,6 +72,9 @@ jobs:
       - name: Gallery screenshots (three brand modes) and axe
         working-directory: packages/ui
         run: pnpm exec playwright test -c e2e/playwright.config.ts --update-snapshots=missing
+      - name: Shopper scan → cart under 1 s (fake camera, zxing reader, 4× CPU)
+        working-directory: apps/shopper
+        run: pnpm test:e2e
       - name: Screenshot baselines are committed
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
@@ -92,6 +96,8 @@ jobs:
           path: |
             packages/ui/dist/playwright-report
             packages/ui/dist/test-results
+            apps/shopper/dist/playwright-report
+            apps/shopper/dist/test-results
 
   apps:
     # Frontend (brief §7 F0, §12): production builds of the four web apps, bundle budgets

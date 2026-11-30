@@ -10,7 +10,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { track } from '../analytics.ts';
 import { CartFooter } from '../features/cart/CartFooter.tsx';
 import { totals } from '../features/cart/cart-model.ts';
-import { cart } from '../features/cart/cart-store.ts';
+import { cart, savedItems } from '../features/cart/cart-store.ts';
+import { TimedOut } from '../features/cart/TimedOut.tsx';
 import { useVisit, type Visit } from '../features/cart/useVisit.ts';
 import { useStoreSession } from '../features/entry/useStoreSession.tsx';
 import { StoreFrame } from '../features/home/StoreFrame.tsx';
@@ -19,6 +20,7 @@ import { ScanSheets, type OpenSheet } from '../features/scan/ScanSheets.tsx';
 import type { StoredProduct, UnknownBarcodeItem } from '../features/scan/shop-db.ts';
 import { queueUnknownBarcode } from '../features/scan/unknown-outbox.ts';
 import { useScanner } from '../features/scan/useScanner.ts';
+import { StoreTour } from '../features/tours/StoreTour.tsx';
 import { en } from '../i18n/en.ts';
 import { isValidBarcode, type BarcodeFormat } from '../lib/barcode.ts';
 import { naira } from '../lib/format.ts';
@@ -73,6 +75,7 @@ function ScanView({ visit, catalogue }: { visit: Visit; catalogue: Catalogue | u
   const sessionId = session.sessionId;
   const [sheet, setSheet] = useState<OpenSheet | null>(null);
   const [added, setAdded] = useState<Added | null>(null);
+  const [touring, setTouring] = useState(false);
   const reported = useRef(new Set<string>());
 
   useEffect(() => {
@@ -169,7 +172,7 @@ function ScanView({ visit, catalogue }: { visit: Visit; catalogue: Catalogue | u
 
   const { video, camera, torch, reading, resetGate } = useScanner({
     enabled: catalogue !== undefined,
-    paused: sheet !== null,
+    paused: sheet !== null || touring,
     onCode: (code, format, readAt) => {
       handle(code, format, readAt, false);
     },
@@ -249,6 +252,11 @@ function ScanView({ visit, catalogue }: { visit: Visit; catalogue: Catalogue | u
         secondary={{ glyph: 'cart', label: en.cart.open, onClick: toCart }}
         onSummary={toCart}
       />
+      <StoreTour
+        ready={catalogue !== undefined && camera !== 'starting'}
+        storeName={session.branch.storeName}
+        onOpenChange={setTouring}
+      />
       <ScanSheets
         sheet={sheet}
         storeName={session.branch.storeName}
@@ -263,27 +271,18 @@ function ScanView({ visit, catalogue }: { visit: Visit; catalogue: Catalogue | u
 }
 
 function ScanScreen({ session }: { session: ShoppingSession }) {
-  const navigate = useNavigate();
   const visit = useVisit(session);
   const [asked, setAsked] = useState(explained);
   const { branch } = session;
+
+  if (visit.cart.problem === 'timed_out')
+    return <TimedOut session={session} itemCount={savedItems(visit.cart.lines)} />;
 
   let body;
   if (visit.cart.problem === 'switched_off')
     body = (
       <main className="flex flex-1 flex-col justify-center">
         <State art="off" title={en.cart.offTitle} body={en.cart.offBody} />
-      </main>
-    );
-  else if (visit.cart.problem === 'timed_out')
-    body = (
-      <main className="flex flex-1 flex-col justify-center">
-        <State
-          art="error"
-          title={en.cart.timedOutTitle}
-          body={en.cart.timedOutBody}
-          action={{ label: en.common.goHome, onClick: () => void navigate({ to: '/' }) }}
-        />
       </main>
     );
   else if (visit.catalogue === undefined && visit.catalogueError !== null)
