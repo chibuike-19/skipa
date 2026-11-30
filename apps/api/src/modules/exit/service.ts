@@ -1,6 +1,13 @@
-// The exit plan, decided once when an order becomes Paid (EX-07, AD §6.5) from the branch settings
-// in force at that moment, and never changed afterwards (exit_plans is append-only). The exit
-// checks themselves (lookups, flagged checks, weights) arrive in M3.
+// Exit (PRD 6, EX-01–07, AD §6.5).
+//
+// The exit plan is decided once when an order becomes Paid, from the branch settings in force at
+// that moment, and never changed afterwards (exit_plans is append-only).
+//
+// At the exit the checker scans the receipt's QR (or types its number). The server checks it and,
+// for a receipt that is not flagged, records a clear check, uses up the receipt and marks the
+// order Exited in the same step. A flagged receipt opens a check: the checker ticks the flagged
+// items (and weighs a large basket) and completes it as match or mismatch. There is no endpoint
+// for checks made offline: the exit app only works online (D-16, EX-10).
 import { randomInt } from 'node:crypto';
 
 import {
@@ -13,8 +20,18 @@ import {
   type RandomRate,
 } from '@skipa/domain/exit';
 
+import type { ServerAnalytics } from '../analytics/service.ts';
+import type { NotificationsService } from '../notifications/service.ts';
+import type { PaymentsService } from '../payments/service.ts';
+import type { ReceiptsService } from '../receipts/service.ts';
 import type { TenancyService } from '../tenancy/service.ts';
-import type { Tx } from '../../platform/db.ts';
+import type { SessionIdentity, StaffIdentity } from '../../platform/auth.ts';
+import type { Database, Tx } from '../../platform/db.ts';
+import { AppError } from '../../platform/errors.ts';
+import { branchShort, type ExitTokens } from '../../platform/exit-tokens.ts';
+import { uuidv7 } from '../../platform/ids.ts';
+import type { Logger } from '../../platform/logger.ts';
+import { publish } from '../../platform/realtime.ts';
 import * as repo from './repo.ts';
 
 const DAY_MS = 86_400_000;
@@ -26,11 +43,63 @@ export interface ExitPlan {
   expectedWeightGrams: number;
 }
 
-export class ExitService {
-  private readonly tenancy: TenancyService;
+export interface ExitDeps {
+  db: Database;
+  tenancy: TenancyService;
+  receipts: ReceiptsService;
+  notifications: NotificationsService;
+  analytics: ServerAnalytics;
+  exitTokens: ExitTokens;
+  logger: Logger;
+  now?: () => Date;
+}
 
-  constructor(deps: { tenancy: TenancyService }) {
+/** The checker at the exit: a staff user on an exit session bound to a branch. */
+export interface Checker {
+  user: StaffIdentity;
+  session: SessionIdentity;
+}
+
+type InvalidReason =
+  'not_paid' | 'already_used' | 'expired' | 'other_branch' | 'not_found' | 'refunded';
+
+const REFUNDED = new Set(['refunded', 'partially_refunded', 'chargeback_lost']);
+const PAID = new Set([
+  'paid',
+  'exited',
+  'refund_requested',
+  'awaiting_head_office',
+  'disputed',
+  'chargeback_won',
+]);
+const RECEIPT_NUMBER = /^([A-Z]{2,4})-(\d{5,})$/;
+const ABANDON_AFTER_MS = 30 * 60_000;
+const MISMATCH_REASONS = new Set([
+  'item_missing',
+  'extra_item',
+  'wrong_item',
+  'weight_out_of_tolerance',
+  'other',
+]);
+
+const noCheck = () => new AppError('EXIT-003', { message: 'no open check with this id' });
+
+export class ExitService {
+  private readonly deps: ExitDeps;
+  private readonly tenancy: TenancyService;
+  private readonly now: () => Date;
+  /** Payments depends on exit (the plan at Paid); exit's use of payments is wired after both exist. */
+  orders: PaymentsService | undefined;
+
+  constructor(deps: ExitDeps) {
+    this.deps = deps;
     this.tenancy = deps.tenancy;
+    this.now = deps.now ?? (() => new Date());
+  }
+
+  private get payments(): PaymentsService {
+    if (!this.orders) throw new Error('exit service used before payments was attached');
+    return this.orders;
   }
 
   /** Inside the transaction that marks the order Paid. */
@@ -102,5 +171,601 @@ export class ExitService {
       now,
     });
     return plan;
+  }
+
+  // ---- lookup (EX-01–03, EX-07, SH-23, CS-02) ----------------------------------------------------
+
+  private branchOf(checker: Checker): string {
+    const branchId = checker.session.branchId;
+    if (branchId === null || checker.user.organisationId === null)
+      throw new AppError('AUTH-005', { message: 'exit sessions are bound to a branch' });
+    return branchId;
+  }
+
+  async lookup(
+    checker: Checker,
+    input: { qrPayload?: string | undefined; receiptNumber?: string | undefined },
+  ) {
+    const branchId = this.branchOf(checker);
+    if ((input.qrPayload === undefined) === (input.receiptNumber === undefined))
+      throw new AppError('SYS-400', {
+        message: 'send the QR payload or the receipt number',
+        details: { field: 'qrPayload' },
+      });
+    let tokenId: string | undefined;
+    if (input.qrPayload !== undefined) {
+      const claims = this.deps.exitTokens.verify(input.qrPayload);
+      if (!claims) throw new AppError('EXIT-002', { message: 'exit QR signature invalid' });
+      tokenId = claims.tokenId;
+    }
+    const now = this.now();
+    const lookupMethod = tokenId !== undefined ? ('qr' as const) : ('receipt_number' as const);
+    const lookupValueMasked =
+      input.qrPayload !== undefined
+        ? `qr:…${input.qrPayload.slice(-6)}`
+        : (input.receiptNumber ?? '');
+
+    return this.deps.db.withPlatformTx(async (tx) => {
+      const branch = await this.tenancy.branchIn(tx, branchId);
+      if (!branch) throw new AppError('AUTH-005', { message: 'no such branch' });
+      const base = {
+        organisationId: branch.organisationId,
+        branchId,
+        checkerUserId: checker.user.id,
+        exitDeviceId: checker.session.exitDeviceId ?? null,
+        lookupMethod,
+        lookupValueMasked,
+        now,
+      };
+      const invalid = async (
+        reason: InvalidReason,
+        receipt?: { id: string; orderId: string; receiptNumber: string; issuedAt: Date },
+        extra: { usedAt?: Date | null; itemCount?: number; paidAt?: Date | null } = {},
+      ) => {
+        const id = uuidv7(now.getTime());
+        await repo.insertCheck(tx, {
+          ...base,
+          id,
+          orderId: receipt?.orderId ?? null,
+          receiptId: receipt?.id ?? null,
+          decision: 'invalid',
+          invalidReason: reason,
+          randomCheck: false,
+          flagReasons: [],
+          expectedWeightGrams: null,
+          result: 'invalid',
+        });
+        await this.recorded(
+          tx,
+          { id, branchId, organisationId: branch.organisationId },
+          'invalid',
+          'invalid',
+        );
+        return {
+          checkId: id,
+          decision: 'invalid' as const,
+          invalidReason: reason,
+          usedAt: extra.usedAt?.toISOString() ?? null,
+          randomCheck: false,
+          largeBasket: false,
+          expectedWeightGrams: null,
+          weightRangeGrams: null,
+          receipt: receipt
+            ? {
+                receiptNumber: receipt.receiptNumber,
+                paidAt: (extra.paidAt ?? receipt.issuedAt).toISOString(),
+                itemCount: extra.itemCount ?? 0,
+              }
+            : null,
+          items: [],
+        };
+      };
+
+      // Find the receipt: by the QR's token id, or by number at this branch.
+      let receipt: Awaited<ReturnType<ReceiptsService['lockForExitByTokenIn']>>;
+      if (tokenId !== undefined) {
+        receipt = await this.deps.receipts.lockForExitByTokenIn(tx, tokenId);
+      } else {
+        const match = RECEIPT_NUMBER.exec(input.receiptNumber ?? '');
+        const code = match?.[1];
+        if (code === undefined) return invalid('not_found');
+        if (code === branch.code) {
+          receipt = await this.deps.receipts.lockForExitByNumberIn(
+            tx,
+            branchId,
+            input.receiptNumber ?? '',
+          );
+        } else {
+          const other = await this.tenancy.branchByCodeIn(tx, branch.organisationId, code);
+          const elsewhere =
+            other &&
+            (await this.deps.receipts.lockForExitByNumberIn(
+              tx,
+              other.id,
+              input.receiptNumber ?? '',
+            ));
+          return elsewhere ? invalid('other_branch', elsewhere) : invalid('not_found');
+        }
+      }
+      if (!receipt || receipt.organisationId !== branch.organisationId) return invalid('not_found');
+      if (receipt.branchId !== branchId || branchShort(receipt.branchId) !== branchShort(branchId))
+        return invalid('other_branch', receipt);
+
+      const order = await this.payments.orderForExitIn(tx, receipt.orderId);
+      if (!order) return invalid('not_found');
+      const summary = { itemCount: order.itemCount, paidAt: order.paidAt };
+      if (REFUNDED.has(order.status)) return invalid('refunded', receipt, summary);
+      if (!PAID.has(order.status)) return invalid('not_paid', receipt, summary);
+
+      // A re-scan of a receipt with an open check at this branch resumes it (6.5).
+      const open = await repo.openCheckOf(tx, order.id);
+      if (open && open.branchId === branchId) return this.flaggedView(tx, open, receipt, order);
+
+      if (receipt.exitTokenUsedAt !== null)
+        return invalid('already_used', receipt, { ...summary, usedAt: receipt.exitTokenUsedAt });
+      if (now > receipt.exitValidUntil) return invalid('expired', receipt, summary);
+
+      const plan = await repo.planOf(tx, order.id);
+      const checkId = uuidv7(now.getTime());
+      // Single use (Q02): the claim is conditional, so of two scans at once only one wins.
+      if (!(await this.deps.receipts.claimExitIn(tx, receipt.id, checkId, now)))
+        return invalid('already_used', receipt, { ...summary, usedAt: now });
+
+      const reasons = (plan?.reasons ?? []) as FlagReason[];
+      const flagged = plan?.flagged ?? false;
+      const flagNames = [
+        ...new Set([...reasons.map((r) => r.rule), ...(plan?.randomCheck ? ['random'] : [])]),
+      ];
+      await repo.insertCheck(tx, {
+        ...base,
+        id: checkId,
+        orderId: order.id,
+        receiptId: receipt.id,
+        decision: flagged ? 'flagged' : 'clear',
+        invalidReason: null,
+        randomCheck: plan?.randomCheck ?? false,
+        flagReasons: flagNames,
+        expectedWeightGrams: flagged ? (plan?.expectedWeightGrams ?? null) : null,
+        result: flagged ? null : 'clear',
+      });
+
+      if (!flagged) {
+        await this.payments.markExitedIn(tx, order, checker.user.id, now);
+        await this.recorded(
+          tx,
+          { id: checkId, branchId, organisationId: branch.organisationId },
+          'clear',
+          'clear',
+        );
+        await this.trackCompleted(tx, order, checker, 'clear', [], false, now);
+        return {
+          checkId,
+          decision: 'clear' as const,
+          invalidReason: null,
+          usedAt: null,
+          randomCheck: false,
+          largeBasket: false,
+          expectedWeightGrams: null,
+          weightRangeGrams: null,
+          receipt: {
+            receiptNumber: receipt.receiptNumber,
+            paidAt: (order.paidAt ?? receipt.issuedAt).toISOString(),
+            itemCount: order.itemCount,
+          },
+          items: order.items.map((i) => ({
+            orderItemId: i.id,
+            name: i.name,
+            quantity: i.quantity,
+            flagged: false,
+            flagReason: null,
+          })),
+        };
+      }
+
+      // Which lines to look at: rule-flagged items; on a random check or after a recent
+      // mismatch, every line.
+      const everything =
+        plan?.randomCheck === true || reasons.some((r) => r.rule === 'previous_mismatch');
+      const byItem = new Map<string, string>();
+      for (const r of reasons)
+        if (r.orderItemId !== undefined && !byItem.has(r.orderItemId)) {
+          const item = order.items.find((i) => i.id === r.orderItemId);
+          byItem.set(
+            r.orderItemId,
+            r.rule === 'extra_checks'
+              ? item?.checkLevel === 'extra'
+                ? `Extra-checks category: ${item.categoryName}`
+                : 'Extra-checks product'
+              : 'Over the price threshold',
+          );
+        }
+      await repo.insertItems(
+        tx,
+        order.items.map((i) => ({
+          exitCheckId: checkId,
+          orderItemId: i.id,
+          organisationId: order.organisationId,
+          flagged: everything || byItem.has(i.id),
+          flagReason:
+            byItem.get(i.id) ??
+            (everything ? (plan?.randomCheck ? 'Random check' : 'Recent mismatch') : null),
+        })),
+      );
+      await this.recorded(
+        tx,
+        { id: checkId, branchId, organisationId: branch.organisationId },
+        'flagged',
+        null,
+      );
+      const check = await repo.lockCheck(tx, checkId);
+      if (!check) throw new Error('check missing after insert');
+      return this.flaggedView(tx, check, receipt, order);
+    });
+  }
+
+  private async flaggedView(
+    tx: Tx,
+    check: repo.CheckRow,
+    receipt: { receiptNumber: string; issuedAt: Date },
+    order: {
+      itemCount: number;
+      paidAt: Date | null;
+      items: { id: string; name: string; quantity: number }[];
+    },
+  ) {
+    const items = new Map((await repo.itemsOf(tx, check.id)).map((i) => [i.orderItemId, i]));
+    const terms = await this.tenancy.exitTermsIn(tx, check.branchId, check.organisationId);
+    const expected = check.expectedWeightGrams;
+    const reasons = (check.flagReasons as string[] | null) ?? [];
+    return {
+      checkId: check.id,
+      decision: 'flagged' as const,
+      invalidReason: null,
+      usedAt: null,
+      randomCheck: check.randomCheck,
+      largeBasket: reasons.includes('item_count') || reasons.includes('basket_value'),
+      expectedWeightGrams: expected,
+      weightRangeGrams:
+        expected === null
+          ? null
+          : {
+              min: Math.floor((expected * (10_000 - terms.weightToleranceBps)) / 10_000),
+              max: Math.ceil((expected * (10_000 + terms.weightToleranceBps)) / 10_000),
+            },
+      receipt: {
+        receiptNumber: receipt.receiptNumber,
+        paidAt: (order.paidAt ?? receipt.issuedAt).toISOString(),
+        itemCount: order.itemCount,
+      },
+      items: order.items.map((i) => ({
+        orderItemId: i.id,
+        name: i.name,
+        quantity: i.quantity,
+        flagged: items.get(i.id)?.flagged ?? false,
+        flagReason: items.get(i.id)?.flagReason ?? null,
+      })),
+    };
+  }
+
+  // ---- weight and completion (EX-04–06, 6.5) -----------------------------------------------------
+
+  private async openCheck(tx: Tx, checker: Checker, checkId: string) {
+    const branchId = this.branchOf(checker);
+    const check = await repo.lockCheck(tx, checkId);
+    if (!check || check.branchId !== branchId || check.completedAt !== null) throw noCheck();
+    return check;
+  }
+
+  async recordWeight(checker: Checker, checkId: string, actualWeightGrams: number) {
+    return this.deps.db.withPlatformTx(async (tx) => {
+      const check = await this.openCheck(tx, checker, checkId);
+      if (check.expectedWeightGrams === null || check.expectedWeightGrams <= 0)
+        throw new AppError('SYS-400', {
+          message: 'this check has no expected weight',
+          details: { field: 'actualWeightGrams' },
+        });
+      const terms = await this.tenancy.exitTermsIn(tx, check.branchId, check.organisationId);
+      const deltaBps = Math.round(
+        ((actualWeightGrams - check.expectedWeightGrams) * 10_000) / check.expectedWeightGrams,
+      );
+      const within = Math.abs(deltaBps) <= terms.weightToleranceBps;
+      await repo.recordWeight(tx, check.id, { actual: actualWeightGrams, deltaBps, within });
+      // EX-04: outside the tolerance the whole basket is checked.
+      if (!within) await repo.flagAllItems(tx, check.id);
+      return { withinTolerance: within, deltaBps, requiresFullCheck: !within };
+    });
+  }
+
+  async complete(
+    checker: Checker,
+    checkId: string,
+    input: {
+      result: 'match' | 'mismatch';
+      tickedOrderItemIds: string[];
+      mismatchReasons?: string[] | undefined;
+      notes?: string | undefined;
+    },
+  ) {
+    const reasons = [...new Set(input.mismatchReasons ?? [])];
+    if (input.result === 'mismatch' && reasons.length === 0)
+      throw new AppError('SYS-400', {
+        message: 'a mismatch needs at least one reason',
+        details: { field: 'mismatchReasons', reason: 'required' },
+      });
+    if (reasons.some((r) => !MISMATCH_REASONS.has(r)))
+      throw new AppError('SYS-400', {
+        message: 'unknown mismatch reason',
+        details: { field: 'mismatchReasons' },
+      });
+    const now = this.now();
+    const id = await this.deps.db.withPlatformTx(async (tx) => {
+      const check = await this.openCheck(tx, checker, checkId);
+      const items = await repo.itemsOf(tx, check.id);
+      const ticked = new Set(input.tickedOrderItemIds);
+      // 6.5: every flagged item must be ticked before the check can be completed.
+      const missing = items.filter((i) => i.flagged && !ticked.has(i.orderItemId));
+      if (missing.length > 0)
+        throw new AppError('EXIT-007', {
+          message: 'tick every flagged item first',
+          details: { missingOrderItemIds: missing.map((i) => i.orderItemId) },
+        });
+      await repo.tickItems(
+        tx,
+        check.id,
+        items.filter((i) => ticked.has(i.orderItemId)).map((i) => i.orderItemId),
+        now,
+      );
+      const notes = input.notes?.trim();
+      await repo.completeCheck(tx, check.id, {
+        result: input.result,
+        mismatchReasons: input.result === 'mismatch' ? reasons : [],
+        notes: notes === undefined || notes === '' ? null : notes,
+        completedAt: now,
+        durationMs: now.getTime() - check.startedAt.getTime(),
+      });
+      if (check.orderId !== null) {
+        const order = await this.payments.orderForExitIn(tx, check.orderId);
+        if (order) {
+          await this.payments.markExitedIn(tx, order, checker.user.id, now);
+          await this.trackCompleted(
+            tx,
+            order,
+            checker,
+            input.result,
+            (check.flagReasons as string[] | null) ?? [],
+            check.randomCheck,
+            now,
+          );
+        }
+      }
+      await this.recorded(tx, check, 'flagged', input.result);
+      if (input.result === 'mismatch') {
+        this.deps.logger.info(
+          { event: 'exit.mismatch', code: 'EXIT-006', checkId: check.id, reasons },
+          'exit mismatch recorded',
+        );
+        // The manager's alert (dashboard now; email with the notification templates, M6).
+        await this.deps.notifications.raiseAlertIn(
+          tx,
+          {
+            scope: 'branch',
+            organisationId: check.organisationId,
+            branchId: check.branchId,
+            severity: 'store',
+            code: 'EXIT-006',
+            title: 'Exit mismatch recorded',
+            body: reasons.join(', '),
+            linkPath: `/exit-log?check=${check.id}`,
+            dedupeKey: `EXIT-006:${check.id}`,
+          },
+          now,
+        );
+      }
+      return check.id;
+    });
+    return this.view(id);
+  }
+
+  /** exit.abandon_open_checks (every 5 min): flagged checks left open for 30 minutes. */
+  async abandonOpenChecks() {
+    const now = this.now();
+    const abandoned = await this.deps.db.withPlatformTx(async (tx) => {
+      const stale = await repo.staleOpenChecks(tx, new Date(now.getTime() - ABANDON_AFTER_MS));
+      for (const c of stale)
+        await repo.completeCheck(tx, c.id, {
+          result: 'abandoned',
+          mismatchReasons: [],
+          notes: null,
+          completedAt: now,
+          durationMs: now.getTime() - c.startedAt.getTime(),
+        });
+      return stale.length;
+    });
+    if (abandoned > 0)
+      this.deps.logger.info(
+        { event: 'exit.checks_abandoned', count: abandoned },
+        'open exit checks abandoned',
+      );
+    return abandoned;
+  }
+
+  // ---- views (EX-06, SD-05) -----------------------------------------------------------------------
+
+  private toCheck(r: repo.LogRow) {
+    return {
+      id: r.id,
+      branchId: r.branch_id,
+      receiptNumber: r.receipt_number,
+      decision: r.decision as 'clear' | 'flagged' | 'invalid',
+      result: r.result as 'clear' | 'match' | 'mismatch' | 'invalid' | 'abandoned' | null,
+      randomCheck: r.random_check,
+      flagReasons: Array.isArray(r.flag_reasons) ? (r.flag_reasons as string[]) : [],
+      expectedWeightGrams: r.expected_weight_grams,
+      actualWeightGrams: r.actual_weight_grams,
+      notes: r.notes,
+      checkerName: r.checker_name,
+      startedAt: new Date(r.started_at).toISOString(),
+      completedAt: r.completed_at === null ? null : new Date(r.completed_at).toISOString(),
+      durationMs: r.duration_ms,
+    };
+  }
+
+  private async view(checkId: string) {
+    const row = await this.deps.db.withPlatformTx((tx) => repo.checkView(tx, checkId));
+    if (!row) throw noCheck();
+    return this.toCheck(row);
+  }
+
+  /** GET /v1/exit/shift-summary: this checker's checks since their session began. */
+  async shiftSummary(checker: Checker) {
+    const branchId = this.branchOf(checker);
+    const since = checker.session.startedAt ?? new Date(this.now().getTime() - 12 * 3_600_000);
+    const stats = await this.deps.db.withPlatformTx((tx) =>
+      repo.shiftStats(tx, checker.user.id, branchId, since),
+    );
+    return {
+      checks: stats?.checks ?? 0,
+      flagged: stats?.flagged ?? 0,
+      mismatches: stats?.mismatches ?? 0,
+      invalid: stats?.invalid ?? 0,
+      clear: stats?.clear ?? 0,
+      medianPaymentToExitSeconds: stats?.median_seconds ?? null,
+      startedAt: since.toISOString(),
+    };
+  }
+
+  /** GET /v1/store/exit-checks: the branch's (or head office's branches') exit log. */
+  async checkLog(
+    actor: StaffIdentity,
+    query: {
+      branchId?: string | undefined;
+      from?: string | undefined;
+      to?: string | undefined;
+      result?: string | undefined;
+      checkerId?: string | undefined;
+      cursor?: string | undefined;
+      limit?: number | undefined;
+    },
+  ) {
+    const organisationId = actor.organisationId;
+    if (organisationId === null) throw new AppError('AUTH-005', { message: 'no organisation' });
+    let branchIds: string[];
+    if (query.branchId !== undefined) {
+      const branch = await this.deps.db.withPlatformTx((tx) =>
+        this.tenancy.branchIn(tx, query.branchId ?? ''),
+      );
+      const allowed =
+        branch?.organisationId === organisationId &&
+        (actor.role === 'head_office_admin' || actor.branchIds.includes(query.branchId));
+      if (!allowed) throw new AppError('AUTH-005', { message: 'no access to this branch' });
+      branchIds = [query.branchId];
+    } else if (actor.role === 'head_office_admin') {
+      branchIds = await this.deps.db.withPlatformTx((tx) =>
+        this.tenancy.branchIdsOfOrganisationIn(tx, organisationId),
+      );
+    } else {
+      branchIds = [...actor.branchIds];
+    }
+    const date = (v: string | undefined, field: string) => {
+      if (v === undefined) return undefined;
+      const d = new Date(v);
+      if (Number.isNaN(d.getTime()))
+        throw new AppError('SYS-400', { message: `${field} is not a date`, details: { field } });
+      return d;
+    };
+    let before: { startedAt: Date; id: string } | undefined;
+    if (query.cursor !== undefined) {
+      try {
+        const { t, i } = JSON.parse(Buffer.from(query.cursor, 'base64url').toString()) as {
+          t: string;
+          i: string;
+        };
+        before = { startedAt: new Date(t), id: i };
+        if (Number.isNaN(before.startedAt.getTime()) || !/^[0-9a-f-]{36}$/i.test(i))
+          throw new Error();
+      } catch {
+        throw new AppError('SYS-400', { message: 'invalid cursor', details: { field: 'cursor' } });
+      }
+    }
+    const limit = Math.min(Math.max(query.limit ?? 50, 1), 200);
+    const from = date(query.from, 'from');
+    const to = date(query.to, 'to');
+    const rows =
+      branchIds.length === 0
+        ? []
+        : await this.deps.db.withPlatformTx((tx) =>
+            repo.checkLog(tx, {
+              branchIds,
+              ...(from && { from }),
+              ...(to && { to }),
+              ...(query.result !== undefined && { result: query.result }),
+              ...(query.checkerId !== undefined && { checkerId: query.checkerId }),
+              ...(before && { before }),
+              limit: limit + 1,
+            }),
+          );
+    const page = rows.slice(0, limit);
+    const last = page.at(-1);
+    return {
+      data: page.map((r) => this.toCheck(r)),
+      nextCursor:
+        rows.length > limit && last
+          ? Buffer.from(
+              JSON.stringify({ t: new Date(last.started_at).toISOString(), i: last.id }),
+            ).toString('base64url')
+          : null,
+    };
+  }
+
+  // ---- events -------------------------------------------------------------------------------------
+
+  /** SD-01: every check reaches the dashboard stream within seconds (delivered at commit). */
+  private async recorded(
+    tx: Tx,
+    check: { id: string; branchId: string; organisationId: string },
+    decision: 'clear' | 'flagged' | 'invalid',
+    result: string | null,
+  ) {
+    const data = { checkId: check.id, branchId: check.branchId, decision, result };
+    await publish(tx.$client, `branch:${check.branchId}`, 'exit.check_recorded', data);
+    await publish(tx.$client, `org:${check.organisationId}`, 'exit.check_recorded', data);
+  }
+
+  private async trackCompleted(
+    tx: Tx,
+    order: {
+      id: string;
+      organisationId: string;
+      branchId: string;
+      paidAt: Date | null;
+      sessionId: string | null;
+    },
+    checker: Checker,
+    result: string,
+    flagReasons: string[],
+    random: boolean,
+    now: Date,
+  ) {
+    await this.deps.analytics.track(
+      tx,
+      'exit_check_completed',
+      {
+        app: 'exit',
+        userId: checker.user.id,
+        organisationId: order.organisationId,
+        branchId: order.branchId,
+        sessionId: order.sessionId,
+      },
+      {
+        result,
+        flag_reasons: flagReasons.join(','),
+        checker_id: checker.user.id,
+        time_from_payment_s:
+          order.paidAt === null
+            ? null
+            : Math.round((now.getTime() - order.paidAt.getTime()) / 1000),
+        random,
+      },
+    );
   }
 }

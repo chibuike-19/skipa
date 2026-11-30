@@ -495,6 +495,20 @@ export class TenancyService {
     return row?.organisationId;
   }
 
+  /** A branch's name, code and organisation, inside the caller's transaction. */
+  async branchIn(tx: Tx, branchId: string) {
+    return repo.branchName(tx, branchId);
+  }
+
+  async branchIdsOfOrganisationIn(tx: Tx, organisationId: string) {
+    return repo.branchIdsOf(tx, organisationId);
+  }
+
+  /** Another branch of the same organisation by its code (receipt LK-04822 typed at VI). */
+  async branchByCodeIn(tx: Tx, organisationId: string, code: string) {
+    return repo.branchByCode(tx, organisationId, code);
+  }
+
   /** The branch code (LK) for order and receipt numbers, inside the caller's transaction. */
   async branchCodeIn(tx: Tx, branchId: string): Promise<string> {
     const account = await repo.paymentAccount(tx, branchId);
@@ -521,6 +535,7 @@ export class TenancyService {
       previousMismatchDays: extras.previousMismatchDays,
       randomRatePct: extras.rate,
       exitWindowMinutes: s.exitWindowMinutes,
+      weightToleranceBps: s.weightToleranceBps,
     };
   }
 

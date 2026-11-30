@@ -90,6 +90,9 @@ const handlers: JobHandlers = {
   'payments.process_webhook': async (job) => {
     await modules.payments.processWebhook(job.data.eventId);
   },
+  'exit.abandon_open_checks': async () => {
+    await modules.exit.abandonOpenChecks();
+  },
   'payments.sweep_pending': async () => {
     await modules.payments.confirmations.sweep();
   },

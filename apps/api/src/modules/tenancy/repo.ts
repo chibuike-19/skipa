@@ -137,6 +137,30 @@ export async function exitExtras(tx: Tx, branchId: string) {
   return row;
 }
 
+export async function branchByCode(tx: Tx, organisationId: string, code: string) {
+  const [row] = await tx
+    .select({ id: branches.id, name: branches.name })
+    .from(branches)
+    .where(and(eq(branches.organisationId, organisationId), eq(branches.code, code)));
+  return row;
+}
+
+export async function branchIdsOf(tx: Tx, organisationId: string) {
+  const rows = await tx
+    .select({ id: branches.id })
+    .from(branches)
+    .where(eq(branches.organisationId, organisationId));
+  return rows.map((r) => r.id);
+}
+
+export async function branchName(tx: Tx, branchId: string) {
+  const [row] = await tx
+    .select({ name: branches.name, code: branches.code, organisationId: branches.organisationId })
+    .from(branches)
+    .where(eq(branches.id, branchId));
+  return row;
+}
+
 /** What a payment needs from the branch and its organisation (PY-12, CS-07). */
 export async function paymentAccount(tx: Tx, branchId: string) {
   const [row] = await tx
