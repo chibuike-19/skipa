@@ -451,6 +451,8 @@ describe('Help chat', () => {
       </>,
     );
     expect(screen.getByText('Skipa help')).toBeTruthy();
+    // The mark beside "Skipa help" is decorative: no unnamed image (axe svg-img-alt).
+    expect(document.querySelector('svg[role="img"][aria-label=""]')).toBeNull();
     expect(screen.getByText('Order SKP-LK-04822 · Confirming')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'How do I pay?' }));
     expect(onAsk).toHaveBeenCalledWith('How do I pay?');

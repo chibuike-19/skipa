@@ -70,8 +70,8 @@ export function Mark({
       width={size}
       height={size}
       viewBox={`0 0 ${String(s.box)} ${String(s.box)}`}
-      role="img"
-      aria-label={label}
+      // An empty label means decorative (next to words that say "Skipa"): hidden from assistive tech.
+      {...(label === '' ? { 'aria-hidden': true } : { role: 'img', 'aria-label': label })}
       className={cx('flex-none', className)}
     >
       {tile !== 'none' && <rect width={s.box} height={s.box} rx={s.radius} fill={tile} />}
