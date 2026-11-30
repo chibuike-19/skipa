@@ -74,7 +74,9 @@ export function PayStatus({
 }: PayStatusProps) {
   const tone = TONE[state];
   return (
+    // data-brand="skipa": pay screens are Skipa's in every store, whatever wraps them (BR-06).
     <section
+      data-brand="skipa"
       className={cx(
         'sk flex flex-1 flex-col items-center gap-5 bg-surface px-6 pt-10 pb-6 text-center font-ui text-primary',
         className,

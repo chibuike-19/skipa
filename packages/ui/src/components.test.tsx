@@ -400,6 +400,10 @@ describe('PayStatus', () => {
       screen.getByRole('heading', { name: 'Confirming your payment' }).closest('[aria-live]'),
     ).not.toBeNull();
     expect(screen.getByRole('note').textContent).toBe('Please don’t pay again.');
+    // Never in a store's brand (BR-06).
+    expect(screen.getByRole('note').closest('[data-brand]')?.getAttribute('data-brand')).toBe(
+      'skipa',
+    );
   });
 });
 

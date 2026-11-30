@@ -29,7 +29,11 @@ export interface PayMethodProps {
 
 export function PayMethod({ value, onChange, options, legend, note, className }: PayMethodProps) {
   return (
-    <div className={cx('sk flex flex-col gap-2 font-ui text-primary', className)}>
+    // Skipa's colours in every store (BR-06), whatever wraps it.
+    <div
+      data-brand="skipa"
+      className={cx('sk flex flex-col gap-2 font-ui text-primary', className)}
+    >
       <span id="sk-pay-legend" className="t-label pb-2">
         {legend}
       </span>
