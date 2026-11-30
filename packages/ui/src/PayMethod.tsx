@@ -2,6 +2,7 @@
 // cards. Pay screens use Skipa's fixed colours in every store (BR-06), never the store brand.
 // Radix RadioGroup gives arrow-key movement and one tab stop.
 import * as Radio from '@radix-ui/react-radio-group';
+import { useId } from 'react';
 
 import { cx } from './cx.ts';
 import { Icon, type Glyph } from './Icon.tsx';
@@ -28,17 +29,18 @@ export interface PayMethodProps {
 }
 
 export function PayMethod({ value, onChange, options, legend, note, className }: PayMethodProps) {
+  const legendId = useId();
   return (
     // Skipa's colours in every store (BR-06), whatever wraps it.
     <div
       data-brand="skipa"
       className={cx('sk flex flex-col gap-2 font-ui text-primary', className)}
     >
-      <span id="sk-pay-legend" className="t-label pb-2">
+      <span id={legendId} className="t-label pb-2">
         {legend}
       </span>
       <Radio.Root
-        aria-labelledby="sk-pay-legend"
+        aria-labelledby={legendId}
         value={value ?? ''}
         onValueChange={(v) => {
           onChange(v as PayChannel);

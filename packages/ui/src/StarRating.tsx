@@ -2,6 +2,7 @@
 // arrow keys move between them and screen readers hear "4 of 5, Good". The caption under them
 // says what the chosen score means.
 import * as Radio from '@radix-ui/react-radio-group';
+import { useId } from 'react';
 
 import { cx } from './cx.ts';
 import { Icon } from './Icon.tsx';
@@ -30,13 +31,14 @@ export function StarRating({
   disabled = false,
   className,
 }: StarRatingProps) {
+  const legendId = useId();
   return (
     <div className={cx('sk flex flex-col items-center gap-2 font-ui text-primary', className)}>
-      <span id="sk-rating-legend" className="t-h3 pb-2 text-center">
+      <span id={legendId} className="t-h3 pb-2 text-center">
         {legend}
       </span>
       <Radio.Root
-        aria-labelledby="sk-rating-legend"
+        aria-labelledby={legendId}
         orientation="horizontal"
         value={value === null ? '' : String(value)}
         onValueChange={(v) => {
