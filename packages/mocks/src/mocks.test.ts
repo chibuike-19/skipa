@@ -6,8 +6,13 @@ import { OTP } from './handlers/platform.ts';
 import { MOCKS } from './index.ts';
 import { createMockServer } from './node.ts';
 import { scenarioFromLocation, setScenario } from './scenarios.ts';
-import { fixtures } from './seed.ts';
-import { PAYMENT_SETTLE_MS, PENDING_TOO_LONG_MS, resetState } from './state.ts';
+import { CATALOGUE_PRODUCTS, fixtures, gs1CheckDigit } from './seed.ts';
+import {
+  PAYMENT_SETTLE_MS,
+  PENDING_TOO_LONG_MS,
+  reportedUnknownBarcodes,
+  resetState,
+} from './state.ts';
 
 const API = 'http://localhost:4000';
 /** Port 9 (discard): nothing answers, so a passed-through request fails. Test-only, never a real host. */
@@ -378,5 +383,96 @@ describe('Skipa home and shopper accounts (F1)', () => {
     expect(
       (await getJson<{ data: unknown[] }>(await fetch(`${API}/v1/me/support/tickets`))).data,
     ).toEqual([]);
+  });
+});
+
+describe('scan and cart (F2)', () => {
+  const SESSION = fixtures.checkIn.sessionId;
+  const LK = fixtures.checkIn.branch.branchId;
+  const byName = (name: string) => {
+    const p = CATALOGUE_PRODUCTS.find((x) => x.name === name);
+    if (p === undefined) throw new Error(name);
+    return p;
+  };
+  const put = (items: unknown[]) =>
+    fetch(`${API}/v1/sessions/${SESSION}/cart`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ items, clientUpdatedAt: new Date().toISOString() }),
+    });
+  type Quote = {
+    totalKobo: number;
+    itemCount: number;
+    priceChanges: { productId: string; newPriceKobo: number }[];
+    blocked: { productId: string; reason: string }[];
+    limitExceeded: string | null;
+  };
+
+  it('serves a basket-sized catalogue with every product state, new barcodes check-digit valid', async () => {
+    const cat = await getJson<{ products: { barcode: string; status: string }[] }>(
+      await fetch(`${API}/v1/branches/${LK}/catalogue`),
+    );
+    expect(cat.products.length).toBeGreaterThan(20);
+    expect(new Set(cat.products.map((p) => p.status))).toEqual(
+      new Set(['available', 'till_only', 'category_off', 'price_updating', 'not_ready']),
+    );
+    for (const p of cat.products.slice(fixtures.catalogue.products.length))
+      expect(gs1CheckDigit(p.barcode.slice(0, -1))).toBe(p.barcode.slice(-1));
+  });
+
+  it('quotes a cart: server prices, blocked items, limits', async () => {
+    const rice = byName('Parboiled rice 5 kg');
+    const paste = byName('Groundnut paste 340 g');
+    const q = await getJson<Quote>(
+      await put([
+        { productId: rice.id, quantity: 2, expectedUnitPriceKobo: rice.priceKobo },
+        { productId: paste.id, quantity: 1, expectedUnitPriceKobo: paste.priceKobo },
+      ]),
+    );
+    expect(q).toMatchObject({ totalKobo: 1_960_000, itemCount: 2, priceChanges: [] });
+    expect(q.blocked).toEqual([{ productId: paste.id, reason: 'price_updating' }]);
+    expect(q.limitExceeded).toBeNull();
+    const big = byName('Parboiled rice 25 kg');
+    const over = await getJson<Quote>(await put([{ productId: big.id, quantity: 4 }]));
+    expect(over.limitExceeded).toBe('value');
+  });
+
+  it('price-changed: the first line costs ₦250 more than when scanned', async () => {
+    setScenario('price-changed');
+    const rice = byName('Parboiled rice 5 kg');
+    const q = await getJson<Quote>(
+      await put([{ productId: rice.id, quantity: 1, expectedUnitPriceKobo: rice.priceKobo }]),
+    );
+    expect(q.priceChanges).toEqual([
+      { productId: rice.id, oldPriceKobo: rice.priceKobo, newPriceKobo: rice.priceKobo + 25_000 },
+    ]);
+  });
+
+  it('cart-limit lowers the limits at check-in; mid-visit scenarios fail the sync', async () => {
+    setScenario('cart-limit');
+    const session = await getJson<{ limits: { maxValueKobo: number; maxItems: number } }>(
+      await post('/v1/check-ins', { qrCode: 'QR-ADU-LKI-01' }),
+    );
+    expect(session.limits).toEqual({ maxValueKobo: 2_000_000, maxItems: 10 });
+    setScenario('switched-off-mid-visit');
+    expect((await getJson<{ error: { code: string } }>(await put([]))).error.code).toBe('CART-002');
+    setScenario('session-timed-out');
+    expect((await getJson<{ error: { code: string } }>(await put([]))).error.code).toBe('CART-001');
+  });
+
+  it('keeps reported unknown barcodes once each, and ends a session', async () => {
+    const item = {
+      clientEventId: crypto.randomUUID(),
+      barcode: '6151100054321',
+      reason: 'not_found',
+      typed: true,
+      scannedAt: new Date().toISOString(),
+    };
+    for (let i = 0; i < 2; i++) {
+      const res = await post(`/v1/sessions/${SESSION}/unknown-barcodes`, { items: [item] });
+      expect(res.status).toBe(202);
+    }
+    expect(reportedUnknownBarcodes()).toEqual([item]);
+    expect((await post(`/v1/sessions/${SESSION}/end`, {})).status).toBe(204);
   });
 });

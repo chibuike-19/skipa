@@ -8,6 +8,7 @@ export default defineConfig({
   test: {
     ...rootDefaults,
     include: ['src/**/*.test.{ts,tsx}'],
+    setupFiles: ['./src/test/setup.ts'],
     environment: 'happy-dom',
     env: { VITE_API_URL: 'https://api.test.skipa.example' },
     environmentOptions: { happyDOM: { url: 'https://api.test.skipa.example/' } },

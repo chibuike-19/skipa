@@ -270,3 +270,84 @@ export const SKIPA_FAQS = [
       'We keep your name, phone and receipts to run Skipa for you. You can see, download or delete them from Profile → Privacy and your data.',
   },
 ] as const;
+
+// ---------- the shopping catalogue (F2) ----------
+// The pack fixture has three products (malt drink, stout in an off category, till-only oil). The
+// scan and cart screens need a basket's worth, so the seed adds the canvas's cart (SH-F03) and a
+// product in each state the phone must handle. Barcodes carry valid check digits; one is a UPC-A
+// code that a UPC-E label expands to (brief §11.3).
+
+/** GS1 check digit for the first 7, 11 or 12 digits of an EAN-8, UPC-A or EAN-13. */
+export function gs1CheckDigit(body: string): string {
+  let sum = 0;
+  for (let i = 0; i < body.length; i++) {
+    const digit = Number(body[body.length - 1 - i]);
+    sum += i % 2 === 0 ? digit * 3 : digit;
+  }
+  return String((10 - (sum % 10)) % 10);
+}
+const ean = (body: string): string => body + gs1CheckDigit(body);
+
+type CatalogueProduct = (typeof fixtures.catalogue.products)[number];
+type ProductStatus = 'available' | 'till_only' | 'category_off' | 'price_updating' | 'not_ready';
+
+const CATEGORY = {
+  drinks: '0193a1f2-2222-7000-8000-000000000001',
+  alcohol: '0193a1f2-2222-7000-8000-000000000002',
+  food: '0193a1f2-2222-7000-8000-000000000003',
+  household: '0193a1f2-2222-7000-8000-000000000004',
+  baby: '0193a1f2-2222-7000-8000-000000000005',
+  snacks: '0193a1f2-2222-7000-8000-000000000006',
+} as const;
+
+const product = (
+  n: number,
+  barcode: string,
+  name: string,
+  naira: number,
+  category: keyof typeof CATEGORY,
+  status: ProductStatus = 'available',
+): CatalogueProduct => ({
+  id: `0193a1f2-3333-7000-8000-${String(n).padStart(12, '0')}`,
+  barcode,
+  name,
+  priceKobo: naira * 100,
+  categoryId: CATEGORY[category],
+  status,
+});
+
+export const CATALOGUE_PRODUCTS: readonly CatalogueProduct[] = [
+  ...fixtures.catalogue.products,
+  product(10, ean('615000010001'), 'Parboiled rice 5 kg', 9_800, 'food'),
+  product(11, ean('615000010002'), 'Parboiled rice 25 kg', 46_800, 'food'),
+  product(12, ean('615000010003'), 'Rechargeable torch', 7_500, 'household'),
+  product(13, ean('615000010004'), 'Groundnut oil 1 L', 3_200, 'food'),
+  product(14, ean('615000010005'), 'Instant noodles 70 g', 350, 'food'),
+  product(15, ean('615000010006'), 'Evaporated milk 160 g', 650, 'food'),
+  product(16, ean('615000010007'), 'Groundnut paste 340 g', 2_100, 'food', 'price_updating'),
+  product(17, ean('615000010008'), 'Baby formula 900 g', 18_500, 'baby'),
+  product(18, ean('615000010009'), 'Red wine 75 cl', 6_500, 'alcohol', 'category_off'),
+  product(19, ean('615000010010'), 'Bottled water 75 cl', 200, 'drinks'),
+  product(20, ean('615000010011'), 'Sardines in oil 125 g', 900, 'food'),
+  product(21, ean('615000010012'), 'Tomato paste 400 g', 1_400, 'food'),
+  product(22, ean('615000010013'), 'Spaghetti 500 g', 950, 'food'),
+  product(23, ean('615000010014'), 'Laundry detergent 900 g', 2_800, 'household'),
+  product(24, ean('615000010015'), 'Toilet roll 4 pack', 2_200, 'household'),
+  product(25, ean('615000010016'), 'Plantain chips 75 g', 500, 'snacks'),
+  product(26, ean('615000010017'), 'Cream crackers 100 g', 300, 'snacks'),
+  product(27, ean('6150000'), 'Chin chin 50 g', 250, 'snacks'),
+  // UPC-A 042100005264: what the UPC-E label 04252614 expands to (stored as the POS sends it).
+  product(28, '042100005264', 'Chewing gum 10 pack', 400, 'snacks'),
+  product(29, ean('615000010018'), 'Mosquito coil 10 pack', 1_100, 'household', 'not_ready'),
+];
+
+export const CATALOGUE_CATEGORIES = [
+  ...fixtures.catalogue.categories,
+  { id: CATEGORY.food, name: 'Packaged food', active: true },
+  { id: CATEGORY.household, name: 'Household', active: true },
+  { id: CATEGORY.baby, name: 'Baby', active: true },
+  { id: CATEGORY.snacks, name: 'Snacks', active: true },
+] as const;
+
+export const productById = (id: string): CatalogueProduct | undefined =>
+  CATALOGUE_PRODUCTS.find((p) => p.id === id);

@@ -37,13 +37,17 @@ contract** (`pnpm mocks:validate`, run in CI's `contract` job and by `pnpm test`
 ## Scenarios
 
 `default`, `payment-success`, `payment-pending-long`, `payment-failed`, `payments-unavailable`,
-`branch-switched-off`, `price-changed`, `offline`, `server-error`, `exit-clear`, `exit-flagged`,
+`branch-switched-off`, `price-changed`, `cart-limit`, `switched-off-mid-visit`, `session-timed-out`,
+`offline`, `server-error`, `exit-clear`, `exit-flagged`,
 `exit-large-basket`, `exit-random`, `exit-invalid-used|expired|unpaid|other-branch`,
 `exit-no-connection`, `refund-requested|awaiting-head-office|approved|declined|paid`.
 
-**Listed, not built yet** (selecting them changes nothing): `cart-limit` (see gaps), `exit-mismatch`
-(needs `recordWeight`, F4), `ticket-replied` (F3), `empty-states` (list handlers arrive with their
-screens).
+**Listed, not built yet** (selecting them changes nothing): `exit-mismatch` (needs `recordWeight`,
+F4), `ticket-replied` (F3).
+
+The catalogue is the pack fixture's three products plus a basket's worth from the canvas cart, one
+in each status (`seed.ts`). The fixture's three barcodes have invalid GS1 check digits; the app
+accepts any code the catalogue lists, so they still scan when typed.
 
 ## Contract gaps found while building (raised with the backend agent)
 

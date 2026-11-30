@@ -6,10 +6,13 @@ import { describe, expect, it, vi } from 'vitest';
 import { Avatar, AVATARS } from './Brand.tsx';
 import { BrandScope } from './BrandScope.tsx';
 import { Button } from './Button.tsx';
+import { CartBar } from './CartBar.tsx';
 import { Stepper } from './Control.tsx';
 import { OtpField, TextField } from './Field.tsx';
 import { GLYPHS } from './Icon.tsx';
 import { HOLD_MS, HoldButton } from './Overlay.tsx';
+import { ProductRow } from './ProductRow.tsx';
+import { Scanner } from './Scanner.tsx';
 import { Sheet } from './Sheet.tsx';
 import { STATUSES, StatusChip, type Status } from './StatusChip.tsx';
 
@@ -203,5 +206,148 @@ describe('BrandScope (brief §9)', () => {
     expect(screen.getByRole('dialog').closest('[data-brand]')?.getAttribute('data-brand')).toBe(
       'store',
     );
+  });
+});
+
+describe('CartBar (SH-F03)', () => {
+  const bar = (state: Parameters<typeof CartBar>[0]['state'], onPay = vi.fn()) => {
+    render(
+      <CartBar
+        state={state}
+        countLabel="2 items"
+        total="₦1,900"
+        payLabel="Pay ₦1,900"
+        checkingLabel="Checking prices…"
+        onPay={onPay}
+        secondary={{ glyph: 'scan', label: 'Scan another item', onClick: vi.fn() }}
+        notice="Notice"
+      />,
+    );
+    return onPay;
+  };
+
+  it.each(['empty', 'limit', 'offline', 'off'] as const)('Pay is off when %s', (state) => {
+    bar(state);
+    expect(screen.getByRole('button', { name: 'Pay ₦1,900' })).toHaveProperty('disabled', true);
+  });
+
+  it('locks Pay while prices are checked (PY-01)', async () => {
+    const onPay = bar('checking');
+    const pay = screen.getByRole('button', { name: 'Checking prices…' });
+    await userEvent.click(pay);
+    expect(onPay).not.toHaveBeenCalled();
+  });
+
+  it('shows the limit as an alert', () => {
+    bar('limit');
+    expect(screen.getByRole('alert').textContent).toBe('Notice');
+  });
+});
+
+describe('ProductRow', () => {
+  const copy = {
+    each: (u: string) => `${u} each`,
+    removed: (n: string) => `${n} removed`,
+    undo: 'Undo',
+    remove: 'Remove',
+    quantity: (n: string) => `Quantity of ${n}`,
+    removeItem: 'Remove item',
+    oneFewer: 'One fewer',
+    oneMore: 'Add one more',
+  };
+
+  it('price changed: new total, old one struck through, the change named', () => {
+    render(
+      <ProductRow
+        state="price-changed"
+        name="Vegetable oil 1 L"
+        unit="₦3,450"
+        total="₦6,900"
+        oldTotal="₦6,400"
+        note="Price went up ₦250"
+        quantity={2}
+        onQuantity={vi.fn()}
+        copy={copy}
+      />,
+    );
+    expect(screen.getByText('₦6,400').tagName).toBe('S');
+    expect(screen.getByText('Price went up ₦250')).toBeTruthy();
+    expect(screen.getByRole('group', { name: 'Quantity of Vegetable oil 1 L' })).toBeTruthy();
+  });
+
+  it('paused: no stepper, Remove instead; removed: Undo', async () => {
+    const onRemove = vi.fn();
+    const onUndo = vi.fn();
+    const { rerender } = render(
+      <ProductRow
+        state="paused"
+        name="Groundnut paste"
+        unit="₦2,100"
+        total="₦2,100"
+        quantity={1}
+        onQuantity={vi.fn()}
+        onRemove={onRemove}
+        copy={copy}
+      />,
+    );
+    expect(screen.queryByRole('group')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    expect(onRemove).toHaveBeenCalledOnce();
+    rerender(
+      <ProductRow
+        state="removed"
+        name="Groundnut paste"
+        unit=""
+        total=""
+        quantity={0}
+        onQuantity={vi.fn()}
+        onUndo={onUndo}
+        copy={copy}
+      />,
+    );
+    expect(screen.getByRole('status').textContent).toContain('Groundnut paste removed');
+    await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(onUndo).toHaveBeenCalledOnce();
+  });
+});
+
+describe('Scanner', () => {
+  const copy = {
+    label: 'Barcode scanner',
+    offline: 'No connection.',
+    torchOn: 'Turn on torch',
+    torchOff: 'Turn off torch',
+    typeBarcode: 'Type the barcode',
+    deniedTitle: 'Your camera is off for this site',
+    deniedBody: 'Allow camera access.',
+    noCameraTitle: 'We can’t find a camera',
+    noCameraBody: 'Type instead.',
+    typeInstead: 'Type the barcode instead',
+  };
+
+  it('denied camera: explains and offers typing (SCAN-001)', async () => {
+    const onType = vi.fn();
+    render(<Scanner state="denied" onType={onType} copy={copy} />);
+    expect(screen.getByRole('heading', { name: 'Your camera is off for this site' })).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Type the barcode instead' }));
+    expect(onType).toHaveBeenCalledOnce();
+  });
+
+  it('torch button says what it will do and reports its state', async () => {
+    const onToggle = vi.fn();
+    render(
+      <Scanner
+        state="ready"
+        offline
+        torch={{ on: false, onToggle }}
+        onType={vi.fn()}
+        copy={copy}
+      />,
+    );
+    expect(screen.getByRole('status').textContent).toBe('No connection.');
+    const torch = screen.getByRole('button', { name: 'Turn on torch' });
+    expect(torch.getAttribute('aria-pressed')).toBe('false');
+    await userEvent.click(torch);
+    expect(onToggle).toHaveBeenCalledOnce();
   });
 });

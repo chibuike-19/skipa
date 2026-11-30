@@ -117,6 +117,19 @@ describe('client', () => {
     expect(shortRef(info.requestId)).toMatch(/^[0-9a-f]{4}-[0-9a-f]{4}$/);
   });
 
+  it('does not report 304 Not Modified as a failure (catalogue sinceVersion)', async () => {
+    const onError = vi.fn();
+    const client = createApiClient({ baseUrl: API, app: 'shopper', version: '0.0.0', onError });
+    const { response } = await client.GET('/v1/branches/{branchId}/catalogue', {
+      params: {
+        path: { branchId: '0193a1f2-0000-7000-8000-0000000000a1' },
+        query: { sinceVersion: 4821 },
+      },
+    });
+    expect(response.status).toBe(304);
+    expect(onError).not.toHaveBeenCalled();
+  });
+
   it('errorFromResponse falls back to the X-Request-Id header for the reference', () => {
     const res = new Response('oops', {
       status: 502,

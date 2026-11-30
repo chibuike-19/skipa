@@ -35,7 +35,15 @@ export function handlersFor(config: Pick<MockConfig, 'liveTags'>): AnyHandler[] 
 
 export { readMockConfig, LIVE_TAGS, type MockConfig, type MockEnv } from './config.ts';
 export { SCENARIOS, getScenario, setScenario, isScenario, type Scenario } from './scenarios.ts';
-export { resetState } from './state.ts';
+export { reportedUnknownBarcodes, resetState, type UnknownBarcode } from './state.ts';
 export { OTP } from './handlers/platform.ts';
-export { BRANCHES, STAFF, SHOPPER, SHOPPER_RECEIPTS, SHOPPER_TICKETS } from './seed.ts';
+export {
+  BRANCHES,
+  CATALOGUE_PRODUCTS,
+  gs1CheckDigit,
+  STAFF,
+  SHOPPER,
+  SHOPPER_RECEIPTS,
+  SHOPPER_TICKETS,
+} from './seed.ts';
 export { MAX_CODE_ATTEMPTS } from './state.ts';

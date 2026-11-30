@@ -1,5 +1,6 @@
 // Render the shopper app at a path against the MSW mocks, and capture every API request, so tests
-// can check what leaves the phone (analytics events, NF-29).
+// can check what leaves the phone (analytics events, NF-29). IndexedDB is fake-indexeddb
+// (test/setup.ts).
 import { OTP, resetState, setScenario, type Scenario } from '@skipa/mocks';
 import { createMockServer } from '@skipa/mocks/node';
 import { QueryClientProvider } from '@tanstack/react-query';
@@ -9,6 +10,8 @@ import { afterAll, afterEach, beforeAll, beforeEach } from 'vitest';
 
 import { tracker } from '../analytics.ts';
 import { api, createQueryClient } from '../api.ts';
+import { forgetCarts } from '../features/cart/cart-store.ts';
+import { clearShopDb } from '../features/scan/shop-db.ts';
 import { forgetLocation } from '../lib/geo.ts';
 import { forgetVisits } from '../lib/visits.ts';
 import { createAppRouter } from '../router.tsx';
@@ -38,8 +41,10 @@ export function setupMockApi(): void {
     // The Skipa home tour opens on a first visit; screens are tested without it (tours.test.tsx).
     localStorage.setItem('skipa.tour.skipa_home', 'completed');
   });
-  afterEach(() => {
+  afterEach(async () => {
     cleanup();
+    forgetCarts();
+    await clearShopDb();
     resetState();
     setScenario('default');
     forgetVisits();

@@ -112,3 +112,18 @@ export { STATUSES, StatusChip, type Status, type StatusChipProps } from './Statu
 export { TabBar, type HomeTab, type TabBarItem, type TabBarProps } from './TabBar.tsx';
 export { Tour, type TourCopy, type TourProps } from './Tour.tsx';
 export { Table, type RowTone, type TableColumn, type TableProps } from './Table.tsx';
+export { CartBar, type CartBarProps, type CartBarState } from './CartBar.tsx';
+export {
+  ProductRow,
+  type ProductRowCopy,
+  type ProductRowProps,
+  type ProductRowState,
+} from './ProductRow.tsx';
+export {
+  Scanner,
+  ScanToast,
+  type ScannerCopy,
+  type ScannerProps,
+  type ScannerState,
+  type ScanToastProps,
+} from './Scanner.tsx';

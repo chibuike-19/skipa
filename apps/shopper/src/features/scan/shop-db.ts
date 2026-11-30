@@ -1,0 +1,88 @@
+// What a shopping visit keeps on the phone (brief §10, ADR-11): the branch's catalogue for offline
+// scanning, the cart (saved 24 h per branch, IR-13) and the unknown-barcode outbox. One IndexedDB
+// database, opened on first use, so Dexie loads with the store screens and not with Skipa home.
+import { Dexie, type Table } from 'dexie';
+
+import type { CartLine } from '../cart/cart-model.ts';
+
+export type ProductStatus =
+  'available' | 'till_only' | 'category_off' | 'price_updating' | 'not_ready';
+
+export interface StoredProduct {
+  branchId: string;
+  /** barcodeKey(barcode): digits, UPC-A as EAN-13. */
+  key: string;
+  id: string;
+  barcode: string;
+  name: string;
+  priceKobo: number;
+  categoryId: string;
+  status: ProductStatus;
+}
+
+export interface StoredCatalogue {
+  branchId: string;
+  version: number;
+  generatedAt: string;
+  /** When this phone last had it confirmed by the API (Eng notes: "uses the last sync time"). */
+  syncedAt: string;
+  categories: { id: string; name: string; active: boolean }[];
+}
+
+export interface StoredCart {
+  sessionId: string;
+  branchId: string;
+  /** Entrance QR, so a timed-out visit can check in again (SH-03). */
+  qrCode: string | null;
+  lines: CartLine[];
+  updatedAt: string;
+}
+
+export interface UnknownBarcodeItem {
+  clientEventId: string;
+  barcode: string;
+  reason: 'not_found' | 'category_off' | 'till_only' | 'price_stale' | 'missing_weight';
+  typed: boolean;
+  scannedAt: string;
+}
+
+export interface QueuedUnknown {
+  seq?: number;
+  clientEventId: string;
+  sessionId: string;
+  item: UnknownBarcodeItem;
+}
+
+class ShopDb extends Dexie {
+  products!: Table<StoredProduct, [string, string]>;
+  catalogues!: Table<StoredCatalogue, string>;
+  carts!: Table<StoredCart, string>;
+  unknowns!: Table<QueuedUnknown, number>;
+  constructor() {
+    super('skipa-shop');
+    this.version(1).stores({
+      products: '[branchId+key], branchId',
+      catalogues: 'branchId',
+      carts: 'sessionId, branchId, updatedAt',
+      unknowns: '++seq, &clientEventId',
+    });
+  }
+}
+
+let db: ShopDb | undefined;
+
+export function shopDb(): ShopDb {
+  db ??= new ShopDb();
+  return db;
+}
+
+/** Tests only: empty every table. */
+export async function clearShopDb(): Promise<void> {
+  const d = shopDb();
+  await Promise.all([
+    d.products.clear(),
+    d.catalogues.clear(),
+    d.carts.clear(),
+    d.unknowns.clear(),
+  ]);
+}

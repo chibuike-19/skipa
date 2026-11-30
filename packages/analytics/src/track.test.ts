@@ -74,6 +74,20 @@ describe('tracking plan', () => {
     ).toEqual({ barcode: '6151100030010', typed: true });
   });
 
+  it('accepts UUIDs whose digit runs look like a card number', () => {
+    const props = {
+      product_id: '0193a1f2-3333-7000-8000-000000000010',
+      price_kobo: 980_000,
+      quantity: 1,
+      cart_value_kobo: 980_000,
+    };
+    expect(assertSafeProperties('cart_item_added', props)).toEqual(props);
+    // A card number is still refused in a free-text value.
+    expect(() => assertSafeProperties('help_opened', { screen: '4084 0840 8408 4081' })).toThrow(
+      /personal data/,
+    );
+  });
+
   it('never has a key that could carry a location (NF-29)', () => {
     for (const keys of Object.values(PLAN))
       for (const k of keys as readonly string[])

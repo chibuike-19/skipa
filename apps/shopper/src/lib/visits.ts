@@ -81,7 +81,7 @@ export function useVisits(): { last: StoreVisit | null; org: string | null } {
 
 /** Tests only. */
 export function forgetVisits(): void {
-  for (const k of [LAST, SEEN, CURRENT_ORG, SESSION]) localStorage.removeItem(k);
+  for (const k of [LAST, SEEN, CURRENT_ORG, SESSION, SESSION_QR]) localStorage.removeItem(k);
   emit();
 }
 
@@ -91,13 +91,22 @@ export type ShoppingSession = Schema<'ShoppingSession'>;
 
 const SESSION = 'skipa.session';
 
-/** Kept on the phone so the store screens (and, from F2, offline scanning) have the branch. */
-export function saveShoppingSession(session: ShoppingSession): void {
+const SESSION_QR = 'skipa.sessionQr';
+
+/** Kept on the phone so the store screens and offline scanning have the branch and its limits. */
+export function saveShoppingSession(session: ShoppingSession, qrCode: string | null = null): void {
   try {
     localStorage.setItem(SESSION, JSON.stringify(session));
+    localStorage.setItem(SESSION_QR, JSON.stringify({ sessionId: session.sessionId, qrCode }));
   } catch {
     // ignore: the screens fall back to Skipa home
   }
+}
+
+/** The entrance QR the visit started from, so it can be opened again (SH-03). */
+export function sessionQrCode(sessionId: string): string | null {
+  const s = read<{ sessionId: string; qrCode: string | null } | null>(SESSION_QR, null);
+  return s?.sessionId === sessionId ? s.qrCode : null;
 }
 
 export function shoppingSession(sessionId: string): ShoppingSession | null {

@@ -1,14 +1,79 @@
 // Discovery, Shopping, Payments, Receipts, Refunds (shopper PWA).
 import { apiError, empty, json, mock, readJson, type MockDefinition } from '../http.ts';
 import { getScenario } from '../scenarios.ts';
-import { BRANCHES, branchById, fixtures } from '../seed.ts';
+import {
+  BRANCHES,
+  branchById,
+  CATALOGUE_CATEGORIES,
+  CATALOGUE_PRODUCTS,
+  fixtures,
+  productById,
+} from '../seed.ts';
 import * as db from '../state.ts';
 
 const LK = fixtures.checkIn.branch.branchId;
 const ORDER_ID = fixtures.orderPending.id;
 
 function catalogueFor(branchId: string) {
-  return { ...fixtures.catalogue, branchId, generatedAt: new Date().toISOString() };
+  return {
+    ...fixtures.catalogue,
+    branchId,
+    generatedAt: new Date().toISOString(),
+    categories: CATALOGUE_CATEGORIES,
+    products: CATALOGUE_PRODUCTS,
+  };
+}
+
+/** Basket limits (5.3, CART-004). `cart-limit` lowers them so the screens are easy to reach. */
+export function cartLimits(): { maxValueKobo: number; maxItems: number } {
+  return getScenario() === 'cart-limit'
+    ? { maxValueKobo: 2_000_000, maxItems: 10 }
+    : fixtures.checkIn.limits;
+}
+
+/** `price-changed`: the store raised the first line's price by ₦250 since it was scanned. */
+const PRICE_RISE_KOBO = 25_000;
+
+interface CartLineInput {
+  productId: string;
+  quantity: number;
+  expectedUnitPriceKobo?: number;
+}
+
+function quote(items: CartLineInput[]) {
+  const lines = [];
+  const priceChanges = [];
+  const blocked = [];
+  let itemCount = 0;
+  let totalKobo = 0;
+  for (const [i, item] of items.entries()) {
+    const p = productById(item.productId);
+    if (p === undefined) continue;
+    if (p.status !== 'available') {
+      blocked.push({ productId: p.id, reason: p.status });
+      continue;
+    }
+    const unit = p.priceKobo + (getScenario() === 'price-changed' && i === 0 ? PRICE_RISE_KOBO : 0);
+    if (item.expectedUnitPriceKobo !== undefined && item.expectedUnitPriceKobo !== unit)
+      priceChanges.push({
+        productId: p.id,
+        oldPriceKobo: item.expectedUnitPriceKobo,
+        newPriceKobo: unit,
+      });
+    lines.push({
+      productId: p.id,
+      name: p.name,
+      quantity: item.quantity,
+      unitPriceKobo: unit,
+      lineTotalKobo: unit * item.quantity,
+    });
+    itemCount += item.quantity;
+    totalKobo += unit * item.quantity;
+  }
+  const limits = cartLimits();
+  const limitExceeded =
+    totalKobo > limits.maxValueKobo ? 'value' : itemCount > limits.maxItems ? 'items' : null;
+  return { lines, itemCount, totalKobo, priceChanges, blocked, limitExceeded };
 }
 
 const REFUND_STATES = {
@@ -63,6 +128,7 @@ export const shoppingMocks: MockDefinition[] = [
           sessionId: crypto.randomUUID(),
           branch: { ...seed.branch, skipaStatus },
           status,
+          limits: cartLimits(),
         },
         201,
       );
@@ -87,6 +153,61 @@ export const shoppingMocks: MockDefinition[] = [
       { params: { branchId: LK }, query: { sinceVersion: String(fixtures.catalogue.version) } },
     ],
   ),
+
+  mock(
+    'syncCart',
+    async ({ request }) => {
+      const scenario = getScenario();
+      if (scenario === 'switched-off-mid-visit') return apiError('CART-002');
+      if (scenario === 'session-timed-out') return apiError('CART-001');
+      const body = await readJson<{ items?: CartLineInput[] }>(request);
+      if (!Array.isArray(body?.items)) return apiError('SYS-400', 'items are required');
+      return json(quote(body.items));
+    },
+    [
+      {
+        params: { sessionId: fixtures.checkIn.sessionId },
+        body: {
+          items: [
+            {
+              productId: fixtures.catalogue.products[0]?.id ?? '',
+              quantity: 2,
+              expectedUnitPriceKobo: 40000,
+            },
+          ],
+          clientUpdatedAt: '2026-11-30T10:00:00Z',
+        },
+      },
+    ],
+  ),
+
+  mock(
+    'reportUnknownBarcodes',
+    async ({ request }) => {
+      const body = await readJson<{ items?: db.UnknownBarcode[] }>(request);
+      if (!Array.isArray(body?.items)) return apiError('SYS-400', 'items are required');
+      db.recordUnknownBarcodes(body.items);
+      return empty(202);
+    },
+    [
+      {
+        params: { sessionId: fixtures.checkIn.sessionId },
+        body: {
+          items: [
+            {
+              clientEventId: '0193a1f2-0000-7000-8000-0000000000e1',
+              barcode: '6151100054321',
+              reason: 'not_found',
+              typed: true,
+              scannedAt: '2026-11-30T10:00:00Z',
+            },
+          ],
+        },
+      },
+    ],
+  ),
+
+  mock('endSession', () => empty(204), [{ params: { sessionId: fixtures.checkIn.sessionId } }]),
 
   mock(
     'createOrder',

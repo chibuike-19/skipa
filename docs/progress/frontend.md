@@ -2,6 +2,65 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-11-30
+
+### Done — F2 part 1: scanner, catalogue on the phone, cart (PR to `main`, awaiting review)
+
+| Area             | What                                                                                                                                                                                   | PRD                        |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
+| Scanner          | Back camera 1280×720, centre crop, ≤ 15 reads/s, accepted after 2 identical reads in 500 ms, same code ignored 1.5 s; torch when the camera has one; native `BarcodeDetector` or zxing | SH-09, brief §11           |
+| Barcodes         | EAN-13, EAN-8, UPC-A, UPC-E (expanded to UPC-A); check digits validated; a code the catalogue lists is accepted as is (in-house codes)                                                 | SH-09                      |
+| Catalogue        | Downloaded at check-in (`sinceVersion`, 304 when unchanged) into IndexedDB, read into memory for scanning; the phone's copy is used offline; SCAN-005 screen only with no copy at all  | SH-10, SH-11               |
+| Scan results     | Added toast with Undo (5 s), haptic; not sold through Skipa (till only / category off / not ready), price being updated, type the barcode, not on the list — none of them are added    | SH-12, SH-13, SCAN-002–004 |
+| Cart             | Steppers, remove with Undo, price-changed rows, paused rows (pay at till), empty cart with the store's sections, limit (₦150,000 / 30 items from the session), switched off mid-visit  | SH-14, SH-15, 5.3, SD-03   |
+| Pay step         | Pay re-checks prices with `PUT /v1/sessions/{id}/cart` (locked while it runs), then the "A price changed" sheet; the pay screen itself is F3                                           | SH-16                      |
+| Outbox           | Unknown and not-included barcodes queued in IndexedDB, sent as batches when online and on app open                                                                                     | SH-12, SH-13               |
+| `packages/ui`    | Scanner, ScanToast, CartBar, ProductRow (gallery section `shopper`, screenshots from CI)                                                                                               | —                          |
+| `packages/mocks` | Catalogue with every product status, `syncCart`, `reportUnknownBarcodes`, `endSession`; scenarios `cart-limit` (built), `switched-off-mid-visit`, `session-timed-out`                  | —                          |
+
+Acceptance (5.9 AC from the UI side):
+
+- **Scanning continues with data off:** tested (`scan.test.tsx`: offline, three items added, no
+  network request for scans; Pay disabled with the offline note). In Chromium with a fake camera
+  showing a printed EAN-13, the third scan ran with the browser offline.
+- **Scan → cart < 1 s:** about 180 ms from the barcode appearing in the camera to the "Added" toast,
+  in Chromium on a desktop (native detector). Not yet measured on the reference Android Go phone;
+  that is the device-lab run.
+- **Till-only / category-off never added:** tested for both, plus price-updating and not-ready.
+
+Also fixed on the way:
+
+- `packages/analytics`: product and category UUIDs with long digit runs (`…-8000-000000000010`)
+  matched the card-number pattern, so every product event would have been dropped. UUID values are
+  now treated as IDs. Test added.
+- `packages/api-client`: a `304 Not Modified` was reported to error monitoring as a failure.
+- If a phone's built-in barcode detector stops answering (seen in headless Chrome on macOS), the
+  read loop would freeze; after one 2 s stall the zxing reader takes over.
+
+Budgets: entry JS 77.7 KB gz (≤ 170); first load upper bound 284.8 KB gz (< 500); Dexie 31.4 KB in
+its own chunk, after first paint; zxing JS 14.5 KB. The ~950 KB reader WebAssembly is not
+precached (Android phones with a built-in detector never need it): it loads at check-in and the
+service worker keeps it, so iPhones can scan offline. Tests: shopper 159, ui 536, mocks 33,
+analytics 31, api-client 14.
+
+### Next — F2 part 2
+
+- Session timed out (01.7, SH-03): "Welcome back… Continue with N items / Start a new cart", saved
+  cart kept 24 h per branch and re-priced on resume; "Continue your cart" on Skipa home.
+- First-store-visit tour (SH-F11 store-1…4) on the scanner, total, Pay and Need help.
+- Playwright timing for scan → cart with CPU throttling in CI (the fake-camera rig used above).
+
+### Notes for the backend agent
+
+- The pack fixture's three barcodes (`6156000231187`, `5000213003218`, `6154000057038`) and the
+  canvas's sample `6151100054321` have invalid GS1 check digits. The app accepts any code the
+  catalogue lists, so nothing breaks, but staging seed data and printed test labels should use
+  valid codes.
+- Realtime: the app subscribes to `session:<id>` (AD §8.2) for `branch.status` and
+  `catalogue.updated`, and polls the cart every 10 s while the stream is down.
+- `not_ready` products are reported as unknown barcodes with reason `missing_weight` (the closest
+  of the contract's reasons; `not_ready` also covers sold-by-weight and variable price).
+
 ## 2026-11-29
 
 ### Done — F1 part 1: Skipa home and store entry (PR to `main`, awaiting review)

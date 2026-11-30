@@ -39,12 +39,23 @@ export const SCENARIOS = {
   'price-changed': {
     milestone: 'F2',
     built: true,
-    about: 'Creating the order fails with CART-006 (prices changed)',
+    about:
+      'The first cart line costs ₦250 more than when it was scanned; creating the order fails with CART-006',
   },
   'cart-limit': {
     milestone: 'F2',
-    built: false,
-    about: 'Cart over ₦150,000 or 30 items (checked on the phone; see README for the contract gap)',
+    built: true,
+    about: 'Check-in sets the basket limits to ₦20,000 and 10 items, so the limit is easy to reach',
+  },
+  'switched-off-mid-visit': {
+    milestone: 'F2',
+    built: true,
+    about: 'Check-in works; the next cart sync says the branch was switched off (CART-002)',
+  },
+  'session-timed-out': {
+    milestone: 'F2',
+    built: true,
+    about: 'Check-in works; the next cart sync says the session timed out (CART-001)',
   },
   offline: { milestone: 'F0', built: true, about: 'Every API request fails at the network level' },
   'exit-clear': { milestone: 'F4', built: true, about: 'Exit lookup: clear' },
