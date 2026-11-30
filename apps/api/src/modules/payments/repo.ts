@@ -518,3 +518,7 @@ export async function tryBreakerLock(tx: Tx): Promise<boolean> {
   );
   return result.rows[0]?.locked === true;
 }
+
+export async function markExited(tx: Tx, id: string, now: Date) {
+  await tx.update(orders).set({ exitedAt: now, updatedAt: now }).where(eq(orders.id, id));
+}

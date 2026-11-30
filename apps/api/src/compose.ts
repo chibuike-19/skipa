@@ -11,6 +11,7 @@ import { catalogueRoutes } from './modules/catalogue/routes.ts';
 import { CatalogueService } from './modules/catalogue/service.ts';
 import { paymentsRoutes, paystackWebhookRoutes } from './modules/payments/routes.ts';
 import { PaymentsService } from './modules/payments/service.ts';
+import { exitRoutes } from './modules/exit/routes.ts';
 import { ExitService } from './modules/exit/service.ts';
 import { posRoutes } from './modules/pos/routes.ts';
 import { receiptRoutes } from './modules/receipts/routes.ts';
@@ -77,6 +78,7 @@ export interface Modules {
   shopping: ShoppingService;
   payments: PaymentsService;
   receipts: ReceiptsService;
+  exit: ExitService;
   tours: ToursService;
   notifications: NotificationsService;
   routes: (app: FastifyInstance) => Promise<void>;
@@ -164,16 +166,26 @@ export function composeModules(deps: {
     logger,
     ...(deps.now && { now: deps.now }),
   });
+  const exitTokens = new ExitTokens(config.EXIT_TOKEN_SIGNING_KEYS);
   const receipts = new ReceiptsService({
     db,
     tenancy,
     identity,
     notifications,
-    exitTokens: new ExitTokens(config.EXIT_TOKEN_SIGNING_KEYS),
+    exitTokens,
     shopperAppUrl: config.SHOPPER_APP_URL,
     ...(deps.now && { now: deps.now }),
   });
-  const exit = new ExitService({ tenancy });
+  const exit = new ExitService({
+    db,
+    tenancy,
+    receipts,
+    notifications,
+    analytics,
+    exitTokens,
+    logger,
+    ...(deps.now && { now: deps.now }),
+  });
   const payments = new PaymentsService({
     db,
     tenancy,
@@ -191,6 +203,7 @@ export function composeModules(deps: {
     paymentEmailDomain: config.PAYMENT_EMAIL_DOMAIN,
     ...(deps.now && { now: deps.now }),
   });
+  exit.orders = payments;
   const tours = new ToursService({ db, ...(deps.now && { now: deps.now }) });
   const reports = new DeliveryReports({
     db,
@@ -211,6 +224,7 @@ export function composeModules(deps: {
     shopping,
     payments,
     receipts,
+    exit,
     tours,
     notifications,
     routes: async (app) => {
@@ -223,6 +237,7 @@ export function composeModules(deps: {
       await app.register(paymentsRoutes(payments, config.SHOPPER_APP_URL));
       await app.register(paystackWebhookRoutes(payments));
       await app.register(receiptRoutes(receipts));
+      await app.register(exitRoutes(exit));
       await app.register(streamRoutes({ hub: deps.hub, payments, shopping, tenancy }));
       await app.register(tourRoutes(tours));
       await app.register(

@@ -19,7 +19,8 @@ export type ServerEvent =
   | 'payment_started'
   | 'payment_succeeded'
   | 'payment_failed'
-  | 'receipt_issued';
+  | 'receipt_issued'
+  | 'exit_check_completed';
 
 export interface EventContext {
   app?: 'shopper' | 'exit' | 'store' | 'admin';

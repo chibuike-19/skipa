@@ -18,11 +18,12 @@ import type { ReceiptsService } from '../receipts/service.ts';
 import type { ShoppingService } from '../shopping/service.ts';
 import type { TenancyService } from '../tenancy/service.ts';
 import { currentRequestId } from '../../platform/context.ts';
-import type { Database } from '../../platform/db.ts';
+import type { Database, Tx } from '../../platform/db.ts';
 import { AppError } from '../../platform/errors.ts';
 import { uuidv7 } from '../../platform/ids.ts';
 import type { Logger } from '../../platform/logger.ts';
 import type { Enqueuer } from '../../platform/queue.ts';
+import { publish } from '../../platform/realtime.ts';
 import { MonitoredPaystack, PaymentsAvailability } from './availability.ts';
 import { PaymentConfirmations } from './confirm.ts';
 import * as repo from './repo.ts';
@@ -273,6 +274,32 @@ export class PaymentsService {
   async ownsOrder(caller: Caller, orderId: string): Promise<boolean> {
     const order = await this.deps.db.withPlatformTx((tx) => repo.orderById(tx, orderId));
     return order !== undefined && this.owns(order, caller);
+  }
+
+  // ---- exit (EX-01–07): inside the exit check's transaction --------------------------------------
+
+  async orderForExitIn(tx: Tx, orderId: string) {
+    const order = await repo.lockOrder(tx, orderId);
+    if (!order) return undefined;
+    return { ...order, items: await repo.itemsOf(tx, orderId) };
+  }
+
+  /** The shopper walked out: Paid → Exited (AD §6.4). Other states keep theirs. */
+  async markExitedIn(tx: Tx, order: repo.OrderRow, checkerUserId: string, now: Date) {
+    await repo.markExited(tx, order.id, now);
+    if (order.status === 'paid')
+      await repo.setStatus(
+        tx,
+        order,
+        'exited',
+        { type: 'user', id: checkerUserId, reason: 'exit check' },
+        currentRequestId() ?? null,
+        now,
+      );
+    await publish(tx.$client, `order:${order.id}`, 'order.updated', {
+      orderId: order.id,
+      status: order.status === 'paid' ? 'exited' : order.status,
+    });
   }
 
   // ---- read (SH-18, SH-19) -----------------------------------------------------------------------

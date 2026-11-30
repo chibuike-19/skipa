@@ -631,6 +631,8 @@ export class IdentityService {
         subjectType: s.subjectType as 'shopper' | 'user',
         subjectId: s.subjectId,
         branchId: s.branchId,
+        exitDeviceId: s.exitDeviceId,
+        startedAt: s.createdAt,
         secondStepPassed: s.secondStepPassed,
         expiresAt: new Date(
           Math.min(now.getTime() + s.idleTimeoutSeconds * 1000, s.absoluteExpiresAt.getTime()),

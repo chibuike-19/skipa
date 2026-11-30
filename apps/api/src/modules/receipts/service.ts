@@ -124,6 +124,22 @@ export class ReceiptsService {
     await this.sendIn(tx, receiptId, to.email, 'auto_opt_in', { type: 'shopper', id: shopperId });
   }
 
+  // ---- exit (EX-01–03): inside the exit check's transaction --------------------------------------
+
+  /** The receipt behind a scanned exit QR (by its token id), locked. */
+  async lockForExitByTokenIn(tx: Tx, exitTokenId: string) {
+    return repo.lockByExitToken(tx, exitTokenId);
+  }
+
+  /** The receipt behind a typed receipt number at a branch, locked. */
+  async lockForExitByNumberIn(tx: Tx, branchId: string, receiptNumber: string) {
+    return repo.lockByNumber(tx, branchId, receiptNumber);
+  }
+
+  async claimExitIn(tx: Tx, receiptId: string, checkId: string, now: Date) {
+    return repo.claimExit(tx, receiptId, checkId, now);
+  }
+
   async receiptIdOf(orderId: string): Promise<string | null> {
     const row = await this.deps.db.withPlatformTx((tx) => repo.receiptOfOrder(tx, orderId));
     return row?.id ?? null;

@@ -603,7 +603,7 @@ SKP-19 the Paystack availability breaker (NF-05).
 - `session:<id>` events (`branch.status`, `catalogue.updated`): the channel can be read now; the
   publishers come with the switch-off and catalogue changes follow-up.
 
-#### Choices made (tell me if any should change)
+#### Choices made (accepted by the lead, 30 Nov)
 
 1. **Receipt email goes through the existing email pipeline** (`notifications.send_email`,
    retried, budget-guarded) instead of a separate `receipts.email` job.
@@ -645,7 +645,7 @@ SKP-19 the Paystack availability breaker (NF-05).
 - Cart quotes do not carry the state; the phone learns it at check-in, on the store page and from
   `PAY-001` at "Pay".
 
-#### Choices made (tell me if any should change)
+#### Choices made (accepted by the lead, 30 Nov)
 
 1. **At least 4 calls in the 2-minute window** before the failure rate can open the breaker, so
    one or two failures at a quiet time do not send every store to the tills.
@@ -663,3 +663,55 @@ stream), SKP-19 (breaker). Covered acceptance criteria (PRD 8.5): webhook ×10 �
 - PAY-010; double tap → one attempt; pending > 2 min → `pendingTooLong`; channels switchable per
   branch (PY-11); receipt event < 5 s. Waiting for staging and the Paystack sandbox: the nightly
   sandbox suite (AD §13.2), including `transaction_charge: 0` and the fee split.
+
+## 2026-11-30 (M3)
+
+M3 is two PRs: SKP-20 exit lookups and checks; SKP-21 exit device heartbeats, the offline monitor
+and alert, and checker signals.
+
+### SKP-20 exit lookups and checks
+
+- On `feat/SKP-20-exit-checks` from `main`.
+- `POST /v1/exit/lookups` (EX-01–03, EX-07, SH-23, CS-02): the exit QR (Ed25519 token, bad
+  signature → `EXIT-002`) or a typed receipt number, on an exit session bound to its branch.
+  Invalid receipts are recorded and answered with the reason: `not_found`, `other_branch` (QR or
+  number of another branch of the store), `refunded`, `not_paid`, `already_used` (with when),
+  `expired`. Otherwise the receipt is claimed with a conditional update (single use: of two scans
+  at once only one wins) and:
+  - not flagged → a clear check, completed at once; the order becomes Exited (history row,
+    `order.updated` to the shopper);
+  - flagged → an open check with every line; flagged lines say why (extra-checks category or
+    product, over the price threshold); on a random check or after a recent mismatch every line
+    is flagged; large baskets get the expected weight and the ±tolerance range.
+    A re-scan of a receipt whose check is still open at this branch resumes it.
+- `POST /v1/exit/checks/{id}/weight` (EX-04, EX-05): delta in basis points against the branch
+  tolerance; outside it every line becomes flagged (full check).
+- `POST /v1/exit/checks/{id}/complete` (EX-06, 6.5): `EXIT-007` with the missing items unless every
+  flagged line is ticked; a mismatch needs a reason; order → Exited; a mismatch raises a branch
+  alert `EXIT-006` (dashboard; the manager email comes with the notification templates).
+- `exit.abandon_open_checks` every 5 minutes: open checks older than 30 minutes → `abandoned`.
+- Every check is published as `exit.check_recorded` on `branch:<id>` and `org:<id>` (SD-01) and
+  logged as `exit_check_completed` analytics.
+- `GET /v1/exit/shift-summary` (since the exit session began) and `GET /v1/store/exit-checks`
+  (manager: their branches; head office: all; filters and cursor pages of 50).
+- Sessions now carry their exit device and start time.
+- Tests: 14 integration tests (6.6 AC: one-scan clear; two checkers at once → one clear, one
+  "already used"; every check on the stream within 5 s); 300 integration tests pass. The random
+  rate property test (6.6 AC) is in SKP-17.
+
+#### Not in SKP-20
+
+- Heartbeats, the 15-second offline monitor and `EXIT-004` (60 s), checker signals: SKP-21.
+- Stars for the visit (`stars.award` at exit): M4.
+- Hand-over: not in the contract; the next checker signs in on the same phone.
+
+#### Choices made (tell me if any should change)
+
+1. **A random check, or a recent mismatch, flags every line**; rule flags (extra checks, price)
+   flag only their lines; a large basket flags none until the weight is outside tolerance.
+2. **An abandoned check leaves the receipt used and the order Paid** (not Exited): the shopper
+   cannot reuse the QR, and the store sees the abandoned check in the log.
+3. **Receipt numbers typed at the wrong branch say `other_branch`** when that branch of the same
+   store has the receipt, otherwise `not_found`.
+4. **Invalid lookups are recorded as checks** (result `invalid`), so they show in the log and the
+   shift summary.

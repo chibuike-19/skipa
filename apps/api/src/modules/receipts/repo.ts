@@ -1,7 +1,7 @@
 // Only this file touches the receipts tables: receipts, receipt_deliveries (and the receipt
 // counter in branch_counters). Reading a receipt also reads its order, lines and payment (owned by
 // payments) and the store's names, read-only, in one query each.
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 
 import { receiptDeliveries, receipts } from '../../db/schema.ts';
 import type { Tx } from '../../platform/db.ts';
@@ -176,4 +176,46 @@ export async function insertDelivery(
 ) {
   const { now, ...values } = row;
   await tx.insert(receiptDeliveries).values({ ...values, createdAt: now });
+}
+
+// ---- exit (EX-01–03) ----------------------------------------------------------------------------
+
+const exitColumns = {
+  id: receipts.id,
+  orderId: receipts.orderId,
+  organisationId: receipts.organisationId,
+  branchId: receipts.branchId,
+  receiptNumber: receipts.receiptNumber,
+  issuedAt: receipts.issuedAt,
+  exitValidUntil: receipts.exitValidUntil,
+  exitTokenUsedAt: receipts.exitTokenUsedAt,
+};
+export type ExitReceipt = NonNullable<Awaited<ReturnType<typeof lockByExitToken>>>;
+
+export async function lockByExitToken(tx: Tx, exitTokenId: string) {
+  const [row] = await tx
+    .select(exitColumns)
+    .from(receipts)
+    .where(eq(receipts.exitTokenId, exitTokenId))
+    .for('update');
+  return row;
+}
+
+export async function lockByNumber(tx: Tx, branchId: string, receiptNumber: string) {
+  const [row] = await tx
+    .select(exitColumns)
+    .from(receipts)
+    .where(and(eq(receipts.branchId, branchId), eq(receipts.receiptNumber, receiptNumber)))
+    .for('update');
+  return row;
+}
+
+/** Single use (Q02, RCPT-002): only the first claim wins. */
+export async function claimExit(tx: Tx, receiptId: string, checkId: string, now: Date) {
+  const claimed = await tx
+    .update(receipts)
+    .set({ exitTokenUsedAt: now, exitTokenUsedByCheck: checkId })
+    .where(and(eq(receipts.id, receiptId), isNull(receipts.exitTokenUsedAt)))
+    .returning({ id: receipts.id });
+  return claimed.length === 1;
 }

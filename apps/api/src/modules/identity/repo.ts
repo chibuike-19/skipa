@@ -238,6 +238,7 @@ const sessionColumns = {
   surface: sessions.surface,
   deviceId: sessions.deviceId,
   branchId: sessions.branchId,
+  exitDeviceId: sessions.exitDeviceId,
   secondStepPassed: sessions.secondStepPassed,
   idleTimeoutSeconds: sessions.idleTimeoutSeconds,
   absoluteExpiresAt: sessions.absoluteExpiresAt,

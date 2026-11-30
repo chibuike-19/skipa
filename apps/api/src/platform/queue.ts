@@ -65,6 +65,7 @@ export const JOBS = {
     deleteAfterSeconds: 604_800,
   },
   'payments.sweep_pending': { retryLimit: 3, expireInSeconds: 120, deleteAfterSeconds: 86_400 },
+  'exit.abandon_open_checks': { retryLimit: 3, expireInSeconds: 60, deleteAfterSeconds: 86_400 },
 } as const satisfies Record<string, JobDefinition>;
 
 /** Cron jobs (brief §8), evaluated in WAT. The worker registers them at start. */
@@ -74,6 +75,7 @@ export const SCHEDULES: Partial<Record<JobName, string>> = {
   'pos.pull_catalogue': '*/5 * * * *',
   'sessions.timeout': '* * * * *',
   'payments.sweep_pending': '*/5 * * * *',
+  'exit.abandon_open_checks': '*/5 * * * *',
 };
 
 export type JobName = keyof typeof JOBS;
@@ -94,6 +96,7 @@ export interface JobPayloads {
   'payments.verify': { attemptId: string };
   'payments.process_webhook': { eventId: string };
   'payments.sweep_pending': Record<string, never>;
+  'exit.abandon_open_checks': Record<string, never>;
 }
 
 /** Cron jobs carry no requestId; the worker gives each run its own. */

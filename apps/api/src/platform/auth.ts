@@ -32,6 +32,10 @@ export interface SessionIdentity {
   subjectType: 'shopper' | 'user';
   subjectId: string;
   branchId: string | null;
+  /** Exit sessions on a registered exit phone (NF-26). */
+  exitDeviceId?: string | null;
+  /** When the session (an exit checker's shift) began. */
+  startedAt?: Date;
   secondStepPassed: boolean;
   /** The presented token (needed to answer the second step with the same session). */
   token: string;
