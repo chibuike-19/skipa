@@ -6,7 +6,7 @@ import { OTP } from './handlers/platform.ts';
 import { MOCKS } from './index.ts';
 import { createMockServer } from './node.ts';
 import { scenarioFromLocation, setScenario } from './scenarios.ts';
-import { CATALOGUE_PRODUCTS, fixtures, gs1CheckDigit } from './seed.ts';
+import { BRANCHES, CATALOGUE_PRODUCTS, fixtures, gs1CheckDigit, STAFF } from './seed.ts';
 import {
   auth,
   PAYMENT_SETTLE_MS,
@@ -201,6 +201,35 @@ describe('scenarios', () => {
       status,
       branch: { skipaStatus },
     });
+  });
+
+  it('switching Skipa off in the dashboard turns check-ins at that branch away (SD-03)', async () => {
+    auth.signIn('store', STAFF.store.email);
+    const lekki = fixtures.checkIn.branch.branchId;
+    const asStore = { 'X-Skipa-Client': 'store/0.0.0' };
+    const off = await post(
+      `/v1/store/branches/${lekki}/switch-off`,
+      { reason: 'POS is down' },
+      { ...asStore, 'Idempotency-Key': crypto.randomUUID() },
+    );
+    expect(await getJson(off)).toMatchObject({ skipaStatus: 'off' });
+    const checkIn = await post('/v1/check-ins', { qrCode: 'QR-ADU-LKI-01' });
+    expect(await getJson(checkIn)).toMatchObject({ status: 'switched_off' });
+    // Ikeja is not the manager's branch.
+    const ikeja = BRANCHES.find((b) => b.code === 'IK')?.branch.branchId ?? '';
+    const refused = await post(
+      `/v1/store/branches/${ikeja}/switch-off`,
+      { reason: 'POS is down' },
+      { ...asStore, 'Idempotency-Key': crypto.randomUUID() },
+    );
+    expect(refused.status).toBe(403);
+    await post(
+      `/v1/store/branches/${lekki}/switch-on`,
+      { reason: 'Fixed' },
+      { ...asStore, 'Idempotency-Key': crypto.randomUUID() },
+    );
+    const back = await post('/v1/check-ins', { qrCode: 'QR-ADU-LKI-01' });
+    expect(await getJson(back)).toMatchObject({ status: 'active' });
   });
 
   it('Harbour Grocers checks in with its own brand', async () => {

@@ -27,6 +27,8 @@ type EventMap = {
   ]: string;
 };
 
+export const LIVE_COUNTERS_MS = 5_000;
+
 /** MSW needs a global EventSource to build this handler (browsers; Node with --experimental-eventsource). */
 export const createStreamHandler = () =>
   sse<EventMap>(mswPath(OPERATIONS.stream.path), ({ client, request }) => {
@@ -49,5 +51,27 @@ export const createStreamHandler = () =>
         data: JSON.stringify({ id: event.id, type: event.type, at: event.at, data: event.data }),
       });
     });
-    request.signal.addEventListener('abort', unsubscribe, { once: true });
+    // Dashboards (branch:<id>, org:<id>) get live.counters every 5 s (brief §5).
+    const dashboard = [...channels].filter((c) => c.startsWith('branch:') || c.startsWith('org:'));
+    const ticker =
+      dashboard.length === 0
+        ? undefined
+        : setInterval(() => {
+            // One tick per stream: the page refetches whatever it shows.
+            const id = crypto.randomUUID();
+            const at = new Date().toISOString();
+            client.send({
+              id,
+              event: 'live.counters',
+              data: JSON.stringify({ id, type: 'live.counters', at, data: {} }),
+            });
+          }, LIVE_COUNTERS_MS);
+    request.signal.addEventListener(
+      'abort',
+      () => {
+        unsubscribe();
+        if (ticker !== undefined) clearInterval(ticker);
+      },
+      { once: true },
+    );
   });
