@@ -68,6 +68,14 @@ export const JOBS = {
   'exit.abandon_open_checks': { retryLimit: 3, expireInSeconds: 60, deleteAfterSeconds: 86_400 },
   'exit.checker_signals': { retryLimit: 3, expireInSeconds: 600, deleteAfterSeconds: 604_800 },
   'refunds.record_reminder': { retryLimit: 3, expireInSeconds: 60, deleteAfterSeconds: 86_400 },
+  // PY-09: evidence within Paystack's 16-hour window; the deadline watch alerts if this keeps failing.
+  'disputes.respond': {
+    retryLimit: 5,
+    expireInSeconds: 120,
+    retryDelay: 30,
+    deleteAfterSeconds: 604_800,
+  },
+  'disputes.deadline_watch': { retryLimit: 3, expireInSeconds: 60, deleteAfterSeconds: 86_400 },
 } as const satisfies Record<string, JobDefinition>;
 
 /** Cron jobs (brief §8), evaluated in WAT. The worker registers them at start. */
@@ -80,6 +88,7 @@ export const SCHEDULES: Partial<Record<JobName, string>> = {
   'exit.abandon_open_checks': '*/5 * * * *',
   'exit.checker_signals': '0 6 * * *',
   'refunds.record_reminder': '0 * * * *',
+  'disputes.deadline_watch': '*/15 * * * *',
 };
 
 export type JobName = keyof typeof JOBS;
@@ -103,6 +112,8 @@ export interface JobPayloads {
   'exit.abandon_open_checks': Record<string, never>;
   'exit.checker_signals': Record<string, never>;
   'refunds.record_reminder': Record<string, never>;
+  'disputes.respond': { disputeId: string };
+  'disputes.deadline_watch': Record<string, never>;
 }
 
 /** Cron jobs carry no requestId; the worker gives each run its own. */

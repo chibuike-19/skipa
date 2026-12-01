@@ -314,6 +314,14 @@ export async function checkView(tx: Tx, id: string) {
   return result.rows[0];
 }
 
+/** Every check of an order, oldest first (chargeback evidence: who checked, when, result). */
+export async function checksOfOrder(tx: Tx, orderId: string) {
+  const result = await tx.execute<LogRow>(
+    sql`${LOG_SELECT} WHERE c.order_id = ${orderId} ORDER BY c.started_at, c.id`,
+  );
+  return result.rows;
+}
+
 export async function checkLog(
   tx: Tx,
   filter: {

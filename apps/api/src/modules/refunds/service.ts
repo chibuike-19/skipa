@@ -544,7 +544,7 @@ export class RefundsService {
       // PO-04: the refund goes to the store's POS as the whole order, as sold.
       const receipt = await this.deps.receipts.receiptOfOrderIn(tx, order.id);
       await this.deps.pos.queueRefundIn(tx, {
-        refundId: refund.id,
+        sourceId: refund.id,
         organisationId: order.organisationId,
         branchId: order.branchId,
         originalReceiptNumber: receipt?.receiptNumber ?? order.orderNumber,

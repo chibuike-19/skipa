@@ -153,6 +153,14 @@ export async function branchIdsOf(tx: Tx, organisationId: string) {
   return rows.map((r) => r.id);
 }
 
+export async function branchPhone(tx: Tx, branchId: string) {
+  const [row] = await tx
+    .select({ phone: branches.phone })
+    .from(branches)
+    .where(eq(branches.id, branchId));
+  return row?.phone ?? null;
+}
+
 export async function branchName(tx: Tx, branchId: string) {
   const [row] = await tx
     .select({ name: branches.name, code: branches.code, organisationId: branches.organisationId })

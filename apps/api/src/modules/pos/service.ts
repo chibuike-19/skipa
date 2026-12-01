@@ -124,13 +124,15 @@ export class PosService {
   }
 
   /**
-   * Queue a recorded refund for the store's POS (PO-04, PY-10) in the transaction that records it:
-   * the whole order's lines, as sold. Key `refund:<refundId>`.
+   * Queue a recorded refund (PO-04, PY-10) or a lost chargeback (PY-09) for the store's POS, in the
+   * transaction that records it: the whole order's lines, as sold. Keys `refund:<refundId>` and
+   * `chargeback:<disputeId>`.
    */
   async queueRefundIn(
     tx: Tx,
     refund: Omit<PosRefund, 'idempotencyKey' | 'tillId' | 'lines'> & {
-      refundId: string;
+      /** The refund's id, or the dispute's for a chargeback. */
+      sourceId: string;
       organisationId: string;
       branchId: string;
       lines: (Omit<PosSaleLine, 'posProductId'> & { productId: string })[];
@@ -140,7 +142,7 @@ export class PosService {
       tx,
       refund.lines.map((l) => l.productId),
     );
-    const idempotencyKey = `refund:${refund.refundId}`;
+    const idempotencyKey = `${refund.reason}:${refund.sourceId}`;
     const payload: PosRefund = {
       idempotencyKey,
       originalReceiptNumber: refund.originalReceiptNumber,
@@ -158,8 +160,8 @@ export class PosService {
     await repo.insertPosting(tx, {
       organisationId: refund.organisationId,
       branchId: refund.branchId,
-      kind: 'refund',
-      sourceId: refund.refundId,
+      kind: refund.reason,
+      sourceId: refund.sourceId,
       idempotencyKey,
       payload,
       now: this.now(),

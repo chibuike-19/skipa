@@ -4,6 +4,7 @@
 // product; it keeps a snapshot of each line (DM-02). Paying starts a Paystack transaction on the
 // store's subaccount with Skipa's fee as transaction_charge and the store bearing Paystack's fee.
 // The order only becomes Paid when the server verifies the payment with Paystack (SKP-17).
+import { DISPUTABLE_ORDER_STATUSES } from '@skipa/domain/disputes';
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 
 import { applyBps, kobo } from '@skipa/domain/money';
@@ -47,6 +48,8 @@ export interface PaymentsDeps {
   paymentEmailDomain: string;
   now?: () => Date;
 }
+
+const DISPUTE_STATES = new Set(['disputed', 'chargeback_won', 'chargeback_lost']);
 
 export interface Caller {
   deviceId?: string | undefined;
@@ -96,6 +99,9 @@ function invalid(field: string, reason: string, message: string) {
 const checkoutUrl = (accessCode: string) => `https://checkout.paystack.com/${accessCode}`;
 
 export class PaymentsService {
+  /** Chargebacks (PY-09): attached once the disputes module exists. */
+  disputes: { syncDispute(paystackDisputeId: number): Promise<unknown> } | undefined;
+
   private readonly deps: PaymentsDeps;
   private readonly now: () => Date;
   readonly confirmations: PaymentConfirmations;
@@ -332,9 +338,48 @@ export class PaymentsService {
       paid: ['refund_requested', 'awaiting_head_office'],
       exited: ['refund_requested', 'awaiting_head_office'],
     };
+    // A chargeback took over the order (AD §6.4): the refund keeps its own history, the order keeps
+    // the dispute's status.
+    if (DISPUTE_STATES.has(order.status)) return;
     if (!allowed[to]?.includes(order.status))
       throw new Error(`order ${order.id}: ${order.status} → ${to} is not a refund transition`);
     await repo.setStatus(tx, order, to, actor, currentRequestId() ?? null, now);
+    await publish(tx.$client, `order:${order.id}`, 'order.updated', {
+      orderId: order.id,
+      status: to,
+    });
+  }
+
+  // ---- disputes (PY-09, AD §6.4) -----------------------------------------------------------------
+
+  /** The attempt (and so the order) a Paystack reference belongs to. */
+  async attemptByReferenceIn(tx: Tx, reference: string) {
+    return repo.attemptByReference(tx, reference);
+  }
+
+  /** Order status changes caused by a chargeback, with history and the shopper's live update. */
+  async disputeStatusIn(
+    tx: Tx,
+    order: repo.OrderRow,
+    to: 'disputed' | 'chargeback_won' | 'chargeback_lost',
+    reason: string,
+    now: Date,
+  ) {
+    if (order.status === to) return;
+    const allowed =
+      to === 'disputed'
+        ? (DISPUTABLE_ORDER_STATUSES as readonly string[]).includes(order.status)
+        : order.status === 'disputed';
+    if (!allowed)
+      throw new Error(`order ${order.id}: ${order.status} → ${to} is not a dispute transition`);
+    await repo.setStatus(
+      tx,
+      order,
+      to,
+      { type: 'paystack', id: null, reason },
+      currentRequestId() ?? null,
+      now,
+    );
     await publish(tx.$client, `order:${order.id}`, 'order.updated', {
       orderId: order.id,
       status: to,
@@ -615,7 +660,12 @@ export class PaymentsService {
     }
     const eventType = typeof body.event === 'string' ? body.event : 'unknown';
     const data = body.data ?? {};
-    const reference = typeof data.reference === 'string' ? data.reference : null;
+    // Dispute events carry the charge's reference as transaction_reference or transaction.reference.
+    const nested = data.transaction as { reference?: unknown } | null | undefined;
+    const reference =
+      [data.reference, data.transaction_reference, nested?.reference].find(
+        (v): v is string => typeof v === 'string',
+      ) ?? null;
     const field = (v: unknown) => (typeof v === 'string' || typeof v === 'number' ? String(v) : '');
     const dedupeKey = createHash('sha256')
       .update([eventType, field(data.id), field(data.status), reference ?? ''].join('\u0000'))
@@ -645,6 +695,12 @@ export class PaymentsService {
     try {
       if (event.eventType === 'charge.success' && event.reference !== null)
         await this.confirmations.verifyReference(event.reference, 'webhook');
+      else if (event.eventType.startsWith('charge.dispute.')) {
+        // The webhook only says which dispute; its state always comes from Paystack (brief §10).
+        const disputeId = (event.payload as { data?: { id?: unknown } } | null)?.data?.id;
+        if (typeof disputeId === 'number' && this.disputes)
+          await this.disputes.syncDispute(disputeId);
+      }
       await this.deps.db.withPlatformTx((tx) => repo.finishEvent(tx, event.id, null, this.now()));
     } catch (error) {
       this.deps.logger.error(
@@ -680,5 +736,13 @@ export function scrubWebhook(body: { event?: unknown; data?: Record<string, unkn
     data.authorization = { bin, last4, brand, channel, card_type, bank, country_code };
   }
   for (const key of ['ip_address', 'source']) Reflect.deleteProperty(data, key);
+  // Dispute events nest the transaction (with its customer) and free-text messages.
+  if (data.transaction !== null && typeof data.transaction === 'object') {
+    const { id, reference, amount, currency, status, channel, paid_at } =
+      data.transaction as Record<string, unknown>;
+    data.transaction = { id, reference, amount, currency, status, channel, paid_at };
+  }
+  for (const key of ['messages', 'history', 'note', 'evidence', 'attachments'])
+    Reflect.deleteProperty(data, key);
   return { event: body.event, data };
 }

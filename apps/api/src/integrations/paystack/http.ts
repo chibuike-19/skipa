@@ -6,9 +6,11 @@ import { z } from 'zod';
 import type { Logger } from '../../platform/logger.ts';
 import { callProvider, ProviderError, type Fetch } from '../http.ts';
 import type {
+  DisputeEvidence,
   InitializeRequest,
   InitializeResult,
   PaystackApi,
+  PaystackDispute,
   TransactionStatus,
   VerifiedTransaction,
 } from './types.ts';
@@ -59,6 +61,39 @@ const verifySchema = z.object({
   }),
 });
 
+const disputeSchema = z.object({
+  status: z.literal(true),
+  data: z
+    .object({
+      id: z.number().int(),
+      status: z.string(),
+      resolution: z.string().nullish(),
+      category: z.string().nullish(),
+      refund_amount: z.number().int().nullish(),
+      currency: z.string().nullish(),
+      transaction_reference: z.string().nullish(),
+      dueAt: z.string().nullish(),
+      due_at: z.string().nullish(),
+      transaction: z
+        .object({ reference: z.string().nullish(), amount: z.number().int().nullish() })
+        .loose()
+        .nullish(),
+    })
+    .loose(),
+});
+
+const uploadUrlSchema = z.object({
+  status: z.literal(true),
+  data: z.object({ signedUrl: z.string(), fileName: z.string() }).loose(),
+});
+
+const evidenceSchema = z.object({
+  status: z.literal(true),
+  data: z.object({ id: z.number().int() }).loose(),
+});
+
+const okSchema = z.object({ status: z.literal(true) });
+
 export interface PaystackHttpOptions {
   secretKey: string;
   publicKey: string;
@@ -79,7 +114,7 @@ export class PaystackHttp implements PaystackApi {
   }
 
   private async call(
-    method: 'GET' | 'POST',
+    method: 'GET' | 'POST' | 'PUT',
     path: string,
     reference: string,
     timeoutMs: number,
@@ -185,5 +220,115 @@ export class PaystackHttp implements PaystackApi {
           }
         : null,
     };
+  }
+
+  // ---- disputes (PY-09): evidence within Paystack's 16-hour window -----------------------------
+
+  async fetchDispute(id: number): Promise<PaystackDispute | undefined> {
+    let raw: unknown;
+    try {
+      raw = await this.call('GET', `/dispute/${id}`, String(id), 8_000);
+    } catch (error) {
+      if (error instanceof ProviderError && error.status === 404) return undefined;
+      throw error;
+    }
+    const parsed = disputeSchema.safeParse(raw);
+    if (!parsed.success) throw new ProviderError('paystack', 'unexpected dispute response', true);
+    const d = parsed.data.data;
+    return {
+      id: d.id,
+      status: d.status,
+      resolution: d.resolution ?? null,
+      category: d.category ?? null,
+      amountKobo: d.refund_amount ?? d.transaction?.amount ?? 0,
+      currency: d.currency ?? 'NGN',
+      transactionReference: d.transaction_reference ?? d.transaction?.reference ?? null,
+      dueAt: d.dueAt ?? d.due_at ?? null,
+    };
+  }
+
+  async disputeUploadUrl(id: number, filename: string) {
+    const raw = await this.call(
+      'GET',
+      `/dispute/${id}/upload_url?upload_filename=${encodeURIComponent(filename)}`,
+      String(id),
+      8_000,
+    );
+    const parsed = uploadUrlSchema.safeParse(raw);
+    if (!parsed.success)
+      throw new ProviderError('paystack', 'unexpected upload_url response', true);
+    return { signedUrl: parsed.data.data.signedUrl, fileName: parsed.data.data.fileName };
+  }
+
+  async uploadDisputeFile(signedUrl: string, body: Buffer, contentType: string): Promise<void> {
+    const started = performance.now();
+    let status: number | 'error' = 'error';
+    try {
+      const response = await (this.options.fetch ?? fetch)(signedUrl, {
+        method: 'PUT',
+        headers: { 'Content-Type': contentType },
+        body: new Uint8Array(body),
+        signal: AbortSignal.timeout(20_000),
+      });
+      status = response.status;
+      await response.body?.cancel();
+      if (!response.ok)
+        throw new ProviderError(
+          'paystack',
+          `evidence upload HTTP ${response.status}`,
+          response.status === 429 || response.status >= 500,
+          response.status,
+        );
+    } catch (error) {
+      if (error instanceof ProviderError) throw error;
+      throw new ProviderError('paystack', 'evidence upload failed', true);
+    } finally {
+      // The signed URL carries a token: log only that an upload happened.
+      this.options.logger.info(
+        {
+          event: 'paystack.call',
+          method: 'PUT',
+          path: 'dispute evidence upload',
+          status,
+          durationMs: Math.round(performance.now() - started),
+        },
+        'paystack call',
+      );
+    }
+  }
+
+  async addDisputeEvidence(id: number, evidence: DisputeEvidence) {
+    const raw = await this.call('POST', `/dispute/${id}/evidence`, String(id), 8_000, {
+      customer_email: evidence.customerEmail,
+      customer_name: evidence.customerName,
+      customer_phone: evidence.customerPhone,
+      service_details: evidence.serviceDetails,
+      ...(evidence.deliveryAddress !== undefined && { delivery_address: evidence.deliveryAddress }),
+      ...(evidence.deliveryDate !== undefined && { delivery_date: evidence.deliveryDate }),
+    });
+    const parsed = evidenceSchema.safeParse(raw);
+    if (!parsed.success) throw new ProviderError('paystack', 'unexpected evidence response', true);
+    return { evidenceId: parsed.data.data.id };
+  }
+
+  async resolveDispute(
+    id: number,
+    request: {
+      resolution: 'declined';
+      message: string;
+      refundAmountKobo: number;
+      uploadedFilename: string;
+      evidenceId: number;
+    },
+  ): Promise<void> {
+    const raw = await this.call('PUT', `/dispute/${id}/resolve`, String(id), 8_000, {
+      resolution: request.resolution,
+      message: request.message,
+      refund_amount: request.refundAmountKobo,
+      uploaded_filename: request.uploadedFilename,
+      evidence: request.evidenceId,
+    });
+    if (!okSchema.safeParse(raw).success)
+      throw new ProviderError('paystack', 'unexpected resolve response', true);
   }
 }

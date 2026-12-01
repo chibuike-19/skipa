@@ -4,9 +4,11 @@ import { randomBytes, randomInt } from 'node:crypto';
 
 import { ProviderError } from '../http.ts';
 import type {
+  DisputeEvidence,
   InitializeRequest,
   InitializeResult,
   PaystackApi,
+  PaystackDispute,
   TransactionStatus,
   VerifiedTransaction,
 } from './types.ts';
@@ -24,7 +26,16 @@ export interface FakeTransaction {
   paidAt: string | null;
 }
 
+export interface FakeDispute extends PaystackDispute {
+  uploads: { fileName: string; bytes: number; contentType: string }[];
+  evidence: DisputeEvidence[];
+  resolutions: Parameters<PaystackApi['resolveDispute']>[1][];
+}
+
 export class FakePaystack implements PaystackApi {
+  readonly disputes = new Map<number, FakeDispute>();
+  private nextDisputeId = 9_000_000 + randomInt(0, 1_000_000);
+  private failDisputes: ProviderError | undefined;
   readonly publicKey = 'pk_fake_local';
   /** Tests sign webhooks with this (a fresh value per instance). */
   readonly webhookSecret = randomBytes(24).toString('hex');
@@ -107,5 +118,92 @@ export class FakePaystack implements PaystackApi {
   recover() {
     this.failInitialize = undefined;
     this.failVerify = undefined;
+  }
+
+  // ---- disputes ---------------------------------------------------------------------------------
+
+  /** A shopper's bank disputes a charge: what Paystack would then send in charge.dispute.create. */
+  openDispute(reference: string, overrides: Partial<PaystackDispute> = {}): FakeDispute {
+    const t = this.transactions.get(reference);
+    const dispute: FakeDispute = {
+      id: this.nextDisputeId++,
+      status: 'awaiting-merchant-feedback',
+      resolution: null,
+      category: 'chargeback',
+      amountKobo: t?.amountKobo ?? 0,
+      currency: 'NGN',
+      transactionReference: reference,
+      dueAt: new Date(Date.now() + 16 * 3_600_000).toISOString(),
+      ...overrides,
+      uploads: [],
+      evidence: [],
+      resolutions: [],
+    };
+    this.disputes.set(dispute.id, dispute);
+    return dispute;
+  }
+
+  /** The bank decided (or the deadline passed). */
+  settleDispute(id: number, status: string, resolution: string | null) {
+    const d = this.disputes.get(id);
+    if (!d) throw new Error(`no fake dispute ${id}`);
+    Object.assign(d, { status, resolution });
+  }
+
+  failDisputesWith(error: ProviderError | undefined) {
+    this.failDisputes = error;
+  }
+
+  private dispute(id: number) {
+    if (this.failDisputes) throw this.failDisputes;
+    const d = this.disputes.get(id);
+    if (!d) throw new ProviderError('paystack', 'HTTP 404', false, 404);
+    return d;
+  }
+
+  async fetchDispute(id: number): Promise<PaystackDispute | undefined> {
+    if (this.failDisputes) throw this.failDisputes;
+    const d = this.disputes.get(id);
+    if (!d) return Promise.resolve(undefined);
+    return Promise.resolve({
+      id: d.id,
+      status: d.status,
+      resolution: d.resolution,
+      category: d.category,
+      amountKobo: d.amountKobo,
+      currency: d.currency,
+      transactionReference: d.transactionReference,
+      dueAt: d.dueAt,
+    });
+  }
+
+  async disputeUploadUrl(id: number, filename: string) {
+    this.dispute(id);
+    return Promise.resolve({
+      signedUrl: `https://uploads.fake-paystack.test/${id}/${filename}?token=${randomBytes(4).toString('hex')}`,
+      fileName: `${id}-${filename}`,
+    });
+  }
+
+  async uploadDisputeFile(signedUrl: string, body: Buffer, contentType: string) {
+    const id = Number(new URL(signedUrl).pathname.split('/')[1]);
+    const name = new URL(signedUrl).pathname.split('/')[2] ?? 'file';
+    this.dispute(id).uploads.push({ fileName: `${id}-${name}`, bytes: body.length, contentType });
+    return Promise.resolve();
+  }
+
+  async addDisputeEvidence(id: number, evidence: DisputeEvidence) {
+    const d = this.dispute(id);
+    d.evidence.push(evidence);
+    return Promise.resolve({ evidenceId: 70_000 + d.evidence.length });
+  }
+
+  async resolveDispute(id: number, request: Parameters<PaystackApi['resolveDispute']>[1]) {
+    const d = this.dispute(id);
+    if (!d.uploads.some((u) => u.fileName === request.uploadedFilename))
+      throw new ProviderError('paystack', 'HTTP 400', false, 400);
+    d.resolutions.push(request);
+    d.status = 'awaiting-bank-feedback';
+    return Promise.resolve();
   }
 }

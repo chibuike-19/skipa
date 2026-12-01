@@ -860,3 +860,59 @@ receivables; SKP-25 support tickets and FAQs; SKP-26 stars.
    the store. Default: not built until answered; stray charges stay recorded and alerted (PAY-011).
 3. **Disputed orders** cannot get a refund (only Paid or Exited), to keep refunds and chargebacks
    from paying the same money twice. Default: keep.
+
+### SKP-24 chargebacks, the reserve and receivables
+
+- On `feat/SKP-24-disputes` from `main` (after #43).
+- New module `disputes` (owns `disputes`, `chargeback_reserve_ledger`, `financial_adjustments`):
+  - **From Paystack** (PY-09): `charge.dispute.*` webhooks are stored as before and the job now
+    fetches the dispute from Paystack (`GET /dispute/:id`); the webhook body is never trusted. A
+    new dispute is stored once per Paystack id, the order becomes `disputed`, head office gets the
+    new `chargeback_raised` email, and `disputes.respond` is queued in the same transaction.
+  - **`disputes.respond`** (no manual step): evidence PDF (receipt, items as charged, payment with
+    card BIN/last 4, every exit check with checker and time, refund record), a copy in
+    `FILES_DIR/evidence/`, then upload URL → PUT → evidence → resolve `declined`. Status
+    `evidence_submitted` with file name, SHA-256 and size. A Paystack failure leaves it open for
+    the job's retries; a re-run after success sends nothing.
+  - **`disputes.deadline_watch`** (every 15 min): `PAY-012` platform alert (high) 2 h after a
+    dispute opened without evidence, critical with under 8 h left; both clear when evidence goes.
+  - **Outcome**: won → order `chargeback_won`. Lost or accepted → order `chargeback_lost`,
+    `financial_adjustments` `chargeback_receivable` (+amount, store owes Skipa), reserve
+    `chargeback_debit` (−amount), POS chargeback posting `chargeback:<disputeId>` with the whole
+    order; reserve below its low-water mark (platform setting, default ₦100,000) → platform alert.
+  - Endpoints: `GET /v1/store/disputes` (branch scope); admin `GET /v1/admin/disputes`,
+    `POST /v1/admin/disputes/{id}/evidence` (re-send while open, 202), `GET` and
+    `POST /v1/admin/chargeback-reserve(/entries)` (top-up and recovery > 0, adjustment ≠ 0, note,
+    audited), `GET /v1/admin/receivables`.
+- Paystack client: `fetchDispute`, `disputeUploadUrl`, `uploadDisputeFile`, `addDisputeEvidence`,
+  `resolveDispute` (checked against Paystack's API reference on 1 Dec 2026), not part of the
+  payments breaker; fake Paystack supports disputes for tests.
+- Stored dispute webhooks drop nested transaction customers, messages and notes; their reference
+  is taken from `transaction.reference`.
+- A refund on an order that is now disputed keeps its own history and leaves the order's dispute
+  status alone.
+- `docs/paystack-sandbox-findings.md` started: what the code assumes until the sandbox run.
+- Tests: 7 dispute integration tests (ac-PY-09 automatic evidence, Paystack failure and retry,
+  PAY-012 at 2 h and 8 h, lost → receivable + reserve + POS, won, lists and re-send, reserve
+  entries), 9 domain tests; 325 integration tests pass.
+
+#### Not in SKP-24
+
+- Telegram delivery of platform alerts (they are in the alert centre now): M6.
+- Recording a store's receivable payment (`receivable_payment`): no endpoint in the contract yet;
+  M5/M6 with billing.
+- Stars reversal on a lost chargeback: SKP-26.
+
+#### Questions (default if no answer by 4 Dec 2026)
+
+1. **Data protection: what goes to Paystack as evidence.** Paystack requires a customer email,
+   name and phone with the evidence. Default: no personal data: the order's pseudonymous payment
+   address (`o-<orderId>@pay.skipa.ng`, as at initialise), "Skipa shopper", and the branch's public
+   phone (or a placeholder if the branch has none). Sending the shopper's real phone or name would
+   be a new place for personal data; if a bank needs them we decide case by case.
+2. **Money flow: accepted vs lost.** A dispute that resolves against us without our evidence is
+   `accepted`; both `accepted` and `lost` create the store receivable and the reserve debit.
+   Default: keep.
+3. **Liability.** Every dispute starts with `liability = store`; a `skipa` liability (no
+   receivable, reserve only) is supported in code but nothing sets it yet. Default: a super admin
+   control for it comes with the admin APIs (M6).

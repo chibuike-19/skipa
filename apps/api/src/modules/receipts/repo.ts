@@ -35,6 +35,25 @@ export async function insertReceipt(
   await tx.insert(receipts).values(row);
 }
 
+/** What a chargeback answer needs from the receipt (PY-06, PY-09). */
+export async function evidenceOfOrder(tx: Tx, orderId: string) {
+  const result = await tx.execute<{
+    id: string;
+    receipt_number: string;
+    issued_at: Date | string;
+    dispute_evidence: unknown;
+    branch_name: string;
+    store_name: string;
+  }>(sql`
+    SELECT r.id, r.receipt_number, r.issued_at, r.dispute_evidence,
+           b.name AS branch_name, og.name AS store_name
+      FROM receipts r
+      JOIN branches b ON b.id = r.branch_id
+      JOIN organisations og ON og.id = r.organisation_id
+     WHERE r.order_id = ${orderId}`);
+  return result.rows[0];
+}
+
 export async function receiptOfOrder(tx: Tx, orderId: string) {
   const [row] = await tx
     .select({ id: receipts.id, receiptNumber: receipts.receiptNumber })

@@ -185,6 +185,20 @@ export class ReceiptsService {
     return this.owned(tx, caller, receiptId);
   }
 
+  /** The receipt and its stored dispute evidence for a chargeback answer (PY-06, PY-09). */
+  async evidenceOfOrderIn(tx: Tx, orderId: string) {
+    const row = await repo.evidenceOfOrder(tx, orderId);
+    if (!row) return undefined;
+    return {
+      receiptId: row.id,
+      receiptNumber: row.receipt_number,
+      issuedAt: new Date(row.issued_at),
+      storeName: row.store_name,
+      branchName: row.branch_name,
+      evidence: row.dispute_evidence as DisputeEvidence,
+    };
+  }
+
   /** A receipt's details (store and branch names), not scoped: for messages about it. */
   async detailIn(tx: Tx, receiptId: string) {
     return repo.receiptDetail(tx, receiptId);
