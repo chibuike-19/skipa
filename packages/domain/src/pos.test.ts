@@ -5,7 +5,10 @@ import {
   isPosRowError,
   postingDelayMs,
   posProductProblem,
+  shiftCloseReport,
   type PosProduct,
+  type PosRefund,
+  type PosSale,
 } from './pos.ts';
 
 const good: PosProduct = {
@@ -108,5 +111,52 @@ describe('posting retries (PO-05)', () => {
     expect(
       afterPostingFailure({ failures: 151, retryable: true, createdAt, now: at(24 * 60) }),
     ).toEqual({ status: 'dead', nextAttemptAt: null, alert: true });
+  });
+});
+
+describe('shiftCloseReport (PO-06)', () => {
+  const line = { posProductId: 'P-1', barcode: null, unitPriceKobo: 50_000 };
+  const sale = (n: number, qty: number, channel: 'card' | 'ussd'): PosSale => ({
+    idempotencyKey: `sale:${String(n)}`,
+    receiptNumber: `R-${String(n)}`,
+    branchCode: 'LK',
+    tillId: 'SKIPA',
+    paidAt: '2026-12-02T10:00:00Z',
+    lines: [{ ...line, quantity: qty, lineTotalKobo: qty * 50_000 }],
+    totalKobo: qty * 50_000,
+    tenders: [{ channel, amountKobo: qty * 50_000, reference: `r${String(n)}` }],
+  });
+  const refund: PosRefund = {
+    idempotencyKey: 'refund:1',
+    originalReceiptNumber: 'R-1',
+    branchCode: 'LK',
+    tillId: 'SKIPA',
+    refundedAt: '2026-12-02T12:00:00Z',
+    reason: 'refund',
+    lines: [{ ...line, quantity: 2, lineTotalKobo: 100_000 }],
+    totalKobo: 100_000,
+    method: 'cash',
+  };
+
+  it('totals sales by channel, refunds and items sold', () => {
+    const report = shiftCloseReport({ date: '2026-12-02', branchCode: 'LK', tillId: 'SKIPA' }, [
+      sale(1, 2, 'card'),
+      sale(2, 1, 'card'),
+      sale(3, 3, 'ussd'),
+      refund,
+    ]);
+    expect(report).toEqual({
+      date: '2026-12-02',
+      branchCode: 'LK',
+      tillId: 'SKIPA',
+      sales: { count: 3, amountKobo: 300_000 },
+      byChannel: [
+        { channel: 'card', count: 2, amountKobo: 150_000 },
+        { channel: 'bank_transfer', count: 0, amountKobo: 0 },
+        { channel: 'ussd', count: 1, amountKobo: 150_000 },
+      ],
+      refunds: { count: 1, amountKobo: 100_000 },
+      itemsSold: 6,
+    });
   });
 });

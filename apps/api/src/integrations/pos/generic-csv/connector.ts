@@ -1,10 +1,12 @@
-// generic_csv (AD §6.7, file mode): stores export a product file from their POS and upload it.
-// Column spec: docs/pos/generic_csv.md. Prices are naira with up to 2 decimals, converted to kobo
-// without floating point.
-import { MoneyError, parseNaira } from '@skipa/domain/money';
-import type { PosProduct, PosRowError } from '@skipa/domain/pos';
+// generic_csv (AD §6.7, file mode): stores export a product file from their POS and upload it, and
+// import the sales/refunds and shift-close files Skipa generates at 23:30 WAT. Column spec:
+// docs/pos/generic_csv.md. Prices are naira with up to 2 decimals, converted without floating
+// point.
+import { kobo, MoneyError, nairaDecimal, parseNaira } from '@skipa/domain/money';
+import type { PosProduct, PosRefund, PosRowError, PosSale } from '@skipa/domain/pos';
+import { watDateTime } from '@skipa/domain/time';
 
-import { readCsvTable } from '../../../platform/csv.ts';
+import { readCsvTable, writeCsv } from '../../../platform/csv.ts';
 import { PosFileHeaderError, type PosConnector } from '../connector.ts';
 
 export const PRODUCT_COLUMNS = [
@@ -71,6 +73,58 @@ export function parseProductRow(
   };
 }
 
+export const SALES_COLUMNS = [
+  'receipt_number',
+  'branch_code',
+  'till_id',
+  'paid_at_wat',
+  'pos_product_id',
+  'barcode',
+  'quantity',
+  'unit_price_naira',
+  'line_total_naira',
+  'tender_channel',
+  'tender_reference',
+  'type',
+] as const;
+
+export const SHIFT_CLOSE_COLUMNS = [
+  'business_date',
+  'branch_code',
+  'till_id',
+  'line',
+  'channel',
+  'count',
+  'amount_naira',
+] as const;
+
+const naira = (amount: number) => nairaDecimal(kobo(amount));
+
+/** One row per line. Refunds and chargebacks repeat the original receipt number. */
+export function salesRows(items: readonly (PosSale | PosRefund)[]): string[][] {
+  const rows: string[][] = [];
+  for (const item of items) {
+    const sale = 'receiptNumber' in item;
+    const tender = sale ? item.tenders[0] : undefined;
+    for (const line of item.lines)
+      rows.push([
+        sale ? item.receiptNumber : item.originalReceiptNumber,
+        item.branchCode,
+        item.tillId,
+        watDateTime(new Date(sale ? item.paidAt : item.refundedAt)),
+        line.posProductId,
+        line.barcode ?? '',
+        String(line.quantity),
+        naira(line.unitPriceKobo),
+        naira(line.lineTotalKobo),
+        sale ? (tender?.channel ?? '') : item.method,
+        sale ? (tender?.reference ?? '') : item.idempotencyKey,
+        sale ? 'sale' : item.reason,
+      ]);
+  }
+  return rows;
+}
+
 export const genericCsv: PosConnector = {
   key: 'generic_csv',
   mode: 'file',
@@ -96,5 +150,36 @@ export const genericCsv: PosConnector = {
     }
     // An async generator keeps the interface open to streaming larger files later.
     await Promise.resolve();
+  },
+  buildSalesFile(_ctx, date, items) {
+    const rows = salesRows(items);
+    const branch = items[0]?.branchCode ?? 'ALL';
+    return Promise.resolve({
+      filename: `skipa-sales-${branch}-${date}.csv`,
+      contentType: 'text/csv; charset=utf-8',
+      body: Buffer.from(writeCsv([[...SALES_COLUMNS], ...rows]), 'utf8'),
+      rowCount: rows.length,
+    });
+  },
+  buildShiftClose(_ctx, date, report) {
+    const head = [date, report.branchCode, report.tillId];
+    const rows = [
+      [...head, 'sales', '', String(report.sales.count), naira(report.sales.amountKobo)],
+      ...report.byChannel.map((c) => [
+        ...head,
+        'channel',
+        c.channel,
+        String(c.count),
+        naira(c.amountKobo),
+      ]),
+      [...head, 'refunds', '', String(report.refunds.count), naira(report.refunds.amountKobo)],
+      [...head, 'items_sold', '', String(report.itemsSold), ''],
+    ];
+    return Promise.resolve({
+      filename: `skipa-shift-close-${report.branchCode}-${date}.csv`,
+      contentType: 'text/csv; charset=utf-8',
+      body: Buffer.from(writeCsv([[...SHIFT_CLOSE_COLUMNS], ...rows]), 'utf8'),
+      rowCount: rows.length,
+    });
   },
 };

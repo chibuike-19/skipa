@@ -117,6 +117,11 @@ const handlers: JobHandlers = {
   'payments.sweep_pending': async () => {
     await modules.payments.confirmations.sweep();
   },
+  'pos.build_daily_files': async (job) => {
+    const { organisationId, date } = job.data;
+    if (organisationId === undefined || date === undefined) await modules.pos.scheduleDailyFiles();
+    else await modules.pos.buildDailyFiles(organisationId, date);
+  },
   'pos.post': async (job) => {
     if (job.data.postingId === undefined) await modules.pos.dispatchPostings();
     else await modules.pos.post(job.data.postingId);

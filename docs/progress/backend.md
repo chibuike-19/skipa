@@ -1053,3 +1053,49 @@ SKP-29 settlements, three-way reconciliation and payout reports, SKP-30 monthly 
    postings through the daily file instead (SKP-28).
 5. A dead posting is retried from its reconciliation item (`retryPosting`, SKP-29), since the
    contract puts retry on the item.
+
+### SKP-28 daily sales files and shift-close (PO-03 file mode, PO-06) (contract-change)
+
+- **`pos.build_daily_files`** at 23:30 WAT: one job per organisation with a live POS connection, for
+  that WAT date. Per branch with activity it writes:
+  - the **sales/refunds file**, with every posting the POS API does not take (all of them in file
+    mode). Those postings become `exported`.
+  - the Skipa till's **shift-close**.
+    Running it again writes nothing new. Files are stored under `FILES_DIR/pos-files/<org>/<id>/`.
+- `generic_csv` builds both files, laid out in `docs/pos/generic_csv.md`: one row per line,
+  amounts in naira with 2 decimals, times in WAT, and cells that would run as spreadsheet formulas
+  defused. The connector interface gains `buildSalesFile` and `buildShiftClose`, and the
+  conformance suite checks the file round trip.
+- **`getShiftClose`** (PO-06): live per branch and day, from the Skipa till's postings. Sales count
+  by their paid time, refunds by their recorded time; channels always appear, with zeros. Branch
+  is required (400); another organisation's branch is 404, and someone else's branch is 403 for a
+  manager.
+- **`listPosFiles`** now includes generated files, each with its `downloadUrl`.
+- **`downloadPosFile`** (new, contract-change): `GET /v1/store/pos/files/{fileId}/download`
+  returns the CSV as an attachment. The first download of a generated file marks it `downloaded`.
+  Managers see only their branches' files.
+- **`confirmPosFile`** (PO-03): marks the sales file `confirmed` and its postings `confirmed` (in
+  the POS, for reconciliation); audited. Confirming again is a no-op (204). Anything other than a
+  sales file returns 409.
+- Tests:
+  - 5 integration tests: ac-PO-03 (files per branch, once; next day's file only new sales), the
+    download with branch scoping, confirm, ac-PO-06 (the live totals match the file), and an
+    API-mode POS getting no files.
+  - generic_csv file tests and CSV writer tests, plus domain tests: shift-close totals,
+    `nairaDecimal`, `watDateTime`.
+  - 351 integration tests pass. The contract is now 179 operations.
+
+#### Choices made (tell me if any should change)
+
+1. **Download route:** the contract had `downloadUrl` but no route to serve files, so I added
+   `downloadPosFile`. It is a relative API path authorised by the session cookie or token, rather
+   than a signed link. The frontend needs to approve the label.
+2. **Lost chargebacks in the shift-close:** they count under `refunds`, since the contract has no
+   chargeback line. Both are money given back at the till.
+3. **Quiet days:** files are written only for branches with activity that day. A quiet branch gets
+   no empty file.
+4. **Shift-close files:** only connectors whose shift-close mode is `file` get one (`generic_csv`).
+   For API-mode POSes, the shift-close comes from the vendor connector, when we know the pilot
+   POS.
+5. **How long files are kept:** generated files stay on disk with the product files. Question for
+   the lead: how long to keep them? The default is the same as orders (financial records).

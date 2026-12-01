@@ -1,4 +1,5 @@
-// POS routes: product file upload and list (12.1, PO-02) and integration health (PO-09).
+// POS routes: product file upload, list and download (12.1, PO-02), sales file confirmation
+// (PO-03), the Skipa till's shift-close (PO-06) and integration health (PO-09).
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import { requireSession, requireStaff } from '../../platform/auth.ts';
@@ -12,6 +13,8 @@ function context(request: FastifyRequest) {
   if (!actor) throw new AppError('AUTH-001');
   return { actor, ip: request.ip };
 }
+
+const fileParam = (request: FastifyRequest) => (request.params as { fileId: string }).fileId;
 
 function bad(message: string, field = 'file') {
   return new AppError('SYS-400', { message, details: { field, reason: 'multipart' } });
@@ -35,6 +38,28 @@ export function posRoutes(pos: PosService) {
 
     addRoute(app, 'listPosFiles', { preHandler: guard }, (request) =>
       pos.listFiles(context(request).actor),
+    );
+
+    addRoute(app, 'downloadPosFile', { preHandler: guard }, async (request, reply) => {
+      const file = await pos.downloadFile(context(request).actor, fileParam(request));
+      return reply
+        .type(file.contentType)
+        .header('content-disposition', `attachment; filename="${file.filename}"`)
+        .header('cache-control', 'private, no-store')
+        .send(file.body);
+    });
+
+    addRoute(app, 'confirmPosFile', { preHandler: guard }, async (request, reply) => {
+      await pos.confirmFile(context(request), fileParam(request));
+      return reply.code(204).send();
+    });
+
+    addRoute(app, 'getShiftClose', { preHandler: guard }, (request) =>
+      pos.shiftClose(
+        context(request).actor,
+        (request.params as { date: string }).date,
+        (request.query as { branchId?: string }).branchId,
+      ),
     );
 
     addRoute(app, 'uploadPosFile', { preHandler: guard }, async (request, reply) => {

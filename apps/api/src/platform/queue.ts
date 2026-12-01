@@ -59,6 +59,13 @@ export const JOBS = {
   // PO-05: retries are the posting's own backoff (next_attempt_at, 1/2/5/10 min, then every
   // 10 min for 24 h), picked up by the minute dispatch, so the job itself never retries.
   'pos.post': { retryLimit: 0, expireInSeconds: 30, deleteAfterSeconds: 86_400 },
+  // PO-03, PO-06: sales/refunds file and shift-close at 23:30 WAT, ready for upload by 09:00.
+  'pos.build_daily_files': {
+    retryLimit: 5,
+    expireInSeconds: 600,
+    retryDelay: 60,
+    deleteAfterSeconds: 604_800,
+  },
   // Payment confirmation (AD §6.6). Each is idempotent: state is checked under the order lock.
   'payments.verify': { retryLimit: 3, expireInSeconds: 15, deleteAfterSeconds: 604_800 },
   'payments.process_webhook': {
@@ -91,6 +98,7 @@ export const SCHEDULES: Partial<Record<JobName, string>> = {
   'catalogue.stale_price_check': '*/15 * * * *',
   'pos.pull_catalogue': '*/5 * * * *',
   'pos.post': '* * * * *',
+  'pos.build_daily_files': '30 23 * * *',
   'sessions.timeout': '* * * * *',
   'payments.sweep_pending': '*/5 * * * *',
   'exit.abandon_open_checks': '*/5 * * * *',
@@ -116,6 +124,8 @@ export interface JobPayloads {
   'pos.pull_catalogue': { organisationId?: string };
   /** Without a posting (the minute run): one job per due posting. */
   'pos.post': { postingId?: string };
+  /** Without an organisation (the cron run): one job per organisation for today's WAT date. */
+  'pos.build_daily_files': { organisationId?: string; date?: string };
   'sessions.timeout': Record<string, never>;
   /** +10 s, +30 s, +2 min, +10 min after initialise; also from the sweep and the return URL. */
   'payments.verify': { attemptId: string };

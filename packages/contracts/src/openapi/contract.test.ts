@@ -15,14 +15,14 @@ describe('generated contract', () => {
     expect(readFileSync(repo('api/openapi.v1.yaml'), 'utf8')).toBe(buildYaml());
   });
 
-  it('has the agreed size: 178 operations, 148 schemas (brief §5; +getExitCheck, SKP-22)', () => {
+  it('has the agreed size: 179 operations, 148 schemas (brief §5; +getExitCheck SKP-22, +downloadPosFile SKP-28)', () => {
     const doc = buildDocument() as {
       paths: Record<string, object>;
       components: { schemas: object };
     };
     const count = Object.values(doc.paths).reduce((n, item) => n + Object.keys(item).length, 0);
-    expect(count).toBe(178);
-    expect(operations).toHaveLength(178);
+    expect(count).toBe(179);
+    expect(operations).toHaveLength(179);
     expect(Object.keys(doc.components.schemas)).toHaveLength(148);
   });
 

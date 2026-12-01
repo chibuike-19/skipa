@@ -48,6 +48,12 @@ export function watDate(instant: Date): WatDate {
   return `${p.year}-${p.month}-${p.day}` as WatDate;
 }
 
+/** "2026-12-02 11:05:09" in WAT: for files other systems import (AD §6.7). */
+export function watDateTime(instant: Date): string {
+  const p = watParts(instant);
+  return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}:${p.second}`;
+}
+
 /** Validate 'YYYY-MM-DD' (a real calendar date) and brand it. */
 export function parseWatDate(text: string): WatDate {
   const match = ISO_DATE.exec(text);

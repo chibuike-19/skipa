@@ -29,6 +29,7 @@ export const OPERATIONS = {
   createTicket: { method: 'post', path: '/v1/support/tickets', tag: 'Support', statuses: ['201', '400', '401', '403', '409', '429', '500'], idempotent: true },
   declineRefund: { method: 'post', path: '/v1/store/refunds/{refundId}/decline', tag: 'Store · Refunds', statuses: ['200', '400', '401', '403', '404', '409', '429', '500'], idempotent: true },
   deleteStoreFaq: { method: 'delete', path: '/v1/store/faqs/{faqId}', tag: 'Store · Support', statuses: ['204', '401', '403', '404', '429', '500'], idempotent: false },
+  downloadPosFile: { method: 'get', path: '/v1/store/pos/files/{fileId}/download', tag: 'Store · Reconciliation', statuses: ['200', '401', '403', '404', '429', '500'], idempotent: false },
   emailEvents: { method: 'post', path: '/v1/webhooks/resend', tag: 'Webhooks', statuses: ['200', '401', '403', '409', '429', '500'], idempotent: false },
   emailReceipt: { method: 'post', path: '/v1/receipts/{receiptId}/email', tag: 'Receipts', statuses: ['202', '400', '401', '403', '404', '409', '429', '500'], idempotent: true },
   endSession: { method: 'post', path: '/v1/sessions/{sessionId}/end', tag: 'Shopping', statuses: ['204', '401', '403', '404', '409', '429', '500'], idempotent: false },

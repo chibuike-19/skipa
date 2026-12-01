@@ -5,6 +5,7 @@ import {
   applyBps,
   compareKobo,
   formatNaira,
+  nairaDecimal,
   kobo,
   koboFromDb,
   MoneyError,
@@ -161,5 +162,14 @@ describe('parseNaira()', () => {
     for (const amount of [0, 1, 99, 100, 101, 3_130_050, 15_000_000, 987_654_321]) {
       expect(parseNaira(formatNaira(kobo(amount)))).toBe(amount);
     }
+  });
+});
+
+describe('nairaDecimal', () => {
+  it('writes two decimals with no symbol or grouping', () => {
+    expect(nairaDecimal(kobo(125_050))).toBe('1250.50');
+    expect(nairaDecimal(kobo(5))).toBe('0.05');
+    expect(nairaDecimal(kobo(100_000_000))).toBe('1000000.00');
+    expect(nairaDecimal(kobo(-50_000))).toBe('-500.00');
   });
 });

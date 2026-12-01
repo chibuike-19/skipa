@@ -1,5 +1,5 @@
-// Only this file touches the POS framework tables: pos_connections, pos_sync_runs and product files
-// in pos_files (weights files belong to the catalogue module).
+// Only this file touches the POS framework tables: pos_connections, pos_sync_runs, pos_postings and
+// pos_files (weights files belong to the catalogue module).
 import { and, desc, eq, gte, inArray, isNull, or, sql } from 'drizzle-orm';
 
 import {
@@ -407,4 +407,157 @@ export async function insertAudit(
   },
 ) {
   await tx.insert(auditLogInAudit).values({ actorType: 'user', ...row });
+}
+
+// ---- generated files: daily sales/refunds and shift-close (PO-03, PO-06) ------------------------
+
+/** Organisations with a POS connection in use, for the 23:30 run. */
+export async function activeConnections(tx: Tx) {
+  return tx
+    .select({
+      organisationId: posConnections.organisationId,
+      connectorKey: posConnections.connectorKey,
+      mode: posConnections.mode,
+    })
+    .from(posConnections)
+    .where(sql`${posConnections.status} <> 'disabled'`);
+}
+
+/**
+ * Postings of these kinds still waiting for a file at one branch, locked: a second run waits and
+ * then finds them exported.
+ */
+export async function exportablePostings(
+  tx: Tx,
+  organisationId: string,
+  branchId: string,
+  kinds: readonly string[],
+  before: Date,
+) {
+  return tx
+    .select({ id: posPostings.id, kind: posPostings.kind, payload: posPostings.payload })
+    .from(posPostings)
+    .where(
+      and(
+        eq(posPostings.organisationId, organisationId),
+        eq(posPostings.branchId, branchId),
+        eq(posPostings.status, 'pending'),
+        inArray(posPostings.kind, [...kinds]),
+        sql`${posPostings.createdAt} < ${before.toISOString()}::timestamptz`,
+      ),
+    )
+    .orderBy(posPostings.createdAt, posPostings.id)
+    .for('update');
+}
+
+/** Branches with postings waiting for a file, or with sales or refunds on the day. */
+export async function branchesWithActivity(
+  tx: Tx,
+  organisationId: string,
+  day: { start: Date; endExclusive: Date },
+) {
+  const result = await tx.execute<{ branch_id: string }>(sql`
+    SELECT DISTINCT branch_id FROM pos_postings
+     WHERE organisation_id = ${organisationId}
+       AND (status = 'pending' OR ${dayFilter(day)})`);
+  return result.rows.map((r) => r.branch_id);
+}
+
+function dayFilter(day: { start: Date; endExclusive: Date }) {
+  const from = sql`${day.start.toISOString()}::timestamptz`;
+  const to = sql`${day.endExclusive.toISOString()}::timestamptz`;
+  return sql`(CASE WHEN kind = 'sale' THEN (payload->>'paidAt')::timestamptz
+                   ELSE (payload->>'refundedAt')::timestamptz END) >= ${from}
+         AND (CASE WHEN kind = 'sale' THEN (payload->>'paidAt')::timestamptz
+                   ELSE (payload->>'refundedAt')::timestamptz END) < ${to}`;
+}
+
+/** Everything the Skipa till took at a branch on a WAT day: sales by paid time, refunds by theirs. */
+export async function dayPostings(
+  tx: Tx,
+  branchId: string,
+  day: { start: Date; endExclusive: Date },
+) {
+  const result = await tx.execute<{ kind: string; payload: unknown }>(sql`
+    SELECT kind, payload FROM pos_postings
+     WHERE branch_id = ${branchId} AND ${dayFilter(day)}
+     ORDER BY created_at, id`);
+  return result.rows;
+}
+
+export async function insertGeneratedFile(
+  tx: Tx,
+  row: {
+    id: string;
+    organisationId: string;
+    branchId: string;
+    kind: 'sales_refunds' | 'shift_close';
+    businessDate: string;
+    storageKey: string;
+    sha256: Buffer;
+    rowCount: number;
+    now: Date;
+  },
+) {
+  const { now, ...values } = row;
+  await tx
+    .insert(posFiles)
+    .values({ ...values, direction: 'outbound', status: 'generated', createdAt: now });
+}
+
+export async function markExported(tx: Tx, ids: readonly string[], fileId: string, now: Date) {
+  if (ids.length === 0) return;
+  await tx
+    .update(posPostings)
+    .set({ status: 'exported', posFileId: fileId, nextAttemptAt: null, updatedAt: now })
+    .where(inArray(posPostings.id, [...ids]));
+}
+
+export async function generatedFileExists(
+  tx: Tx,
+  organisationId: string,
+  branchId: string,
+  kind: 'shift_close',
+  businessDate: string,
+) {
+  const [row] = await tx
+    .select({ id: posFiles.id })
+    .from(posFiles)
+    .where(
+      and(
+        eq(posFiles.organisationId, organisationId),
+        eq(posFiles.branchId, branchId),
+        eq(posFiles.kind, kind),
+        eq(posFiles.businessDate, businessDate),
+        eq(posFiles.direction, 'outbound'),
+      ),
+    )
+    .limit(1);
+  return row !== undefined;
+}
+
+export async function fileIn(tx: Tx, organisationId: string, id: string) {
+  const [row] = await tx
+    .select(fileColumns)
+    .from(posFiles)
+    .where(and(eq(posFiles.id, id), eq(posFiles.organisationId, organisationId)));
+  return row;
+}
+
+export async function markDownloaded(tx: Tx, id: string) {
+  await tx
+    .update(posFiles)
+    .set({ status: 'downloaded' })
+    .where(and(eq(posFiles.id, id), eq(posFiles.status, 'generated')));
+}
+
+/** PO-03 file mode: the store imported the file, so its sales and refunds are in the POS. */
+export async function confirmFile(tx: Tx, id: string, now: Date) {
+  await tx.update(posFiles).set({ status: 'confirmed' }).where(eq(posFiles.id, id));
+  const confirmed = await tx
+    .update(posPostings)
+    .set({ status: 'confirmed', postedAt: now, updatedAt: now })
+    .where(and(eq(posPostings.posFileId, id), eq(posPostings.status, 'exported')))
+    .returning({ id: posPostings.id });
+  return confirmed.length;
 }

@@ -136,3 +136,52 @@ export function afterPostingFailure(input: {
     alert: failures === POSTING_ALERT_AFTER,
   };
 }
+
+// ---- daily files and shift-close (PO-03, PO-06) ----------------------------------------------------
+
+export type PosChannel = PosSale['tenders'][number]['channel'];
+
+/** What the Skipa till took on one WAT business day at one branch (PO-06). */
+export type ShiftCloseReport = {
+  date: string;
+  branchCode: string;
+  tillId: string;
+  sales: { count: number; amountKobo: number };
+  byChannel: { channel: PosChannel; count: number; amountKobo: number }[];
+  /** Refunds recorded by the store and lost chargebacks, both given back at the till. */
+  refunds: { count: number; amountKobo: number };
+  itemsSold: number;
+};
+
+const CHANNELS: readonly PosChannel[] = ['card', 'bank_transfer', 'ussd'];
+
+/**
+ * The shift-close totals from the day's postings (the Skipa till's own record). Every channel is
+ * listed, with zeros, so the report always has the same shape.
+ */
+export function shiftCloseReport(
+  day: { date: string; branchCode: string; tillId: string },
+  items: readonly (PosSale | PosRefund)[],
+): ShiftCloseReport {
+  const sales = { count: 0, amountKobo: 0 };
+  const refunds = { count: 0, amountKobo: 0 };
+  const byChannel = new Map(CHANNELS.map((c) => [c, { channel: c, count: 0, amountKobo: 0 }]));
+  let itemsSold = 0;
+  for (const item of items) {
+    if (!('receiptNumber' in item)) {
+      refunds.count += 1;
+      refunds.amountKobo += item.totalKobo;
+      continue;
+    }
+    sales.count += 1;
+    sales.amountKobo += item.totalKobo;
+    for (const line of item.lines) itemsSold += line.quantity;
+    for (const tender of item.tenders) {
+      const entry = byChannel.get(tender.channel);
+      if (!entry) continue;
+      entry.count += 1;
+      entry.amountKobo += tender.amountKobo;
+    }
+  }
+  return { ...day, sales, byChannel: [...byChannel.values()], refunds, itemsSold };
+}
