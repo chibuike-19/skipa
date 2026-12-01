@@ -23,17 +23,20 @@ export interface ExitBandProps {
 /** The slim header of a check screen: what is being checked, on which receipt. */
 export function ExitBand({ tone, glyph, title, reference }: ExitBandProps) {
   return (
+    // Sized by its own width (a 834 px tablet gets wider padding), not the page's.
     <div
       className={cx(
-        'sk flex flex-none items-center gap-[10px] px-4 py-[14px] font-ui md:px-8',
+        'sk @container flex-none font-ui',
         tone === 'flagged'
           ? 'bg-exit-flagged text-exit-on-flagged'
           : 'bg-exit-mismatch text-exit-on-mismatch',
       )}
     >
-      <Icon glyph={glyph} size={24} />
-      <b className="t-h3 flex-1">{title}</b>
-      {reference !== undefined && <span className="t-ref text-[14px]">{reference}</span>}
+      <div className="flex items-center gap-[10px] px-4 py-[14px] @min-[700px]:px-8">
+        <Icon glyph={glyph} size={24} />
+        <b className="t-h3 flex-1">{title}</b>
+        {reference !== undefined && <span className="t-ref text-[14px]">{reference}</span>}
+      </div>
     </div>
   );
 }
@@ -84,95 +87,97 @@ export function ExitChecklist({
 }: ExitChecklistProps) {
   const noteId = useId();
   return (
-    <section className="sk flex flex-col gap-4 bg-surface p-5 font-ui text-primary md:px-8">
-      <h2 className="t-h2 m-0">{title}</h2>
-      <ul className="m-0 flex list-none flex-col gap-2 p-0">
-        {lines.map((line) => (
-          <li key={line.id}>
-            <label
-              className={cx(
-                'flex min-h-[72px] cursor-pointer items-center gap-4 rounded-md border-2 px-4 py-3 has-focus-visible:shadow-focus',
-                line.checked
-                  ? 'border-status-success bg-status-success-bg'
-                  : 'border-default bg-surface',
-              )}
-            >
-              <input
-                type="checkbox"
-                className="sr-only"
-                checked={line.checked}
-                onChange={(e) => {
-                  onToggle(line.id, e.target.checked);
-                }}
-              />
-              <span
-                aria-hidden
+    <div className="@container">
+      <section className="sk flex flex-col gap-4 bg-surface p-5 font-ui text-primary @min-[700px]:px-8">
+        <h2 className="t-h2 m-0">{title}</h2>
+        <ul className="m-0 flex list-none flex-col gap-2 p-0">
+          {lines.map((line) => (
+            <li key={line.id}>
+              <label
                 className={cx(
-                  'flex size-[32px] flex-none items-center justify-center rounded-[8px] border-2',
+                  'flex min-h-[72px] cursor-pointer items-center gap-4 rounded-md border-2 px-4 py-3 has-focus-visible:shadow-focus',
                   line.checked
-                    ? 'border-status-success bg-status-success text-status-on-success'
-                    : 'border-strong bg-(--white)',
+                    ? 'border-status-success bg-status-success-bg'
+                    : 'border-default bg-surface',
                 )}
               >
-                {line.checked && <Icon glyph="check" size={22} />}
-              </span>
-              <span className="flex flex-1 flex-col gap-[2px]">
-                <span className="t-h3">{line.name}</span>
-                {(line.detail ?? '') !== '' && (
-                  <span className="t-caption text-secondary">{line.detail}</span>
-                )}
-              </span>
-              <span className="t-money">×{line.quantity}</span>
-            </label>
-          </li>
-        ))}
-      </ul>
+                <input
+                  type="checkbox"
+                  className="sr-only"
+                  checked={line.checked}
+                  onChange={(e) => {
+                    onToggle(line.id, e.target.checked);
+                  }}
+                />
+                <span
+                  aria-hidden
+                  className={cx(
+                    'flex size-[32px] flex-none items-center justify-center rounded-[8px] border-2',
+                    line.checked
+                      ? 'border-status-success bg-status-success text-status-on-success'
+                      : 'border-strong bg-(--white)',
+                  )}
+                >
+                  {line.checked && <Icon glyph="check" size={22} />}
+                </span>
+                <span className="flex flex-1 flex-col gap-[2px]">
+                  <span className="t-h3">{line.name}</span>
+                  {(line.detail ?? '') !== '' && (
+                    <span className="t-caption text-secondary">{line.detail}</span>
+                  )}
+                </span>
+                <span className="t-money">×{line.quantity}</span>
+              </label>
+            </li>
+          ))}
+        </ul>
 
-      {others !== undefined && others.items.length > 0 && (
-        <div className="flex flex-col rounded-md border border-subtle">
-          <div className="flex justify-between gap-3 border-b border-subtle px-[14px] py-[10px]">
-            <b className="t-label">{others.title}</b>
-            <span className="t-caption text-muted">{others.summary}</span>
+        {others !== undefined && others.items.length > 0 && (
+          <div className="flex flex-col rounded-md border border-subtle">
+            <div className="flex justify-between gap-3 border-b border-subtle px-[14px] py-[10px]">
+              <b className="t-label">{others.title}</b>
+              <span className="t-caption text-muted">{others.summary}</span>
+            </div>
+            <ul className="m-0 list-none p-0">
+              {others.items.map((o, i) => (
+                <li
+                  key={`${String(i)}-${o.name}`}
+                  className="flex min-h-[40px] items-center gap-[10px] border-b border-subtle px-[14px] py-1 last:border-b-0"
+                >
+                  <span className="t-money-sm min-w-[28px] text-secondary">×{o.quantity}</span>
+                  <span className="t-body min-w-0 flex-1">{o.name}</span>
+                </li>
+              ))}
+            </ul>
           </div>
-          <ul className="m-0 list-none p-0">
-            {others.items.map((o, i) => (
-              <li
-                key={`${String(i)}-${o.name}`}
-                className="flex min-h-[40px] items-center gap-[10px] border-b border-subtle px-[14px] py-1 last:border-b-0"
-              >
-                <span className="t-money-sm min-w-[28px] text-secondary">×{o.quantity}</span>
-                <span className="t-body min-w-0 flex-1">{o.name}</span>
-              </li>
-            ))}
-          </ul>
+        )}
+
+        {lookedForExtras !== undefined && (
+          <Checkbox
+            label={lookedForExtras.label}
+            checked={lookedForExtras.checked}
+            onCheckedChange={lookedForExtras.onChange}
+          />
+        )}
+
+        <div className="grid grid-cols-2 gap-2">
+          <Button variant="secondary" size="lg" full label={mismatchLabel} onClick={onMismatch} />
+          <Button
+            variant="success"
+            size="lg"
+            full
+            label={matchLabel}
+            disabled={matchLocked}
+            loading={matchLoading}
+            aria-describedby={noteId}
+            onClick={onMatch}
+          />
         </div>
-      )}
-
-      {lookedForExtras !== undefined && (
-        <Checkbox
-          label={lookedForExtras.label}
-          checked={lookedForExtras.checked}
-          onCheckedChange={lookedForExtras.onChange}
-        />
-      )}
-
-      <div className="grid grid-cols-2 gap-2">
-        <Button variant="secondary" size="lg" full label={mismatchLabel} onClick={onMismatch} />
-        <Button
-          variant="success"
-          size="lg"
-          full
-          label={matchLabel}
-          disabled={matchLocked}
-          loading={matchLoading}
-          aria-describedby={noteId}
-          onClick={onMatch}
-        />
-      </div>
-      <p id={noteId} className="t-caption m-0 text-muted">
-        {note}
-      </p>
-    </section>
+        <p id={noteId} className="t-caption m-0 text-muted">
+          {note}
+        </p>
+      </section>
+    </div>
   );
 }
 
@@ -199,20 +204,23 @@ export interface KeypadProps {
 /** 56 px keys on a phone, 72 px on a tablet (EX-05: works with gloves). */
 export function Keypad({ onKey, labels }: KeypadProps) {
   return (
-    <div className="grid w-full grid-cols-3 gap-2 self-center md:max-w-[520px]">
-      {KEYPAD_KEYS.map((k) => (
-        <button
-          key={k}
-          type="button"
-          aria-label={k === 'del' ? labels.delete : k === '.' ? labels.decimal : undefined}
-          onClick={() => {
-            onKey(k);
-          }}
-          className="flex h-[56px] cursor-pointer items-center justify-center rounded-md border border-default bg-surface text-[24px]/[1] font-semibold text-primary outline-none focus-visible:shadow-focus active:bg-sunken md:h-[72px]"
-        >
-          {k === 'del' ? <Icon glyph="arrow-left" size={28} /> : k}
-        </button>
-      ))}
+    // 72 px keys when the keypad has room (a tablet), 56 px on a phone.
+    <div className="@container w-full self-center">
+      <div className="mx-auto grid w-full max-w-[520px] grid-cols-3 gap-2">
+        {KEYPAD_KEYS.map((k) => (
+          <button
+            key={k}
+            type="button"
+            aria-label={k === 'del' ? labels.delete : k === '.' ? labels.decimal : undefined}
+            onClick={() => {
+              onKey(k);
+            }}
+            className="flex h-[56px] cursor-pointer items-center justify-center rounded-md border border-default bg-surface text-[24px]/[1] font-semibold text-primary outline-none focus-visible:shadow-focus active:bg-sunken @min-[480px]:h-[72px]"
+          >
+            {k === 'del' ? <Icon glyph="arrow-left" size={28} /> : k}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

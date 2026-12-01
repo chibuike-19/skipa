@@ -36,7 +36,7 @@ export interface ExitScannerProps {
   className?: string;
 }
 
-const CORNER = 'absolute size-[48px] border-(--ochre-500) md:size-[72px]';
+const CORNER = 'absolute size-[48px] border-(--ochre-500) @min-[700px]:size-[72px]';
 const CORNERS = [
   'top-0 left-0 border-t-[6px] border-l-[6px] rounded-tl-[18px]',
   'top-0 right-0 border-t-[6px] border-r-[6px] rounded-tr-[18px]',
@@ -58,7 +58,7 @@ export function ExitScanner({
     <section
       aria-label={copy.label}
       className={cx(
-        'sk relative flex min-h-0 flex-1 flex-col items-center justify-center gap-5 overflow-hidden bg-inverse p-6 text-center font-ui text-(--white)',
+        'sk @container relative flex min-h-0 flex-1 flex-col items-center justify-center gap-5 overflow-hidden bg-inverse p-6 text-center font-ui text-(--white)',
         className,
       )}
     >
@@ -82,29 +82,29 @@ export function ExitScanner({
           </p>
         </div>
       ) : (
-        <div aria-hidden data-exit-frame className="relative size-[240px] md:size-[420px]">
+        <div data-exit-frame className="relative size-[240px] @min-[700px]:size-[420px]">
           {CORNERS.map((c) => (
-            <span key={c} className={cx(CORNER, c)} />
+            <span key={c} aria-hidden className={cx(CORNER, c)} />
           ))}
-        </div>
-      )}
-
-      {state === 'checking' && (
-        <div
-          role="status"
-          className="absolute top-1/2 left-1/2 flex size-[240px] -translate-1/2 flex-col items-center justify-center gap-3 rounded-[18px] bg-inverse/70 md:size-[420px]"
-        >
-          <span
-            aria-hidden
-            className="sk-spin size-[48px] rounded-full border-[5px] border-(--white)/25 border-t-(--white)"
-          />
-          <b className="t-h3">{copy.checking}</b>
+          {/* Over the frame while the API answers (canvas EX-App checking). */}
+          {state === 'checking' && (
+            <div
+              role="status"
+              className="absolute inset-0 flex flex-col items-center justify-center gap-3 rounded-[18px] bg-inverse/70"
+            >
+              <span
+                aria-hidden
+                className="sk-spin size-[48px] rounded-full border-[5px] border-(--white)/25 border-t-(--white)"
+              />
+              <b className="t-h3">{copy.checking}</b>
+            </div>
+          )}
         </div>
       )}
 
       {!noCamera && (
         <div className="relative flex flex-col items-center gap-1">
-          <b className="t-h1 md:text-[32px]/[36px]">{copy.title}</b>
+          <b className="t-h1 @min-[700px]:text-[32px]/[36px]">{copy.title}</b>
           <span className="t-body text-(--sand-300)">{copy.hint}</span>
         </div>
       )}

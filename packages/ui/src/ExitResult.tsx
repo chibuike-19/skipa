@@ -98,13 +98,16 @@ export function ExitResult({
   return (
     <section
       data-exit-result={kind}
-      className={cx('sk flex min-h-0 flex-1 flex-col bg-surface font-ui text-primary', className)}
+      className={cx(
+        'sk @container flex min-h-0 flex-1 flex-col bg-surface font-ui text-primary',
+        className,
+      )}
     >
       <div
         role="status"
         aria-live="assertive"
         className={cx(
-          'flex min-h-[42%] shrink-0 flex-col justify-between gap-[10px] p-4 md:px-8 md:py-6',
+          'flex min-h-[42%] shrink-0 flex-col justify-between gap-[10px] p-4 @min-[700px]:px-8 @min-[700px]:py-6',
           BAND[kind],
         )}
       >
@@ -121,17 +124,17 @@ export function ExitResult({
           <span
             aria-hidden
             className={cx(
-              'flex size-[64px] flex-none items-center justify-center rounded-full md:size-[96px]',
+              'flex size-[64px] flex-none items-center justify-center rounded-full @min-[700px]:size-[96px]',
               DISC[kind],
             )}
           >
             <Icon glyph={GLYPH[kind]} size={40} />
           </span>
-          <h1 className="m-0 font-display text-[40px]/[44px] font-extrabold tracking-[-0.02em] md:text-[64px]/[68px]">
+          <h1 className="m-0 font-display text-[32px]/[36px] font-extrabold tracking-[-0.02em] @min-[360px]:text-[40px]/[44px] @min-[700px]:text-[64px]/[68px]">
             {title}
           </h1>
         </div>
-        <p className="t-body-strong m-0 md:text-[22px]/[28px]">{detail}</p>
+        <p className="t-body-strong m-0 @min-[700px]:text-[22px]/[28px]">{detail}</p>
         {(facts.length > 0 || reference !== undefined) && (
           <p className="t-label m-0 flex flex-wrap gap-4">
             {facts.map((f) => (
@@ -145,7 +148,7 @@ export function ExitResult({
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col">
-        <div className="flex items-baseline justify-between gap-3 border-b border-subtle px-4 pt-3 pb-2 md:px-8">
+        <div className="flex items-baseline justify-between gap-3 border-b border-subtle px-4 pt-3 pb-2 @min-[700px]:px-8">
           <h2 className="t-label m-0">{listTitle}</h2>
           <span className="t-caption text-muted">{listSummary}</span>
         </div>
@@ -165,7 +168,7 @@ export function ExitResult({
                   // Names can repeat on a receipt; the position keeps keys unique.
                   key={`${String(i)}-${item.name}`}
                   className={cx(
-                    'flex min-h-[48px] items-center gap-[10px] border-b border-subtle px-4 py-[6px] md:px-8',
+                    'flex min-h-[48px] items-center gap-[10px] border-b border-subtle px-4 py-[6px] @min-[700px]:px-8',
                     reason !== '' && 'bg-exit-flagged-subtle',
                   )}
                 >
@@ -187,12 +190,12 @@ export function ExitResult({
           </ul>
         </div>
         {action !== undefined && (
-          <div className="border-t border-subtle px-4 pt-3 pb-4 md:px-8">
+          <div className="border-t border-subtle px-4 pt-3 pb-4 @min-[700px]:px-8">
             <button
               type="button"
               onClick={action.onClick}
               className={cx(
-                'h-[56px] w-full cursor-pointer rounded-pill border-0 text-[18px]/[24px] font-bold text-(--white) outline-none focus-visible:shadow-focus md:h-[72px] md:text-[22px]/[28px]',
+                'h-[56px] w-full cursor-pointer rounded-pill border-0 text-[18px]/[24px] font-bold text-(--white) outline-none focus-visible:shadow-focus @min-[700px]:h-[72px] @min-[700px]:text-[22px]/[28px]',
                 ACTION[kind],
               )}
             >
