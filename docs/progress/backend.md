@@ -966,3 +966,44 @@ receivables; SKP-25 support tickets and FAQs; SKP-26 stars.
    through `POST /v1/admin/faqs` once written.
 2. **First reply time outside opening hours:** the due time is counted from when the ticket was
    sent; the head office alert only fires while the branch is open. Default: keep.
+
+### SKP-26 stars
+
+- On `feat/SKP-26-stars` from `main` (after #45). New module `stars` (owns `star_ledger`,
+  `star_rules`); `GET /v1/me/stars`, `GET` and `PUT /v1/admin/loyalty`.
+- **Earning** (ST-01, ST-03): a clear exit, or a flagged check completed as `match`, queues
+  `stars.award` in the exit transaction; a mismatch or abandoned check queues nothing. The job
+  awards the rules' stars a visit to a registered, active shopper, capped per store per WAT day of
+  the exit (default 1 a store a day); one `visit` row per order, so retries add nothing.
+- **Reversals** (ST-06): a refund recorded as paid, or a chargeback lost or accepted, queues
+  `stars.reverse`, which adds minus what the order still holds (`refund_reversal` /
+  `chargeback_reversal`), once.
+- **Guest claim** (ST-07): `claimGuestStars: true` at registration awards the device's guest
+  visits from the last 30 days that walked out clear or matched (`guest_claim`, same daily cap).
+- **Balance** (ST-05, ST-04, ST-08): total, per store and the 20 latest entries; registered shoppers
+  only.
+- **Rules** (ST-02, ST-10): each save is a new version (the next number, else 409); per visit and
+  daily cap 1–10; tiers and bonuses refused for the MVP; audited. With no rules stored the
+  built-in v1 applies (production is never seeded).
+- `packages/domain/stars.ts`; analytics `stars_awarded` / `stars_removed`.
+- Tests: 6 stars integration tests (ac-ST-01 with the daily cap and retries, mismatch, suspended,
+  ac-ST-06, ac-ST-07 with the 30-day limit and opt-in, rules versions), 4 domain tests;
+  340 integration tests pass.
+
+#### Choices made (tell me if any should change)
+
+1. The daily cap counts by the WAT day of the **exit** (for guest claims too).
+2. Guest stars are claimed only when a new account is created with `claimGuestStars`, not when an
+   existing shopper signs in on a new phone.
+3. A refund still being decided does not cancel a visit's stars; only a paid refund reverses them.
+
+## M4 status
+
+All four M4 PRs: #43 refunds, #44 chargebacks, #45 support, SKP-26 stars. Acceptance criteria with
+named tests: whole-order refunds only (ac-SH-22); above ₦20,000 waits for head office (ac-PY-08);
+no `paid` without method and date, reference for transfers (ac-PY-10); every test chargeback
+answered without manual action (ac-PY-09); support message in the branch inbox within 10 s with
+order details (ac-9.3); store reply to the Support tab and email; chatbot answers from the real
+order state and offers support when unsure (ac-HP-04); stars ST-01, ST-03, ST-06, ST-07.
+Waiting for staging: the Paystack sandbox dispute run (`docs/paystack-sandbox-findings.md`).
+Open questions for the lead are listed under each M4 PR above (defaults from 4 Dec 2026).

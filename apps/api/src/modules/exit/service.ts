@@ -95,6 +95,9 @@ const SIGNAL_WINDOW_DAYS = 30;
 const noCheck = () => new AppError('EXIT-003', { message: 'no open check with this id' });
 
 export class ExitService {
+  /** Stars for the visit (ST-01); attached once the stars module exists. */
+  stars: { queueAwardIn(tx: Tx, orderId: string): Promise<void> } | undefined;
+
   private readonly deps: ExitDeps;
   private readonly tenancy: TenancyService;
   private readonly now: () => Date;
@@ -355,6 +358,7 @@ export class ExitService {
 
       if (!flagged) {
         await this.payments.markExitedIn(tx, order, checker.user.id, now);
+        await this.stars?.queueAwardIn(tx, order.id);
         await this.recorded(
           tx,
           { id: checkId, branchId, organisationId: branch.organisationId },
@@ -588,6 +592,8 @@ export class ExitService {
         const order = await this.payments.orderForExitIn(tx, check.orderId);
         if (order) {
           await this.payments.markExitedIn(tx, order, checker.user.id, now);
+          // ST-01: a match earns stars; a mismatch does not.
+          if (input.result === 'match') await this.stars?.queueAwardIn(tx, order.id);
           await this.trackCompleted(
             tx,
             order,

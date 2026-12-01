@@ -77,6 +77,9 @@ export const JOBS = {
   },
   'disputes.deadline_watch': { retryLimit: 3, expireInSeconds: 60, deleteAfterSeconds: 86_400 },
   'support.sla_watch': { retryLimit: 3, expireInSeconds: 60, deleteAfterSeconds: 86_400 },
+  // ST-01, ST-06: idempotent (one ledger row per order and reason).
+  'stars.award': { retryLimit: 5, expireInSeconds: 30, deleteAfterSeconds: 86_400 },
+  'stars.reverse': { retryLimit: 5, expireInSeconds: 30, deleteAfterSeconds: 86_400 },
 } as const satisfies Record<string, JobDefinition>;
 
 /** Cron jobs (brief §8), evaluated in WAT. The worker registers them at start. */
@@ -118,6 +121,8 @@ export interface JobPayloads {
   'disputes.respond': { disputeId: string };
   'disputes.deadline_watch': Record<string, never>;
   'support.sla_watch': Record<string, never>;
+  'stars.award': { orderId: string };
+  'stars.reverse': { orderId: string; reason: 'refund_reversal' | 'chargeback_reversal' };
 }
 
 /** Cron jobs carry no requestId; the worker gives each run its own. */

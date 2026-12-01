@@ -94,6 +94,17 @@ const noRefund = () => new AppError('SYS-404', { message: 'no such refund' });
 const naira = (k: number) => formatNaira(kobo(k));
 
 export class RefundsService {
+  /** Stars taken back (ST-06); attached once the stars module exists. */
+  stars:
+    | {
+        queueReversalIn(
+          tx: Tx,
+          orderId: string,
+          reason: 'refund_reversal' | 'chargeback_reversal',
+        ): Promise<void>;
+      }
+    | undefined;
+
   private readonly deps: RefundsDeps;
   private readonly now: () => Date;
 
@@ -561,6 +572,8 @@ export class RefundsService {
         totalKobo: order.totalKobo,
         method: input.method,
       });
+      // ST-06: the visit's stars go back.
+      await this.stars?.queueReversalIn(tx, order.id, 'refund_reversal');
       for (const stage of ['24h', '48h'])
         await this.deps.notifications.resolveAlertIn(tx, `PAY-022:${refund.id}:${stage}`, now);
       await this.keepContactAfterResolution(tx, refund, now);

@@ -93,6 +93,12 @@ const handlers: JobHandlers = {
   'exit.checker_signals': async () => {
     await modules.exit.computeCheckerSignals();
   },
+  'stars.award': async (job) => {
+    await modules.stars.award(job.data.orderId);
+  },
+  'stars.reverse': async (job) => {
+    await modules.stars.reverse(job.data.orderId, job.data.reason);
+  },
   'support.sla_watch': async () => {
     await modules.support.watchFirstReplies();
   },
