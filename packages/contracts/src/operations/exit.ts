@@ -82,6 +82,64 @@ export const exitOperations = [
       },
     },
   }),
+  defineOperation('get', '/v1/exit/checks/{checkId}', {
+    operationId: 'getExitCheck',
+    tags: ['Exit'],
+    summary:
+      'An open flagged check at this branch, as the lookup returned it (resume after a reload)',
+    description:
+      'PRD: EX-02, EX-06, 6.5. Auth: exit_checker session bound to a branch. Completed, abandoned or other-branch checks: 404 EXIT-003.',
+    'x-prd': ['EX-02', 'EX-06', '6.5'],
+    security: [
+      {
+        bearer: [],
+      },
+      {
+        cookie: [],
+      },
+    ],
+    parameters: [
+      {
+        $ref: '#/components/parameters/RequestId',
+      },
+      {
+        name: 'checkId',
+        in: 'path',
+        required: true,
+        schema: z.uuid(),
+      },
+    ],
+    responses: {
+      '200': {
+        description: 'OK',
+        headers: {
+          'X-Request-Id': {
+            $ref: '#/components/headers/RequestId',
+          },
+        },
+        content: {
+          'application/json': {
+            schema: ExitDecisionSchema,
+          },
+        },
+      },
+      '401': {
+        $ref: '#/components/responses/E401',
+      },
+      '403': {
+        $ref: '#/components/responses/E403',
+      },
+      '404': {
+        $ref: '#/components/responses/E404',
+      },
+      '429': {
+        $ref: '#/components/responses/E429',
+      },
+      '500': {
+        $ref: '#/components/responses/E500',
+      },
+    },
+  }),
   defineOperation('post', '/v1/exit/checks/{checkId}/weight', {
     operationId: 'recordWeight',
     tags: ['Exit'],
@@ -216,6 +274,9 @@ export const exitOperations = [
       },
       '409': {
         $ref: '#/components/responses/E409',
+      },
+      '422': {
+        $ref: '#/components/responses/E422',
       },
       '429': {
         $ref: '#/components/responses/E429',

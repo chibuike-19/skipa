@@ -76,6 +76,12 @@ describe('staff sign-in by email code (RB-02, AD-04)', () => {
       branchIds: [fx.branch],
       plan: 'pilot',
     });
+    const { name: branchName } = (
+      await h.sql.query<{ name: string }>(`SELECT name FROM branches WHERE id = $1`, [fx.branch])
+    ).rows[0] ?? { name: '' };
+    expect(me.json<{ branches: { id: string; name: string }[] }>().branches).toEqual([
+      { id: fx.branch, name: branchName, code: 'LK' },
+    ]);
     const { permissions } = me.json<{ permissions: string[] }>();
     expect(permissions).toContain('refunds.record_payment');
     expect(permissions).not.toContain('refunds.approve_head_office');

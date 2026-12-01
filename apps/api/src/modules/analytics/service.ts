@@ -1,28 +1,16 @@
 // Server-side analytics events (AD §9.1, brief §17). Standard properties come from the request
 // context; never names, phone numbers or emails (AN-06). An analytics failure never breaks the
 // business flow: each insert runs in a savepoint and errors are logged, not thrown.
+import type { ServerEventName, ServerEventProperty } from '@skipa/contracts/events';
+
 import { currentRequestId } from '../../platform/context.ts';
 import type { Tx } from '../../platform/db.ts';
 import type { Logger } from '../../platform/logger.ts';
 import * as repo from './repo.ts';
 
-/** Server events emitted so far; the full plan arrives with packages/analytics (M6). */
-export type ServerEvent =
-  | 'registration_completed'
-  | 'returning_sign_in_completed'
-  | 'staff_invite_accepted'
-  | 'staff_invited'
-  | 'random_check_rate_changed'
-  | 'branch_switched_off'
-  | 'branch_switched_on'
-  | 'session_started'
-  | 'payment_started'
-  | 'payment_succeeded'
-  | 'payment_failed'
-  | 'receipt_issued'
-  | 'exit_check_completed'
-  | 'exit_device_offline'
-  | 'exit_device_online';
+/** Server events and their properties come from the shared tracking plan (AD §9.1). */
+export type ServerEvent = ServerEventName;
+type Value = string | number | boolean | null;
 
 export interface EventContext {
   app?: 'shopper' | 'exit' | 'store' | 'admin';
@@ -44,11 +32,11 @@ export class ServerAnalytics {
     this.release = deps.release;
   }
 
-  async track(
+  async track<N extends ServerEventName>(
     tx: Tx,
-    event: ServerEvent,
+    event: N,
     context: EventContext,
-    properties: Record<string, string | number | boolean | null> = {},
+    properties: Partial<Record<ServerEventProperty<N>, Value>> = {},
   ): Promise<void> {
     const client = tx.$client;
     try {

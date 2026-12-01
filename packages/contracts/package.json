@@ -7,6 +7,7 @@
   "description": "Zod schemas that generate api/openapi.v1.yaml, the error-code catalogue and the analytics event names.",
   "exports": {
     "./errors": "./src/errors.ts",
+    "./events": "./src/events.ts",
     "./schemas": "./src/schemas/components.ts",
     "./primitives": "./src/schemas/primitives.ts",
     "./operations": "./src/operations/index.ts",

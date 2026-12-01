@@ -210,6 +210,11 @@ export async function lockByNumber(tx: Tx, branchId: string, receiptNumber: stri
   return row;
 }
 
+export async function forExitById(tx: Tx, id: string) {
+  const [row] = await tx.select(exitColumns).from(receipts).where(eq(receipts.id, id));
+  return row;
+}
+
 /** Single use (Q02, RCPT-002): only the first claim wins. */
 export async function claimExit(tx: Tx, receiptId: string, checkId: string, now: Date) {
   const claimed = await tx

@@ -42,6 +42,10 @@ export function exitRoutes(exit: ExitService) {
         ),
     );
 
+    addRoute(app, 'getExitCheck', { preHandler: atExit }, (request) =>
+      exit.getCheck(checker(request), checkParam(request)),
+    );
+
     addRoute(app, 'recordWeight', { preHandler: atExit }, (request) =>
       exit.recordWeight(
         checker(request),

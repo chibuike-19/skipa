@@ -229,10 +229,22 @@ export class ExitService {
       };
       const invalid = async (
         reason: InvalidReason,
-        receipt?: { id: string; orderId: string; receiptNumber: string; issuedAt: Date },
+        receipt?: {
+          id: string;
+          orderId: string;
+          branchId: string;
+          receiptNumber: string;
+          issuedAt: Date;
+          exitValidUntil: Date;
+        },
         extra: { usedAt?: Date | null; itemCount?: number; paidAt?: Date | null } = {},
       ) => {
         const id = uuidv7(now.getTime());
+        // RCPT-005 names the receipt's branch; only ever a branch of the checker's own store.
+        const branchName =
+          reason === 'other_branch' && receipt
+            ? ((await this.tenancy.branchIn(tx, receipt.branchId))?.name ?? null)
+            : null;
         await repo.insertCheck(tx, {
           ...base,
           id,
@@ -256,6 +268,7 @@ export class ExitService {
           decision: 'invalid' as const,
           invalidReason: reason,
           usedAt: extra.usedAt?.toISOString() ?? null,
+          branchName,
           randomCheck: false,
           largeBasket: false,
           expectedWeightGrams: null,
@@ -265,6 +278,7 @@ export class ExitService {
                 receiptNumber: receipt.receiptNumber,
                 paidAt: (extra.paidAt ?? receipt.issuedAt).toISOString(),
                 itemCount: extra.itemCount ?? 0,
+                exitValidUntil: receipt.exitValidUntil.toISOString(),
               }
             : null,
           items: [],
@@ -353,6 +367,7 @@ export class ExitService {
           decision: 'clear' as const,
           invalidReason: null,
           usedAt: null,
+          branchName: null,
           randomCheck: false,
           largeBasket: false,
           expectedWeightGrams: null,
@@ -361,11 +376,14 @@ export class ExitService {
             receiptNumber: receipt.receiptNumber,
             paidAt: (order.paidAt ?? receipt.issuedAt).toISOString(),
             itemCount: order.itemCount,
+            exitValidUntil: receipt.exitValidUntil.toISOString(),
           },
           items: order.items.map((i) => ({
             orderItemId: i.id,
             name: i.name,
             quantity: i.quantity,
+            unitPriceKobo: i.unitPriceKobo,
+            lineTotalKobo: i.lineTotalKobo,
             flagged: false,
             flagReason: null,
           })),
@@ -416,11 +434,17 @@ export class ExitService {
   private async flaggedView(
     tx: Tx,
     check: repo.CheckRow,
-    receipt: { receiptNumber: string; issuedAt: Date },
+    receipt: { receiptNumber: string; issuedAt: Date; exitValidUntil: Date },
     order: {
       itemCount: number;
       paidAt: Date | null;
-      items: { id: string; name: string; quantity: number }[];
+      items: {
+        id: string;
+        name: string;
+        quantity: number;
+        unitPriceKobo: number;
+        lineTotalKobo: number;
+      }[];
     },
   ) {
     const items = new Map((await repo.itemsOf(tx, check.id)).map((i) => [i.orderItemId, i]));
@@ -432,6 +456,7 @@ export class ExitService {
       decision: 'flagged' as const,
       invalidReason: null,
       usedAt: null,
+      branchName: null,
       randomCheck: check.randomCheck,
       largeBasket: reasons.includes('item_count') || reasons.includes('basket_value'),
       expectedWeightGrams: expected,
@@ -446,15 +471,41 @@ export class ExitService {
         receiptNumber: receipt.receiptNumber,
         paidAt: (order.paidAt ?? receipt.issuedAt).toISOString(),
         itemCount: order.itemCount,
+        exitValidUntil: receipt.exitValidUntil.toISOString(),
       },
       items: order.items.map((i) => ({
         orderItemId: i.id,
         name: i.name,
         quantity: i.quantity,
+        unitPriceKobo: i.unitPriceKobo,
+        lineTotalKobo: i.lineTotalKobo,
         flagged: items.get(i.id)?.flagged ?? false,
         flagReason: items.get(i.id)?.flagReason ?? null,
       })),
     };
+  }
+
+  /**
+   * GET /v1/exit/checks/{id}: an open flagged check at the checker's branch, as the lookup returned
+   * it, so the exit app can rebuild the checklist after a reload. Anything else is EXIT-003.
+   */
+  async getCheck(checker: Checker, checkId: string) {
+    const branchId = this.branchOf(checker);
+    return this.deps.db.withPlatformTx(async (tx) => {
+      const check = await repo.checkById(tx, checkId);
+      if (
+        !check ||
+        check.branchId !== branchId ||
+        check.completedAt !== null ||
+        check.orderId === null ||
+        check.receiptId === null
+      )
+        throw noCheck();
+      const receipt = await this.deps.receipts.forExitByIdIn(tx, check.receiptId);
+      const order = await this.payments.orderForExitIn(tx, check.orderId);
+      if (!receipt || !order) throw noCheck();
+      return this.flaggedView(tx, check, receipt, order);
+    });
   }
 
   // ---- weight and completion (EX-04–06, 6.5) -----------------------------------------------------

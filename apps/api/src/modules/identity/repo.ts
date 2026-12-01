@@ -138,6 +138,20 @@ export async function organisationSummary(tx: Tx, id: string) {
   return row;
 }
 
+/** Names and codes of a staff member's branches (StaffMe.branches), in the order given. */
+export async function branchLabels(tx: Tx, ids: readonly string[]) {
+  if (ids.length === 0) return [];
+  const rows = await tx
+    .select({ id: branches.id, name: branches.name, code: branches.code })
+    .from(branches)
+    .where(inArray(branches.id, [...ids]));
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  return ids.flatMap((id) => {
+    const row = byId.get(id);
+    return row ? [row] : [];
+  });
+}
+
 export async function recordStaffSignIn(tx: Tx, userId: string, now: Date) {
   await tx.update(users).set({ lastSignInAt: now, updatedAt: now }).where(eq(users.id, userId));
 }

@@ -42,11 +42,14 @@ interface Decision {
   largeBasket: boolean;
   expectedWeightGrams: number | null;
   weightRangeGrams: { min: number; max: number } | null;
-  receipt: { receiptNumber: string; itemCount: number } | null;
+  branchName?: string | null;
+  receipt: { receiptNumber: string; itemCount: number; exitValidUntil?: string } | null;
   items: {
     orderItemId: string;
     name: string;
     quantity: number;
+    unitPriceKobo?: number;
+    lineTotalKobo?: number;
     flagged: boolean;
     flagReason: string | null;
   }[];
@@ -295,6 +298,65 @@ describe('invalid receipts say why (EX-02, SH-23)', () => {
   it('is for exit checkers on an exit session only', async () => {
     const r = await paid();
     expect((await lookup(manager, { qrPayload: r.qrPayload })).statusCode).toBe(403);
+  });
+});
+
+describe('what the exit screens show (SKP-22 contract additions)', () => {
+  it('lists line prices and the end of the exit window', async () => {
+    const r = await paid();
+    const d = (await lookup(checkerA, { qrPayload: r.qrPayload })).json<Decision>();
+    expect(d.items).toEqual([
+      expect.objectContaining({ quantity: 2, unitPriceKobo: 40_000, lineTotalKobo: 80_000 }),
+    ]);
+    const { exit_valid_until: until } = await one<{ exit_valid_until: Date }>(
+      `SELECT exit_valid_until FROM receipts WHERE id = $1`,
+      [r.receiptId],
+    );
+    expect(d.receipt?.exitValidUntil).toBe(until.toISOString());
+    expect(d.branchName).toBeNull();
+  });
+
+  it('names the branch of a receipt from another branch (RCPT-005) and the end of an expired window', async () => {
+    const ikeja = await paid(undefined, 'IK');
+    for (const body of [{ qrPayload: ikeja.qrPayload }, { receiptNumber: ikeja.receiptNumber }])
+      expect((await lookup(checkerA, body)).json<Decision>()).toMatchObject({
+        invalidReason: 'other_branch',
+        branchName: `Ikeja ${tag}`,
+      });
+
+    const late = await paid();
+    h.clock.advance(31 * 60_000);
+    const expired = (await lookup(checkerA, { qrPayload: late.qrPayload })).json<Decision>();
+    expect(expired.invalidReason).toBe('expired');
+    expect(new Date(expired.receipt?.exitValidUntil ?? '').getTime()).toBeLessThan(
+      h.clock.now().getTime(),
+    );
+  });
+
+  it('GET /v1/exit/checks/{id} returns an open check as the lookup did, then 404 once completed', async () => {
+    const r = await paid([{ productId: prod.tv, quantity: 1, price: 3_000_000 }]);
+    const d = (await lookup(checkerA, { qrPayload: r.qrPayload })).json<Decision>();
+    expect(d.decision).toBe('flagged');
+
+    const again = await h.get(`/v1/exit/checks/${d.checkId}`, checkerB);
+    expect(again.statusCode).toBe(200);
+    expect(again.json<Decision>()).toEqual(d);
+
+    expect((await h.get(`/v1/exit/checks/${d.checkId}`, manager)).statusCode).toBe(403);
+    const unknown = await h.get(`/v1/exit/checks/${randomUUID()}`, checkerA);
+    expect(unknown.statusCode).toBe(404);
+    expect(unknown.json()).toMatchObject({ error: { code: 'EXIT-003' } });
+
+    await complete(checkerA, d.checkId, {
+      result: 'match',
+      tickedOrderItemIds: d.items.map((i) => i.orderItemId),
+    });
+    expect((await h.get(`/v1/exit/checks/${d.checkId}`, checkerA)).statusCode).toBe(404);
+
+    const clear = (
+      await lookup(checkerA, { qrPayload: (await paid()).qrPayload })
+    ).json<Decision>();
+    expect((await h.get(`/v1/exit/checks/${clear.checkId}`, checkerA)).statusCode).toBe(404);
   });
 });
 
