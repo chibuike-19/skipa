@@ -10,8 +10,21 @@ import {
   fixtures,
   SHOPPER_TICKETS,
   SKIPA_FAQS,
+  STAFF,
 } from '../seed.ts';
 import * as db from '../state.ts';
+
+const AS_STORE = { 'X-Skipa-Client': 'store/0.0.0' };
+const MANAGER = { surface: 'store', email: STAFF.store.email } as const;
+/** A seeded inbox ticket at Lekki (seedStoreTickets). */
+const STORE_TICKET = '0193a1f2-0000-7000-8000-0000000a7001';
+
+/** The signed-in dashboard user when the store app is calling, else null (a shopper). */
+function staffCaller(request: Request): { name: string; branchIds: readonly string[] } | null {
+  const client = request.headers.get('X-Skipa-Client') ?? '';
+  if (!client.startsWith('store/') || !db.auth.isSignedIn('store')) return null;
+  return db.auth.storeUser();
+}
 
 const LK = fixtures.checkIn.branch.branchId;
 export const STORE_REPLY_AFTER_MS = 5_000;
@@ -210,23 +223,53 @@ export const supportMocks: MockDefinition[] = [
 
   mock(
     'listTicketMessages',
-    ({ params }) => {
+    ({ params, request }) => {
       const id = params.ticketId ?? '';
+      const staff = staffCaller(request);
+      if (staff !== null) {
+        const found = db.storeSupport.get(id);
+        if (found === undefined || !staff.branchIds.includes(found.ticket.branchId))
+          return apiError('SYS-404', 'unknown ticket');
+        return json(db.ticketMessages(id) ?? []);
+      }
       const mine = db.ticketMessages(id);
-      if (mine !== undefined) return json(mine);
+      // Shoppers never see the store's internal notes.
+      if (mine !== undefined) return json(mine.filter((m) => m.internalNote !== true));
       if (seeded(id) !== undefined && db.auth.isSignedIn('shopper')) return json(SEEDED[id] ?? []);
       return apiError('SYS-404', 'unknown ticket');
     },
-    [{ params: { ticketId: SHOPPER_TICKETS[0].id } }],
+    [
+      { params: { ticketId: SHOPPER_TICKETS[0].id } },
+      { params: { ticketId: STORE_TICKET }, headers: AS_STORE, signIn: MANAGER },
+    ],
   ),
 
   mock(
     'postTicketMessage',
     async ({ params, request }) => {
       const id = params.ticketId ?? '';
-      const body = await readJson<{ body?: string; clientMessageId?: string }>(request);
+      const body = await readJson<{
+        body?: string;
+        clientMessageId?: string;
+        internalNote?: boolean;
+      }>(request);
       if (typeof body?.body !== 'string' || typeof body.clientMessageId !== 'string')
         return apiError('SYS-400', 'body and clientMessageId are required');
+      if (body.body.trim() === '') return apiError('SYS-400', 'the message is empty');
+      const staff = staffCaller(request);
+      if (staff !== null) {
+        const found = db.storeSupport.get(id);
+        if (found === undefined || !staff.branchIds.includes(found.ticket.branchId))
+          return apiError('SYS-404', 'unknown ticket');
+        const m = db.storeSupport.message(
+          id,
+          { name: staff.name, body: body.body.trim(), internal: body.internalNote === true },
+          body.clientMessageId,
+        );
+        return m === undefined ? apiError('SYS-500', 'message not stored') : json(m, 201);
+      }
+      if (body.internalNote === true)
+        return apiError('SYS-400', 'internal notes are for the store');
       if (db.getTicket(id) === undefined && seeded(id) === undefined)
         return apiError('SYS-404', 'unknown ticket');
       const m = db.addMessage(id, { authorType: 'shopper', body: body.body }, body.clientMessageId);
@@ -237,6 +280,16 @@ export const supportMocks: MockDefinition[] = [
         params: { ticketId: SHOPPER_TICKETS[0].id },
         headers: { 'Idempotency-Key': '0193a1f2-0000-7000-8000-0000000000f6' },
         body: { body: 'Thank you!', clientMessageId: '0193a1f2-0000-7000-8000-0000000000c3' },
+      },
+      {
+        params: { ticketId: STORE_TICKET },
+        headers: { ...AS_STORE, 'Idempotency-Key': '0193a1f2-0000-7000-8000-0000000000f7' },
+        signIn: MANAGER,
+        body: {
+          body: 'Checked Paystack: still confirming.',
+          clientMessageId: '0193a1f2-0000-7000-8000-0000000000c4',
+          internalNote: true,
+        },
       },
     ],
   ),

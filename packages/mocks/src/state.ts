@@ -17,6 +17,9 @@ import {
   seedStoreAlerts,
   seedStoreDisputes,
   seedStoreRefunds,
+  seedStoreTickets,
+  FIRST_REPLY_MINUTES,
+  type SeedStoreTicket,
   type SeedDispute,
   type StoreAlert,
   type Surface,
@@ -107,6 +110,9 @@ interface State {
   refundRequests: Map<string, string>;
   /** Every refund the store dashboard sees (seeded and requested here), by ID, with its branch. */
   storeRefunds: Map<string, { refund: Refund; branchId: string }>;
+  /** Other shoppers' tickets in the store inbox (seeded), and every ticket's store-only details. */
+  storeTickets: Map<string, MockTicket>;
+  ticketMeta: Map<string, SeedStoreTicket['meta']>;
   /** Chargebacks (PY-09), by ID, with their branch. */
   disputes: Map<string, SeedDispute>;
   /** Ratings given, by receipt (SH-24). */
@@ -148,6 +154,8 @@ const state: State = {
   refundRequests: new Map(),
   storeRefunds: new Map(),
   disputes: new Map(),
+  storeTickets: new Map(),
+  ticketMeta: new Map(),
   ratings: new Map(),
   emailed: new Map(),
   tickets: new Map(),
@@ -184,6 +192,12 @@ export function resetState(): void {
   state.emailed.clear();
   state.tickets.clear();
   state.messages.clear();
+  {
+    const seeds = seedStoreTickets();
+    state.storeTickets = new Map(seeds.map((t) => [t.ticket.id, { ...t.ticket }]));
+    state.ticketMeta = new Map(seeds.map((t) => [t.ticket.id, structuredClone(t.meta)]));
+    for (const t of seeds) state.messages.set(t.ticket.id, [...t.messages]);
+  }
   state.clientIds.clear();
   state.exitChecks.clear();
   state.shiftStartedAt = null;
@@ -338,6 +352,8 @@ export interface MockMessage {
   authorType: 'shopper' | 'store' | 'skipa' | 'bot' | 'system';
   authorName?: string;
   body: string;
+  /** Store-only notes; the shopper never sees them. */
+  internalNote?: boolean;
   createdAt: string;
 }
 
@@ -371,6 +387,29 @@ export function createTicket(input: {
   };
   state.tickets.set(ticket.id, ticket);
   state.clientIds.set(input.clientRequestId, ticket.id);
+  const receipt = [...state.receipts.values()].find((r) => r.orderId === input.orderId);
+  const order = input.orderId === null ? undefined : state.orders.get(input.orderId);
+  state.ticketMeta.set(ticket.id, {
+    context: {
+      capturedAt: now,
+      category: input.category,
+      registered: true,
+      order:
+        order === undefined
+          ? null
+          : {
+              orderNumber: order.orderNumber,
+              status: order.status,
+              totalKobo: order.totalKobo,
+              paidAt: order.paidAt,
+              receiptNumber: receipt?.receiptNumber ?? null,
+            },
+    },
+    firstReplyDueAt: new Date(Date.parse(now) + FIRST_REPLY_MINUTES * 60_000).toISOString(),
+    firstRepliedAt: null,
+    escalatedAt: null,
+  });
+  publishToBranch(input.branchId, 'ticket.updated', { ticketId: ticket.id });
   state.messages.set(ticket.id, [
     { id: crypto.randomUUID(), authorType: 'shopper', body: input.message, createdAt: now },
   ]);
@@ -770,6 +809,42 @@ export const storeRefunds = {
         alert.status = 'resolved';
     publishToBranch(branchId, 'refund.updated', { refundId: id });
   },
+  /**
+   * A refund the store starts (HP-11): one per order. The store asking is the store deciding, so it
+   * is approved, unless it is above the limit and the person isn't head office (as the API does).
+   */
+  create(input: {
+    headOffice: boolean;
+    orderId: string;
+    branchId: string;
+    receiptNumber: string;
+    amountKobo: number;
+    reason: string;
+    note: string | null;
+  }): Refund | 'exists' {
+    for (const r of state.storeRefunds.values())
+      if (r.refund.orderId === input.orderId) return 'exists';
+    const above = input.amountKobo > REFUND_HEAD_OFFICE_KOBO;
+    const refund: Refund = {
+      id: crypto.randomUUID(),
+      orderId: input.orderId,
+      receiptNumber: input.receiptNumber,
+      amountKobo: input.amountKobo,
+      status: above && !input.headOffice ? 'awaiting_head_office' : 'approved',
+      reason: input.reason,
+      note: input.note,
+      createdAt: new Date().toISOString(),
+      needsHeadOffice: above,
+      declineReason: null,
+      paymentMethod: null,
+      paidAt: null,
+      recordedByName: null,
+      ticketId: null,
+    };
+    state.storeRefunds.set(refund.id, { refund, branchId: input.branchId });
+    publishToBranch(input.branchId, 'refund.updated', { refundId: refund.id });
+    return refund;
+  },
   disputes(branchIds: readonly string[]): SeedDispute['dispute'][] {
     return [...state.disputes.values()]
       .filter((d) => branchIds.includes(d.branchId))
@@ -792,4 +867,103 @@ export function issuedReceipts() {
       status: 'paid',
       itemCount: r.itemCount,
     }));
+}
+
+// ---------- the store's support inbox (HP-08–13) ----------
+
+/** The inbox's view of tickets: the shopper's own from this tab and the seeded ones. */
+export const storeSupport = {
+  list(branchIds: readonly string[]): MockTicket[] {
+    return [...state.tickets.values(), ...state.storeTickets.values()]
+      .filter((t) => branchIds.includes(t.branchId))
+      .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+  },
+  get(id: string): { ticket: MockTicket; meta: SeedStoreTicket['meta'] } | undefined {
+    const ticket = state.tickets.get(id) ?? state.storeTickets.get(id);
+    const meta = state.ticketMeta.get(id);
+    return ticket === undefined || meta === undefined ? undefined : { ticket, meta };
+  },
+  /** A staff message: replies move a new ticket into progress (statusAfterStoreReply); notes don't. */
+  message(
+    id: string,
+    input: { name: string; body: string; internal: boolean },
+    clientMessageId: string,
+  ): MockMessage | undefined {
+    const found = storeSupport.get(id);
+    if (found === undefined) return undefined;
+    const list = state.messages.get(id) ?? [];
+    const replay = state.clientIds.get(clientMessageId);
+    const prior = list.find((m) => m.id === replay);
+    if (prior !== undefined) return prior;
+    const m: MockMessage = {
+      id: crypto.randomUUID(),
+      authorType: 'store',
+      authorName: input.name,
+      body: input.body,
+      internalNote: input.internal,
+      createdAt: new Date().toISOString(),
+    };
+    state.messages.set(id, [...list, m]);
+    state.clientIds.set(clientMessageId, m.id);
+    const { ticket, meta } = found;
+    if (!input.internal) {
+      if (ticket.status === 'new') ticket.status = 'in_progress';
+      ticket.unreadForShopper = true;
+      ticket.lastMessageAt = m.createdAt;
+      meta.firstRepliedAt ??= m.createdAt;
+      publish(`ticket:${id}`, 'ticket.message', { ticketId: id, messageId: m.id });
+    }
+    publishToBranch(ticket.branchId, 'ticket.updated', { ticketId: id });
+    return m;
+  },
+  setStatus(id: string, status: MockTicket['status']): MockTicket | undefined {
+    const found = storeSupport.get(id);
+    if (found === undefined) return undefined;
+    const { ticket } = found;
+    ticket.status = status;
+    ticket.resolvedAt = status === 'resolved' ? new Date().toISOString() : null;
+    if (status === 'resolved')
+      for (const alert of state.storeAlerts.values())
+        if (alert.code === 'SUPP-004' && alert.branchId === ticket.branchId)
+          alert.status = 'resolved';
+    publish(`ticket:${id}`, 'ticket.updated', { ticketId: id, status });
+    publishToBranch(ticket.branchId, 'ticket.updated', { ticketId: id });
+    return ticket;
+  },
+  /** HP-13: once per ticket; a system note says who asked. */
+  escalate(id: string, by: string): MockTicket | undefined {
+    const found = storeSupport.get(id);
+    if (found === undefined) return undefined;
+    const { ticket, meta } = found;
+    if (meta.escalatedAt === null) {
+      meta.escalatedAt = new Date().toISOString();
+      const list = state.messages.get(id) ?? [];
+      state.messages.set(id, [
+        ...list,
+        {
+          id: crypto.randomUUID(),
+          authorType: 'system',
+          body: `${by} asked Skipa to look into this.`,
+          internalNote: true,
+          createdAt: meta.escalatedAt,
+        },
+      ]);
+      publishToBranch(ticket.branchId, 'ticket.updated', { ticketId: id });
+    }
+    return ticket;
+  },
+};
+
+/** The receipt for an order paid in this tab, as the store refunds it. */
+export function receiptsByOrder(
+  orderId: string,
+): { branchId: string; receiptNumber: string; totalKobo: number } | undefined {
+  const receipt = [...state.receipts.values()].find((r) => r.orderId === orderId);
+  const order = state.orders.get(orderId);
+  if (receipt === undefined || order === undefined) return undefined;
+  return {
+    branchId: order.branchId,
+    receiptNumber: receipt.receiptNumber,
+    totalKobo: receipt.totalKobo,
+  };
 }
