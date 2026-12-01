@@ -14,7 +14,7 @@ import { OPERATIONS, type OperationId } from '../src/generated/operations.ts';
 import { MOCKED_OPERATIONS, MOCKS } from '../src/index.ts';
 import { createMockServer } from '../src/node.ts';
 import { SCENARIOS, setScenario, type Scenario } from '../src/scenarios.ts';
-import { resetState } from '../src/state.ts';
+import { auth, resetState } from '../src/state.ts';
 import { createValidator, listOperations, loadSpec, renderOperationsModule } from './contract.ts';
 
 const pkg = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -91,6 +91,7 @@ export async function runValidation(): Promise<ValidationReport> {
         for (const scenario of scenarios) {
           resetState();
           setScenario(scenario);
+          if (sample.signIn !== undefined) auth.signIn(sample.signIn.surface, sample.signIn.email);
           let path: string = op.path;
           for (const [k, val] of Object.entries(sample.params ?? {}))
             path = path.replace(`{${k}}`, encodeURIComponent(val));

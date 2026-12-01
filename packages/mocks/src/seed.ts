@@ -10,6 +10,7 @@ import orderPendingFixture from '../fixtures/order-pending.json' with { type: 'j
 import paymentAttemptFixture from '../fixtures/payment-attempt.json' with { type: 'json' };
 import receiptFixture from '../fixtures/receipt-valid.json' with { type: 'json' };
 import refundFixture from '../fixtures/refund-awaiting-ho.json' with { type: 'json' };
+import { permissionsFor } from '@skipa/domain/rbac';
 
 export const fixtures = {
   catalogue: catalogueFixture.data,
@@ -118,6 +119,18 @@ export const SKIPA_DEFAULT_BRAND = { primary: '#23336B', accent: '#E8A317' } as 
 
 export type Surface = 'shopper' | 'exit' | 'store' | 'admin';
 
+/** Head office for Adunni Mart: both branches, plus "All branches" (canvas SD-Live all-branches). */
+export const HEAD_OFFICE = {
+  id: '0193a1f2-0000-7000-8000-00000000c004',
+  name: 'Femi Ogunleye',
+  email: 'femi.o@adunnimart.example',
+  role: 'head_office_admin',
+  organisationId: ORG.adunni,
+  branchIds: [lekki.branchId, ikeja.branchId],
+  permissions: permissionsFor('head_office_admin'),
+  plan: 'pilot',
+} as const;
+
 export const STAFF = {
   exit: {
     id: '0193a1f2-0000-7000-8000-00000000c001',
@@ -136,13 +149,7 @@ export const STAFF = {
     role: 'store_manager',
     organisationId: ORG.adunni,
     branchIds: [lekki.branchId],
-    permissions: [
-      'live.view',
-      'receipts.view',
-      'refunds.decide',
-      'refunds.record',
-      'support.reply',
-    ],
+    permissions: permissionsFor('store_manager'),
     plan: 'pilot',
   },
   admin: {
@@ -155,6 +162,74 @@ export const STAFF = {
     permissions: ['platform.all'],
   },
 } as const;
+
+/** A dashboard alert (contract `Alert`) and, for the mock's branch scope, its branch. */
+export interface StoreAlert {
+  id: string;
+  code: string;
+  severity: 'critical' | 'high' | 'medium' | 'low' | 'store';
+  status: 'open' | 'acknowledged' | 'resolved';
+  title: string;
+  body: string;
+  firstSeenAt: string;
+  lastSeenAt?: string;
+  linkPath?: string | null;
+  occurrences?: number;
+  /** null: organisation-wide (head office). Not sent: the contract's Alert has no branch. */
+  branchId: string | null;
+}
+
+const minutesAgo = (m: number): string => new Date(Date.now() - m * 60_000).toISOString();
+
+/** The canvas's "Needs action" (SD-Live): built at each reset so their ages read "11 min" etc. */
+export function seedStoreAlerts(): StoreAlert[] {
+  return [
+    {
+      id: '0193a1f2-0000-7000-8000-0000000a1e01',
+      code: 'EXIT-006',
+      severity: 'store',
+      status: 'open',
+      title: 'Mismatch at exit · SKP-LK-04821',
+      body: 'Red wine 75 cl in the bag, not on the receipt. Shopper sent to till 2.',
+      firstSeenAt: minutesAgo(11),
+      linkPath: '/exit-checks',
+      branchId: lekki.branchId,
+    },
+    {
+      id: '0193a1f2-0000-7000-8000-0000000a1e02',
+      code: 'SUPP-004',
+      severity: 'medium',
+      status: 'open',
+      title: 'Support ticket past the 15-minute target',
+      body: '“Paid but receipt won’t scan” · Ikeja GRA',
+      firstSeenAt: minutesAgo(22),
+      linkPath: '/support',
+      branchId: ikeja.branchId,
+    },
+    {
+      id: '0193a1f2-0000-7000-8000-0000000a1e03',
+      code: 'PAY-022',
+      severity: 'medium',
+      status: 'open',
+      title: 'Record the refund payment · SKP-LK-04815',
+      body: 'Approved yesterday. Record how the store paid the shopper back.',
+      firstSeenAt: minutesAgo(64),
+      linkPath: '/refunds',
+      branchId: lekki.branchId,
+    },
+    {
+      id: '0193a1f2-0000-7000-8000-0000000a1e04',
+      code: 'PAY-021',
+      severity: 'medium',
+      status: 'open',
+      title: 'Refund waiting for head office · ₦24,500',
+      body: 'SKP-LK-04790 · above the ₦20,000 branch limit.',
+      firstSeenAt: minutesAgo(95),
+      linkPath: '/refunds',
+      branchId: null,
+    },
+  ];
+}
 
 export const SHOPPER = {
   id: '0193a1f2-0000-7000-8000-00000000d001',

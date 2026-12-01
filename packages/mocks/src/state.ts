@@ -9,8 +9,12 @@ import {
   branchById,
   CATALOGUE_CATEGORIES,
   fixtures,
+  HEAD_OFFICE,
   productById,
   SHOPPER,
+  STAFF,
+  seedStoreAlerts,
+  type StoreAlert,
   type Surface,
 } from './seed.ts';
 
@@ -83,6 +87,10 @@ interface State {
   receipts: Map<string, Receipt>;
   challenges: Map<string, Challenge>;
   signedIn: Set<Surface>;
+  /** Who is signed in to the store dashboard: the manager (Bisi) or head office (Femi). */
+  storeUser: typeof STAFF.store | typeof HEAD_OFFICE;
+  /** Dashboard and email alerts for the organisation (AD-05), by ID. */
+  storeAlerts: Map<string, StoreAlert>;
   /** Registration tokens from verifyOtp(shopper_register) → the phone they verified. */
   registrations: Map<string, string>;
   /** The signed-in shopper (registration or sign-in), changed by updateMe. */
@@ -118,6 +126,8 @@ const state: State = {
   receipts: new Map(),
   challenges: new Map(),
   signedIn: new Set(),
+  storeUser: STAFF.store,
+  storeAlerts: new Map(),
   registrations: new Map(),
   shopper: { ...SHOPPER },
   orderSeq: 4815,
@@ -145,6 +155,8 @@ export function resetState(): void {
   ]);
   state.challenges.clear();
   state.signedIn.clear();
+  state.storeUser = STAFF.store;
+  state.storeAlerts = new Map(seedStoreAlerts().map((a) => [a.id, a]));
   state.registrations.clear();
   state.shopper = { ...SHOPPER };
   state.orderSeq = 4815;
@@ -230,8 +242,11 @@ export const auth = {
     state.shopper = { ...state.shopper, ...patch };
     return state.shopper;
   },
-  signIn: (surface: Surface) => {
+  signIn: (surface: Surface, destination?: string) => {
     state.signedIn.add(surface);
+    if (surface === 'store')
+      state.storeUser =
+        destination?.toLowerCase() === HEAD_OFFICE.email ? HEAD_OFFICE : STAFF.store;
     // An exit checker's shift starts when they sign in (RB-06, EX-06).
     if (surface === 'exit') {
       state.shiftStartedAt = new Date().toISOString();
@@ -240,6 +255,20 @@ export const auth = {
   },
   signOut: (surface: Surface) => state.signedIn.delete(surface),
   isSignedIn: (surface: Surface) => state.signedIn.has(surface),
+  /** The dashboard user (only meaningful while the store surface is signed in). */
+  storeUser: () => state.storeUser,
+};
+
+// ---------- store dashboard (F5) ----------
+
+export const storeAlerts = {
+  /** Alerts in the user's branches (organisation-wide ones have no branch), newest first. */
+  list(branchIds: readonly string[]): StoreAlert[] {
+    return [...state.storeAlerts.values()]
+      .filter((a) => a.branchId === null || branchIds.includes(a.branchId))
+      .sort((a, b) => Date.parse(b.firstSeenAt) - Date.parse(a.firstSeenAt));
+  },
+  get: (id: string): StoreAlert | undefined => state.storeAlerts.get(id),
 };
 
 // ---------- support (HP-01–14) ----------

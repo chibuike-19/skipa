@@ -2,6 +2,39 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-12-01 (night, F5 part 1)
+
+### Done — F5 part 1: dashboard sign-in, invites and frame (PR to `main`, includes #47)
+
+| Area      | What                                                                                                                                                                           | PRD          |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------ |
+| Sign-in   | SD-Signin: indigo panel and form; email → code; wrong code under the code; expired code ("Email me a new code"); resend after the API's time; use a different email            | RB-02, D-17  |
+| Invites   | `/invite/:token`: email filled in, welcome by organisation and role; used/expired → AUTH-007; an exit checker's invite points to the store phone                               | RB-03        |
+| Sidebar   | Canvas order, words and icons; compact (icons only) under 1200 px                                                                                                              | SD-21        |
+| Top bar   | Branch: a store manager's branch as a label; head office gets "All branches" + each branch (Radix menu, remembered per person). Bell counts open alerts and opens Live view    | SD-01, AD-05 |
+| Name menu | Notification settings, Sign out (SD-22: built from DashNav + Radix DropdownMenu as the brief allows; **needs the lead's sign-off**). "Take the tour again" comes with the tour | SD-22        |
+| Analytics | `dashboard_viewed` on every screen with screen and role                                                                                                                        | AN-01        |
+| Mocks     | Real permissions from `@skipa/domain/rbac`; head office Femi Ogunleye (both branches); store alerts (Needs action samples); `inv-store`; samples can sign in for validation    | —            |
+
+New dependency: `@radix-ui/react-dropdown-menu` **2.2.1** (brief §8.4 names DropdownMenu; its
+current major is 2, on the same Radix primitives as our Dialog). Tests: store 98 (shell 14), ui 660,
+mocks 40. Budgets: store entry 76.9 KB gz, route chunks 86.4 KB gz. `mocks:validate`: 2,057 checks,
+0 failures; 49 of 178 operations mocked. Gallery `dashboard` baselines removed for CI to remake.
+
+### Contract gaps (F5; to raise with the backend agent, nothing invented)
+
+1. **No read of a branch's Skipa status for staff.** Switch-off/on return `BranchPublic.skipaStatus`,
+   but nothing lets the dashboard read it later (`getBranchPublic` needs a device token). The top bar
+   chip and Live view's "Skipa is off at Lekki Phase 1 since 14:58 · switched off by Bisi K. (reason)"
+   need it. Proposal: `LiveSnapshot.branches[]` with `skipaStatus`, `switchedOffAt`, `switchedOffBy`,
+   `reason`. Until then the top bar shows no status chip.
+2. **No per-branch rows in `LiveSnapshot`** for head office's All branches table (status, in store,
+   sales today, mismatches, POS sync). Same proposal as 1.
+3. **No organisation name on `StaffMe`** ("for Adunni Mart" under the wordmark, tour welcome). The
+   sidebar says "for stores".
+4. **`Alert` has no branch**, so Needs action can't say which branch and the bell can't follow the
+   branch chosen in the top bar (it counts every alert the person may see).
+
 ## 2026-12-01 (late)
 
 ### Done — F4 follow-up: exit mode uses the fields from SKP-22 (#42) (PR to `main`)
