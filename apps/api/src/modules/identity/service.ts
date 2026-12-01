@@ -119,6 +119,11 @@ function b64(buffer: Buffer) {
 }
 
 export class IdentityService {
+  /** Guest stars claimed at registration (ST-07); attached once the stars module exists. */
+  stars:
+    | { claimGuestIn(tx: Tx, shopperId: string, deviceId: string, now: Date): Promise<number> }
+    | undefined;
+
   private readonly deps: IdentityDeps;
   private readonly now: () => Date;
 
@@ -601,6 +606,9 @@ export class IdentityService {
         deviceId,
       });
       await repo.linkShopperDevice(tx, shopperId, deviceId);
+      // ST-07: visits this phone made as a guest in the last 30 days, if the shopper asks.
+      if (input.claimGuestStars === true)
+        await this.stars?.claimGuestIn(tx, shopperId, deviceId, now);
       const session = await this.createShopperSession(tx, shopperId, client, now);
       await this.deps.analytics.track(
         tx,
@@ -871,6 +879,11 @@ export class IdentityService {
   /** Keep a guest's contact until `expiresAt` (e.g. 90 days after their refund is resolved). */
   async setContactExpiryIn(tx: Tx, id: string, expiresAt: Date) {
     await repo.setContactExpiry(tx, id, expiresAt);
+  }
+
+  /** Suspended or deleted shoppers earn nothing (ST-01). */
+  async shopperIsActiveIn(tx: Tx, shopperId: string) {
+    return (await repo.shopperProfile(tx, shopperId))?.status === 'active';
   }
 
   /** Who gets a branch's store alerts by email: its active managers. */

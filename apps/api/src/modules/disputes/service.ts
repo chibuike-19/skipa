@@ -80,6 +80,17 @@ const naira = (k: number) => formatNaira(kobo(k));
 const noDispute = () => new AppError('SYS-404', { message: 'no such dispute' });
 
 export class DisputesService {
+  /** Stars taken back (ST-06); attached once the stars module exists. */
+  stars:
+    | {
+        queueReversalIn(
+          tx: Tx,
+          orderId: string,
+          reason: 'refund_reversal' | 'chargeback_reversal',
+        ): Promise<void>;
+      }
+    | undefined;
+
   private readonly deps: DisputesDeps;
   private readonly now: () => Date;
 
@@ -226,6 +237,8 @@ export class DisputesService {
       totalKobo: order.totalKobo,
       method: 'chargeback',
     });
+    // ST-06: the visit's stars go back.
+    await this.stars?.queueReversalIn(tx, order.id, 'chargeback_reversal');
     await this.checkReserveIn(tx, now);
   }
 

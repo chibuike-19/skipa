@@ -18,6 +18,8 @@ import { disputeRoutes } from './modules/disputes/routes.ts';
 import { DisputesService } from './modules/disputes/service.ts';
 import { refundRoutes } from './modules/refunds/routes.ts';
 import { RefundsService } from './modules/refunds/service.ts';
+import { starsRoutes } from './modules/stars/routes.ts';
+import { StarsService } from './modules/stars/service.ts';
 import { supportRoutes } from './modules/support/routes.ts';
 import { SupportService } from './modules/support/service.ts';
 import { receiptRoutes } from './modules/receipts/routes.ts';
@@ -87,6 +89,7 @@ export interface Modules {
   refunds: RefundsService;
   disputes: DisputesService;
   support: SupportService;
+  stars: StarsService;
   exit: ExitService;
   tours: ToursService;
   notifications: NotificationsService;
@@ -249,6 +252,20 @@ export function composeModules(deps: {
     ...(deps.now && { now: deps.now }),
   });
   payments.disputes = disputes;
+  const stars = new StarsService({
+    db,
+    payments,
+    exit,
+    identity,
+    analytics,
+    queue: deps.queue,
+    logger,
+    ...(deps.now && { now: deps.now }),
+  });
+  exit.stars = stars;
+  refunds.stars = stars;
+  disputes.stars = stars;
+  identity.stars = stars;
   const support = new SupportService({
     db,
     tenancy,
@@ -286,6 +303,7 @@ export function composeModules(deps: {
     refunds,
     disputes,
     support,
+    stars,
     exit,
     tours,
     notifications,
@@ -302,6 +320,7 @@ export function composeModules(deps: {
       await app.register(refundRoutes(refunds));
       await app.register(disputeRoutes(disputes));
       await app.register(supportRoutes(support));
+      await app.register(starsRoutes(stars));
       await app.register(exitRoutes(exit));
       await app.register(streamRoutes({ hub: deps.hub, payments, shopping, tenancy }));
       await app.register(tourRoutes(tours));
