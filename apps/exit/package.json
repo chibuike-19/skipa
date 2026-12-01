@@ -17,6 +17,7 @@
     "@skipa/analytics": "workspace:*",
     "@skipa/api-client": "workspace:*",
     "@skipa/contracts": "workspace:*",
+    "@skipa/scan": "workspace:*",
     "@skipa/tokens": "workspace:*",
     "@skipa/ui": "workspace:*",
     "@tanstack/react-query": "5.108.4",

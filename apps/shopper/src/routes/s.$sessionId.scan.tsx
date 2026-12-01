@@ -19,10 +19,15 @@ import { findProduct, type Catalogue } from '../features/scan/catalogue.ts';
 import { ScanSheets, type OpenSheet } from '../features/scan/ScanSheets.tsx';
 import type { StoredProduct, UnknownBarcodeItem } from '../features/scan/shop-db.ts';
 import { queueUnknownBarcode } from '../features/scan/unknown-outbox.ts';
-import { useScanner } from '../features/scan/useScanner.ts';
+import { useScanner } from '@skipa/scan/use-scanner';
 import { StoreTour } from '../features/tours/StoreTour.tsx';
 import { en } from '../i18n/en.ts';
-import { isValidBarcode, type BarcodeFormat } from '../lib/barcode.ts';
+import {
+  asBarcodeFormat,
+  BARCODE_FORMATS,
+  isValidBarcode,
+  type BarcodeFormat,
+} from '../lib/barcode.ts';
 import { naira } from '../lib/format.ts';
 import type { ShoppingSession } from '../lib/visits.ts';
 
@@ -171,10 +176,11 @@ function ScanView({ visit, catalogue }: { visit: Visit; catalogue: Catalogue | u
   );
 
   const { video, camera, torch, reading, resetGate } = useScanner({
+    formats: BARCODE_FORMATS,
     enabled: catalogue !== undefined,
     paused: sheet !== null || touring,
     onCode: (code, format, readAt) => {
-      handle(code, format, readAt, false);
+      handle(code, asBarcodeFormat(format), readAt, false);
     },
   });
 
