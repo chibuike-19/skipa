@@ -5,8 +5,26 @@ import { canDecide, paymentRecordProblem, type RefundMethod } from '@skipa/domai
 
 import { apiError, empty, json, mock, readJson, type MockDefinition } from '../http.ts';
 import { getScenario } from '../scenarios.ts';
-import { BRANCHES, branchById, HEAD_OFFICE, STAFF, type StoreAlert } from '../seed.ts';
-import { auth, branchSwitch, branchSwitchedOff, storeAlerts, storeRefunds } from '../state.ts';
+import {
+  BRANCHES,
+  branchById,
+  HEAD_OFFICE,
+  seedCheckerSignals,
+  seedExitLog,
+  STAFF,
+  TOBI,
+  type SeedExitLogRow,
+  type StoreAlert,
+} from '../seed.ts';
+import {
+  auth,
+  branchSwitch,
+  branchSwitchedOff,
+  exitChecks,
+  storeAlerts,
+  storeRefunds,
+  type MockExitCheck,
+} from '../state.ts';
 
 const AS_STORE = { 'X-Skipa-Client': 'store/0.0.0' };
 const MANAGER = { surface: 'store', email: STAFF.store.email } as const;
@@ -365,6 +383,71 @@ export const storeMocks: MockDefinition[] = [
     ],
   ),
 
+  // The exit check log (SD-Exit, EX-06): every check with checker, time, result, weight and notes,
+  // newest first; `from`/`to` are instants, `result` one result.
+  mock(
+    'listExitChecks',
+    ({ url }) => {
+      const user = storeUser();
+      if (user instanceof Response) return user;
+      const scope = scopeOf(user, url.searchParams.get('branchId'));
+      if (scope instanceof Response) return scope;
+      const q = (k: string) => url.searchParams.get(k);
+      const instant = (v: string | null) => (v === null ? null : Date.parse(v));
+      const from = instant(q('from'));
+      const to = instant(q('to'));
+      if (Number.isNaN(from) || Number.isNaN(to))
+        return apiError('SYS-400', 'from/to is not a date');
+      const data =
+        getScenario() === 'empty-states'
+          ? []
+          : exitLog()
+              .filter(
+                (r) =>
+                  scope.includes(r.check.branchId) &&
+                  (from === null || Date.parse(r.check.startedAt) >= from) &&
+                  (to === null || Date.parse(r.check.startedAt) < to) &&
+                  (q('result') === null || r.check.result === q('result')) &&
+                  (q('checkerId') === null || r.checkerId === q('checkerId')),
+              )
+              .map((r) => r.check)
+              .sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt));
+      return json({ data, nextCursor: null });
+    },
+    [
+      { headers: AS_STORE, signIn: MANAGER },
+      {
+        headers: AS_STORE,
+        signIn: MANAGER,
+        query: { from: new Date(Date.now() - 86_400_000).toISOString(), result: 'mismatch' },
+      },
+      { headers: AS_STORE, signIn: HEAD, query: { checkerId: TOBI.id } },
+      { headers: AS_STORE, signIn: MANAGER, query: { from: 'yesterday' } },
+      { headers: AS_STORE },
+    ],
+  ),
+  mock(
+    'listCheckerSignals',
+    ({ url }) => {
+      const user = storeUser();
+      if (user instanceof Response) return user;
+      const scope = scopeOf(user, url.searchParams.get('branchId'));
+      if (scope instanceof Response) return scope;
+      const data =
+        getScenario() === 'empty-states'
+          ? []
+          : seedCheckerSignals()
+              .filter((s) => scope.includes(s.branchId))
+              .map((s) => s.signal);
+      return json(data);
+    },
+    [
+      { headers: AS_STORE, signIn: MANAGER },
+      { headers: AS_STORE, signIn: HEAD },
+      { headers: AS_STORE },
+    ],
+  ),
+
   // Chargebacks (SD-Refunds, PY-09): Skipa answers each one with the evidence.
   mock(
     'listStoreDisputes',
@@ -440,4 +523,30 @@ async function switchBranch(request: Request, branchId: string, on: boolean): Pr
   if (on) branchSwitch.on(branchId);
   else branchSwitch.off(branchId, user.name, reason);
   return json({ ...seed.branch, skipaStatus: branchSwitchedOff(branchId) ? 'off' : 'on' });
+}
+
+/** The seeded log, then the checks Chidi's phone recorded in this tab (at Lekki). */
+function exitLog(): SeedExitLogRow[] {
+  const lekki = BRANCHES[0]?.branch.branchId ?? '';
+  const recorded = exitChecks.all().map((c: MockExitCheck): SeedExitLogRow => ({
+    checkerId: STAFF.exit.id,
+    check: {
+      id: c.id,
+      branchId: lekki,
+      receiptNumber: c.receiptNumber,
+      decision: c.decision,
+      result: c.result,
+      randomCheck: c.randomCheck,
+      flagReasons: c.flagReasons.filter((r) => r !== 'random'),
+      expectedWeightGrams: c.expectedWeightGrams,
+      actualWeightGrams: c.actualWeightGrams,
+      notes: c.notes,
+      checkerName: STAFF.exit.name,
+      startedAt: c.startedAt,
+      completedAt: c.completedAt,
+      durationMs:
+        c.completedAt === null ? null : Date.parse(c.completedAt) - Date.parse(c.startedAt),
+    },
+  }));
+  return [...seedExitLog(), ...recorded];
 }

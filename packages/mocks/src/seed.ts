@@ -607,3 +607,158 @@ export const CATALOGUE_CATEGORIES = [
 
 export const productById = (id: string): CatalogueProduct | undefined =>
   CATALOGUE_PRODUCTS.find((p) => p.id === id);
+
+/** A second exit checker at Lekki, for the exit log and its signals (canvas SD-Exit). */
+export const TOBI = { id: '0193a1f2-0000-7000-8000-00000000c005', name: 'Tobi A.' } as const;
+
+export interface SeedExitLogRow {
+  checkerId: string;
+  check: {
+    id: string;
+    branchId: string;
+    receiptNumber: string | null;
+    decision: 'clear' | 'flagged' | 'invalid';
+    result: 'clear' | 'match' | 'mismatch' | 'invalid' | 'abandoned' | null;
+    randomCheck: boolean;
+    flagReasons: string[];
+    expectedWeightGrams: number | null;
+    actualWeightGrams: number | null;
+    notes: string | null;
+    checkerName: string;
+    startedAt: string;
+    completedAt: string | null;
+    durationMs: number | null;
+  };
+}
+
+/**
+ * The exit check log (canvas SD-Exit): today and earlier this week at Lekki (Chidi O. and Tobi A.)
+ * and today at Ikeja. Flag reasons are the domain's rule codes.
+ */
+export function seedExitLog(): SeedExitLogRow[] {
+  const chidi = { id: STAFF.exit.id, name: STAFF.exit.name };
+  let n = 0;
+  const row = (
+    who: { id: string; name: string },
+    branchId: string,
+    minutes: number,
+    seconds: number,
+    fields: Partial<SeedExitLogRow['check']> &
+      Pick<SeedExitLogRow['check'], 'receiptNumber' | 'decision' | 'result'>,
+  ): SeedExitLogRow => {
+    n += 1;
+    const startedAt = minutesAgo(minutes);
+    return {
+      checkerId: who.id,
+      check: {
+        id: `0193a1f2-0000-7000-8000-0000000ec${String(n).padStart(3, '0')}`,
+        branchId,
+        randomCheck: false,
+        flagReasons: [],
+        expectedWeightGrams: null,
+        actualWeightGrams: null,
+        notes: null,
+        checkerName: who.name,
+        startedAt,
+        completedAt: new Date(Date.parse(startedAt) + seconds * 1000).toISOString(),
+        durationMs: seconds * 1000,
+        ...fields,
+      },
+    };
+  };
+  const lk = lekki.branchId;
+  return [
+    row(chidi, lk, 8, 6, { receiptNumber: 'LK-04822', decision: 'clear', result: 'clear' }),
+    row(chidi, lk, 16, 52, {
+      receiptNumber: 'LK-04821',
+      decision: 'flagged',
+      result: 'mismatch',
+      flagReasons: ['extra_checks', 'basket_value'],
+      notes: 'Second bottle of red wine in the bag, not on the receipt',
+    }),
+    row(TOBI, lk, 25, 5, {
+      receiptNumber: 'LK-04816',
+      decision: 'flagged',
+      result: 'match',
+      flagReasons: ['extra_checks'],
+    }),
+    row(chidi, lk, 32, 4, { receiptNumber: 'LK-04815', decision: 'clear', result: 'clear' }),
+    row(TOBI, lk, 38, 41, {
+      receiptNumber: 'LK-04812',
+      decision: 'flagged',
+      result: 'match',
+      flagReasons: ['item_count'],
+      expectedWeightGrams: 9_416,
+      actualWeightGrams: 9_510,
+    }),
+    row(TOBI, lk, 49, 12, {
+      receiptNumber: 'LK-04807',
+      decision: 'invalid',
+      result: 'invalid',
+      notes: 'Screenshot of an earlier receipt; sent to the till',
+    }),
+    row(chidi, lk, 56, 35, {
+      receiptNumber: 'LK-04804',
+      decision: 'flagged',
+      result: 'match',
+      randomCheck: true,
+      notes: 'Full check, all present',
+    }),
+    row(TOBI, lk, 63, 58, {
+      receiptNumber: 'LK-04801',
+      decision: 'flagged',
+      result: 'mismatch',
+      flagReasons: ['item_count'],
+      expectedWeightGrams: 9_420,
+      actualWeightGrams: 8_620,
+      notes: 'Detergent 2 kg on the receipt, not in the basket. Refund offered at the till',
+    }),
+    row(TOBI, lk, 70, 3, { receiptNumber: 'LK-04798', decision: 'clear', result: 'clear' }),
+    row(TOBI, lk, 2 * 24 * 60, 4, {
+      receiptNumber: 'LK-04788',
+      decision: 'flagged',
+      result: 'match',
+      flagReasons: ['extra_checks'],
+    }),
+    row(chidi, lk, 3 * 24 * 60, 0, {
+      receiptNumber: 'LK-04761',
+      decision: 'flagged',
+      result: 'abandoned',
+      flagReasons: ['price_threshold'],
+      completedAt: null,
+      durationMs: null,
+    }),
+    row({ id: '0193a1f2-0000-7000-8000-00000000c006', name: 'Ngozi E.' }, ikeja.branchId, 14, 7, {
+      receiptNumber: 'IK-01905',
+      decision: 'clear',
+      result: 'clear',
+    }),
+  ];
+}
+
+export interface SeedCheckerSignal {
+  branchId: string;
+  signal: {
+    userId: string;
+    name: string;
+    signal: 'low_mismatch_rate' | 'fast_flagged_checks' | 'large_basket_not_weighed';
+    metrics: Record<string, unknown>;
+    windowEnd: string;
+  };
+}
+
+/** Unusual checker patterns this week (EX-08, canvas SD-Exit): signals, never proof. */
+export function seedCheckerSignals(): SeedCheckerSignal[] {
+  return [
+    {
+      branchId: lekki.branchId,
+      signal: {
+        userId: TOBI.id,
+        name: 'Tobi Adewale',
+        signal: 'fast_flagged_checks',
+        metrics: { checks: 212, fast_flagged: 4 },
+        windowEnd: minutesAgo(5),
+      },
+    },
+  ];
+}

@@ -13,6 +13,7 @@ import { Route as AppRouteImport } from './routes/_app'
 import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppSplatRouteImport } from './routes/_app/$'
+import { Route as AppExitChecksRouteImport } from './routes/_app/exit-checks'
 import { Route as AppLiveRouteImport } from './routes/_app/live'
 import { Route as AppRefundsRouteImport } from './routes/_app/refunds'
 import { Route as InviteTokenRouteImport } from './routes/invite.$token'
@@ -36,6 +37,11 @@ const AppSplatRoute = AppSplatRouteImport.update({
   path: '/$',
   getParentRoute: () => AppRoute,
 } as any)
+const AppExitChecksRoute = AppExitChecksRouteImport.update({
+  id: '/exit-checks',
+  path: '/exit-checks',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppLiveRoute = AppLiveRouteImport.update({
   id: '/live',
   path: '/live',
@@ -56,6 +62,7 @@ export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
   '/sign-in': typeof SignInRoute
   '/$': typeof AppSplatRoute
+  '/exit-checks': typeof AppExitChecksRoute
   '/live': typeof AppLiveRoute
   '/refunds': typeof AppRefundsRoute
   '/invite/$token': typeof InviteTokenRoute
@@ -63,6 +70,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/sign-in': typeof SignInRoute
   '/$': typeof AppSplatRoute
+  '/exit-checks': typeof AppExitChecksRoute
   '/live': typeof AppLiveRoute
   '/refunds': typeof AppRefundsRoute
   '/invite/$token': typeof InviteTokenRoute
@@ -73,6 +81,7 @@ export interface FileRoutesById {
   '/_app': typeof AppRouteWithChildren
   '/sign-in': typeof SignInRoute
   '/_app/$': typeof AppSplatRoute
+  '/_app/exit-checks': typeof AppExitChecksRoute
   '/_app/live': typeof AppLiveRoute
   '/_app/refunds': typeof AppRefundsRoute
   '/invite/$token': typeof InviteTokenRoute
@@ -80,14 +89,29 @@ export interface FileRoutesById {
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/sign-in' | '/$' | '/live' | '/refunds' | '/invite/$token'
+  fullPaths:
+    | '/'
+    | '/sign-in'
+    | '/$'
+    | '/exit-checks'
+    | '/live'
+    | '/refunds'
+    | '/invite/$token'
   fileRoutesByTo: FileRoutesByTo
-  to: '/sign-in' | '/$' | '/live' | '/refunds' | '/invite/$token' | '/'
+  to:
+    | '/sign-in'
+    | '/$'
+    | '/exit-checks'
+    | '/live'
+    | '/refunds'
+    | '/invite/$token'
+    | '/'
   id:
     | '__root__'
     | '/_app'
     | '/sign-in'
     | '/_app/$'
+    | '/_app/exit-checks'
     | '/_app/live'
     | '/_app/refunds'
     | '/invite/$token'
@@ -130,6 +154,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSplatRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/exit-checks': {
+      id: '/_app/exit-checks'
+      path: '/exit-checks'
+      fullPath: '/exit-checks'
+      preLoaderRoute: typeof AppExitChecksRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/live': {
       id: '/_app/live'
       path: '/live'
@@ -156,6 +187,7 @@ declare module '@tanstack/react-router' {
 
 interface AppRouteChildren {
   AppSplatRoute: typeof AppSplatRoute
+  AppExitChecksRoute: typeof AppExitChecksRoute
   AppLiveRoute: typeof AppLiveRoute
   AppRefundsRoute: typeof AppRefundsRoute
   AppIndexRoute: typeof AppIndexRoute
@@ -163,6 +195,7 @@ interface AppRouteChildren {
 
 const AppRouteChildren: AppRouteChildren = {
   AppSplatRoute: AppSplatRoute,
+  AppExitChecksRoute: AppExitChecksRoute,
   AppLiveRoute: AppLiveRoute,
   AppRefundsRoute: AppRefundsRoute,
   AppIndexRoute: AppIndexRoute,
