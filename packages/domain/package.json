@@ -11,7 +11,8 @@
     "./settings": "./src/settings.ts",
     "./catalogue": "./src/catalogue.ts",
     "./pos": "./src/pos.ts",
-    "./exit": "./src/exit.ts"
+    "./exit": "./src/exit.ts",
+    "./refunds": "./src/refunds.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",

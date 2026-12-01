@@ -6,6 +6,7 @@ import {
   auditLogInAudit,
   branches,
   consentsInPii,
+  contactDetailsInPii,
   devices,
   exitDevices,
   featureFlags,
@@ -721,6 +722,66 @@ export async function insertAudit(
 }
 
 /** Active store managers assigned to a branch (store alerts by email, AD §6.9). */
+/** Active head office admins of an organisation (refunds above the threshold, reminders). */
+export async function headOfficeAdmins(tx: Tx, organisationId: string) {
+  return tx
+    .select({ id: users.id, email: users.email, name: users.name })
+    .from(users)
+    .where(
+      and(
+        eq(users.organisationId, organisationId),
+        eq(users.role, 'head_office_admin'),
+        eq(users.status, 'active'),
+      ),
+    )
+    .orderBy(users.id);
+}
+
+export async function userNames(tx: Tx, ids: readonly string[]) {
+  if (ids.length === 0) return [];
+  return tx
+    .select({ id: users.id, name: users.name })
+    .from(users)
+    .where(inArray(users.id, [...ids]));
+}
+
+export async function insertContactDetail(
+  tx: Tx,
+  row: {
+    deviceId: string | null;
+    emailEnc: Buffer;
+    emailMasked: string;
+    purpose: 'support_reply' | 'receipt' | 'refund_update';
+    expiresAt: Date;
+    now: Date;
+  },
+) {
+  const { now, ...values } = row;
+  const [created] = await tx
+    .insert(contactDetailsInPii)
+    .values({ ...values, createdAt: now })
+    .returning({ id: contactDetailsInPii.id });
+  if (!created) throw new Error('contact detail not inserted');
+  return created.id;
+}
+
+export async function contactDetail(tx: Tx, id: string) {
+  const [row] = await tx
+    .select({
+      id: contactDetailsInPii.id,
+      emailEnc: contactDetailsInPii.emailEnc,
+      emailMasked: contactDetailsInPii.emailMasked,
+      expiresAt: contactDetailsInPii.expiresAt,
+    })
+    .from(contactDetailsInPii)
+    .where(eq(contactDetailsInPii.id, id));
+  return row;
+}
+
+export async function setContactExpiry(tx: Tx, id: string, expiresAt: Date) {
+  await tx.update(contactDetailsInPii).set({ expiresAt }).where(eq(contactDetailsInPii.id, id));
+}
+
 export async function branchManagers(tx: Tx, branchId: string) {
   const result = await tx.execute<{ id: string; email: string; name: string }>(sql`
     SELECT u.id, u.email, u.name FROM users u

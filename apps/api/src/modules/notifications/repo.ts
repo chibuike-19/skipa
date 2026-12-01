@@ -204,6 +204,19 @@ export async function raiseAlert(tx: Tx, alert: NewAlert, now: Date) {
       DO UPDATE SET occurrences = alerts.occurrences + 1, last_seen_at = EXCLUDED.last_seen_at`);
 }
 
+/** Raise an alert only if none with this key is open; true when this call raised it. */
+export async function raiseNewAlert(tx: Tx, alert: NewAlert, now: Date) {
+  const result = await tx.execute<{ id: string }>(sql`
+    INSERT INTO alerts (scope, organisation_id, branch_id, severity, code, title, body, link_path,
+                        dedupe_key, first_seen_at, last_seen_at)
+    VALUES (${alert.scope}, ${alert.organisationId}, ${alert.branchId}, ${alert.severity},
+            ${alert.code}, ${alert.title}, ${alert.body}, ${alert.linkPath}, ${alert.dedupeKey},
+            ${now.toISOString()}::timestamptz, ${now.toISOString()}::timestamptz)
+    ON CONFLICT (dedupe_key) WHERE status <> 'resolved' DO NOTHING
+    RETURNING id`);
+  return result.rows.length === 1;
+}
+
 export async function resolveAlert(tx: Tx, dedupeKey: string, now: Date) {
   await tx.execute(sql`
     UPDATE alerts SET status = 'resolved', resolved_at = ${now.toISOString()}::timestamptz

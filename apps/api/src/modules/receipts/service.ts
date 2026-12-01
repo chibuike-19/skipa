@@ -37,6 +37,24 @@ export interface ReceiptsDeps {
   now?: () => Date;
 }
 
+/** A refund as the receipt and the shopper's refund screen show it (contract `Refund`). */
+export interface RefundView {
+  id: string;
+  orderId: string;
+  receiptNumber?: string;
+  amountKobo: number;
+  status: 'requested' | 'awaiting_head_office' | 'approved' | 'declined' | 'paid';
+  reason: string;
+  note: string | null;
+  createdAt: string;
+  needsHeadOffice: boolean;
+  declineReason: string | null;
+  paymentMethod: 'cash' | 'bank_transfer' | 'card_reversal' | 'other' | null;
+  paidAt: string | null;
+  recordedByName: string | null;
+  ticketId: string | null;
+}
+
 export interface Caller {
   deviceId?: string | undefined;
   shopperId?: string | undefined;
@@ -76,6 +94,9 @@ function decodeCursor(cursor: string): { issuedAt: Date; id: string } {
 }
 
 export class ReceiptsService {
+  /** The refund shown on the receipt (SH-32); attached once the refunds module exists. */
+  refunds: { refundForOrderIn(tx: Tx, orderId: string): Promise<RefundView | null> } | undefined;
+
   private readonly deps: ReceiptsDeps;
   private readonly now: () => Date;
 
@@ -159,6 +180,21 @@ export class ReceiptsService {
     );
   }
 
+  /** A receipt the caller owns (paying device or signed-in shopper), else RCPT-001. */
+  async ownedIn(tx: Tx, caller: Caller, receiptId: string) {
+    return this.owned(tx, caller, receiptId);
+  }
+
+  /** A receipt's details (store and branch names), not scoped: for messages about it. */
+  async detailIn(tx: Tx, receiptId: string) {
+    return repo.receiptDetail(tx, receiptId);
+  }
+
+  /** The receipt of an order, for refunds (receipt number on the dashboard and the POS). */
+  async receiptOfOrderIn(tx: Tx, orderId: string) {
+    return repo.receiptOfOrder(tx, orderId);
+  }
+
   private async owned(tx: Tx, caller: Caller, receiptId: string) {
     const row = await repo.receiptDetail(tx, receiptId);
     if (!row || !this.owns(row, caller)) throw noReceipt();
@@ -212,8 +248,7 @@ export class ReceiptsService {
                 })
               : null,
         },
-        // Refunds arrive in M4.
-        refund: null,
+        refund: (await this.refunds?.refundForOrderIn(tx, r.order_id)) ?? null,
         rating: r.rating,
         // SH-24: asked once the shopper has walked out, until they answer.
         ratingPrompt: r.order_status === 'exited' && r.rating === null,

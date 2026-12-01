@@ -116,6 +116,68 @@ export const BUILT_IN_TEMPLATES = [
       'Skipa',
     ].join('\n'),
   ),
+  // AD-07, AD §6.9: refunds are paid by the store outside Skipa; Skipa only records them.
+  t(
+    'refund_update',
+    'email',
+    'Your refund at {{storeName}} · {{receiptNumber}}',
+    [
+      '{{headline}}',
+      '',
+      'Receipt {{receiptNumber}} · {{amount}}',
+      '{{detail}}',
+      '',
+      'See it in the app: {{link}}',
+      '',
+      'Skipa',
+    ].join('\n'),
+  ),
+  t(
+    'refund_requested',
+    'email',
+    'Refund requested at {{branchName}} · {{receiptNumber}}',
+    [
+      'Hello {{name}},',
+      '',
+      'A refund of {{amount}} was requested for receipt {{receiptNumber}} at {{branchName}}.',
+      'Reason: {{reason}}',
+      '',
+      'Approve or decline it on the dashboard: {{link}}',
+      '',
+      'Skipa',
+    ].join('\n'),
+  ),
+  t(
+    'refund_head_office',
+    'email',
+    'Refund waiting for head office · {{receiptNumber}}',
+    [
+      'Hello {{name}},',
+      '',
+      'A refund of {{amount}} for receipt {{receiptNumber}} at {{branchName}} is above',
+      "your organisation's limit of {{threshold}} and needs head office to decide.",
+      'Reason: {{reason}}',
+      '',
+      'Decide on the dashboard: {{link}}',
+      '',
+      'Skipa',
+    ].join('\n'),
+  ),
+  t(
+    'refund_record_reminder',
+    'email',
+    'Record the refund payment · {{receiptNumber}}',
+    [
+      'Hello {{name}},',
+      '',
+      'The refund of {{amount}} for receipt {{receiptNumber}} at {{branchName}} was approved',
+      '{{hours}} hours ago, but nobody has recorded paying the shopper yet.',
+      '',
+      'Once the store has paid them, record how and when: {{link}}',
+      '',
+      'Skipa',
+    ].join('\n'),
+  ),
 ] as const satisfies readonly Template[];
 
 export type TemplateKey = (typeof BUILT_IN_TEMPLATES)[number]['key'];

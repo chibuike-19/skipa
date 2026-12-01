@@ -14,6 +14,8 @@ import { PaymentsService } from './modules/payments/service.ts';
 import { exitRoutes } from './modules/exit/routes.ts';
 import { ExitService } from './modules/exit/service.ts';
 import { posRoutes } from './modules/pos/routes.ts';
+import { refundRoutes } from './modules/refunds/routes.ts';
+import { RefundsService } from './modules/refunds/service.ts';
 import { receiptRoutes } from './modules/receipts/routes.ts';
 import { ReceiptsService } from './modules/receipts/service.ts';
 import { streamRoutes } from './modules/realtime/routes.ts';
@@ -78,6 +80,7 @@ export interface Modules {
   shopping: ShoppingService;
   payments: PaymentsService;
   receipts: ReceiptsService;
+  refunds: RefundsService;
   exit: ExitService;
   tours: ToursService;
   notifications: NotificationsService;
@@ -205,6 +208,21 @@ export function composeModules(deps: {
     ...(deps.now && { now: deps.now }),
   });
   exit.orders = payments;
+  const refunds = new RefundsService({
+    db,
+    tenancy,
+    identity,
+    receipts,
+    payments,
+    pos,
+    notifications,
+    analytics,
+    logger,
+    storeAppUrl: config.STORE_APP_URL,
+    shopperAppUrl: config.SHOPPER_APP_URL,
+    ...(deps.now && { now: deps.now }),
+  });
+  receipts.refunds = refunds;
   const tours = new ToursService({ db, ...(deps.now && { now: deps.now }) });
   const reports = new DeliveryReports({
     db,
@@ -225,6 +243,7 @@ export function composeModules(deps: {
     shopping,
     payments,
     receipts,
+    refunds,
     exit,
     tours,
     notifications,
@@ -238,6 +257,7 @@ export function composeModules(deps: {
       await app.register(paymentsRoutes(payments, config.SHOPPER_APP_URL));
       await app.register(paystackWebhookRoutes(payments));
       await app.register(receiptRoutes(receipts));
+      await app.register(refundRoutes(refunds));
       await app.register(exitRoutes(exit));
       await app.register(streamRoutes({ hub: deps.hub, payments, shopping, tenancy }));
       await app.register(tourRoutes(tours));

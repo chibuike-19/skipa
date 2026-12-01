@@ -545,6 +545,12 @@ export class TenancyService {
     };
   }
 
+  /** PY-08: refunds above this amount need head office. Read inside the caller's transaction. */
+  async refundThresholdIn(tx: Tx, branchId: string, organisationId: string) {
+    const s = await repo.branchSettingsFor(tx, branchId, organisationId);
+    return s.refundHeadOfficeThresholdKobo;
+  }
+
   // ---- QR codes (SH-01, SD-08) ------------------------------------------------------------------
 
   async qrCodes(actor: StaffIdentity, branchId: string) {

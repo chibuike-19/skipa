@@ -302,6 +302,45 @@ export class PaymentsService {
     });
   }
 
+  // ---- refunds (AD §6.4): the refunds module moves the order, payments writes it ------------------
+
+  /** An order, not locked (who owns it, its state). */
+  async orderIn(tx: Tx, orderId: string) {
+    return repo.orderById(tx, orderId);
+  }
+
+  /** The order behind a refund, locked, with its lines (POS refund posting). */
+  async orderForRefundIn(tx: Tx, orderId: string) {
+    return this.orderForExitIn(tx, orderId);
+  }
+
+  /**
+   * Order status changes caused by a refund, with history (CS-01) and the shopper's live update.
+   * Only the refund transitions of AD §6.4 are accepted.
+   */
+  async refundStatusIn(
+    tx: Tx,
+    order: repo.OrderRow,
+    to: 'refund_requested' | 'awaiting_head_office' | 'refunded' | 'paid' | 'exited',
+    actor: { type: 'shopper' | 'user'; id: string | null; reason: string },
+    now: Date,
+  ) {
+    const allowed: Record<string, readonly string[]> = {
+      refund_requested: ['paid', 'exited'],
+      awaiting_head_office: ['paid', 'exited'],
+      refunded: ['refund_requested', 'awaiting_head_office'],
+      paid: ['refund_requested', 'awaiting_head_office'],
+      exited: ['refund_requested', 'awaiting_head_office'],
+    };
+    if (!allowed[to]?.includes(order.status))
+      throw new Error(`order ${order.id}: ${order.status} → ${to} is not a refund transition`);
+    await repo.setStatus(tx, order, to, actor, currentRequestId() ?? null, now);
+    await publish(tx.$client, `order:${order.id}`, 'order.updated', {
+      orderId: order.id,
+      status: to,
+    });
+  }
+
   // ---- read (SH-18, SH-19) -----------------------------------------------------------------------
 
   async getOrder(caller: Caller, orderId: string) {

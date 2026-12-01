@@ -2024,10 +2024,16 @@ export const refunds = pgTable(
     recordedAt: timestamp('recorded_at', { withTimezone: true, mode: 'date' }),
     liability: text().default('store').notNull(),
     supportTicketId: uuid('support_ticket_id'),
+    contactDetailId: uuid('contact_detail_id'),
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
   },
   (table) => [
+    foreignKey({
+      columns: [table.contactDetailId],
+      foreignColumns: [contactDetailsInPii.id],
+      name: 'refunds_contact_detail_id_fkey',
+    }),
     uniqueIndex('one_live_refund_per_order')
       .using('btree', table.orderId.asc().nullsLast())
       .where(sql`(status <> 'declined'::text)`),
@@ -3118,7 +3124,7 @@ export const contactDetailsInPii = pii.table(
     }),
     check(
       'contact_details_purpose_check',
-      sql`purpose = ANY (ARRAY['support_reply'::text, 'receipt'::text])`,
+      sql`purpose = ANY (ARRAY['support_reply'::text, 'receipt'::text, 'refund_update'::text])`,
     ),
   ],
 );
