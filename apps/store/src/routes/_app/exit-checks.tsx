@@ -1,0 +1,239 @@
+// Exit check log (Store-B04, SD-Exit, EX-06, EX-08): every check at the branch in view (or all of
+// head office's branches) for a period, with figures for the period, unusual checker patterns as
+// signals ("Review checks" narrows the log to that checker), search by receipt or checker and a
+// result filter. Updates from the stream like Live view.
+//
+// Not shown, for want of contract fields (progress log, F5 gaps): the checker comparison panel
+// (signal metrics have no fixed shape), a checker filter (checks carry a name, not an ID), and
+// median time from payment to exit (the canvas's fourth figure; the median flagged check time
+// stands in). CSV export comes with the exports work.
+import { Button, Feedback, Segmented, SelectField, SkeletonTable, TextField } from '@skipa/ui';
+import { useQuery } from '@tanstack/react-query';
+import { createFileRoute, useNavigate } from '@tanstack/react-router';
+import { useState } from 'react';
+
+import { ErrorScreen } from '../../errors.tsx';
+import {
+  exitLogQuery,
+  exitStats,
+  percent,
+  PERIODS,
+  signalsQuery,
+  type CheckerSignal,
+  type ExitStats,
+  type Period,
+} from '../../features/exit-log/exitLog.ts';
+import { ExitLogTable, resultOf } from '../../features/exit-log/ExitLogTable.tsx';
+import { storeChannel, useLiveUpdates } from '../../features/live/live.ts';
+import { useBranchScope } from '../../features/shell/branch.tsx';
+import { useMinute } from '../../features/shell/clock.ts';
+import { en } from '../../i18n/en.ts';
+import { useStaff } from '../../session.ts';
+
+const x = en.exitLog;
+const RESULTS = ['clear', 'match', 'mismatch', 'invalid', 'abandoned', 'open'] as const;
+type ResultFilter = (typeof RESULTS)[number];
+
+interface Search {
+  period?: Period;
+  result?: ResultFilter;
+  checker?: string;
+}
+
+const UPDATE_KEYS = [
+  ['store', 'exit-checks'],
+  ['store', 'exit-signals'],
+] as const;
+
+function Stat({ label, value, sub }: { label: string; value: string; sub: string }) {
+  return (
+    <div className="flex flex-col gap-[2px] rounded-lg border border-subtle bg-surface px-[18px] py-[14px]">
+      <dt className="t-d-label text-secondary">{label}</dt>
+      <dd className="m-0 flex flex-col">
+        <span className="t-d-kpi">{value}</span>
+        <span className="t-d-caption text-muted">{sub}</span>
+      </dd>
+    </div>
+  );
+}
+
+function Stats({ stats, period }: { stats: ExitStats; period: Period }) {
+  const s = x.stats;
+  return (
+    <dl className="m-0 grid grid-cols-2 gap-4 xl:grid-cols-4">
+      <Stat label={s.checks} value={String(stats.checks)} sub={x.periods[period]} />
+      <Stat
+        label={s.flagged}
+        value={stats.flaggedShare === null ? s.none : percent(stats.flaggedShare)}
+        sub={s.flaggedSub(stats.flagged)}
+      />
+      <Stat
+        label={s.mismatchRate}
+        value={stats.mismatchRate === null ? s.none : percent(stats.mismatchRate)}
+        sub={s.mismatchRateSub}
+      />
+      <Stat
+        label={s.medianFlagged}
+        value={stats.medianFlaggedS === null ? s.none : x.seconds(stats.medianFlaggedS)}
+        sub={s.medianFlaggedSub}
+      />
+    </dl>
+  );
+}
+
+function Signal({ signal, onReview }: { signal: CheckerSignal; onReview: () => void }) {
+  return (
+    <section
+      aria-label={x.signal.title(signal.name)}
+      className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-[14px] rounded-lg border border-status-info bg-status-info-bg px-5 py-[14px]"
+    >
+      <span className="flex flex-col gap-[2px]">
+        <b className="t-d-label">{x.signal.title(signal.name)}</b>
+        <span className="t-d-body text-secondary">
+          {x.signal.body[signal.signal]} {x.signal.note}
+        </span>
+      </span>
+      <Button variant="secondary" size="sm" label={x.signal.review} onClick={onReview} />
+    </section>
+  );
+}
+
+function ExitChecks() {
+  const staff = useStaff();
+  const scope = useBranchScope();
+  const navigate = useNavigate();
+  const search = Route.useSearch();
+  const period = search.period ?? 'week';
+  const checker = search.checker ?? null;
+  const now = useMinute();
+  const [q, setQ] = useState('');
+  const log = useQuery(exitLogQuery(scope.branchId, period, checker, now));
+  const signals = useQuery(signalsQuery(scope.branchId));
+  useLiveUpdates(storeChannel(scope.branchId, staff?.organisationId), UPDATE_KEYS);
+
+  if (staff === null) return null;
+  const where = scope.branchId === null ? en.live.allBranches(scope.branches.length) : scope.name;
+  const set = (next: Partial<Search>) => {
+    void navigate({ to: '/exit-checks', search: { ...search, ...next }, replace: true });
+  };
+
+  const checks = log.data ?? [];
+  const needle = q.trim().toLowerCase();
+  const shown = checks.filter(
+    (c) =>
+      (search.result === undefined || resultOf(c) === search.result) &&
+      (needle === '' ||
+        (c.receiptNumber ?? '').toLowerCase().includes(needle) ||
+        c.checkerName.toLowerCase().includes(needle)),
+  );
+  const checkerName =
+    checker === null ? null : (signals.data?.find((s) => s.userId === checker)?.name ?? null);
+  const branchName =
+    scope.branchId === null
+      ? (id: string) => scope.branches.find((b) => b.id === id)?.name ?? x.none
+      : null;
+
+  return (
+    <main className="flex flex-col gap-4 px-6 py-5 xl:gap-6 xl:px-10 xl:py-7">
+      <div className="flex min-w-0 flex-col gap-1">
+        <h1 className="t-d-h1 m-0">{x.title}</h1>
+        <span className="t-d-body text-secondary">{x.sub(where)}</span>
+      </div>
+
+      {log.isSuccess && <Stats stats={exitStats(checks)} period={period} />}
+
+      {checker === null &&
+        (signals.data ?? []).map((s) => (
+          <Signal
+            key={`${s.userId}-${s.signal}`}
+            signal={s}
+            onReview={() => {
+              set({ checker: s.userId });
+            }}
+          />
+        ))}
+
+      {checker !== null && (
+        <Feedback
+          kind="banner"
+          tone="info"
+          title={x.filteredBy(checkerName ?? x.none)}
+          action={{
+            label: x.showAll,
+            onClick: () => {
+              set({ checker: undefined });
+            },
+          }}
+        />
+      )}
+
+      <div className="flex flex-wrap items-end gap-3">
+        <TextField
+          kind="search"
+          label={x.search}
+          placeholder={x.searchPlaceholder}
+          className="max-w-[380px] flex-[1_1_300px]"
+          value={q}
+          onChange={(e) => {
+            setQ(e.target.value);
+          }}
+        />
+        <SelectField
+          label={x.resultLabel}
+          className="w-[200px]"
+          value={search.result ?? ''}
+          onChange={(e) => {
+            const v = e.target.value as ResultFilter | '';
+            set({ result: v === '' ? undefined : v });
+          }}
+        >
+          <option value="">{x.allResults}</option>
+          {RESULTS.map((r) => (
+            <option key={r} value={r}>
+              {x.results[r]}
+            </option>
+          ))}
+        </SelectField>
+        <Segmented
+          label={x.periodLabel}
+          className="mb-[2px]"
+          items={PERIODS.map((p) => ({ value: p, label: x.periods[p] }))}
+          value={period}
+          onValueChange={(v) => {
+            set({ period: v as Period });
+          }}
+        />
+      </div>
+
+      {log.isError ? (
+        <ErrorScreen
+          error={log.error}
+          onRetry={() => void log.refetch()}
+          onHome={() => void log.refetch()}
+        />
+      ) : log.isPending ? (
+        <SkeletonTable label={x.loading} rows={6} />
+      ) : (
+        <ExitLogTable
+          checks={shown}
+          now={now}
+          branchName={branchName}
+          filtered={shown.length < checks.length}
+        />
+      )}
+    </main>
+  );
+}
+
+export const Route = createFileRoute('/_app/exit-checks')({
+  validateSearch: (s: Record<string, unknown>): Search => ({
+    ...(PERIODS.includes(s.period as Period) && s.period !== 'week'
+      ? { period: s.period as Period }
+      : {}),
+    ...(RESULTS.includes(s.result as ResultFilter) ? { result: s.result as ResultFilter } : {}),
+    ...(typeof s.checker === 'string' && /^[0-9a-f-]{36}$/i.test(s.checker)
+      ? { checker: s.checker }
+      : {}),
+  }),
+  component: ExitChecks,
+});

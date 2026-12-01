@@ -2,6 +2,41 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-12-02 (F5 part 4)
+
+### Done — F5 part 4: Exit check log (PR to `main`)
+
+| Area    | What                                                                                                                                                                                                                      | PRD          |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
+| Figures | For the period: checks, share flagged (and how many baskets), mismatch rate among flagged checks with a result, median time to check a flagged basket                                                                     | EX-06        |
+| Log     | Newest first: time, branch (head office's all branches), receipt, checker, result with its exit colour and word, why flagged (rule names, random check), weight against the expected (+1.0%), notes; mismatch rows tinted | EX-06, SD-05 |
+| Signals | "Unusual pattern · Tobi Adewale" with wording for each signal type and "This doesn’t mean wrongdoing; worth a look."; Review checks narrows the log (and figures) to that checker                                         | EX-08        |
+| Filters | Period (today, last 7 days, last 30 days, from midnight WAT), result, and search by receipt or checker; period, result and checker are in the URL                                                                         | SD-05        |
+| Live    | Refetched from the branch or organisation stream (5 s polling while it is down)                                                                                                                                           | SD-01        |
+
+Mocks: `listExitChecks` (branch scope, `from`/`to`, `result`, `checkerId`) and
+`listCheckerSignals`. Seeded: this week at Lekki (Chidi O. and Tobi A., including the canvas's
+mismatches and an unfinished check), one at Ikeja, and a "fast flagged checks" signal for Tobi.
+Checks the exit phone records in this tab join the log. Tests: store 121 (exit log 6), mocks 42.
+`mocks:validate`: 2,985 checks, 0 failures; 59 of 178 operations mocked. Budgets: store entry
+73.5 KB gz, route chunks 121.1 KB gz.
+
+### Not built, for want of contract fields (to raise with the backend agent)
+
+13. **The checker comparison panel** (canvas SD-Exit "checker" state: checks, mismatch rate,
+    median flagged check and weighed-when-large against the branch, fastest flagged checks):
+    `CheckerSignal.metrics` is `looseObject({})`, so the page can't rely on any number in it. The
+    banner uses fixed wording for each signal type. Proposal: typed metrics for each signal
+    (`checks`, `mismatchRatePct`, `branchMismatchRatePct`, `medianFlaggedMs`, …).
+14. **No checker ID on `ExitCheck`**: a "Checker: all" filter can't be offered (`checkerId` exists
+    as a query parameter, but the list gives names only). Review checks from a signal uses the
+    signal's `userId`. Proposal: `checkerId` on `ExitCheck`.
+15. **Median time from payment to exit** (the canvas's fourth figure): no payment time on
+    `ExitCheck`. The median flagged check time stands in. Proposal: `paidAt` on `ExitCheck`, or a
+    summary endpoint.
+
+CSV export comes with the exports work (every export goes through the API and is logged).
+
 ## 2026-12-01 (late night, F5 part 3)
 
 ### Done — F5 part 3: Refunds and disputes (PR to `main`)
