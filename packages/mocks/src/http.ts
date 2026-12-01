@@ -94,6 +94,9 @@ export function resetIdempotency(): void {
   replays.clear();
 }
 
+/** A browser page (the dev server, the gallery), not Node (tests, mocks:validate). */
+const IN_BROWSER = typeof window !== 'undefined' && typeof document !== 'undefined';
+
 export function mock(
   operationId: OperationId,
   resolver: MockResolver,
@@ -101,7 +104,9 @@ export function mock(
 ): MockDefinition {
   const op = OPERATIONS[operationId];
   const handler = http[op.method](mswPath(op.path), async ({ request, params }) => {
-    await delay(); // realistic latency in the browser, none in Node
+    // Realistic latency in the browser. None in Node: MSW's delay() still waits 5 ms there, which
+    // adds up across thousands of validation requests and test runs.
+    if (IN_BROWSER) await delay();
     if (NETWORK_DOWN.has(getScenario())) return HttpResponse.error();
     if (getScenario() === 'server-error') return apiError('SYS-500', 'mock scenario server-error');
 
