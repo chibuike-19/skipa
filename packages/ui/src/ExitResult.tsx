@@ -149,34 +149,43 @@ export function ExitResult({
           <h2 className="t-label m-0">{listTitle}</h2>
           <span className="t-caption text-muted">{listSummary}</span>
         </div>
-        <ul className="m-0 min-h-0 flex-1 list-none overflow-y-auto p-0">
-          {sorted.map((item, i) => {
-            const reason = item.flagReason ?? '';
-            return (
-              <li
-                // Names can repeat on a receipt; the position keeps keys unique.
-                key={`${String(i)}-${item.name}`}
-                className={cx(
-                  'flex min-h-[48px] items-center gap-[10px] border-b border-subtle px-4 py-[6px] md:px-8',
-                  reason !== '' && 'bg-exit-flagged-subtle',
-                )}
-              >
-                <span className="t-money-sm min-w-[28px] flex-none text-secondary">
-                  ×{item.quantity}
-                </span>
-                <span className="flex min-w-0 flex-1 flex-col gap-[2px]">
-                  <span className="t-body-strong">{item.name}</span>
-                  {reason !== '' && (
-                    <span className="t-micro inline-flex items-center gap-1 self-start rounded-pill border border-(--exit-yellow) bg-exit-flagged-bg px-2 py-[2px] text-(--ink)">
-                      <Icon glyph="flag" size={12} />
-                      {reason}
-                    </span>
+        {/* A long receipt scrolls; the region is focusable so it scrolls from the keyboard too. */}
+        <div
+          role="region"
+          aria-label={listTitle}
+          // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- axe scrollable-region-focusable
+          tabIndex={0}
+          className="min-h-0 flex-1 overflow-y-auto outline-none focus-visible:shadow-focus"
+        >
+          <ul className="m-0 list-none p-0">
+            {sorted.map((item, i) => {
+              const reason = item.flagReason ?? '';
+              return (
+                <li
+                  // Names can repeat on a receipt; the position keeps keys unique.
+                  key={`${String(i)}-${item.name}`}
+                  className={cx(
+                    'flex min-h-[48px] items-center gap-[10px] border-b border-subtle px-4 py-[6px] md:px-8',
+                    reason !== '' && 'bg-exit-flagged-subtle',
                   )}
-                </span>
-              </li>
-            );
-          })}
-        </ul>
+                >
+                  <span className="t-money-sm min-w-[28px] flex-none text-secondary">
+                    ×{item.quantity}
+                  </span>
+                  <span className="flex min-w-0 flex-1 flex-col gap-[2px]">
+                    <span className="t-body-strong">{item.name}</span>
+                    {reason !== '' && (
+                      <span className="t-micro inline-flex items-center gap-1 self-start rounded-pill border border-(--exit-yellow) bg-exit-flagged-bg px-2 py-[2px] text-(--ink)">
+                        <Icon glyph="flag" size={12} />
+                        {reason}
+                      </span>
+                    )}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
         {action !== undefined && (
           <div className="border-t border-subtle px-4 pt-3 pb-4 md:px-8">
             <button
