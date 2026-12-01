@@ -12,7 +12,8 @@
     "receipt": {
       "receiptNumber": "LK-04822",
       "paidAt": "2026-11-25T13:35:41Z",
-      "itemCount": 2
+      "itemCount": 2,
+      "exitValidUntil": "2026-11-25T14:05:41Z"
     },
     "items": []
   }

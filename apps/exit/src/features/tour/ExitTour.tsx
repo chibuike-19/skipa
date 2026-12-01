@@ -1,12 +1,11 @@
 // First-shift tour (SD-Tour ex-1…4, D-22, EX-12): four steps over the real scanner, Skip on every
 // step, shown once the first time a checker signs in on this phone, and replayable from the shift
-// summary ("Take the tour again"). Progress goes to PUT /v1/tours/exit_first_shift.
-//
-// The tour events (tour_started/_skipped/_completed) are not sent: POST /v1/events takes only a
-// shopper device token, and exit checkers have a staff session (contract gap, progress log).
+// summary ("Take the tour again"). Progress goes to PUT /v1/tours/exit_first_shift, and
+// tour_started / tour_skipped / tour_completed to analytics with the step reached (AD §9.1).
 import { Tour } from '@skipa/ui';
 import { useCallback, useEffect, useState } from 'react';
 
+import { track } from '../../analytics.ts';
 import { api } from '../../api.ts';
 import { en } from '../../i18n/en.ts';
 
@@ -63,9 +62,13 @@ export function ExitTour({
   const step = moved ?? (ready && (replay || !seenAtStart) ? 1 : 0);
   const open = step > 0;
 
+  // Once per opening: when the tour first shows (a first shift, or "Take the tour again").
+  const startedOpen = open && moved === null;
   useEffect(() => {
-    if (open && moved === null && !replay) save(staffId, 'seen', 1, false);
-  }, [open, moved, replay, staffId]);
+    if (!startedOpen) return;
+    track('tour_started', { tour: TOUR, step_reached: 1, replay });
+    if (!replay) save(staffId, 'seen', 1, false);
+  }, [startedOpen, replay, staffId]);
 
   useEffect(() => {
     onOpenChange(open);
@@ -74,6 +77,11 @@ export function ExitTour({
   const finish = useCallback(
     (status: 'skipped' | 'completed') => {
       save(staffId, status, step, replay);
+      track(status === 'completed' ? 'tour_completed' : 'tour_skipped', {
+        tour: TOUR,
+        step_reached: step,
+        replay,
+      });
       setMoved(-1);
     },
     [staffId, step, replay],

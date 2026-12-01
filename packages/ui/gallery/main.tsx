@@ -1422,12 +1422,12 @@ function Rating() {
 // Exit (C-Exit): fixed exit colours in every brand mode (BR-06). Shown at 248 × 640 like the canvas
 // board; in the app they fill the phone or tablet.
 const EXIT_ITEMS = [
-  { name: 'Red wine 75 cl', quantity: 1, flagReason: 'Alcoholic drinks' },
-  { name: 'Hair dryer 1800 W', quantity: 1, flagReason: 'Over ₦25,000' },
-  { name: 'Rechargeable torch', quantity: 1 },
-  { name: 'Parboiled rice 5 kg', quantity: 1 },
-  { name: 'Vegetable oil 1 L', quantity: 2 },
-  { name: 'Instant noodles 70 g', quantity: 5 },
+  { name: 'Red wine 75 cl', quantity: 1, flagReason: 'Alcoholic drinks', total: '₦14,500' },
+  { name: 'Hair dryer 1800 W', quantity: 1, flagReason: 'Over ₦25,000', total: '₦38,500' },
+  { name: 'Rechargeable torch', quantity: 1, total: '₦7,500' },
+  { name: 'Parboiled rice 5 kg', quantity: 1, total: '₦9,800' },
+  { name: 'Vegetable oil 1 L', quantity: 2, total: '₦6,400' },
+  { name: 'Instant noodles 70 g', quantity: 5, total: '₦1,750' },
 ];
 const PLAIN = EXIT_ITEMS.slice(2);
 const EXIT_RESULTS: {

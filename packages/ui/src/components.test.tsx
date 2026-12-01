@@ -497,11 +497,12 @@ describe('ExitResult (EX-02, EX-03, 6.2)', () => {
         listTitle="All items on this receipt"
         listSummary="1 flagged · 2 lines"
         items={[
-          { name: 'Parboiled rice 5 kg', quantity: 2 },
+          { name: 'Parboiled rice 5 kg', quantity: 2, total: '₦19,600' },
           {
             name: 'Baby formula 900 g',
             quantity: 1,
             flagReason: 'Extra-checks category: Baby care',
+            total: '₦18,500',
           },
         ]}
         action={{ label: 'Start check', onClick: () => undefined }}
@@ -515,6 +516,8 @@ describe('ExitResult (EX-02, EX-03, 6.2)', () => {
     const rows = screen.getAllByRole('listitem').map((li) => li.textContent);
     expect(rows[0]).toContain('Baby formula 900 g');
     expect(rows[0]).toContain('Extra-checks category: Baby care');
+    expect(rows[0]).toContain('₦18,500');
+    expect(rows[1]).toContain('₦19,600');
     expect(screen.getByRole('button', { name: 'Start check' })).toBeTruthy();
   });
 

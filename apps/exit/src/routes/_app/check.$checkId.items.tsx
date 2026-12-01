@@ -2,12 +2,13 @@
 // every line on a random check or after a weight outside tolerance. "All match" stays locked until
 // every required line is ticked (6.6 AC: a flagged basket can't be cleared before that).
 import { ExitBand, ExitChecklist } from '@skipa/ui';
-import { createFileRoute, redirect, useNavigate } from '@tanstack/react-router';
+import { createFileRoute, useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 
 import { CheckError } from '../../features/check/CheckError.tsx';
 import { useComplete } from '../../features/check/complete.ts';
 import { allTicked, checkStore, useChecks } from '../../features/check/store.ts';
+import { loadOpenCheck } from '../../features/check/resume.ts';
 import { en } from '../../i18n/en.ts';
 
 function Items() {
@@ -110,9 +111,8 @@ function Items() {
 }
 
 export const Route = createFileRoute('/_app/check/$checkId/items')({
-  beforeLoad: ({ params }) => {
-    const check = checkStore.get(params.checkId);
-    if (check === undefined || check.outcome !== null) throw redirect({ to: '/' });
+  beforeLoad: async ({ params }) => {
+    await loadOpenCheck(params.checkId);
   },
   component: Items,
 });

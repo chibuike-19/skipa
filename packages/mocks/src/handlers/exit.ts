@@ -7,7 +7,7 @@ import { HttpResponse } from 'msw';
 
 import { apiError, empty, json, mock, readJson, type MockDefinition } from '../http.ts';
 import { getScenario } from '../scenarios.ts';
-import { fixtures } from '../seed.ts';
+import { BRANCHES, fixtures } from '../seed.ts';
 import {
   auth,
   exitChecks,
@@ -30,6 +30,8 @@ interface DecisionItem {
   orderItemId: string;
   name: string;
   quantity: number;
+  unitPriceKobo?: number;
+  lineTotalKobo?: number;
   flagged: boolean;
   flagReason: string | null;
 }
@@ -44,8 +46,21 @@ interface Decision {
   largeBasket: boolean;
   expectedWeightGrams: number | null;
   weightRangeGrams: { min: number; max: number } | null;
-  receipt: { receiptNumber: string; paidAt: string; itemCount: number } | null;
+  receipt: {
+    receiptNumber: string;
+    paidAt: string;
+    itemCount: number;
+    exitValidUntil?: string;
+  } | null;
   items: DecisionItem[];
+  /** RCPT-005: the receipt's branch, only for other_branch. */
+  branchName?: string | null;
+}
+
+/** The branch a receipt number belongs to ("IK-01377" → Ikeja GRA). */
+function branchNameOf(receiptNumber: string | undefined): string | null {
+  const code = receiptNumber?.split('-')[0];
+  return BRANCHES.find((b) => b.code === code)?.branch.branchName ?? null;
 }
 
 function clearDecision(checkId: string, receiptNumber?: string): Decision {
@@ -61,6 +76,7 @@ function clearDecision(checkId: string, receiptNumber?: string): Decision {
       receiptNumber: receipt?.receiptNumber ?? receiptNumber ?? fixtures.receipt.receiptNumber,
       paidAt: receipt?.issuedAt ?? flagged.receipt.paidAt,
       itemCount: receipt?.itemCount ?? 3,
+      exitValidUntil: receipt?.exit.validUntil ?? flagged.receipt.exitValidUntil,
     },
     // The API lists every line of a clear receipt too (EX-02: the full list stays visible).
     items:
@@ -70,14 +86,33 @@ function clearDecision(checkId: string, receiptNumber?: string): Decision {
             orderItemId: i.id,
             name: i.name,
             quantity: i.quantity,
+            unitPriceKobo: i.unitPriceKobo,
+            lineTotalKobo: i.lineTotalKobo,
             flagged: false,
             flagReason: null,
           })),
   };
 }
 
-function invalid(checkId: string, reason: string, usedAt: string | null = null): Decision {
-  return { ...used, checkId, invalidReason: reason, usedAt };
+function invalid(
+  checkId: string,
+  reason: string,
+  extra: { usedAt?: string | null; receiptNumber?: string; exitValidUntil?: string } = {},
+): Decision {
+  const receipt = {
+    ...used.receipt,
+    ...(extra.receiptNumber === undefined ? {} : { receiptNumber: extra.receiptNumber }),
+    ...(extra.exitValidUntil === undefined ? {} : { exitValidUntil: extra.exitValidUntil }),
+  };
+  return {
+    ...used,
+    checkId,
+    invalidReason: reason,
+    usedAt: extra.usedAt ?? null,
+    receipt,
+    // The API names the other branch (always one of the checker's own store).
+    branchName: reason === 'other_branch' ? branchNameOf(receipt.receiptNumber) : null,
+  };
 }
 
 /** What the scenario (or the receipt's real state) says about this code. */
@@ -107,7 +142,7 @@ function decide(lookup: { qrPayload?: string; receiptNumber?: string }): Decisio
     case 'exit-invalid-unpaid':
       return { ...invalid(checkId, 'not_paid'), receipt: null };
     case 'exit-invalid-other-branch':
-      return invalid(checkId, 'other_branch');
+      return invalid(checkId, 'other_branch', { receiptNumber: 'IK-01377' });
     default:
       break;
   }
@@ -120,11 +155,12 @@ function decide(lookup: { qrPayload?: string; receiptNumber?: string }): Decisio
         : receiptByNumber(lookup.receiptNumber);
   const number = receipt?.receiptNumber ?? lookup.receiptNumber;
   if (number !== undefined && !number.startsWith(`${HOME_BRANCH}-`))
-    return invalid(checkId, 'other_branch');
+    return invalid(checkId, 'other_branch', { receiptNumber: number });
   if (receipt !== undefined && receipt.id !== fixtures.receipt.id) {
+    const own = { receiptNumber: receipt.receiptNumber, exitValidUntil: receipt.exit.validUntil };
     if (receipt.exit.status === 'used')
-      return invalid(checkId, 'already_used', receipt.exit.usedAt);
-    if (Date.parse(receipt.exit.validUntil) < Date.now()) return invalid(checkId, 'expired');
+      return invalid(checkId, 'already_used', { ...own, usedAt: receipt.exit.usedAt });
+    if (Date.parse(receipt.exit.validUntil) < Date.now()) return invalid(checkId, 'expired', own);
     exitReceipt(receipt.id);
   }
   return clearDecision(checkId, number);
@@ -150,6 +186,7 @@ function record(d: Decision): void {
     notes: null,
     startedAt: now,
     completedAt: d.decision === 'flagged' ? null : now,
+    answer: d,
   });
 }
 
@@ -205,6 +242,18 @@ export const exitMocks: MockDefinition[] = [
     ],
   ),
 
+  // A reload during a check (AD §6.5): the open check exactly as the lookup answered it.
+  mock(
+    'getExitCheck',
+    ({ params }) => {
+      if (networkDown()) return HttpResponse.error();
+      if (signedOut()) return apiError('AUTH-001');
+      const check = openCheck(params.checkId);
+      return check instanceof Response ? check : json({ ...check.answer });
+    },
+    [{ params: { checkId: SAMPLE_CHECK } }],
+  ),
+
   mock(
     'recordWeight',
     async ({ request, params }) => {
@@ -253,9 +302,7 @@ export const exitMocks: MockDefinition[] = [
       if (check instanceof Response) return check;
       const ticked = new Set(body.tickedOrderItemIds);
       const missing = [...check.items].filter(([id, mustTick]) => mustTick && !ticked.has(id));
-      // The API answers EXIT-007 (HTTP 422), which completeCheck doesn't document, and the mock
-      // can only send documented statuses (contract gap, docs/progress/frontend.md).
-      if (missing.length > 0) return apiError('SYS-400', 'EXIT-007: tick every flagged item first');
+      if (missing.length > 0) return apiError('EXIT-007');
       const now = new Date();
       const notes = body.notes?.trim();
       check.result = body.result;

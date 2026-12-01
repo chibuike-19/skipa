@@ -13,6 +13,8 @@ export interface ExitResultItem {
   quantity: number;
   /** Why it is flagged ("Alcoholic drinks"); flagged rows come first and are tinted. */
   flagReason?: string | null;
+  /** The line total, formatted ("₦19,600"), on the right as on the canvas. */
+  total?: string;
 }
 
 export interface ExitResultProps {
@@ -186,6 +188,9 @@ export function ExitResult({
                       </span>
                     )}
                   </span>
+                  {item.total !== undefined && (
+                    <span className="t-money-sm flex-none">{item.total}</span>
+                  )}
                 </li>
               );
             })}

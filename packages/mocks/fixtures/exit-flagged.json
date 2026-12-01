@@ -15,13 +15,16 @@
     "receipt": {
       "receiptNumber": "LK-04812",
       "paidAt": "2026-11-25T14:02:10Z",
-      "itemCount": 19
+      "itemCount": 19,
+      "exitValidUntil": "2026-11-25T14:32:10Z"
     },
     "items": [
       {
         "orderItemId": "0193a1f2-5555-7000-8000-000000000010",
         "name": "Baby formula 900 g",
         "quantity": 1,
+        "unitPriceKobo": 1850000,
+        "lineTotalKobo": 1850000,
         "flagged": true,
         "flagReason": "Extra-checks category: Baby care"
       },
@@ -29,6 +32,8 @@
         "orderItemId": "0193a1f2-5555-7000-8000-000000000011",
         "name": "Parboiled rice 5 kg",
         "quantity": 2,
+        "unitPriceKobo": 980000,
+        "lineTotalKobo": 1960000,
         "flagged": false,
         "flagReason": null
       }
