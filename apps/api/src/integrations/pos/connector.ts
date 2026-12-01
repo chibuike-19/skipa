@@ -1,7 +1,14 @@
 // The POS connector framework (AD §6.7). A connector maps one vendor's POS to the shared format in
 // @skipa/domain/pos; the catalogue sync and the postings worker only ever see that format, so
-// adding a POS never changes core code. Posting, sales files and shift-close arrive with M5.
-import type { PosPostResult, PosProduct, PosRefund, PosRowError, PosSale } from '@skipa/domain/pos';
+// adding a POS never changes core code.
+import type {
+  PosPostResult,
+  PosProduct,
+  PosRefund,
+  PosRowError,
+  PosSale,
+  ShiftCloseReport,
+} from '@skipa/domain/pos';
 
 export interface ConnectorCtx {
   organisationId: string;
@@ -31,6 +38,23 @@ export interface PosConnector {
   /** MUST be idempotent on idempotencyKey/receiptNumber. */
   postSale?(ctx: ConnectorCtx, sale: PosSale): Promise<PosPostResult>;
   postRefund?(ctx: ConnectorCtx, refund: PosRefund): Promise<PosPostResult>;
+  /** File mode: the day's sales and refunds for one branch, for the store to import (PO-03). */
+  buildSalesFile?(
+    ctx: ConnectorCtx,
+    date: string,
+    items: (PosSale | PosRefund)[],
+  ): Promise<PosFile>;
+  /** The Skipa till's shift-close for one branch and day (PO-06). */
+  buildShiftClose?(ctx: ConnectorCtx, date: string, report: ShiftCloseReport): Promise<PosFile>;
+}
+
+/** A generated file for the store to download. */
+export interface PosFile {
+  filename: string;
+  contentType: string;
+  body: Buffer;
+  /** Data rows (not the header). */
+  rowCount: number;
 }
 
 /** A connector failure. `retryable` decides whether the job tries again (AD §6.10). */

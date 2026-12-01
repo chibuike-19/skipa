@@ -126,3 +126,14 @@ export function formatNaira(amount: Kobo): string {
       : `₦${groupThousands(String(naira))}.${String(remainder).padStart(2, '0')}`;
   return negative ? `-${text}` : text;
 }
+
+/**
+ * An amount as a plain decimal for files other systems import ("1250.50", "-500.00"): always two
+ * decimals, no symbol, no grouping (AD §6.7 generic_csv).
+ */
+export function nairaDecimal(amount: Kobo): string {
+  const negative = amount < 0;
+  const absolute = Math.abs(amount);
+  const text = `${String(Math.trunc(absolute / KOBO_PER_NAIRA))}.${String(absolute % KOBO_PER_NAIRA).padStart(2, '0')}`;
+  return negative ? `-${text}` : text;
+}

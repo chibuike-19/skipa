@@ -6,7 +6,8 @@
 // What it proves, for each capability the connector claims: a sale, refund and chargeback post; the
 // same posting twice returns the same POS reference and the POS holds it once; after a 2-hour
 // outage every posting succeeds once with no duplicates, even when an answer was lost; a price
-// change shows on the next pull; malformed file rows come back with their line numbers.
+// change shows on the next pull; malformed file rows come back with their line numbers; a sales
+// file carries every line of every sale and refund.
 import {
   afterPostingFailure,
   isPosRowError,
@@ -248,6 +249,23 @@ describe.each(selected)('POS conformance: %s', (key) => {
       expect((await find())?.priceKobo).toBe(d.product.priceKobo);
       d.setPrice(d.product.posProductId, d.product.branchCode, d.product.priceKobo + 5_000);
       expect((await find())?.priceKobo).toBe(d.product.priceKobo + 5_000);
+    },
+  );
+
+  it.runIf(driver().connector.buildSalesFile !== undefined)(
+    'builds a sales file with every line of every sale and refund (file round trip)',
+    async () => {
+      const d = driver();
+      if (!d.connector.buildSalesFile) throw new Error('no buildSalesFile');
+      const s = sale(d, 7);
+      const items = [s, refundOf(s, 'refund'), refundOf(s, 'chargeback')];
+      const file = await d.connector.buildSalesFile(d.ctx(START), '2026-12-02', items);
+      expect(file.rowCount).toBe(items.reduce((n, i) => n + i.lines.length, 0));
+      expect(file.body.length).toBeGreaterThan(0);
+      const text = file.body.toString('utf8');
+      expect(text.split(/\r?\n/).filter((l) => l.includes(s.receiptNumber))).toHaveLength(
+        file.rowCount,
+      );
     },
   );
 

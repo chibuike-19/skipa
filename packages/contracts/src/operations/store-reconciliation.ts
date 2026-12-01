@@ -556,6 +556,63 @@ export const storeReconciliationOperations = [
       },
     },
   }),
+  defineOperation('get', '/v1/store/pos/files/{fileId}/download', {
+    operationId: 'downloadPosFile',
+    tags: ['Store · Reconciliation'],
+    summary: 'Download a file (the sales, shift-close or an uploaded product file)',
+    description:
+      'PRD: 12.1, PO-03, PO-06. The file itself, as an attachment; `PosFile.downloadUrl` points here. The first download of a generated file marks it downloaded. Auth: store_manager or head_office_admin (branch-scoped).',
+    'x-prd': ['12.1', 'PO-03', 'PO-06'],
+    security: [
+      {
+        bearer: [],
+      },
+      {
+        cookie: [],
+      },
+    ],
+    parameters: [
+      {
+        $ref: '#/components/parameters/RequestId',
+      },
+      {
+        name: 'fileId',
+        in: 'path',
+        required: true,
+        schema: z.uuid(),
+      },
+    ],
+    responses: {
+      '200': {
+        description: 'OK',
+        headers: {
+          'X-Request-Id': {
+            $ref: '#/components/headers/RequestId',
+          },
+        },
+        content: {
+          'text/csv': {
+            schema: z.string().meta({ contentEncoding: 'binary' }),
+          },
+        },
+      },
+      '401': {
+        $ref: '#/components/responses/E401',
+      },
+      '403': {
+        $ref: '#/components/responses/E403',
+      },
+      '404': {
+        $ref: '#/components/responses/E404',
+      },
+      '429': {
+        $ref: '#/components/responses/E429',
+      },
+      '500': {
+        $ref: '#/components/responses/E500',
+      },
+    },
+  }),
   defineOperation('post', '/v1/store/pos/files/{fileId}/confirm', {
     operationId: 'confirmPosFile',
     tags: ['Store · Reconciliation'],

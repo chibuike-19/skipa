@@ -2,10 +2,12 @@
 // connectors and records each sync; the catalogue module decides what the products mean. API-mode
 // stores are pulled every 5 minutes; file-mode stores upload a product file. Sales, refunds and
 // chargebacks queued in pos_postings are sent to API-mode POSes by `pos.post` with backoff, a
-// per-organisation circuit breaker and alerts (PO-05); file-mode postings wait for the daily file.
+// per-organisation circuit breaker and alerts (PO-05); file-mode postings go into the sales file
+// generated at 23:30 WAT with the Skipa till's shift-close (PO-03, PO-06), which the store
+// downloads, imports and confirms.
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 
 import {
   afterPostingFailure,
@@ -13,6 +15,7 @@ import {
   POSTING_ALERT_AFTER,
   POSTING_BREAKER_FAILURES,
   POSTING_BREAKER_PAUSE_MS,
+  shiftCloseReport,
   type PosPostResult,
   type PosProduct,
   type PosRefund,
@@ -20,12 +23,14 @@ import {
   type PosSale,
   type PosSaleLine,
 } from '@skipa/domain/pos';
+import { parseWatDate, watDate, watDayRange, type WatDate } from '@skipa/domain/time';
 
 import {
   PosConnectorError,
   PosFileHeaderError,
   type ConnectorCtx,
   type PosConnector,
+  type PosFile,
 } from '../../integrations/pos/connector.ts';
 import type { ConnectorRegistry } from '../../integrations/pos/registry.ts';
 import type { StaffIdentity } from '../../platform/auth.ts';
@@ -737,8 +742,242 @@ export class PosService {
       status: row.status,
       rowCount: row.rowCount,
       createdAt: row.createdAt.toISOString(),
-      downloadUrl: null,
+      // Relative to the API; the session cookie or bearer token authorises it.
+      downloadUrl: `/v1/store/pos/files/${row.id}/download`,
     };
+  }
+
+  // ---- daily files (PO-03 file mode, PO-06 shift-close) -------------------------------------------
+
+  /** pos.build_daily_files at 23:30 WAT: one job per organisation, for today's WAT date. */
+  async scheduleDailyFiles() {
+    const date = watDate(this.now());
+    await this.deps.db.withPlatformTx(async (tx) => {
+      for (const conn of await repo.activeConnections(tx))
+        await this.deps.queue.enqueue(
+          tx,
+          'pos.build_daily_files',
+          { organisationId: conn.organisationId, date },
+          { singletonKey: `${conn.organisationId}:${date}`, singletonSeconds: 3_600 },
+        );
+    });
+  }
+
+  /**
+   * One organisation's files for a WAT date, per branch: the sales/refunds file with every posting
+   * the POS API does not take (all of them in file mode), and the Skipa till's shift-close. Safe to
+   * run again: exported postings are not exported twice and one shift-close is kept per day.
+   */
+  async buildDailyFiles(organisationId: string, date: string) {
+    const day = parseWatDate(date);
+    const range = watDayRange(day, day);
+    const now = this.now();
+    const plan = await this.deps.db.withPlatformTx(async (tx) => {
+      const conn = await repo.connection(tx, organisationId);
+      if (!conn || conn.status === null || conn.status === 'disabled') return null;
+      const connector = this.connector(conn);
+      if (!connector) return null;
+      const kinds = (['sale', 'refund', 'chargeback'] as const).filter(
+        (k) => conn.mode === 'file' || !canPost(connector, k),
+      );
+      const active = new Set(await repo.branchesWithActivity(tx, organisationId, range));
+      const branches = (await this.deps.catalogue.branchCodes(tx, organisationId)).filter((b) =>
+        active.has(b.id),
+      );
+      const tillId = (await repo.skipaTill(tx, organisationId)) ?? 'SKIPA';
+      return { connector, ctx: this.ctx(conn), kinds, branches, tillId };
+    });
+    if (!plan) return { files: 0 };
+    const { connector, ctx, kinds, branches, tillId } = plan;
+    let files = 0;
+    for (const branch of branches) {
+      await this.deps.db.withPlatformTx(async (tx) => {
+        if (kinds.length > 0 && connector.buildSalesFile) {
+          const rows = await repo.exportablePostings(tx, organisationId, branch.id, kinds, now);
+          if (rows.length > 0) {
+            const file = await connector.buildSalesFile(
+              ctx,
+              day,
+              rows.map((r) => r.payload as PosSale | PosRefund),
+            );
+            const id = await this.storeGeneratedIn(tx, {
+              organisationId,
+              branchId: branch.id,
+              kind: 'sales_refunds',
+              date: day,
+              file,
+              now,
+            });
+            await repo.markExported(
+              tx,
+              rows.map((r) => r.id),
+              id,
+              now,
+            );
+            files += 1;
+          }
+        }
+        if (
+          connector.capabilities.shiftClose === 'file' &&
+          connector.buildShiftClose &&
+          !(await repo.generatedFileExists(tx, organisationId, branch.id, 'shift_close', day))
+        ) {
+          const report = await this.reportIn(tx, { ...branch, tillId }, day);
+          if (report.sales.count + report.refunds.count > 0) {
+            const file = await connector.buildShiftClose(ctx, day, report);
+            await this.storeGeneratedIn(tx, {
+              organisationId,
+              branchId: branch.id,
+              kind: 'shift_close',
+              date: day,
+              file,
+              now,
+            });
+            files += 1;
+          }
+        }
+      });
+    }
+    this.deps.logger.info(
+      { event: 'pos.daily_files_built', organisation_id: organisationId, date: day, files },
+      'POS daily files built',
+    );
+    return { files };
+  }
+
+  private async storeGeneratedIn(
+    tx: Tx,
+    input: {
+      organisationId: string;
+      branchId: string;
+      kind: 'sales_refunds' | 'shift_close';
+      date: WatDate;
+      file: PosFile;
+      now: Date;
+    },
+  ) {
+    const id = uuidv7(input.now.getTime());
+    // The connector's file name is kept as the last path part, for the download.
+    const storageKey = join('pos-files', input.organisationId, id, basename(input.file.filename));
+    const path = join(this.deps.filesDir, storageKey);
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, input.file.body, { mode: 0o640 });
+    await repo.insertGeneratedFile(tx, {
+      id,
+      organisationId: input.organisationId,
+      branchId: input.branchId,
+      kind: input.kind,
+      businessDate: input.date,
+      storageKey,
+      sha256: createHash('sha256').update(input.file.body).digest(),
+      rowCount: input.file.rowCount,
+      now: input.now,
+    });
+    return id;
+  }
+
+  private async reportIn(
+    tx: Tx,
+    branch: { id: string; code: string; tillId: string },
+    date: WatDate,
+  ) {
+    const items = await repo.dayPostings(tx, branch.id, watDayRange(date, date));
+    return shiftCloseReport(
+      { date, branchCode: branch.code, tillId: branch.tillId },
+      items.map((i) => i.payload as PosSale | PosRefund),
+    );
+  }
+
+  /** A branch the actor may see, or 404 (another organisation's) / 403 (not their branch). */
+  private async branchFor(tx: Tx, actor: StaffIdentity, organisationId: string, branchId: string) {
+    const branch = (await this.deps.catalogue.branchCodes(tx, organisationId)).find(
+      (b) => b.id === branchId,
+    );
+    if (!branch) throw new AppError('SYS-404', { message: 'no such branch' });
+    if (actor.role !== 'head_office_admin' && !actor.branchIds.includes(branchId))
+      throw new AppError('AUTH-005', { message: 'not your branch' });
+    return branch;
+  }
+
+  /** GET /v1/store/shift-close/{date}: the Skipa till's day at one branch (PO-06), live. */
+  async shiftClose(actor: StaffIdentity, date: string, branchId: string | undefined) {
+    const organisationId = this.requireStoreManagement(actor);
+    if (branchId === undefined || branchId === '')
+      throw invalid('branchId', 'required', 'choose a branch');
+    const day = parseWatDate(date);
+    return this.deps.db.withScopedTx({ organisationIds: [organisationId] }, async (tx) => {
+      const branch = await this.branchFor(tx, actor, organisationId, branchId);
+      const tillId = (await repo.skipaTill(tx, organisationId)) ?? 'SKIPA';
+      const report = await this.reportIn(tx, { ...branch, tillId }, day);
+      return {
+        date: day,
+        branchId: branch.id,
+        sales: report.sales,
+        byChannel: report.byChannel,
+        refunds: report.refunds,
+        itemsSold: report.itemsSold,
+      };
+    });
+  }
+
+  private async visibleFileIn(tx: Tx, actor: StaffIdentity, organisationId: string, id: string) {
+    const file = await repo.fileIn(tx, organisationId, id);
+    // Managers see files for their branches and organisation-wide ones (like the list).
+    if (
+      !file ||
+      (actor.role !== 'head_office_admin' &&
+        file.branchId !== null &&
+        !actor.branchIds.includes(file.branchId))
+    )
+      throw new AppError('SYS-404', { message: 'no such file' });
+    return file;
+  }
+
+  /** GET /v1/store/pos/files/{fileId}/download. The first download of a generated file is noted. */
+  async downloadFile(actor: StaffIdentity, fileId: string) {
+    const organisationId = this.requireStoreManagement(actor);
+    return this.deps.db.withScopedTx({ organisationIds: [organisationId] }, async (tx) => {
+      const file = await this.visibleFileIn(tx, actor, organisationId, fileId);
+      const body = await readFile(join(this.deps.filesDir, file.storageKey));
+      if (file.direction === 'outbound') await repo.markDownloaded(tx, file.id);
+      // The name goes into a header: only plain characters.
+      const filename = basename(file.storageKey).replace(/[^A-Za-z0-9._-]/g, '_');
+      return { filename, contentType: 'text/csv; charset=utf-8', body };
+    });
+  }
+
+  /**
+   * POST /v1/store/pos/files/{fileId}/confirm (PO-03): the store imported the sales file into its
+   * POS, so its sales and refunds count as posted. Confirming again changes nothing.
+   */
+  async confirmFile(context: ActorContext, fileId: string) {
+    const { actor } = context;
+    const organisationId = this.requireStoreManagement(actor);
+    const now = this.now();
+    await this.deps.db.withScopedTx({ organisationIds: [organisationId] }, async (tx) => {
+      const file = await this.visibleFileIn(tx, actor, organisationId, fileId);
+      if (file.direction !== 'outbound' || file.kind !== 'sales_refunds')
+        throw new AppError('SYS-409', {
+          message: 'only sales files are confirmed',
+          details: { kind: file.kind },
+        });
+      if (file.status === 'confirmed') return;
+      const postings = await repo.confirmFile(tx, file.id, now);
+      await repo.insertAudit(tx, {
+        actorId: actor.id,
+        actorRole: actor.role,
+        organisationId,
+        branchId: file.branchId,
+        action: 'pos.sales_file_confirm',
+        targetType: 'pos_file',
+        targetId: file.id,
+        before: { status: file.status },
+        after: { status: 'confirmed', postings },
+        reason: null,
+        requestId: currentRequestId() ?? null,
+        ipHash: this.deps.crypto.lookupKey('ip', context.ip),
+      });
+    });
   }
 
   async listFiles(actor: StaffIdentity) {

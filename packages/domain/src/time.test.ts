@@ -12,6 +12,7 @@ import {
   startOfWatDay,
   TimeError,
   watDate,
+  watDateTime,
   watDayRange,
 } from './time.ts';
 
@@ -134,5 +135,12 @@ describe('openingToday', () => {
       ).today,
     ).toBe('Closed');
     expect(openingToday(null, new Date('2026-11-30T10:00:00Z')).today).toBe('Closed');
+  });
+});
+
+describe('watDateTime', () => {
+  it('writes the WAT wall clock time', () => {
+    expect(watDateTime(new Date('2026-12-02T22:30:05Z'))).toBe('2026-12-02 23:30:05');
+    expect(watDateTime(new Date('2026-12-02T23:00:00Z'))).toBe('2026-12-03 00:00:00');
   });
 });

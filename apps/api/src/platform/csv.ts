@@ -1,5 +1,20 @@
-// RFC 4180 CSV reading for the small files stores upload (weights, POS products). Handles quoted
-// fields with commas, doubled quotes and newlines; strips a UTF-8 BOM.
+// RFC 4180 CSV for the small files stores upload (weights, POS products) and the ones Skipa
+// generates (sales and shift-close). Reading handles quoted fields with commas, doubled quotes and
+// newlines and strips a UTF-8 BOM; writing quotes where needed and ends lines with CRLF.
+
+/**
+ * Write rows as CSV. A text cell that a spreadsheet would run as a formula (=, +, @, tab, CR) gets a
+ * leading apostrophe; numbers like "-500.00" are left alone.
+ */
+export function writeCsv(rows: readonly (readonly (string | number)[])[]): string {
+  const cell = (value: string | number) => {
+    let text = String(value);
+    if (/^[=+@\t\r]/.test(text)) text = `'${text}`;
+    return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+  };
+  return rows.map((row) => row.map(cell).join(',')).join('\r\n') + '\r\n';
+}
+
 export function parseCsv(text: string): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
