@@ -2,6 +2,37 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-12-02 (F5 part 7)
+
+### Done — F5 part 7: FAQs (PR to `main`)
+
+| Area   | What                                                                                                                                                                 | PRD     |
+| ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| List   | The organisation's answers: question with the start of its answer, where it is suggested (screens, or every screen; and order states), store support offered, on/off | HP-02   |
+| Edit   | Question as shoppers ask it, other ways people ask (keywords), answer, screens to suggest it on, order states, offer store support, show in the help chat; delete    | HP-02   |
+| Rules  | The API's limits checked first (question 3–300, answer 3–2,000 characters); keywords lower-cased without repeats; an edit sends the whole FAQ (PUT)                  | HP-02   |
+| Access | Head office (`faqs.update`) adds, edits and deletes; managers read, with "Head office edits these answers"                                                           | AD §6.3 |
+
+Mocks: `listStoreFaqs`, `createStoreFaq`, `updateStoreFaq` and `deleteStoreFaq`, with the API's
+rules. The shopper's help chat mocks now use the same FAQs: suggestions follow the API's
+`repo.suggested` (active, this screen or every screen, order states only for such an order), and
+matching also counts keyword phrases and the FAQ's `offerSupport`. Seeded: Adunni Mart's six from
+the canvas (one off) and two for Harbour. Tests: store 148 (FAQs 6), shopper 186 (the scanner
+answer's text changed), mocks 43. `mocks:validate`: 4,169 checks, 0 failures; 74 of 179
+operations mocked. Budgets: store entry 74.1 KB gz, route chunks 144.6 KB gz.
+
+### Not built, for want of contract fields (to raise with the backend agent)
+
+24. **No usage figures on `Faq`**: the canvas's "Asked" and "Helped" columns (red under 60%).
+    Proposal: `askedCount` and `helpedPct` over the last 30 days.
+25. **No list of unmatched questions**: the canvas's "Questions the chatbot couldn’t match this
+    week" with counts and "Add answers". Proposal: `GET /v1/store/faqs/unmatched?from=`.
+26. **No branch on `Faq`**: the canvas's "Different answer for Ikeja GRA" can't be offered; an
+    answer is the same at every branch. Proposal: optional `branchAnswers: { branchId, answer }[]`.
+27. **No way to test the help chat from the dashboard**: `matchFaq` takes a device token only, so the
+    canvas's "Test the help chat" panel isn't built. Proposal: a store-authenticated
+    `POST /v1/store/faqs/match` that returns the match and confidence without logging a chat.
+
 ## 2026-12-02 (F5 part 6)
 
 ### Done — F5 part 6: Staff and roles (PR to `main`)

@@ -17,12 +17,14 @@ import {
   REFUND_HEAD_OFFICE_KOBO,
   seedStoreAlerts,
   seedStoreDisputes,
+  seedStoreFaqs,
   seedStoreRefunds,
   seedStoreStaff,
   seedStoreTickets,
   FIRST_REPLY_MINUTES,
   type SeedStoreTicket,
   type SeedDispute,
+  type SeedFaq,
   type SeedStaffMember,
   type StoreAlert,
   type Surface,
@@ -133,6 +135,8 @@ interface State {
   shiftStartedAt: string | null;
   /** The organisation's staff (RB-03), by ID; removed people stay so they can be invited back. */
   staff: Map<string, MockStaffMember>;
+  /** Each organisation's FAQs (HP-02), by FAQ ID, in the order they were added. */
+  faqs: Map<string, SeedFaq>;
   /** Not-found and not-included scans the phones reported (by clientEventId: replays are harmless). */
   unknownBarcodes: Map<string, UnknownBarcode>;
   listeners: Set<Listener>;
@@ -171,6 +175,7 @@ const state: State = {
   exitChecks: new Map(),
   shiftStartedAt: null,
   staff: new Map(),
+  faqs: new Map(),
 };
 
 export function resetState(): void {
@@ -207,6 +212,7 @@ export function resetState(): void {
   state.clientIds.clear();
   state.exitChecks.clear();
   state.shiftStartedAt = null;
+  state.faqs = new Map(seedStoreFaqs().map((f) => [f.faq.id, structuredClone(f)]));
   state.staff = new Map(seedStoreStaff().map((m) => [m.id, { ...m, branchIds: [...m.branchIds] }]));
   ticketSeq = 1042;
   resetIdempotency();
@@ -1121,5 +1127,76 @@ export const storeStaff = {
     m.status = 'removed';
     m.activeSessions = 0;
     return null;
+  },
+};
+
+// ---------- store FAQs (HP-02) ----------
+// The API's rules (support/service.ts faqValues, repo.suggested): question 3–300 characters, answer
+// 3–2,000; keywords, screens and order states trimmed, lower-cased, without repeats, at most 30.
+// Suggestions: active ones, for this screen (none set means every screen), and only for an order in
+// one of the listed states when any are set.
+
+export type MockFaq = SeedFaq['faq'];
+export interface FaqInput {
+  question: string;
+  answer: string;
+  keywords?: string[];
+  screens?: string[];
+  orderStates?: string[];
+  offerSupport?: boolean;
+  active?: boolean;
+}
+
+const cleanList = (list: string[] | undefined): string[] =>
+  [...new Set((list ?? []).map((x) => x.trim().toLowerCase()).filter((x) => x !== ''))].slice(
+    0,
+    30,
+  );
+
+export const storeFaqs = {
+  list(organisationId: string): MockFaq[] {
+    return [...state.faqs.values()]
+      .filter((f) => f.organisationId === organisationId)
+      .map((f) => structuredClone(f.faq));
+  },
+  /** What the help chat suggests for a branch's store on a screen (repo.suggested). */
+  suggested(organisationId: string, screen: string | null, orderState: string | null): MockFaq[] {
+    return storeFaqs
+      .list(organisationId)
+      .filter((f) => f.active)
+      .filter((f) => screen === null || f.screens.length === 0 || f.screens.includes(screen))
+      .filter(
+        (f) =>
+          f.orderStates.length === 0 || (orderState !== null && f.orderStates.includes(orderState)),
+      );
+  },
+  /** Create (id null) or replace; the problem field when the input breaks a rule. */
+  save(
+    organisationId: string,
+    id: string | null,
+    input: FaqInput,
+  ): MockFaq | { field: 'question' | 'answer' } | 'not-found' {
+    const question = input.question.trim();
+    const answer = input.answer.trim();
+    if (question.length < 3 || question.length > 300) return { field: 'question' };
+    if (answer.length < 3 || answer.length > 2000) return { field: 'answer' };
+    if (id !== null && state.faqs.get(id)?.organisationId !== organisationId) return 'not-found';
+    const faq: MockFaq = {
+      id: id ?? crypto.randomUUID(),
+      question,
+      answer,
+      keywords: cleanList(input.keywords),
+      screens: cleanList(input.screens),
+      orderStates: cleanList(input.orderStates),
+      offerSupport: input.offerSupport ?? false,
+      active: input.active ?? true,
+    };
+    state.faqs.set(faq.id, { organisationId, faq });
+    return structuredClone(faq);
+  },
+  remove(organisationId: string, id: string): boolean {
+    if (state.faqs.get(id)?.organisationId !== organisationId) return false;
+    state.faqs.delete(id);
+    return true;
   },
 };
