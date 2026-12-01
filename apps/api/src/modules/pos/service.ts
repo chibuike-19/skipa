@@ -1,13 +1,19 @@
-// POS connector framework (PRD 12, PO-01, PO-02, PO-09, PO-10; AD §6.7). This module runs
+// POS connector framework (PRD 12, PO-01–05, PO-09, PO-10; AD §6.7). This module runs
 // connectors and records each sync; the catalogue module decides what the products mean. API-mode
-// stores are pulled every 5 minutes; file-mode stores upload a product file. Postings, sales files
-// and shift-close arrive with M5.
+// stores are pulled every 5 minutes; file-mode stores upload a product file. Sales, refunds and
+// chargebacks queued in pos_postings are sent to API-mode POSes by `pos.post` with backoff, a
+// per-organisation circuit breaker and alerts (PO-05); file-mode postings wait for the daily file.
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
 import {
+  afterPostingFailure,
   isPosRowError,
+  POSTING_ALERT_AFTER,
+  POSTING_BREAKER_FAILURES,
+  POSTING_BREAKER_PAUSE_MS,
+  type PosPostResult,
   type PosProduct,
   type PosRefund,
   type PosRowError,
@@ -24,7 +30,7 @@ import {
 import type { ConnectorRegistry } from '../../integrations/pos/registry.ts';
 import type { StaffIdentity } from '../../platform/auth.ts';
 import { currentRequestId } from '../../platform/context.ts';
-import type { PiiCrypto } from '../../platform/crypto.ts';
+import { maskEmail, type PiiCrypto } from '../../platform/crypto.ts';
 import type { Database, Tx } from '../../platform/db.ts';
 import { AppError } from '../../platform/errors.ts';
 import { uuidv7 } from '../../platform/ids.ts';
@@ -32,12 +38,18 @@ import type { Logger } from '../../platform/logger.ts';
 import type { Enqueuer } from '../../platform/queue.ts';
 import type { CatalogueService } from '../catalogue/service.ts';
 import type { SyncError, SyncInput } from '../catalogue/sync.ts';
+import type { IdentityService } from '../identity/service.ts';
+import type { NotificationsService } from '../notifications/service.ts';
 import * as repo from './repo.ts';
 
 export const MAX_PRODUCT_FILE_BYTES = 5 * 1024 * 1024;
 /** A POS that sends more than this in one pull is misbehaving; the pull fails rather than OOM. */
 const MAX_PULL_ITEMS = 200_000;
 const DAY_MS = 86_400_000;
+/** While one worker calls the POS, no other picks the posting up (AD §6.10: 30 s job expiry). */
+const POSTING_LEASE_MS = 60_000;
+/** Postings sent per dispatch run (every minute). */
+const DISPATCH_LIMIT = 500;
 
 export interface PosDeps {
   db: Database;
@@ -45,8 +57,11 @@ export interface PosDeps {
   crypto: PiiCrypto;
   logger: Logger;
   catalogue: CatalogueService;
+  notifications: NotificationsService;
+  identity: IdentityService;
   connectors: ConnectorRegistry;
   filesDir: string;
+  storeAppUrl: string;
   now?: () => Date;
 }
 
@@ -59,6 +74,12 @@ type Connection = NonNullable<Awaited<ReturnType<typeof repo.connection>>>;
 
 function invalid(field: string, reason: string, message: string, extra: object = {}) {
   return new AppError('SYS-400', { message, details: { field, reason, ...extra } });
+}
+
+/** Whether the connector says it takes this kind of posting over its API. */
+function canPost(connector: PosConnector | undefined, kind: string): boolean {
+  if (!connector) return false;
+  return kind === 'sale' ? connector.capabilities.postSale : connector.capabilities.postRefund;
 }
 
 /** At most 20 problems in the stored detail; people fix the file and upload it again. */
@@ -112,7 +133,7 @@ export class PosService {
       totalKobo: sale.totalKobo,
       tenders: sale.tenders,
     };
-    await repo.insertPosting(tx, {
+    const postingId = await repo.insertPosting(tx, {
       organisationId: sale.organisationId,
       branchId: sale.branchId,
       kind: 'sale',
@@ -121,6 +142,7 @@ export class PosService {
       payload,
       now: this.now(),
     });
+    if (postingId !== null) await this.queuePostIn(tx, postingId);
   }
 
   /**
@@ -157,7 +179,7 @@ export class PosService {
       totalKobo: refund.totalKobo,
       method: refund.method,
     };
-    await repo.insertPosting(tx, {
+    const postingId = await repo.insertPosting(tx, {
       organisationId: refund.organisationId,
       branchId: refund.branchId,
       kind: refund.reason,
@@ -166,6 +188,227 @@ export class PosService {
       payload,
       now: this.now(),
     });
+    if (postingId !== null) await this.queuePostIn(tx, postingId);
+  }
+
+  /** Send it straight away (it posts within seconds of Paid); the minute dispatch is the net. */
+  private async queuePostIn(tx: Tx, postingId: string) {
+    await this.deps.queue.enqueue(
+      tx,
+      'pos.post',
+      { postingId },
+      { singletonKey: postingId, singletonSeconds: 60 },
+    );
+  }
+
+  // ---- postings worker (PO-03–05) ---------------------------------------------------------------
+
+  /** pos.post without a posting (every minute): one job per due posting the POS can take. */
+  async dispatchPostings() {
+    const now = this.now();
+    return this.deps.db.withPlatformTx(async (tx) => {
+      let queued = 0;
+      for (const due of await repo.duePostings(tx, now, DISPATCH_LIMIT)) {
+        const connector = this.deps.connectors(due.connectorKey);
+        if (!canPost(connector, due.kind)) continue;
+        await this.queuePostIn(tx, due.id);
+        queued += 1;
+      }
+      return queued;
+    });
+  }
+
+  /**
+   * pos.post for one posting: claim it, call the POS outside any transaction, record the result.
+   * The POS is told the posting's idempotency key and receipt number, so a repeat after a lost
+   * answer is entered once (AD §6.7). Returns what happened, for logs and tests.
+   */
+  async post(postingId: string): Promise<'posted' | 'failed' | 'dead' | 'skipped'> {
+    const now = this.now();
+    const claimed = await this.deps.db.withPlatformTx(async (tx) => {
+      const row = await repo.posting(tx, postingId);
+      if (!row) return null;
+      const conn = await repo.connection(tx, row.organisationId);
+      if (!conn || conn.mode !== 'api' || conn.status === 'disabled') return null;
+      if (conn.postingsPausedUntil !== null && conn.postingsPausedUntil > now) return null;
+      const connector = this.connector(conn);
+      if (!connector || !canPost(connector, row.kind)) return null;
+      const posting = await repo.claimPosting(
+        tx,
+        postingId,
+        now,
+        new Date(now.getTime() + POSTING_LEASE_MS),
+      );
+      return posting ? { posting, connector, ctx: this.ctx(conn) } : null;
+    });
+    if (!claimed) return 'skipped';
+    const { posting, connector, ctx } = claimed;
+    const started = Date.now();
+    let result: PosPostResult;
+    try {
+      const sent =
+        posting.kind === 'sale'
+          ? connector.postSale?.(ctx, posting.payload as PosSale)
+          : connector.postRefund?.(ctx, posting.payload as PosRefund);
+      if (!sent) throw new Error('connector cannot post this kind');
+      result = await sent;
+    } catch (error) {
+      result = {
+        ok: false,
+        retryable: error instanceof PosConnectorError ? error.retryable : true,
+        code: error instanceof PosConnectorError ? error.code : 'connector_error',
+        detail: error instanceof Error ? error.message : 'connector failed',
+      };
+    }
+    this.deps.logger.info(
+      {
+        event: 'pos.posting_attempt',
+        posting_id: posting.id,
+        organisation_id: posting.organisationId,
+        kind: posting.kind,
+        connector: connector.key,
+        ok: result.ok,
+        ...(!result.ok && { pos_code: result.code, retryable: result.retryable }),
+        duration_ms: Date.now() - started,
+      },
+      'POS posting attempt',
+    );
+    return this.deps.db.withPlatformTx((tx) => this.recordAttemptIn(tx, posting, result));
+  }
+
+  private async recordAttemptIn(tx: Tx, posting: repo.PostingRow, result: PosPostResult) {
+    const now = this.now();
+    const org = posting.organisationId;
+    if (result.ok) {
+      await repo.postingSucceeded(tx, posting.id, result.posReference, now);
+      await repo.recordPostingResult(tx, org, { ok: true });
+      const backlog = await repo.postingBacklog(tx, org, POSTING_ALERT_AFTER);
+      if (backlog.stuck === 0) {
+        await this.deps.notifications.resolveAlertIn(tx, `pos-failing:${org}`, now);
+        await this.deps.notifications.resolveAlertIn(tx, `pos-failing:platform:${org}`, now);
+      }
+      return 'posted' as const;
+    }
+
+    const after = afterPostingFailure({
+      failures: posting.attempts + 1,
+      retryable: result.retryable,
+      createdAt: posting.createdAt,
+      now,
+    });
+    // PO-05: a rejection stops at once as POS-010/011; giving up after 24 h is POS-012.
+    const rejectedCode = posting.kind === 'sale' ? 'POS-010' : 'POS-011';
+    const code = after.status === 'dead' && result.retryable ? 'POS-012' : rejectedCode;
+    const detail = `${result.code}: ${result.detail}`.slice(0, 1_000);
+    const failures = await repo.postingFailed(tx, posting.id, {
+      status: after.status,
+      code,
+      detail,
+      nextAttemptAt: after.nextAttemptAt,
+      now,
+    });
+    let paused: Date | null = null;
+    if (result.retryable) {
+      paused = await repo.recordPostingResult(tx, org, {
+        ok: false,
+        threshold: POSTING_BREAKER_FAILURES,
+        pauseUntil: new Date(now.getTime() + POSTING_BREAKER_PAUSE_MS),
+      });
+      if (paused)
+        this.deps.logger.warn(
+          { event: 'pos.postings_paused', organisation_id: org, until: paused.toISOString() },
+          'POS postings paused after repeated failures',
+        );
+    }
+    const log =
+      after.status === 'dead' ? 'error' : failures >= POSTING_ALERT_AFTER ? 'warn' : 'info';
+    this.deps.logger[log](
+      {
+        event: after.status === 'dead' ? 'pos.posting_dead' : 'pos.posting_failed',
+        code,
+        posting_id: posting.id,
+        organisation_id: org,
+        kind: posting.kind,
+        attempts: failures,
+        retryable: result.retryable,
+        next_attempt_at: after.nextAttemptAt?.toISOString() ?? null,
+      },
+      after.status === 'dead' ? 'POS posting gave up' : 'POS posting failed',
+    );
+    // The breaker opening is also "5 failures" (PO-05): with postings paused, no single posting
+    // would reach 5 failures until long into an outage.
+    if (after.alert || paused)
+      await this.alertIn(tx, posting, { code, dead: after.status === 'dead', detail });
+    return after.status;
+  }
+
+  /**
+   * PO-05: after 5 failures (one posting's, or 5 in a row that pause the organisation's postings),
+   * or when a posting is given up, head office sees a dashboard alert and
+   * an email, and the super admin a platform alert (Telegram from M6). One open alert per
+   * organisation: a POS outage is one problem, not one per sale.
+   */
+  private async alertIn(
+    tx: Tx,
+    posting: repo.PostingRow,
+    failure: { code: string; dead: boolean; detail: string },
+  ) {
+    const now = this.now();
+    const org = posting.organisationId;
+    const payload = posting.payload as Partial<PosSale & PosRefund>;
+    const receipt =
+      payload.receiptNumber ?? payload.originalReceiptNumber ?? posting.idempotencyKey;
+    const what = posting.kind;
+    const key = failure.dead ? `pos-dead:${org}` : `pos-failing:${org}`;
+    const title = failure.dead
+      ? `A ${what} did not reach your POS`
+      : 'Skipa sales are not reaching your POS';
+    const body = failure.dead
+      ? `Receipt ${receipt}: Skipa has stopped trying (${failure.detail}). It shows in reconciliation as POS missing; enter it at the till or retry it there.`
+      : `Receipt ${receipt} and others could not be posted (${failure.detail}). Skipa keeps trying every few minutes for 24 hours.`;
+    const raised = await this.deps.notifications.raiseNewAlertIn(
+      tx,
+      {
+        scope: 'organisation',
+        organisationId: org,
+        branchId: posting.branchId,
+        severity: 'high',
+        code: failure.code,
+        title,
+        body,
+        linkPath: '/reconciliation',
+        dedupeKey: key,
+      },
+      now,
+    );
+    await this.deps.notifications.raiseAlertIn(
+      tx,
+      {
+        scope: 'platform',
+        organisationId: org,
+        branchId: posting.branchId,
+        severity: 'high',
+        code: failure.code,
+        title,
+        body,
+        linkPath: `/organisations/${org}`,
+        dedupeKey: failure.dead ? `pos-dead:platform:${org}` : `pos-failing:platform:${org}`,
+      },
+      now,
+    );
+    if (!raised) return;
+    const link = `${this.deps.storeAppUrl.replace(/\/$/, '')}/reconciliation`;
+    for (const admin of await this.deps.identity.headOfficeAdminsIn(tx, org))
+      await this.deps.notifications.sendEmail(tx, {
+        to: admin.email,
+        destinationMasked: maskEmail(admin.email),
+        templateKey: 'pos_posting_failing',
+        priority: 'normal',
+        params: { name: admin.name, title, detail: body, link },
+        recipient: { type: 'user', id: admin.id },
+        organisationId: org,
+        related: { type: 'pos_posting', id: posting.id },
+      });
   }
 
   private connector(conn: Connection): PosConnector | undefined {
@@ -528,15 +771,20 @@ export class PosService {
     );
     const mode = (conn?.mode ?? conn?.orgMode ?? 'file') as 'api' | 'file';
     const connector = conn?.connectorKey ?? conn?.orgConnector ?? undefined;
+    const backlog = await repo.postingBacklog(tx, organisationId, POSTING_ALERT_AFTER);
+    const pausedUntil = conn?.postingsPausedUntil ?? null;
+    const paused = pausedUntil !== null && pausedUntil > this.now();
+    let status = (conn?.status ?? 'disabled') as 'testing' | 'live' | 'failing' | 'disabled';
+    // Postings paused by the circuit breaker: the POS is failing even if pulls still work.
+    if (paused && status === 'live') status = 'failing';
     return {
       mode,
       ...(connector !== undefined && { connector }),
-      status: (conn?.status ?? 'disabled') as 'testing' | 'live' | 'failing' | 'disabled',
+      status,
       lastSyncAt: conn?.lastSyncAt?.toISOString() ?? null,
       lastSuccessAt: conn?.lastSuccessAt?.toISOString() ?? null,
       failures24h,
-      // Sale and refund postings arrive with M5.
-      pendingPostings: 0,
+      pendingPostings: backlog.pending,
     };
   }
 }

@@ -166,8 +166,11 @@ export function composeModules(deps: {
     crypto,
     logger,
     catalogue,
+    notifications,
+    identity,
     connectors: deps.connectors ?? createRegistry({ includeMock: config.APP_ENV !== 'production' }),
     filesDir: config.FILES_DIR,
+    storeAppUrl: config.STORE_APP_URL,
     ...(deps.now && { now: deps.now }),
   });
   const shopping = new ShoppingService({

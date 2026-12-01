@@ -1007,3 +1007,49 @@ order details (ac-9.3); store reply to the Support tab and email; chatbot answer
 order state and offers support when unsure (ac-HP-04); stars ST-01, ST-03, ST-06, ST-07.
 Waiting for staging: the Paystack sandbox dispute run (`docs/paystack-sandbox-findings.md`).
 Open questions for the lead are listed under each M4 PR above (defaults from 4 Dec 2026).
+
+## 2026-12-01 (M5)
+
+M5 is split into four PRs: SKP-27 POS postings worker, SKP-28 daily sales files and shift-close,
+SKP-29 settlements, three-way reconciliation and payout reports, SKP-30 monthly billing.
+
+### SKP-27 POS postings worker (PO-03–05, 12.5)
+
+- **`pos.post`**: sales, refunds and chargebacks already queued in `pos_postings` (by Paid, a
+  recorded refund and a lost chargeback) are now sent to API-mode POSes on the Skipa till. Each
+  posting is queued straight away (it reaches the POS seconds after Paid); a minute dispatch picks up
+  anything due. A posting is claimed with a 60-second lease and the POS is called outside any
+  transaction; the POS gets the idempotency key and the receipt number.
+- **Retries** (PO-05): 1, 2, 5, 10 minutes, then every 10 minutes; dead 24 hours after it was queued
+  (POS-012). A rejection the POS will never accept stops at once (POS-010 sale, POS-011
+  refund/chargeback).
+- **Circuit breaker**: 5 failures in a row pause the organisation's postings for 10 minutes
+  (migration 0009: `pos_connections.posting_failures`, `postings_paused_until`). Health shows
+  `failing` while paused and `pendingPostings`.
+- **Alerts**: one open alert per organisation, on the dashboard and as a platform alert (Telegram
+  from M6). Head office gets an email the first time (`pos_posting_failing` template). The
+  "failing" alert closes when postings get through again; the "dead" one stays for
+  reconciliation.
+- **mock_pos** now takes postings, once per receipt number (a repeat returns the first reference),
+  and simulates outages, rejections and lost answers.
+- **Conformance suite** (AD §13.3): `pnpm --filter @skipa/api test:pos-conformance <key>`. It covers
+  sale, refund and chargeback posts, duplicate posts, a 2-hour outage with a lost answer, price
+  change on pull, and malformed rows with their line numbers. It runs for `mock_pos` and
+  `generic_csv` in the unit suite.
+- Tests: 6 postings integration tests, including ac-12.5-3: 30 sales during a 2-hour outage all
+  post once, within 30 minutes of the POS coming back, with fewer than 140 calls. 4 domain tests,
+  8 conformance tests. 346 integration tests pass. No contract change.
+
+#### Choices made (tell me if any should change)
+
+1. "Alert after 5 failures" also fires when the breaker opens (5 failures in a row across the
+   organisation). Otherwise, during an outage, the pause would keep any single sale from reaching
+   5 failures for hours.
+2. One alert per organisation, not per sale. Head office gets one email per incident, not one per
+   receipt.
+3. Only failures the POS might recover from (outage, timeout) count towards the breaker; a rejected
+   sale does not pause the others.
+4. An API-mode POS whose connector cannot post a kind (no `postSale`/`postRefund`) gets those
+   postings through the daily file instead (SKP-28).
+5. A dead posting is retried from its reconciliation item (`retryPosting`, SKP-29), since the
+   contract puts retry on the item.

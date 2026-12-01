@@ -117,6 +117,10 @@ const handlers: JobHandlers = {
   'payments.sweep_pending': async () => {
     await modules.payments.confirmations.sweep();
   },
+  'pos.post': async (job) => {
+    if (job.data.postingId === undefined) await modules.pos.dispatchPostings();
+    else await modules.pos.post(job.data.postingId);
+  },
   'pos.pull_catalogue': async (job) => {
     if (job.data.organisationId === undefined) await modules.pos.schedulePulls();
     else await modules.pos.pullCatalogue(job.data.organisationId);
