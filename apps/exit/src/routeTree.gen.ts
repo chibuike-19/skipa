@@ -12,6 +12,12 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
+import { Route as AppShiftRouteImport } from './routes/_app/shift'
+import { Route as InviteTokenRouteImport } from './routes/invite.$token'
+import { Route as AppResultCheckIdRouteImport } from './routes/_app/result.$checkId'
+import { Route as AppCheckCheckIdItemsRouteImport } from './routes/_app/check.$checkId.items'
+import { Route as AppCheckCheckIdMismatchRouteImport } from './routes/_app/check.$checkId.mismatch'
+import { Route as AppCheckCheckIdWeighRouteImport } from './routes/_app/check.$checkId.weigh'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
@@ -27,32 +33,107 @@ const AppIndexRoute = AppIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AppRoute,
 } as any)
+const AppShiftRoute = AppShiftRouteImport.update({
+  id: '/shift',
+  path: '/shift',
+  getParentRoute: () => AppRoute,
+} as any)
+const InviteTokenRoute = InviteTokenRouteImport.update({
+  id: '/invite/$token',
+  path: '/invite/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AppResultCheckIdRoute = AppResultCheckIdRouteImport.update({
+  id: '/result/$checkId',
+  path: '/result/$checkId',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppCheckCheckIdItemsRoute = AppCheckCheckIdItemsRouteImport.update({
+  id: '/check/$checkId/items',
+  path: '/check/$checkId/items',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppCheckCheckIdMismatchRoute = AppCheckCheckIdMismatchRouteImport.update({
+  id: '/check/$checkId/mismatch',
+  path: '/check/$checkId/mismatch',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppCheckCheckIdWeighRoute = AppCheckCheckIdWeighRouteImport.update({
+  id: '/check/$checkId/weigh',
+  path: '/check/$checkId/weigh',
+  getParentRoute: () => AppRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
   '/sign-in': typeof SignInRoute
+  '/shift': typeof AppShiftRoute
+  '/invite/$token': typeof InviteTokenRoute
+  '/result/$checkId': typeof AppResultCheckIdRoute
+  '/check/$checkId/items': typeof AppCheckCheckIdItemsRoute
+  '/check/$checkId/mismatch': typeof AppCheckCheckIdMismatchRoute
+  '/check/$checkId/weigh': typeof AppCheckCheckIdWeighRoute
 }
 export interface FileRoutesByTo {
   '/sign-in': typeof SignInRoute
+  '/shift': typeof AppShiftRoute
+  '/invite/$token': typeof InviteTokenRoute
   '/': typeof AppIndexRoute
+  '/result/$checkId': typeof AppResultCheckIdRoute
+  '/check/$checkId/items': typeof AppCheckCheckIdItemsRoute
+  '/check/$checkId/mismatch': typeof AppCheckCheckIdMismatchRoute
+  '/check/$checkId/weigh': typeof AppCheckCheckIdWeighRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_app': typeof AppRouteWithChildren
   '/sign-in': typeof SignInRoute
+  '/_app/shift': typeof AppShiftRoute
+  '/invite/$token': typeof InviteTokenRoute
   '/_app/': typeof AppIndexRoute
+  '/_app/result/$checkId': typeof AppResultCheckIdRoute
+  '/_app/check/$checkId/items': typeof AppCheckCheckIdItemsRoute
+  '/_app/check/$checkId/mismatch': typeof AppCheckCheckIdMismatchRoute
+  '/_app/check/$checkId/weigh': typeof AppCheckCheckIdWeighRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/sign-in'
+  fullPaths:
+    | '/'
+    | '/sign-in'
+    | '/shift'
+    | '/invite/$token'
+    | '/result/$checkId'
+    | '/check/$checkId/items'
+    | '/check/$checkId/mismatch'
+    | '/check/$checkId/weigh'
   fileRoutesByTo: FileRoutesByTo
-  to: '/sign-in' | '/'
-  id: '__root__' | '/_app' | '/sign-in' | '/_app/'
+  to:
+    | '/sign-in'
+    | '/shift'
+    | '/invite/$token'
+    | '/'
+    | '/result/$checkId'
+    | '/check/$checkId/items'
+    | '/check/$checkId/mismatch'
+    | '/check/$checkId/weigh'
+  id:
+    | '__root__'
+    | '/_app'
+    | '/sign-in'
+    | '/_app/shift'
+    | '/invite/$token'
+    | '/_app/'
+    | '/_app/result/$checkId'
+    | '/_app/check/$checkId/items'
+    | '/_app/check/$checkId/mismatch'
+    | '/_app/check/$checkId/weigh'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   AppRoute: typeof AppRouteWithChildren
   SignInRoute: typeof SignInRoute
+  InviteTokenRoute: typeof InviteTokenRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -78,15 +159,67 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppIndexRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/shift': {
+      id: '/_app/shift'
+      path: '/shift'
+      fullPath: '/shift'
+      preLoaderRoute: typeof AppShiftRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/invite/$token': {
+      id: '/invite/$token'
+      path: '/invite/$token'
+      fullPath: '/invite/$token'
+      preLoaderRoute: typeof InviteTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_app/result/$checkId': {
+      id: '/_app/result/$checkId'
+      path: '/result/$checkId'
+      fullPath: '/result/$checkId'
+      preLoaderRoute: typeof AppResultCheckIdRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/check/$checkId/items': {
+      id: '/_app/check/$checkId/items'
+      path: '/check/$checkId/items'
+      fullPath: '/check/$checkId/items'
+      preLoaderRoute: typeof AppCheckCheckIdItemsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/check/$checkId/mismatch': {
+      id: '/_app/check/$checkId/mismatch'
+      path: '/check/$checkId/mismatch'
+      fullPath: '/check/$checkId/mismatch'
+      preLoaderRoute: typeof AppCheckCheckIdMismatchRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/check/$checkId/weigh': {
+      id: '/_app/check/$checkId/weigh'
+      path: '/check/$checkId/weigh'
+      fullPath: '/check/$checkId/weigh'
+      preLoaderRoute: typeof AppCheckCheckIdWeighRouteImport
+      parentRoute: typeof AppRoute
+    }
   }
 }
 
 interface AppRouteChildren {
+  AppShiftRoute: typeof AppShiftRoute
   AppIndexRoute: typeof AppIndexRoute
+  AppResultCheckIdRoute: typeof AppResultCheckIdRoute
+  AppCheckCheckIdItemsRoute: typeof AppCheckCheckIdItemsRoute
+  AppCheckCheckIdMismatchRoute: typeof AppCheckCheckIdMismatchRoute
+  AppCheckCheckIdWeighRoute: typeof AppCheckCheckIdWeighRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
+  AppShiftRoute: AppShiftRoute,
   AppIndexRoute: AppIndexRoute,
+  AppResultCheckIdRoute: AppResultCheckIdRoute,
+  AppCheckCheckIdItemsRoute: AppCheckCheckIdItemsRoute,
+  AppCheckCheckIdMismatchRoute: AppCheckCheckIdMismatchRoute,
+  AppCheckCheckIdWeighRoute: AppCheckCheckIdWeighRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
@@ -94,6 +227,7 @@ const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
 const rootRouteChildren: RootRouteChildren = {
   AppRoute: AppRouteWithChildren,
   SignInRoute: SignInRoute,
+  InviteTokenRoute: InviteTokenRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -17,6 +17,7 @@
     "@skipa/analytics": "workspace:*",
     "@skipa/api-client": "workspace:*",
     "@skipa/contracts": "workspace:*",
+    "@skipa/domain": "workspace:*",
     "@skipa/scan": "workspace:*",
     "@skipa/tokens": "workspace:*",
     "@skipa/ui": "workspace:*",

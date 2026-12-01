@@ -403,6 +403,9 @@ importers:
       '@skipa/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@skipa/domain':
+        specifier: workspace:*
+        version: link:../../packages/domain
       '@skipa/scan':
         specifier: workspace:*
         version: link:../../packages/scan
