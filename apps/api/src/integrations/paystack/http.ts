@@ -94,6 +94,46 @@ const evidenceSchema = z.object({
 
 const okSchema = z.object({ status: z.literal(true) });
 
+const pageMeta = z.object({ pageCount: z.number().int().nullish() }).loose().nullish();
+
+const settlementsSchema = z.object({
+  status: z.literal(true),
+  data: z.array(
+    z
+      .object({
+        id: z.number().int(),
+        status: z.string(),
+        settlement_date: z.string(),
+        total_amount: z.number().int().nullish(),
+        total_fees: z.number().int().nullish(),
+        total_processed: z.number().int().nullish(),
+      })
+      .loose(),
+  ),
+  meta: pageMeta,
+});
+
+const settlementLinesSchema = z.object({
+  status: z.literal(true),
+  data: z.array(
+    z
+      .object({
+        reference: z.string(),
+        amount: z.number().int(),
+        fees: z.number().int().nullish(),
+        fees_split: z
+          .object({
+            integration: z.number().int().nullish(),
+            subaccount: z.number().int().nullish(),
+          })
+          .loose()
+          .nullish(),
+      })
+      .loose(),
+  ),
+  meta: pageMeta,
+});
+
 export interface PaystackHttpOptions {
   secretKey: string;
   publicKey: string;
@@ -219,6 +259,66 @@ export class PaystackHttp implements PaystackApi {
             brand: d.authorization.brand ?? null,
           }
         : null,
+    };
+  }
+
+  // ---- settlements (AD §6.6, §6.8): payouts to the store's subaccount --------------------------
+
+  async listSettlements(request: { subaccountCode: string; from: Date; to: Date; page: number }) {
+    const query = new URLSearchParams({
+      subaccount: request.subaccountCode,
+      from: request.from.toISOString(),
+      to: request.to.toISOString(),
+      perPage: '50',
+      page: String(request.page),
+    });
+    const raw = await this.call(
+      'GET',
+      `/settlement?${query.toString()}`,
+      request.subaccountCode,
+      15_000,
+    );
+    const parsed = settlementsSchema.safeParse(raw);
+    if (!parsed.success)
+      throw new ProviderError('paystack', 'unexpected settlements response', true);
+    return {
+      settlements: parsed.data.data.map((s) => ({
+        id: s.id,
+        status: s.status,
+        settlementDate: s.settlement_date.slice(0, 10),
+        totalAmountKobo: s.total_amount ?? 0,
+        totalFeesKobo: s.total_fees ?? 0,
+        totalProcessedKobo: s.total_processed ?? 0,
+        raw: s,
+      })),
+      pageCount: parsed.data.meta?.pageCount ?? 1,
+    };
+  }
+
+  async settlementTransactions(settlementId: number, page: number) {
+    const raw = await this.call(
+      'GET',
+      `/settlement/${String(settlementId)}/transactions?perPage=50&page=${String(page)}`,
+      String(settlementId),
+      15_000,
+    );
+    const parsed = settlementLinesSchema.safeParse(raw);
+    if (!parsed.success)
+      throw new ProviderError('paystack', 'unexpected settlement transactions response', true);
+    return {
+      lines: parsed.data.data.map((t) => {
+        const split = t.fees_split;
+        return {
+          reference: t.reference,
+          amountKobo: t.amount,
+          feesKobo: t.fees ?? 0,
+          split:
+            split && typeof split.integration === 'number' && typeof split.subaccount === 'number'
+              ? { skipaShareKobo: split.integration, subaccountShareKobo: split.subaccount }
+              : null,
+        };
+      }),
+      pageCount: parsed.data.meta?.pageCount ?? 1,
     };
   }
 

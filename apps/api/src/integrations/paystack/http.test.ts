@@ -160,4 +160,67 @@ describe('PaystackHttp', () => {
     expect(error).toBeInstanceOf(ProviderError);
     expect((error as ProviderError).retryable).toBe(false);
   });
+
+  it("lists a subaccount's settlements and their transactions with the fee split", async () => {
+    const { paystack, seen } = client((url) =>
+      url.includes('/transactions')
+        ? json({
+            status: true,
+            data: [
+              {
+                reference: 'SKP-LK-00001-A1',
+                amount: 500_000,
+                fees: 8_500,
+                fees_split: { paystack: 8_500, integration: 10_000, subaccount: 481_500 },
+              },
+              { reference: 'other', amount: 10_000, fees: 390, fees_split: null },
+            ],
+            meta: { pageCount: 1 },
+          })
+        : json({
+            status: true,
+            data: [
+              {
+                id: 3090024,
+                status: 'success',
+                total_amount: 995,
+                total_fees: 5,
+                total_processed: 1000,
+                settlement_date: '2026-12-02T00:00:00.000Z',
+              },
+            ],
+            meta: { total: 1, pageCount: 2 },
+          }),
+    );
+    const list = await paystack.listSettlements({
+      subaccountCode: 'ACCT_x',
+      from: new Date('2026-11-25T00:00:00Z'),
+      to: new Date('2026-12-02T00:00:00Z'),
+      page: 1,
+    });
+    expect(list).toMatchObject({
+      pageCount: 2,
+      settlements: [
+        {
+          id: 3090024,
+          status: 'success',
+          settlementDate: '2026-12-02',
+          totalAmountKobo: 995,
+          totalFeesKobo: 5,
+          totalProcessedKobo: 1000,
+        },
+      ],
+    });
+    expect(seen[0]?.url).toContain('/settlement?subaccount=ACCT_x&from=2026-11-25T00');
+    const lines = await paystack.settlementTransactions(3090024, 1);
+    expect(lines.lines).toEqual([
+      {
+        reference: 'SKP-LK-00001-A1',
+        amountKobo: 500_000,
+        feesKobo: 8_500,
+        split: { skipaShareKobo: 10_000, subaccountShareKobo: 481_500 },
+      },
+      { reference: 'other', amountKobo: 10_000, feesKobo: 390, split: null },
+    ]);
+  });
 });

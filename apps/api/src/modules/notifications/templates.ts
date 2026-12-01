@@ -148,6 +148,12 @@ export const BUILT_IN_TEMPLATES = [
     ].join('\n'),
   ),
   t(
+    'recon_items',
+    'email',
+    '{{title}}',
+    ['Hello {{name}},', '', '{{detail}}', '', 'See the items: {{link}}', '', 'Skipa'].join('\n'),
+  ),
+  t(
     'pos_posting_failing',
     'email',
     '{{title}}',

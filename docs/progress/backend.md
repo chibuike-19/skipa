@@ -1099,3 +1099,69 @@ SKP-29 settlements, three-way reconciliation and payout reports, SKP-30 monthly 
    POS.
 5. **How long files are kept:** generated files stay on disk with the product files. Question for
    the lead: how long to keep them? The default is the same as orders (financial records).
+
+### SKP-29 settlements, three-way reconciliation and payout reports (PO-07, PO-08, PY-13, 12.4, 12.5)
+
+- **`recon.fetch_settlements`** runs hourly from 07:00 to 21:00 WAT. For each active subaccount
+  it fetches the last 7 days of Paystack settlements, with their transactions, into
+  `paystack_settlements` and `settlement_lines`. A new settlement, or one whose status moved,
+  queues `recon.daily` for the days it pays out. If one store's fetch fails, that store gets
+  RECON-001 (log and platform alert) and the others still run. The Paystack client, the fake and
+  the monitored wrapper gain `listSettlements` and `settlementTransactions`; these calls are kept
+  out of the payments circuit breaker.
+- **`recon.daily`** runs at 02:00 WAT for the day before, plus any day in the last 14 still
+  awaiting a payout or with open items. It also runs when a settlement arrives. Every order paid
+  that day is matched three ways (`packages/domain/recon.ts`):
+  - the receipt;
+  - the POS sale, posted or confirmed, with the same total;
+  - the settlement line, with the same amount and Skipa's share equal to the order's fee (± ₦1).
+- **What may still arrive waits:** postings and file imports until the end of the next day,
+  payouts until 2 business days after the sale.
+- **Item causes:** `pos_missing`, `pos_amount_mismatch`, `payout_missing`,
+  `payout_amount_mismatch`, `fee_split_mismatch`, `duplicate_charge` (from stray charges),
+  `refund_not_recorded` (approved more than 24 h ago), `refund_not_posted` (paid refunds and lost
+  chargebacks not in the POS) and `unknown_settlement_line`.
+- **Running again** keeps existing items, closes the ones that now match ("Matched on a later
+  run") and never reopens a manual resolution.
+- **Payout report** (PO-08, PY-13), written by every run: sales − Paystack fees − Skipa fee −
+  chargebacks = payout. Refunds paid by the store are shown beside it, not inside it. Status is
+  `tied`, `mismatch` or `awaiting_payout`, and the report includes the bank account's last 4
+  digits.
+- **Alerts:** one store alert per day while items are open (RECON-002, -003 or -004), with one
+  email to head office (`recon_items`). There is also a platform alert when the money doesn't tie
+  (RECON-003). Both close when the day has no open items.
+- **Store endpoints:**
+  - `listReconDays`: last 14 days by default; payout shown only without a branch filter.
+  - `listReconItems`: by date and status, with a cursor; reference, amount and liability included.
+  - `resolveReconItem`: reason of at least 10 characters, audited, 409 if already resolved.
+  - `retryPosting`: sends the sale, refund or chargeback to the POS again now (202); 409 for
+    anything else.
+  - `getPayoutReport`: 404 before the day's first run.
+  - Managers act only on their branches' items; store-wide items (unknown payout lines) are
+    for head office.
+- Tests:
+  - 5 reconciliation integration tests. **ac-12.5-1** is a 500-order day with 11 seeded problems:
+    every order is matched (492) or has an item with its cause, and running again changes nothing.
+  - A later payout closes its item; retry and resolve.
+  - **ac-12.5-4**: the day awaits its payout, then ties, with the Skipa fee equal to the fee split
+    by Paystack.
+  - The 02:00 scheduling and a failed fetch; scoping to the organisation.
+  - Domain tests (fee, business days, match, payout) and a settlement-parsing test.
+  - 356 integration tests pass. No contract change.
+
+#### Choices made (tell me if any should change)
+
+1. **Missing fee split:** when Paystack sends no `fees_split`, Skipa's share is stored as 0, so a
+   day with fees shows as `fee_split_mismatch` instead of silently tying. Sandbox row P16b.
+2. **No adjustment on manual resolve:** resolving an item does not create a
+   `financial_adjustments` row (there is no amount to post). Money corrections come with the
+   admin's manual correction in M6.
+3. **One item per problem:** an order can have more than one item, for example a POS problem and
+   a payout problem, so each can be resolved on its own.
+4. **Public holidays:** the payout deadline counts weekdays only, so a Nigerian public holiday can
+   make a payout show as missing a day early. Question: should we keep a holiday calendar?
+5. **Unknown payout lines** belong to the earliest sales day their settlement pays out.
+6. **`price_mismatch`** (a POS price different from the receipt) is not detected yet. It needs
+   the POS's line prices, which only an API connector can give.
+7. **`listPlatformRecon`** (admin) is left for M6. Contract gap: its `ReconDay` rows carry no
+   store id, so a per-store list cannot say which store each row is.

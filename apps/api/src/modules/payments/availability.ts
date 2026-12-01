@@ -263,7 +263,15 @@ export class MonitoredPaystack implements PaystackApi {
     return this.watch('verify', () => this.inner.verify(reference));
   }
 
-  // Dispute calls are not part of the payments breaker (they never block a shopper).
+  // Settlement and dispute calls are not part of the payments breaker (they never block a shopper).
+  listSettlements(request: Parameters<PaystackApi['listSettlements']>[0]) {
+    return this.inner.listSettlements(request);
+  }
+
+  settlementTransactions(settlementId: number, page: number) {
+    return this.inner.settlementTransactions(settlementId, page);
+  }
+
   fetchDispute(id: number) {
     return this.inner.fetchDispute(id);
   }
