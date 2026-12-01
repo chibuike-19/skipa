@@ -13,7 +13,11 @@ import {
   productById,
   SHOPPER,
   STAFF,
+  REFUND_HEAD_OFFICE_KOBO,
   seedStoreAlerts,
+  seedStoreDisputes,
+  seedStoreRefunds,
+  type SeedDispute,
   type StoreAlert,
   type Surface,
 } from './seed.ts';
@@ -101,6 +105,10 @@ interface State {
   /** Refund requests, by ID; `refundRequests` maps clientRequestId → refund ID (replays). */
   refunds: Map<string, Refund>;
   refundRequests: Map<string, string>;
+  /** Every refund the store dashboard sees (seeded and requested here), by ID, with its branch. */
+  storeRefunds: Map<string, { refund: Refund; branchId: string }>;
+  /** Chargebacks (PY-09), by ID, with their branch. */
+  disputes: Map<string, SeedDispute>;
   /** Ratings given, by receipt (SH-24). */
   ratings: Map<string, { score: number; comment?: string }>;
   /** Receipts emailed (SH-21): receipt ID → address. */
@@ -138,6 +146,8 @@ const state: State = {
   sessions: new Map(),
   refunds: new Map(),
   refundRequests: new Map(),
+  storeRefunds: new Map(),
+  disputes: new Map(),
   ratings: new Map(),
   emailed: new Map(),
   tickets: new Map(),
@@ -168,6 +178,8 @@ export function resetState(): void {
   state.sessions.clear();
   state.refunds.clear();
   state.refundRequests.clear();
+  state.storeRefunds = new Map(seedStoreRefunds().map((r) => [r.refund.id, r]));
+  state.disputes = new Map(seedStoreDisputes().map((d) => [d.dispute.id, d]));
   state.ratings.clear();
   state.emailed.clear();
   state.tickets.clear();
@@ -690,11 +702,12 @@ export function requestRefund(
     orderId: receipt.orderId,
     receiptNumber: receipt.receiptNumber,
     amountKobo: receipt.totalKobo,
-    status: 'requested',
+    // Above the branch limit it goes straight to head office (PY-08), as the API does.
+    status: receipt.totalKobo > REFUND_HEAD_OFFICE_KOBO ? 'awaiting_head_office' : 'requested',
     reason: input.reason,
     note: input.note ?? null,
     createdAt: new Date().toISOString(),
-    needsHeadOffice: receipt.totalKobo > 5_000_000,
+    needsHeadOffice: receipt.totalKobo > REFUND_HEAD_OFFICE_KOBO,
     declineReason: null,
     paymentMethod: null,
     paidAt: null,
@@ -716,11 +729,54 @@ export function requestRefund(
     }).id;
   state.refunds.set(refund.id, refund);
   state.refundRequests.set(input.clientRequestId, refund.id);
+  // The same object: the store's decisions show in the shopper's refund status.
+  if (order !== undefined) {
+    state.storeRefunds.set(refund.id, { refund, branchId: order.branchId });
+    publishToBranch(order.branchId, 'refund.updated', { refundId: refund.id });
+  }
   receipt.refund = refund;
   return refund;
 }
 
 export const getRefund = (id: string): Refund | undefined => state.refunds.get(id);
+
+/** The store dashboard's refunds (SD-Refunds) and chargebacks; changes reach the branch's channel. */
+export const storeRefunds = {
+  /** In these branches, newest first (the API's order). */
+  list(branchIds: readonly string[]): Refund[] {
+    return [...state.storeRefunds.values()]
+      .filter((r) => branchIds.includes(r.branchId))
+      .map((r) => r.refund)
+      .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+  },
+  get: (id: string) => state.storeRefunds.get(id),
+  /**
+   * After a change: tell the branch, and close the alert about it once it is dealt with
+   * (PAY-021 when head office has decided, PAY-022 when the payment is recorded).
+   */
+  changed(id: string): void {
+    const entry = state.storeRefunds.get(id);
+    if (entry === undefined) return;
+    const { refund, branchId } = entry;
+    const done: Record<string, boolean> = {
+      'PAY-021': refund.status !== 'awaiting_head_office',
+      'PAY-022': refund.status === 'paid' || refund.status === 'declined',
+    };
+    for (const alert of state.storeAlerts.values())
+      if (
+        done[alert.code] === true &&
+        `${alert.title} ${alert.body}`.includes(refund.receiptNumber)
+      )
+        alert.status = 'resolved';
+    publishToBranch(branchId, 'refund.updated', { refundId: id });
+  },
+  disputes(branchIds: readonly string[]): SeedDispute['dispute'][] {
+    return [...state.disputes.values()]
+      .filter((d) => branchIds.includes(d.branchId))
+      .map((d) => d.dispute)
+      .sort((a, b) => Date.parse(b.dueAt) - Date.parse(a.dueAt));
+  },
+};
 
 /** Receipts issued in this tab (paid orders), as ReceiptListItem rows. */
 export function issuedReceipts() {

@@ -14,6 +14,7 @@ import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppSplatRouteImport } from './routes/_app/$'
 import { Route as AppLiveRouteImport } from './routes/_app/live'
+import { Route as AppRefundsRouteImport } from './routes/_app/refunds'
 import { Route as InviteTokenRouteImport } from './routes/invite.$token'
 
 const AppRoute = AppRouteImport.update({
@@ -40,6 +41,11 @@ const AppLiveRoute = AppLiveRouteImport.update({
   path: '/live',
   getParentRoute: () => AppRoute,
 } as any)
+const AppRefundsRoute = AppRefundsRouteImport.update({
+  id: '/refunds',
+  path: '/refunds',
+  getParentRoute: () => AppRoute,
+} as any)
 const InviteTokenRoute = InviteTokenRouteImport.update({
   id: '/invite/$token',
   path: '/invite/$token',
@@ -51,12 +57,14 @@ export interface FileRoutesByFullPath {
   '/sign-in': typeof SignInRoute
   '/$': typeof AppSplatRoute
   '/live': typeof AppLiveRoute
+  '/refunds': typeof AppRefundsRoute
   '/invite/$token': typeof InviteTokenRoute
 }
 export interface FileRoutesByTo {
   '/sign-in': typeof SignInRoute
   '/$': typeof AppSplatRoute
   '/live': typeof AppLiveRoute
+  '/refunds': typeof AppRefundsRoute
   '/invite/$token': typeof InviteTokenRoute
   '/': typeof AppIndexRoute
 }
@@ -66,20 +74,22 @@ export interface FileRoutesById {
   '/sign-in': typeof SignInRoute
   '/_app/$': typeof AppSplatRoute
   '/_app/live': typeof AppLiveRoute
+  '/_app/refunds': typeof AppRefundsRoute
   '/invite/$token': typeof InviteTokenRoute
   '/_app/': typeof AppIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/sign-in' | '/$' | '/live' | '/invite/$token'
+  fullPaths: '/' | '/sign-in' | '/$' | '/live' | '/refunds' | '/invite/$token'
   fileRoutesByTo: FileRoutesByTo
-  to: '/sign-in' | '/$' | '/live' | '/invite/$token' | '/'
+  to: '/sign-in' | '/$' | '/live' | '/refunds' | '/invite/$token' | '/'
   id:
     | '__root__'
     | '/_app'
     | '/sign-in'
     | '/_app/$'
     | '/_app/live'
+    | '/_app/refunds'
     | '/invite/$token'
     | '/_app/'
   fileRoutesById: FileRoutesById
@@ -127,6 +137,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppLiveRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/refunds': {
+      id: '/_app/refunds'
+      path: '/refunds'
+      fullPath: '/refunds'
+      preLoaderRoute: typeof AppRefundsRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/invite/$token': {
       id: '/invite/$token'
       path: '/invite/$token'
@@ -140,12 +157,14 @@ declare module '@tanstack/react-router' {
 interface AppRouteChildren {
   AppSplatRoute: typeof AppSplatRoute
   AppLiveRoute: typeof AppLiveRoute
+  AppRefundsRoute: typeof AppRefundsRoute
   AppIndexRoute: typeof AppIndexRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
   AppSplatRoute: AppSplatRoute,
   AppLiveRoute: AppLiveRoute,
+  AppRefundsRoute: AppRefundsRoute,
   AppIndexRoute: AppIndexRoute,
 }
 

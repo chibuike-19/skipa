@@ -232,6 +232,54 @@ describe('scenarios', () => {
     expect(await getJson(back)).toMatchObject({ status: 'active' });
   });
 
+  it('a refund the shopper asks for reaches the store, and its decision and payment reach the shopper (AD-07)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const order = await placeOrder();
+    await pay(order.id);
+    vi.setSystemTime(Date.now() + PAYMENT_SETTLE_MS);
+    const { receiptId } = await fetchOrder(order.id);
+    const asked = await post(
+      `/v1/receipts/${receiptId ?? ''}/refund-requests`,
+      { reason: 'item_missing', clientRequestId: crypto.randomUUID() },
+      { 'Idempotency-Key': crypto.randomUUID() },
+    );
+    const { id } = await getJson<{ id: string }>(asked);
+
+    auth.signIn('store', STAFF.store.email);
+    const asStore = { 'X-Skipa-Client': 'store/0.0.0' };
+    const list = await fetch(`${API}/v1/store/refunds?status=requested`, { headers: asStore });
+    expect((await getJson<{ data: { id: string }[] }>(list)).data.map((r) => r.id)).toContain(id);
+
+    const act = (path: string, body: unknown) =>
+      post(`/v1/store/refunds/${id}/${path}`, body, {
+        ...asStore,
+        'Idempotency-Key': crypto.randomUUID(),
+      });
+    // Not approved yet: nothing to record.
+    expect(
+      (await act('payment', { method: 'cash', paidAt: new Date().toISOString() })).status,
+    ).toBe(409);
+    expect(await getJson(await act('approve', {}))).toMatchObject({ status: 'approved' });
+    const mine = () => fetch(`${API}/v1/me/refunds/${id}`).then((r) => getJson(r));
+    expect(await mine()).toMatchObject({ status: 'approved' });
+    // A bank transfer needs its reference (PAY-023).
+    const noRef = await act('payment', {
+      method: 'bank_transfer',
+      paidAt: new Date().toISOString(),
+    });
+    expect(await getJson(noRef)).toMatchObject({ error: { code: 'PAY-023' } });
+    await act('payment', {
+      method: 'bank_transfer',
+      paidAt: new Date().toISOString(),
+      reference: 'GTB-889210',
+    });
+    expect(await mine()).toMatchObject({
+      status: 'paid',
+      paymentMethod: 'bank_transfer',
+      recordedByName: STAFF.store.name,
+    });
+  });
+
   it('Harbour Grocers checks in with its own brand', async () => {
     const res = await post('/v1/check-ins', { qrCode: 'QR-HBR-VIC-01' });
     expect(await getJson<{ branch: { brand: { primary: string } } }>(res)).toMatchObject({

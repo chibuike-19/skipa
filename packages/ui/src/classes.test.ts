@@ -30,6 +30,7 @@ const NOT_CLASSES = new Set([
   'aria-hidden',
   'aria-label',
   'date-range',
+  'datetime-local',
   // Tour targets and ProductRow / CartBar states.
   'data-cart-pay',
   'data-help',

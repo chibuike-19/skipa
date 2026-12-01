@@ -9,32 +9,20 @@
 import { Button, Feedback } from '@skipa/ui';
 import { useQuery } from '@tanstack/react-query';
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
 import { ErrorScreen } from '../../errors.tsx';
 import { useBranchScope } from '../../features/shell/branch.tsx';
+import { useMinute } from '../../features/shell/clock.ts';
+import { useFlash } from '../../features/shell/flash.ts';
 import { Kpis } from '../../features/live/Kpis.tsx';
-import { liveQuery, useLiveUpdates } from '../../features/live/live.ts';
+import { liveQuery, storeChannel, useLiveUpdates } from '../../features/live/live.ts';
 import { NeedsAction } from '../../features/live/NeedsAction.tsx';
 import { SwitchOffDialog, SwitchOnDialog, useKnownStatus } from '../../features/live/switch.tsx';
 import { DashboardTour } from '../../features/tour/DashboardTour.tsx';
 import { en } from '../../i18n/en.ts';
 import { watDay, watTime } from '../../lib/format.ts';
 import { useStaff } from '../../session.ts';
-
-/** The clock in the subtitle and the ages in Needs action, once a minute. */
-function useMinute(): Date {
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    const t = setInterval(() => {
-      setNow(new Date());
-    }, 30_000);
-    return () => {
-      clearInterval(t);
-    };
-  }, []);
-  return now;
-}
 
 function Live() {
   const staff = useStaff();
@@ -45,23 +33,8 @@ function Live() {
   const live = useQuery(liveQuery(scope.branchId));
   const known = useKnownStatus(scope.branchId);
   const [dialog, setDialog] = useState<'off' | 'on' | null>(null);
-  const [done, setDone] = useState<string | null>(null);
-  const channel =
-    scope.branchId !== null
-      ? `branch:${scope.branchId}`
-      : staff?.organisationId === null || staff === null
-        ? null
-        : `org:${staff.organisationId}`;
-  useLiveUpdates(channel);
-  useEffect(() => {
-    if (done === null) return;
-    const t = setTimeout(() => {
-      setDone(null);
-    }, 5_000);
-    return () => {
-      clearTimeout(t);
-    };
-  }, [done]);
+  const [done, setDone] = useFlash();
+  useLiveUpdates(storeChannel(scope.branchId, staff?.organisationId));
 
   if (staff === null) return null;
   const maySwitch = staff.permissions.includes('branch.switch');
