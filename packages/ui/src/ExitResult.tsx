@@ -111,7 +111,8 @@ export function ExitResult({
         <span
           className={cx(
             't-label inline-flex items-center gap-2 self-start rounded-pill px-3 py-1',
-            isLight(kind) ? 'bg-(--ink)/12' : 'bg-(--white)/20',
+            // A dark tint on every band: a white one fails contrast on green and orange (axe).
+            isLight(kind) ? 'bg-(--ink)/12' : 'bg-(--ink)/20',
           )}
         >
           {tag}
