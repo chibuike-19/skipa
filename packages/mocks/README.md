@@ -20,7 +20,7 @@ contract** (`pnpm mocks:validate`, run in CI's `contract` job and by `pnpm test`
 ## Rules the handlers enforce
 
 - **No invented data.** An operation with no mock yet answers **501 `MOCK-501`** naming the
-  operation. Mocked so far: 21 of 177 (`mocks:validate` prints the count). Each milestone adds its
+  operation. Mocked so far: 46 of 177 (`mocks:validate` prints the count). Each milestone adds its
   area's handlers.
 - **Only documented statuses.** A handler cannot return a status the operation doesn't list.
 - **Idempotency.** Operations whose contract requires `Idempotency-Key` reject a missing key
@@ -39,13 +39,15 @@ contract** (`pnpm mocks:validate`, run in CI's `contract` job and by `pnpm test`
 `default`, `payment-success`, `payment-pending-long`, `payment-failed`, `payments-unavailable`,
 `branch-switched-off`, `price-changed`, `cart-limit`, `receipt-used`, `receipt-exits`, `email-failed`, `switched-off-mid-visit`, `session-timed-out`,
 `offline`, `server-error`, `exit-clear`, `exit-flagged`,
-`exit-large-basket`, `exit-random`, `exit-invalid-used|expired|unpaid|other-branch`,
+`exit-large-basket`, `exit-random`, `exit-mismatch`, `exit-invalid-used|expired|unpaid|other-branch`,
 `exit-no-connection`, `refund-requested|awaiting-head-office|approved|declined|paid`.
 
 `ticket-replied`: the store answers a new support ticket about 5 s after it opens.
 
-**Listed, not built yet** (selecting them changes nothing): `exit-mismatch` (needs `recordWeight`,
-F4).
+Exit (F4): lookups answer by scenario, or from receipts paid in this tab (each has its own exit
+code; it clears once, then reads as already used). Weigh, complete, shift summary, hand over and
+invites (`inv-exit`, `inv-used`) follow the API's exit rules: random checks and weights outside
+tolerance flag every line, and a check completes only with every flagged line ticked.
 
 The catalogue is the pack fixture's three products plus a basket's worth from the canvas cart, one
 in each status (`seed.ts`). The fixture's three barcodes have invalid GS1 check digits; the app
@@ -57,3 +59,5 @@ accepts any code the catalogue lists, so they still scan when typed.
    mock returns 400 SYS-400.
 2. CART-004 (cart limit) is HTTP 422, but `createOrder` documents no 422.
 3. PAY-001 (payments unavailable) is HTTP 503, but `createOrder` and `startPayment` document no 503. The mock shows it through check-in (`status: payments_unavailable`), which is documented.
+4. EXIT-007 (flagged items not all ticked) is HTTP 422, but `completeCheck` documents no 422. The
+   mock answers 400 SYS-400 with "EXIT-007" in the message; the app never sends an incomplete check.

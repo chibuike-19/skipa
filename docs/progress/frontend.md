@@ -2,6 +2,80 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-12-01 (night)
+
+### Done — F4 Exit mode (PR to `main`)
+
+| Area             | What                                                                                                                                                                                 | PRD                      |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------ |
+| Sign-in          | Exit-F01 on email (AD-04): work email, 6-digit emailed code, resend after `resendAfter`, wrong/expired code under the code, "Your shift session ended", "Shift handed over", invites | RB-02, RB-03, RB-06      |
+| Scanner          | `@skipa/scan` (moved from the shopper app, brief §11.6) reading `qr_code`, torch, "Type receipt number" (contract pattern), "Checking receipt…", last check and shift count strip    | EX-01, NF-21             |
+| Results          | Clear, flagged, large basket, random, mismatch, invalid (used / expired / not paid / other branch / not found / refunded); fixed exit colours, no animation, every item listed       | EX-02, EX-03, 6.2, BR-06 |
+| Checks           | Checklist with All match locked until every required line is ticked, weigh keypad (56/72 px keys) against ±tolerance, full check after a weight outside it, mismatch form            | EX-04–07, 6.4, 6.5       |
+| No connection    | Connectivity controller: heartbeat every 15 s; paused after 2 failed requests, 20 s without an ack or the browser going offline; retries every 5 s; back after one ack               | EX-10, D-16, NF-26       |
+| Shift            | Summary (checks, flagged, mismatches, median, results bar), hand over (`POST /v1/auth/hand-over`), end shift, "Take the tour again"                                                  | EX-06, RB-06             |
+| Tour             | First-shift tour, 4 steps over the real scanner, once per checker per phone, `PUT /v1/tours/exit_first_shift`                                                                        | EX-12, D-22              |
+| Tablet           | Same screens at 834 × 1194: 64 px result words, 420 px scan frame, 72 px keys, 4-column shift stats                                                                                  | Exit-TAB                 |
+| `packages/ui`    | ExitResult, ExitScanner, ExitBand, ExitChecklist, Keypad, WeightEntry, WeightCheck (gallery section `exit`)                                                                          | —                        |
+| `packages/mocks` | recordWeight, completeCheck, shiftSummary, handOver, getInvite; follow the API's exit rules; receipts paid in the shopper app clear once at the exit; `exit-mismatch` built          | —                        |
+
+Tests: exit 120 (controller timing, every result, the lock, weigh, mismatch, pause and return,
+hand over, invites, tour), ui 668, mocks 38. Budgets: exit entry JS 76.9 KB gz (≤ 150), route
+chunks 106 KB gz (≤ 250). `mocks:validate`: 1,807 checks, 0 failures; 46 of 177 operations mocked.
+
+### F4 acceptance (6.6 AC)
+
+- **Non-flagged clears in one scan:** one `POST /v1/exit/lookups`, "Clear to exit", no further
+  request (`exit.test.tsx`).
+- **Cannot clear flagged until all ticked:** All match is disabled until every flagged line (every
+  line on a random or full check) is ticked; tapping it sends nothing (`exit.test.tsx`).
+- **No connection → paused within 20 s and returns by itself:** controller tests with fake timers
+  (paused at 20 s without an ack, at once after 2 failures or `offline`; back after one ack). In
+  Chromium with the network cut: paused after 24 ms, back 184 ms after the network returned.
+
+### Defaults chosen (tell me if you want otherwise)
+
+- **"Scan next receipt" on Clear.** The canvas shows no button on the clear result; there has to be a
+  way back to the scanner, so it has the same button as invalid results.
+- **The name button opens the shift summary,** where hand over, end shift and "Take the tour again"
+  are. The canvas mentions a name menu but doesn't draw one; this avoids an undesigned menu.
+- **A mismatch needs every flagged line ticked first,** as the API does (6.5): the form says so and
+  links back to the checklist.
+- **"I looked for flagged-category items not on the receipt"** is shown as on the canvas, but the
+  contract has no field for it, so it is not sent.
+- **Mismatch reasons:** all five from the contract (the canvas shows three).
+- **Manager alert copy** says the manager is alerted after a minute offline (the API's rule), not at
+  the moment the phone went offline as the canvas sample says.
+
+### Contract gaps (to raise with the backend agent; nothing invented)
+
+1. **EXIT-007 is HTTP 422, but `completeCheck` documents no 422.** The app never sends an incomplete
+   check; the mock answers SYS-400.
+2. **No branch name for staff.** `StaffMe` has `branchIds` only and `getBranchPublic` needs a device
+   token, so the bar says "Exit mode", not "Exit · Lekki Phase 1", and "Wrong branch" can't name the
+   branch (RCPT-005's `{branchName}`). Proposal: `branchName` on `ExitDecision` for `other_branch`,
+   and branch names on `StaffMe`.
+3. **No exit window end time** in `ExitDecision` for expired receipts (canvas: "Exit time ended
+   15:06"); the app says the exit time has ended.
+4. **No item prices in `ExitDecision.items`** (the canvas lists line totals); the app lists names
+   and quantities.
+5. **Tour events from exit can't be sent:** `POST /v1/events` takes only a shopper device token.
+   `PUT /v1/tours/…` is sent; `tour_*` events are not.
+6. **No GET for an exit check,** so a reload during a check returns to the scanner (the API resumes
+   an open check when the receipt is scanned again, AD §6.5).
+
+### Still open
+
+- **Exit sign-in transport** (raised 28 Nov): the app uses the httpOnly cookie. Default applies
+  tomorrow, 2 Dec, if unanswered.
+- **Gallery baselines** for the `exit` section are made by CI on x64 and committed from its artifact.
+
+### Next
+
+- P6 journey (every exit result) in Playwright with the other journeys in H1; device-lab run with a
+  printed receipt QR on the reference Android phone.
+- F5 Store dashboard.
+
 ## 2026-12-01 (later)
 
 ### Done — F3 part 3: Need help, store support, Support tab (PR to `main`). F3 complete.

@@ -274,7 +274,7 @@ describe('shift (EX-06, RB-06)', () => {
     await screen.findByRole('heading', { name: 'Clear to exit' });
     fireEvent.click(screen.getByRole('link', { name: /Signed in as Chidi O\./ }));
     await screen.findByRole('heading', { name: 'Your shift, Chidi' });
-    expect(await screen.findByText('All 1 check is recorded')).toBeTruthy();
+    expect(await screen.findByText('Your check is recorded')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Hand over to another checker' }));
     await screen.findByText('Shift handed over');
     expect(screen.getByRole('heading', { name: 'Start your shift' })).toBeTruthy();

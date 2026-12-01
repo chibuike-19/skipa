@@ -242,6 +242,7 @@ export const en = {
     when: (day: string, from: string, to: string) => `${day} · ${from} – ${to}`,
     checks: 'Checks',
     perHour: (n: number) => `About ${String(n)} an hour`,
+    firstHour: 'In your first hour',
     flagged: 'Flagged',
     share: (pct: number) => `${String(pct)}% of checks`,
     mismatches: 'Mismatches',
@@ -254,7 +255,8 @@ export const en = {
     results: 'Results',
     breakdown: (clear: number, flagged: number, mismatches: number, invalid: number) =>
       `${String(clear)} clear · ${String(flagged)} flagged · ${String(mismatches)} ${mismatches === 1 ? 'mismatch' : 'mismatches'} · ${String(invalid)} invalid`,
-    recorded: (n: number) => `All ${String(n)} ${n === 1 ? 'check is' : 'checks are'} recorded`,
+    recorded: (n: number) =>
+      n === 1 ? 'Your check is recorded' : `All ${String(n)} checks are recorded`,
     recordedBody: 'Each one reached the manager’s dashboard as you saved it.',
     handOver: 'Hand over to another checker',
     endShift: 'End shift and sign out',

@@ -91,7 +91,7 @@ function Shift() {
               {
                 l: en.shift.checks,
                 v: String(s.checks),
-                n: en.shift.perHour(hours >= 1 ? Math.round(s.checks / hours) : s.checks),
+                n: hours >= 1 ? en.shift.perHour(Math.round(s.checks / hours)) : en.shift.firstHour,
               },
               {
                 l: en.shift.flagged,
