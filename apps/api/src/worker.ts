@@ -93,6 +93,9 @@ const handlers: JobHandlers = {
   'exit.checker_signals': async () => {
     await modules.exit.computeCheckerSignals();
   },
+  'support.sla_watch': async () => {
+    await modules.support.watchFirstReplies();
+  },
   'disputes.respond': async (job) => {
     await modules.disputes.respond(job.data.disputeId);
   },

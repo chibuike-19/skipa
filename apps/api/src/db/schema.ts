@@ -3244,7 +3244,7 @@ export const branchCounters = pgTable(
     primaryKey({ columns: [table.branchId, table.counter], name: 'branch_counters_pkey' }),
     check(
       'branch_counters_counter_check',
-      sql`counter = ANY (ARRAY['order'::text, 'receipt'::text])`,
+      sql`counter = ANY (ARRAY['order'::text, 'receipt'::text, 'ticket'::text])`,
     ),
   ],
 );

@@ -916,3 +916,53 @@ receivables; SKP-25 support tickets and FAQs; SKP-26 stars.
 3. **Liability.** Every dispute starts with `liability = store`; a `skipa` liability (no
    receivable, reserve only) is supported in code but nothing sets it yet. Default: a super admin
    control for it comes with the admin APIs (M6).
+
+### SKP-25 help chat, support tickets and FAQs
+
+- On `feat/SKP-25-support` from `main` (after #44). New module `support` (owns `support_tickets`,
+  `support_messages`, `faqs`, `faq_synonyms`); all 19 help, support and FAQ operations.
+- **Help chat** (HP-01–05, HP-15, AD §6.12): `POST /v1/help/match` matches with Postgres full-text
+  search over word groups expanded by `faq_synonyms` ("debited" finds "charged") plus trigram
+  similarity of the question; confidence ≥ 0.35 answers, otherwise `offerSupport`. Platform FAQs
+  everywhere, a store's own FAQs only inside that store (they win ties). Payment, refund and exit
+  topics always offer support (HP-07). **HP-04:** a payment question about the shopper's own order is
+  answered from the order's real state (`packages/domain/support.ts`); nothing says "went through"
+  before Paid; someone else's order is ignored. 30 matches/min per device.
+  `GET /v1/help/faqs` suggests FAQs for the screen and order state.
+- **Tickets** (HP-07–09, HP-11, HP-14, SH-27): once per `clientRequestId`; numbers `T-LK-00001`
+  (migration 0008 adds the `ticket` counter); HP-08 snapshot (order number, status, total, receipt,
+  every payment attempt with its Paystack reference, refund, chat transcript, recent request ids,
+  app version; no contact details) shown to the store only; optional guest email in
+  `pii.contact_details` (90 days after resolution). The branch and organisation streams hear
+  `ticket.updated` at once (9.3 AC). Messages idempotent per `clientMessageId`; store internal
+  notes never reach the shopper; a store reply moves the ticket in progress, reaches the shopper's
+  device and account streams (`ticket.message`) and their email (account, else guest) with the new
+  `support_reply` template; a shopper message on a resolved ticket reopens it. Rating after
+  resolution only.
+- **Store inbox** (HP-10–13): branch scope, status filter, `late=true`; status changes audited,
+  `support_ticket_resolved` with first reply and resolve times; escalation to Skipa (HP-13) adds an
+  internal system note and a `SUPP-002` platform alert.
+- **`support.sla_watch`** (every 5 min, HP-12): no first reply by the branch's
+  `support_first_reply_minutes` while the branch is open → `SUPP-004` organisation alert and the
+  `ticket_late` email to head office, once per ticket.
+- **FAQs**: store FAQs (every store role reads, head office writes, audited); platform FAQs for the
+  super admin (`admin.config`). Seed: the five platform FAQs from the frontend mocks (same ids)
+  and five synonym entries.
+- Error catalogue: **`SUPP-002` "Ticket escalated to Skipa by a store"** (high, never an HTTP
+  error) fills the gap between SUPP-001 and SUPP-003.
+- Tests: 9 support integration tests (ac-9.3 inbox within 10 s with order details, ac-HP-04,
+  store reply to Support tab and email, notes stay internal, FAQs and scopes, synonyms, resolve
+  and rate and reopen, outbox replay, HP-12 and HP-13), 6 domain tests; 334 integration tests pass.
+
+#### Not in SKP-25
+
+- Linking a store refund to a ticket (`Refund.ticketId`): `StoreRefundCreate` has no ticket field;
+  an additive contract change if the dashboard wants it.
+
+#### Questions (default if no answer by 4 Dec 2026)
+
+1. **The other 25 platform FAQs** (brief §9 asks for 30): their wording is product copy I should
+   not invent. Default: the five from the frontend mocks are seeded; the super admin adds the rest
+   through `POST /v1/admin/faqs` once written.
+2. **First reply time outside opening hours:** the due time is counted from when the ticket was
+   sent; the head office alert only fires while the branch is open. Default: keep.

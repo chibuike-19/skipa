@@ -13,7 +13,8 @@
     "./pos": "./src/pos.ts",
     "./exit": "./src/exit.ts",
     "./refunds": "./src/refunds.ts",
-    "./disputes": "./src/disputes.ts"
+    "./disputes": "./src/disputes.ts",
+    "./support": "./src/support.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",

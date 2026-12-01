@@ -198,6 +198,58 @@ export interface SeedOptions {
   now?: Date;
 }
 
+const PLATFORM_FAQS = [
+  {
+    id: '0193a1f2-9999-7000-8000-000000000001',
+    question: 'How Skipa works',
+    answer:
+      'Scan the QR code at the store entrance, scan your items as you shop, pay on your phone, then show your receipt code at the express exit.',
+    keywords: ['scan', 'shop', 'start', 'use', 'exit', 'qr'],
+    offerSupport: false,
+  },
+  {
+    id: '0193a1f2-9999-7000-8000-000000000002',
+    question: 'My payment is taking long',
+    answer:
+      'Don’t pay again. We keep checking with your bank and update your receipt as soon as it confirms. If it takes more than 2 minutes, tap Need help.',
+    keywords: ['payment', 'pending', 'confirming', 'slow', 'waiting', 'stuck', 'charged'],
+    offerSupport: true,
+  },
+  {
+    id: '0193a1f2-9999-7000-8000-000000000003',
+    question: 'Refunds',
+    answer:
+      'Open the receipt and tap Request a refund. The store will pay you back directly — usually at the customer service desk or by bank transfer. Don’t share card details or PINs in chat.',
+    keywords: ['refund', 'money back', 'return', 'reverse'],
+    offerSupport: true,
+  },
+  {
+    id: '0193a1f2-9999-7000-8000-000000000004',
+    question: 'What are stars?',
+    answer:
+      'Registered shoppers earn 1 star for each visit once they have paid and left the store. Stars are kept for each store.',
+    keywords: ['stars', 'points', 'rewards', 'loyalty'],
+    offerSupport: false,
+  },
+  {
+    id: '0193a1f2-9999-7000-8000-000000000005',
+    question: 'Your data and privacy',
+    answer:
+      'We keep your name, phone and receipts to run Skipa for you. You can see, download or delete them from Profile → Privacy and your data.',
+    keywords: ['data', 'privacy', 'delete', 'download', 'account'],
+    offerSupport: false,
+  },
+] as const;
+
+/** Help chat synonyms (AD §6.12): the term, then words shoppers use for it. */
+const FAQ_SYNONYMS: readonly (readonly [string, readonly string[]])[] = [
+  ['charged', ['debited', 'deducted', 'paid twice', 'double charge']],
+  ['refund', ['money back', 'reversal', 'reverse', 'return']],
+  ['stars', ['points', 'rewards']],
+  ['exit', ['gate', 'door', 'leave']],
+  ['slow', ['long', 'stuck', 'waiting', 'pending']],
+];
+
 export async function runSeed(client: pg.ClientBase, { crypto, now = new Date() }: SeedOptions) {
   const counts: Record<string, number> = {};
   const hoursAgo = (h: number) => new Date(now.getTime() - h * 3_600_000);
@@ -273,6 +325,30 @@ export async function runSeed(client: pg.ClientBase, { crypto, now = new Date() 
         '2026-11-01T00:00:00Z',
       ],
     ],
+  );
+
+  // Platform FAQs (HP-01–05): the five in the frontend's mocks, with the same ids. The rest of the
+  // 30 the brief lists wait for their wording (product decision).
+  counts.faqs = await insertMany(
+    client,
+    'faqs',
+    ['id', 'scope', 'question', 'answer', 'keywords', 'screens', 'offer_support', 'sort_order'],
+    PLATFORM_FAQS.map((f, i) => [
+      f.id,
+      'platform',
+      f.question,
+      f.answer,
+      f.keywords,
+      [],
+      f.offerSupport,
+      i,
+    ]),
+  );
+  counts.faq_synonyms = await insertMany(
+    client,
+    'faq_synonyms',
+    ['term', 'synonyms'],
+    FAQ_SYNONYMS.map(([term, synonyms]) => [term, synonyms]),
   );
 
   // Organisations, branches, settings, QR codes ---------------------------------------------
