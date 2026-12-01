@@ -23,8 +23,10 @@ export interface ExitBandProps {
 /** The slim header of a check screen: what is being checked, on which receipt. */
 export function ExitBand({ tone, glyph, title, reference }: ExitBandProps) {
   return (
-    // Sized by its own width (a 834 px tablet gets wider padding), not the page's.
+    // Sized by its own width (a 834 px tablet gets wider padding), not the page's. Never a store's
+    // brand (BR-06).
     <div
+      data-brand="skipa"
       className={cx(
         'sk @container flex-none font-ui',
         tone === 'flagged'
@@ -87,7 +89,8 @@ export function ExitChecklist({
 }: ExitChecklistProps) {
   const noteId = useId();
   return (
-    <div className="@container">
+    // data-brand="skipa": exit mode is never a store's brand, whatever wraps it (BR-06).
+    <div data-brand="skipa" className="@container">
       <section className="sk flex flex-col gap-4 bg-surface p-5 font-ui text-primary @min-[700px]:px-8">
         <h2 className="t-h2 m-0">{title}</h2>
         <ul className="m-0 flex list-none flex-col gap-2 p-0">
@@ -204,8 +207,8 @@ export interface KeypadProps {
 /** 56 px keys on a phone, 72 px on a tablet (EX-05: works with gloves). */
 export function Keypad({ onKey, labels }: KeypadProps) {
   return (
-    // 72 px keys when the keypad has room (a tablet), 56 px on a phone.
-    <div className="@container w-full self-center">
+    // 72 px keys when the keypad has room (a tablet), 56 px on a phone. Never a store's brand.
+    <div data-brand="skipa" className="@container w-full self-center">
       <div className="mx-auto grid w-full max-w-[520px] grid-cols-3 gap-2">
         {KEYPAD_KEYS.map((k) => (
           <button

@@ -96,7 +96,9 @@ export function ExitResult({
     ...items.filter((i) => (i.flagReason ?? '') === ''),
   ];
   return (
+    // data-brand="skipa": exit mode is never a store's brand, whatever wraps it (BR-06).
     <section
+      data-brand="skipa"
       data-exit-result={kind}
       className={cx(
         'sk @container flex min-h-0 flex-1 flex-col bg-surface font-ui text-primary',

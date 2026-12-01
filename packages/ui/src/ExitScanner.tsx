@@ -55,7 +55,9 @@ export function ExitScanner({
 }: ExitScannerProps) {
   const noCamera = state === 'denied' || state === 'none';
   return (
+    // data-brand="skipa": exit mode is never a store's brand, whatever wraps it (BR-06).
     <section
+      data-brand="skipa"
       aria-label={copy.label}
       className={cx(
         'sk @container relative flex min-h-0 flex-1 flex-col items-center justify-center gap-5 overflow-hidden bg-inverse p-6 text-center font-ui text-(--white)',

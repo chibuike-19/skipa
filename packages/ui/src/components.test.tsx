@@ -636,3 +636,26 @@ describe('ExitScanner (EX-01)', () => {
     expect(screen.getByRole('button', { name: 'Type receipt number' })).toBeTruthy();
   });
 });
+
+describe('exit components are never branded (BR-06)', () => {
+  it('stay in the Skipa brand inside a store brand scope', () => {
+    const { container } = render(
+      <BrandScope brand="adunni">
+        <ExitChecklist
+          title="Check these items"
+          lines={[]}
+          onToggle={() => undefined}
+          mismatchLabel="Mismatch"
+          matchLabel="All match"
+          onMismatch={() => undefined}
+          onMatch={() => undefined}
+          matchLocked
+          note=""
+        />
+      </BrandScope>,
+    );
+    const button = screen.getByRole('button', { name: 'Mismatch' });
+    expect(button.closest('[data-brand]')?.getAttribute('data-brand')).toBe('skipa');
+    expect(container.querySelector('[data-brand="adunni"]')).not.toBeNull();
+  });
+});
