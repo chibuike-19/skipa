@@ -13,7 +13,7 @@ import {
   SKIPA_FAQS,
   type SeedBranch,
 } from '../seed.ts';
-import { auth, branchSwitchedOff, issuedReceipts, ticketsOpened } from '../state.ts';
+import { auth, branchSwitchedOff, getOrder, issuedReceipts, ticketsOpened } from '../state.ts';
 import { storeFaqs } from './support.ts';
 
 const empty = (): boolean => getScenario() === 'empty-states';
@@ -148,8 +148,11 @@ export const homeMocks: MockDefinition[] = [
     ({ url }) => {
       // With a branch: that store's questions first (HP-02), then Skipa's.
       const branchId = url.searchParams.get('branchId');
+      const screen = url.searchParams.get('screen');
+      const orderId = url.searchParams.get('orderId');
+      const orderState = orderId === null ? null : (getOrder(orderId)?.status ?? null);
       return json([
-        ...(branchId === null ? [] : storeFaqs(branchId)),
+        ...(branchId === null ? [] : storeFaqs(branchId, screen, orderState)),
         ...SKIPA_FAQS.map((f) => ({ ...f })),
       ]);
     },

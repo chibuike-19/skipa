@@ -14,6 +14,7 @@ import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppSplatRouteImport } from './routes/_app/$'
 import { Route as AppExitChecksRouteImport } from './routes/_app/exit-checks'
+import { Route as AppFaqsRouteImport } from './routes/_app/faqs'
 import { Route as AppLiveRouteImport } from './routes/_app/live'
 import { Route as AppRefundsRouteImport } from './routes/_app/refunds'
 import { Route as AppStaffRouteImport } from './routes/_app/staff'
@@ -43,6 +44,11 @@ const AppSplatRoute = AppSplatRouteImport.update({
 const AppExitChecksRoute = AppExitChecksRouteImport.update({
   id: '/exit-checks',
   path: '/exit-checks',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppFaqsRoute = AppFaqsRouteImport.update({
+  id: '/faqs',
+  path: '/faqs',
   getParentRoute: () => AppRoute,
 } as any)
 const AppLiveRoute = AppLiveRouteImport.update({
@@ -81,6 +87,7 @@ export interface FileRoutesByFullPath {
   '/sign-in': typeof SignInRoute
   '/$': typeof AppSplatRoute
   '/exit-checks': typeof AppExitChecksRoute
+  '/faqs': typeof AppFaqsRoute
   '/live': typeof AppLiveRoute
   '/refunds': typeof AppRefundsRoute
   '/staff': typeof AppStaffRoute
@@ -92,6 +99,7 @@ export interface FileRoutesByTo {
   '/sign-in': typeof SignInRoute
   '/$': typeof AppSplatRoute
   '/exit-checks': typeof AppExitChecksRoute
+  '/faqs': typeof AppFaqsRoute
   '/live': typeof AppLiveRoute
   '/refunds': typeof AppRefundsRoute
   '/staff': typeof AppStaffRoute
@@ -106,6 +114,7 @@ export interface FileRoutesById {
   '/sign-in': typeof SignInRoute
   '/_app/$': typeof AppSplatRoute
   '/_app/exit-checks': typeof AppExitChecksRoute
+  '/_app/faqs': typeof AppFaqsRoute
   '/_app/live': typeof AppLiveRoute
   '/_app/refunds': typeof AppRefundsRoute
   '/_app/staff': typeof AppStaffRoute
@@ -121,6 +130,7 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/$'
     | '/exit-checks'
+    | '/faqs'
     | '/live'
     | '/refunds'
     | '/staff'
@@ -132,6 +142,7 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/$'
     | '/exit-checks'
+    | '/faqs'
     | '/live'
     | '/refunds'
     | '/staff'
@@ -145,6 +156,7 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/_app/$'
     | '/_app/exit-checks'
+    | '/_app/faqs'
     | '/_app/live'
     | '/_app/refunds'
     | '/_app/staff'
@@ -197,6 +209,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppExitChecksRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/faqs': {
+      id: '/_app/faqs'
+      path: '/faqs'
+      fullPath: '/faqs'
+      preLoaderRoute: typeof AppFaqsRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/live': {
       id: '/_app/live'
       path: '/live'
@@ -245,6 +264,7 @@ declare module '@tanstack/react-router' {
 interface AppRouteChildren {
   AppSplatRoute: typeof AppSplatRoute
   AppExitChecksRoute: typeof AppExitChecksRoute
+  AppFaqsRoute: typeof AppFaqsRoute
   AppLiveRoute: typeof AppLiveRoute
   AppRefundsRoute: typeof AppRefundsRoute
   AppStaffRoute: typeof AppStaffRoute
@@ -256,6 +276,7 @@ interface AppRouteChildren {
 const AppRouteChildren: AppRouteChildren = {
   AppSplatRoute: AppSplatRoute,
   AppExitChecksRoute: AppExitChecksRoute,
+  AppFaqsRoute: AppFaqsRoute,
   AppLiveRoute: AppLiveRoute,
   AppRefundsRoute: AppRefundsRoute,
   AppStaffRoute: AppStaffRoute,

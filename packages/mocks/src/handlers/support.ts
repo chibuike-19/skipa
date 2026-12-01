@@ -4,14 +4,7 @@
 // a new ticket about 5 s after it opens.
 import { apiError, empty, json, mock, readJson, type MockDefinition } from '../http.ts';
 import { getScenario } from '../scenarios.ts';
-import {
-  branchById,
-  CATALOGUE_CATEGORIES,
-  fixtures,
-  SHOPPER_TICKETS,
-  SKIPA_FAQS,
-  STAFF,
-} from '../seed.ts';
+import { branchById, fixtures, SHOPPER_TICKETS, SKIPA_FAQS, STAFF } from '../seed.ts';
 import * as db from '../state.ts';
 
 const AS_STORE = { 'X-Skipa-Client': 'store/0.0.0' };
@@ -75,26 +68,15 @@ function msg(
 
 const seeded = (id: string) => SHOPPER_TICKETS.find((t) => t.id === id);
 
-/** Store FAQs for a branch: what can be scanned, and where the service desk is. */
-function storeFaqs(branchId: string) {
+/** The active FAQs of a branch's store (HP-02), as the dashboard keeps them (state.storeFaqs). */
+function storeFaqs(
+  branchId: string,
+  screen: string | null = null,
+  orderState: string | null = null,
+) {
   const seed = branchById(branchId);
   if (seed === undefined) return [];
-  const sections = CATALOGUE_CATEGORIES.filter((c) => c.active)
-    .map((c) => c.name.toLowerCase())
-    .join(', ');
-  const b = seed.branch;
-  return [
-    {
-      id: `0193a1f2-9999-7000-8000-${seed.code === 'LK' ? '0000000000a1' : seed.code === 'IK' ? '0000000000a2' : '0000000000b1'}`,
-      question: 'What can I scan here?',
-      answer: `At ${b.storeName} ${b.branchName} you can scan ${sections}. Anything else, pay at the till.`,
-    },
-    {
-      id: `0193a1f2-9999-7000-8000-${seed.code === 'LK' ? '0000000000c1' : seed.code === 'IK' ? '0000000000c2' : '0000000000d1'}`,
-      question: 'Where is the customer service desk?',
-      answer: b.serviceDesk,
-    },
-  ];
+  return db.storeFaqs.suggested(seed.branch.organisationId, screen, orderState);
 }
 
 const PAYMENT_WORDS = /\b(pay|paid|payment|charged|debit|debited|confirm|money)\b/;
@@ -146,7 +128,9 @@ export const supportMocks: MockDefinition[] = [
       let best: { faq: (typeof faqs)[number]; score: number } | null = null;
       for (const faq of faqs) {
         const w = words(faq.question);
-        const score = w.filter((x) => asked.has(x)).length / Math.max(1, w.length);
+        // A keyword phrase in the question counts as a full match ("other ways people ask").
+        const keyword = 'keywords' in faq && faq.keywords.some((k) => query.includes(k));
+        const score = keyword ? 1 : w.filter((x) => asked.has(x)).length / Math.max(1, w.length);
         if (best === null || score > best.score) best = { faq, score };
       }
       if (best !== null && best.score >= 0.5)
@@ -155,7 +139,7 @@ export const supportMocks: MockDefinition[] = [
           faqId: best.faq.id,
           answer: best.faq.answer,
           confidence: Math.round(best.score * 100) / 100,
-          offerSupport: false,
+          offerSupport: 'offerSupport' in best.faq && best.faq.offerSupport,
         });
       return json({
         matched: false,

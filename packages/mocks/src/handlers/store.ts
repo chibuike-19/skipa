@@ -23,6 +23,7 @@ import {
   exitChecks,
   storeAlerts,
   storeRefunds,
+  storeFaqs,
   storeStaff,
   storeSupport,
   receiptsByOrder,
@@ -114,6 +115,48 @@ function staffError(failure: StaffFailure): Response {
         },
       )
     : apiError(failure.code);
+}
+
+/** A seeded Adunni Mart FAQ ("What time do you close?", seed.ts seedStoreFaqs). */
+const SEEDED_FAQ = '0193a1f2-9999-7000-8000-000000000012';
+
+/** The signed-in dashboard user when they may change FAQs (faqs.update: head office). */
+function faqEditor(): typeof HEAD_OFFICE | Response {
+  const user = storeUser();
+  if (user instanceof Response) return user;
+  if (user.role !== 'head_office_admin')
+    return apiError('AUTH-005', 'missing permission faqs.update');
+  return user;
+}
+
+async function saveFaq(request: Request, id: string | null): Promise<Response> {
+  const user = faqEditor();
+  if (user instanceof Response) return user;
+  const body = await readJson<{
+    question?: string;
+    answer?: string;
+    keywords?: string[];
+    screens?: string[];
+    orderStates?: string[];
+    offerSupport?: boolean;
+    active?: boolean;
+  }>(request);
+  if (body?.question === undefined || body.answer === undefined)
+    return apiError('SYS-400', 'question and answer are required');
+  const saved = storeFaqs.save(user.organisationId, id, {
+    ...body,
+    question: body.question,
+    answer: body.answer,
+  });
+  if (saved === 'not-found') return apiError('SYS-404', 'no such FAQ');
+  if ('field' in saved)
+    return apiError(
+      'SYS-400',
+      `${saved.field} is too short or too long`,
+      {},
+      { field: saved.field },
+    );
+  return json(saved, id === null ? 201 : 200);
 }
 
 const ALERT_STATUSES = new Set(['open', 'acknowledged', 'resolved']);
@@ -787,6 +830,61 @@ export const storeMocks: MockDefinition[] = [
     [
       { headers: AS_STORE, signIn: HEAD, params: { userId: SEEDED_STAFF.yemi } },
       { headers: AS_STORE, signIn: MANAGER, params: { userId: STAFF.store.id } },
+    ],
+  ),
+
+  // Store FAQs (SD-FAQs, HP-02): the organisation's answers for the help chat. Everyone in the
+  // dashboard reads them; only head office (faqs.update) changes them.
+  mock(
+    'listStoreFaqs',
+    () => {
+      const user = storeUser();
+      if (user instanceof Response) return user;
+      return json(getScenario() === 'empty-states' ? [] : storeFaqs.list(user.organisationId));
+    },
+    [{ headers: AS_STORE, signIn: MANAGER }, { headers: AS_STORE }],
+  ),
+  mock('createStoreFaq', async ({ request }) => saveFaq(request, null), [
+    {
+      headers: AS_STORE,
+      signIn: HEAD,
+      body: { question: 'Is there parking?', answer: 'Yes, free parking at the front.' },
+    },
+    { headers: AS_STORE, signIn: HEAD, body: { question: 'Hi', answer: 'Too short a question.' } },
+    { headers: AS_STORE, signIn: MANAGER, body: { question: 'Is there parking?', answer: 'Yes.' } },
+  ]),
+  mock('updateStoreFaq', async ({ request, params }) => saveFaq(request, params.faqId ?? ''), [
+    {
+      headers: AS_STORE,
+      signIn: HEAD,
+      params: { faqId: SEEDED_FAQ },
+      body: {
+        question: 'What time do you close?',
+        answer: 'Lekki Phase 1 closes at 21:00.',
+        keywords: ['Opening hours', 'opening hours '],
+        screens: ['scan'],
+        active: true,
+      },
+    },
+    {
+      headers: AS_STORE,
+      signIn: HEAD,
+      params: { faqId: '0193a1f2-9999-7000-8000-0000000000ff' },
+      body: { question: 'Gone?', answer: 'This one does not exist.' },
+    },
+  ]),
+  mock(
+    'deleteStoreFaq',
+    ({ params }) => {
+      const user = faqEditor();
+      if (user instanceof Response) return user;
+      return storeFaqs.remove(user.organisationId, params.faqId ?? '')
+        ? empty(204)
+        : apiError('SYS-404', 'no such FAQ');
+    },
+    [
+      { headers: AS_STORE, signIn: HEAD, params: { faqId: SEEDED_FAQ } },
+      { headers: AS_STORE, signIn: MANAGER, params: { faqId: SEEDED_FAQ } },
     ],
   ),
 ];

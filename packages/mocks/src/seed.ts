@@ -1145,3 +1145,92 @@ export function seedStoreStaff(): SeedStaffMember[] {
     }),
   ];
 }
+
+// ---------- store FAQs (SD-FAQs, HP-02) ----------
+
+/** A store FAQ as the API lists it (contract `Faq`), with the organisation it belongs to. */
+export interface SeedFaq {
+  organisationId: string;
+  faq: {
+    id: string;
+    question: string;
+    answer: string;
+    keywords: string[];
+    screens: string[];
+    orderStates: string[];
+    offerSupport: boolean;
+    active: boolean;
+  };
+}
+
+/** Each organisation's FAQs (canvas SD-FAQs for Adunni Mart). No screens means every screen. */
+export function seedStoreFaqs(): SeedFaq[] {
+  const faq = (
+    organisationId: string,
+    n: number,
+    f: Partial<SeedFaq['faq']> & { question: string; answer: string },
+  ): SeedFaq => ({
+    organisationId,
+    faq: {
+      id: `0193a1f2-9999-7000-8000-0000000000${String(n).padStart(2, '0')}`,
+      keywords: [],
+      screens: [],
+      orderStates: [],
+      offerSupport: false,
+      active: true,
+      ...f,
+    },
+  });
+  const a = ORG.adunni;
+  const h = ORG.harbour;
+  return [
+    faq(a, 11, {
+      question: 'What can I scan here?',
+      answer:
+        'You can scan drinks, packaged food, household and personal care. Fresh food and anything weighed at the counter: pay at the till.',
+      keywords: ['products', 'scan', 'not included'],
+      screens: ['scan', 'cart'],
+    }),
+    faq(a, 12, {
+      question: 'What time do you close?',
+      answer:
+        'Lekki Phase 1 is open 8:00–21:00 Monday to Saturday and 12:00–20:00 on Sunday. Ikeja GRA closes an hour earlier.',
+      keywords: ['opening hours', 'are you open sunday', 'closing time'],
+    }),
+    faq(a, 13, {
+      question: 'What is your returns policy?',
+      answer:
+        'Bring it with your receipt to the customer service desk within 7 days. For a refund of a Skipa order, open the receipt and tap Request a refund.',
+      keywords: ['returns policy', 'exchange'],
+      screens: ['receipt', 'refund'],
+      offerSupport: true,
+    }),
+    faq(a, 14, {
+      question: 'Where is the customer service desk?',
+      answer: 'By the bakery, near the main entrance.',
+      keywords: ['help desk', 'customer service'],
+      screens: ['receipt'],
+    }),
+    faq(a, 15, {
+      question: 'Can I pay with cash?',
+      answer: 'Not in the app. Pay cash at any till, as usual.',
+      keywords: ['cash', 'pay at till'],
+      screens: ['pay'],
+    }),
+    faq(a, 16, {
+      question: 'Do you deliver?',
+      answer: 'Not yet. Skipa is for shopping in store.',
+      keywords: ['delivery'],
+      active: false,
+    }),
+    faq(h, 21, {
+      question: 'What can I scan here?',
+      answer: 'Everything with a barcode except alcohol, which you pay for at the till.',
+      screens: ['scan'],
+    }),
+    faq(h, 22, {
+      question: 'Where is the customer service desk?',
+      answer: 'By the exit.',
+    }),
+  ];
+}

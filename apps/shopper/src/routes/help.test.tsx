@@ -60,7 +60,7 @@ describe('Need help (HP-01–06)', () => {
     const dialog = await openHelp();
     expect(within(dialog).getByText('Adunni Mart · on Scanner')).toBeTruthy();
     fireEvent.click(await within(dialog).findByRole('button', { name: 'What can I scan here?' }));
-    await within(dialog).findByText(/At Adunni Mart Lekki Phase 1 you can scan/);
+    await within(dialog).findByText(/You can scan drinks, packaged food/);
     fireEvent.click(within(dialog).getByRole('button', { name: 'That helped' }));
     await within(dialog).findByText('Glad that helped.');
     const events = await sentEvents();
