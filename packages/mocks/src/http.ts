@@ -40,6 +40,7 @@ export function apiError(
   code: ErrorCode,
   message: string = ERRORS[code].meaning,
   params: Record<string, string> = {},
+  details?: Record<string, string>,
 ): Response {
   const requestId = newRequestId();
   const status = ERRORS[code].http ?? 500;
@@ -50,6 +51,7 @@ export function apiError(
         message,
         userMessage: renderUserMessage(code, params),
         requestId: shortRef(requestId),
+        ...(details === undefined ? {} : { details }),
       },
     },
     status,

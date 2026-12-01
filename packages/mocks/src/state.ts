@@ -2,6 +2,7 @@
 // sign-ins last for the tab, and a small bus feeds the SSE stream. `resetState()` gives tests and
 // `mocks:validate` a clean start.
 import { addKobo, kobo, multiplyKobo } from '@skipa/domain/money';
+import { canInvite } from '@skipa/domain/rbac';
 
 import { resetIdempotency } from './http.ts';
 import { getScenario } from './scenarios.ts';
@@ -17,10 +18,12 @@ import {
   seedStoreAlerts,
   seedStoreDisputes,
   seedStoreRefunds,
+  seedStoreStaff,
   seedStoreTickets,
   FIRST_REPLY_MINUTES,
   type SeedStoreTicket,
   type SeedDispute,
+  type SeedStaffMember,
   type StoreAlert,
   type Surface,
 } from './seed.ts';
@@ -128,6 +131,8 @@ interface State {
   /** Exit checks opened in this tab (F4), and when the exit checker's shift began. */
   exitChecks: Map<string, MockExitCheck>;
   shiftStartedAt: string | null;
+  /** The organisation's staff (RB-03), by ID; removed people stay so they can be invited back. */
+  staff: Map<string, MockStaffMember>;
   /** Not-found and not-included scans the phones reported (by clientEventId: replays are harmless). */
   unknownBarcodes: Map<string, UnknownBarcode>;
   listeners: Set<Listener>;
@@ -165,6 +170,7 @@ const state: State = {
   timers: new Set(),
   exitChecks: new Map(),
   shiftStartedAt: null,
+  staff: new Map(),
 };
 
 export function resetState(): void {
@@ -201,6 +207,7 @@ export function resetState(): void {
   state.clientIds.clear();
   state.exitChecks.clear();
   state.shiftStartedAt = null;
+  state.staff = new Map(seedStoreStaff().map((m) => [m.id, { ...m, branchIds: [...m.branchIds] }]));
   ticketSeq = 1042;
   resetIdempotency();
 }
@@ -967,3 +974,152 @@ export function receiptsByOrder(
     totalKobo: receipt.totalKobo,
   };
 }
+
+// ---------- staff and roles (RB-01, RB-03, RB-04) ----------
+// The API's rules (identity/staff-service.ts): managers see and manage exit checkers and managers
+// who share one of their branches; head office manages everyone in the organisation. Nobody changes
+// or removes themselves; every change needs a reason and signs the person out.
+
+export type MockStaffMember = Omit<SeedStaffMember, 'status'> & {
+  status: SeedStaffMember['status'] | 'removed';
+};
+type StaffRole = SeedStaffMember['role'];
+type Actor = typeof STAFF.store | typeof HEAD_OFFICE;
+
+/** The failure the API would answer: a code and, for SYS-400, the field and reason. */
+export type StaffFailure =
+  { code: 'SYS-404' | 'AUTH-005' } | { code: 'SYS-400'; field: string; reason: string };
+
+const failure = (field: string, reason: string): StaffFailure => ({
+  code: 'SYS-400',
+  field,
+  reason,
+});
+
+const ORG_BRANCHES: readonly string[] = HEAD_OFFICE.branchIds;
+const isHeadOffice = (actor: Actor): boolean => actor.role === 'head_office_admin';
+const copy = (m: MockStaffMember): MockStaffMember => ({ ...m, branchIds: [...m.branchIds] });
+
+function target(actor: Actor, id: string): MockStaffMember | StaffFailure {
+  const m = state.staff.get(id);
+  if (m === undefined || m.status === 'removed') return { code: 'SYS-404' };
+  if (!isHeadOffice(actor)) {
+    const mine: readonly string[] = actor.branchIds;
+    if (!m.branchIds.some((b) => mine.includes(b)) || !canInvite(actor.role, m.role))
+      return { code: 'SYS-404' };
+  }
+  return m;
+}
+
+function checkBranches(
+  actor: Actor,
+  role: StaffRole,
+  ids: readonly string[],
+): string[] | StaffFailure {
+  const unique = [...new Set(ids)];
+  if (role === 'head_office_admin')
+    return unique.length > 0 ? failure('branchIds', 'not_allowed') : [];
+  if (role === 'exit_checker' && unique.length !== 1) return failure('branchIds', 'exactly_one');
+  if (unique.length === 0) return failure('branchIds', 'required');
+  const allowed: readonly string[] = isHeadOffice(actor) ? ORG_BRANCHES : actor.branchIds;
+  if (unique.some((b) => !allowed.includes(b))) return { code: 'AUTH-005' };
+  return unique.sort();
+}
+
+const KNOWN_ELSEWHERE = new Set<string>([STAFF.admin.email]);
+
+// The API answers SYS-400 no_pending_invite to a resend or cancel without a pending invite, but the
+// contract lists no 400 for either (progress log gap), so the mock answers 404.
+export const storeStaff = {
+  list(actor: Actor): MockStaffMember[] {
+    const mine: readonly string[] = actor.branchIds;
+    return [...state.staff.values()]
+      .filter((m) => m.status !== 'removed')
+      .filter((m) => isHeadOffice(actor) || m.branchIds.some((b) => mine.includes(b)))
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map(copy);
+  },
+  invite(
+    actor: Actor,
+    input: { name: string; email: string; role: StaffRole; branchIds: string[] },
+  ): MockStaffMember | StaffFailure {
+    if (!canInvite(actor.role, input.role)) return { code: 'AUTH-005' };
+    const name = input.name.trim();
+    if (name.length < 2 || name.length > 80) return failure('name', 'length');
+    const email = input.email.trim().toLowerCase();
+    const branchIds = checkBranches(actor, input.role, input.branchIds);
+    if (!Array.isArray(branchIds)) return branchIds;
+    const existing = [...state.staff.values()].find((m) => m.email === email);
+    if (KNOWN_ELSEWHERE.has(email)) return failure('email', 'already_registered');
+    if (existing !== undefined && existing.status !== 'removed')
+      return failure(
+        'email',
+        existing.status === 'pending' ? 'already_invited' : 'already_registered',
+      );
+    const member: MockStaffMember = {
+      id: existing?.id ?? crypto.randomUUID(),
+      name,
+      email,
+      role: input.role,
+      status: 'pending',
+      branchIds,
+      invitedAt: new Date().toISOString(),
+      lastSignInAt: existing?.lastSignInAt ?? null,
+      activeSessions: 0,
+    };
+    state.staff.set(member.id, member);
+    return copy(member);
+  },
+  resend(actor: Actor, id: string): StaffFailure | null {
+    const m = target(actor, id);
+    if ('code' in m) return m;
+    if (m.status !== 'pending') return { code: 'SYS-404' };
+    m.invitedAt = new Date().toISOString();
+    return null;
+  },
+  cancel(actor: Actor, id: string): StaffFailure | null {
+    const m = target(actor, id);
+    if ('code' in m) return m;
+    if (m.status !== 'pending') return { code: 'SYS-404' };
+    m.status = 'removed';
+    return null;
+  },
+  update(
+    actor: Actor,
+    id: string,
+    patch: {
+      status?: 'active' | 'suspended';
+      role?: StaffRole;
+      branchIds?: string[];
+      reason: string;
+    },
+  ): MockStaffMember | StaffFailure {
+    if (patch.reason.trim().length < 3) return failure('reason', 'required');
+    if (id === actor.id) return { code: 'AUTH-005' };
+    const m = target(actor, id);
+    if ('code' in m) return m;
+    if (patch.role !== undefined && !canInvite(actor.role, patch.role)) return { code: 'AUTH-005' };
+    if (patch.status !== undefined && m.status === 'pending') return failure('status', 'pending');
+    const role = patch.role ?? m.role;
+    const before = JSON.stringify([m.status, m.role, m.branchIds]);
+    if (patch.branchIds !== undefined || patch.role !== undefined) {
+      const wanted = patch.branchIds ?? (role === 'head_office_admin' ? [] : m.branchIds);
+      const branchIds = checkBranches(actor, role, wanted);
+      if (!Array.isArray(branchIds)) return branchIds;
+      m.branchIds = branchIds;
+    }
+    m.role = role;
+    if (patch.status !== undefined) m.status = patch.status;
+    // Immediate effect: access changed, so their sessions end.
+    if (JSON.stringify([m.status, m.role, m.branchIds]) !== before) m.activeSessions = 0;
+    return copy(m);
+  },
+  remove(actor: Actor, id: string): StaffFailure | null {
+    if (id === actor.id) return { code: 'AUTH-005' };
+    const m = target(actor, id);
+    if ('code' in m) return m;
+    m.status = 'removed';
+    m.activeSessions = 0;
+    return null;
+  },
+};

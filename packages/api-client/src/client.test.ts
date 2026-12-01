@@ -146,6 +146,23 @@ describe('client', () => {
       requestId: '91c0-44ad',
     });
   });
+
+  it('errorFromResponse keeps the envelope’s details and reads string fields from them', () => {
+    const body = {
+      error: {
+        code: 'SYS-400',
+        message: 'email taken',
+        userMessage: 'Something in that request wasn’t right.',
+        requestId: 'ab12-cd34',
+        details: { field: 'email', reason: 'already_invited', count: 2 },
+      },
+    };
+    const error = errorFromResponse(new Response(null, { status: 400 }), body);
+    expect(error.detail('field')).toBe('email');
+    expect(error.detail('reason')).toBe('already_invited');
+    expect(error.detail('count')).toBeNull();
+    expect(errorFromResponse(new Response(null, { status: 400 }), undefined).details).toEqual({});
+  });
 });
 
 describe('idempotency (PY-01; brief F3 AC: a double tap sends one request with one key)', () => {
