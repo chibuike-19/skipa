@@ -51,6 +51,7 @@ export const en = {
 
   bar: {
     title: 'Exit mode',
+    titleAt: (branch: string) => `Exit · ${branch}`,
     online: 'Online',
     paused: 'No connection · checks paused',
     reconnecting: 'Reconnecting…',
@@ -141,12 +142,20 @@ export const en = {
       },
       expired: {
         title: 'Expired',
-        detail: 'The exit time for this receipt has ended. Send to a till.',
+        detail: (time: string | null) =>
+          time === null
+            ? 'The exit time for this receipt has ended. Send to a till.'
+            : `Exit time ended ${time}. Send to a till.`,
       },
       not_paid: { title: 'Not paid', detail: 'No confirmed payment. Send to a till.' },
       other_branch: {
         title: 'Wrong branch',
-        detail: 'This receipt is for another branch. Send to a till.',
+        detail: (theirs: string | null, ours: string | null) =>
+          theirs === null
+            ? 'This receipt is for another branch. Send to a till.'
+            : ours === null
+              ? `This receipt is for ${theirs}. Send to a till.`
+              : `This receipt is for ${theirs}, not ${ours}. Send to a till.`,
       },
       not_found: {
         title: 'Not found',

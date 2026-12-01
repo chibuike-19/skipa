@@ -552,6 +552,8 @@ export interface MockExitCheck {
   notes: string | null;
   startedAt: string;
   completedAt: string | null;
+  /** The lookup's answer, served again by getExitCheck while the check is open (a reload). */
+  answer: object;
 }
 
 export const exitChecks = {

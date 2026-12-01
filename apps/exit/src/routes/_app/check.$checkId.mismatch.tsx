@@ -2,12 +2,13 @@
 // manager, then "Send the shopper to a till. Manager alerted." The API still needs every flagged
 // line ticked (6.5), so the log shows what the checker looked at.
 import { Button, Checkbox, ExitBand, Feedback, TextArea } from '@skipa/ui';
-import { createFileRoute, redirect, useNavigate } from '@tanstack/react-router';
+import { createFileRoute, useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 
 import { CheckError } from '../../features/check/CheckError.tsx';
 import { useComplete, type MismatchReason } from '../../features/check/complete.ts';
 import { allTicked, checkStore, useChecks } from '../../features/check/store.ts';
+import { loadOpenCheck } from '../../features/check/resume.ts';
 import { en } from '../../i18n/en.ts';
 
 const REASONS = Object.keys(en.mismatch.reasons) as MismatchReason[];
@@ -113,9 +114,8 @@ function Mismatch() {
 }
 
 export const Route = createFileRoute('/_app/check/$checkId/mismatch')({
-  beforeLoad: ({ params }) => {
-    const check = checkStore.get(params.checkId);
-    if (check === undefined || check.outcome !== null) throw redirect({ to: '/' });
+  beforeLoad: async ({ params }) => {
+    await loadOpenCheck(params.checkId);
   },
   component: Mismatch,
 });

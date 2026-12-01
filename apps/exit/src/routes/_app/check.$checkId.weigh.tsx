@@ -5,13 +5,14 @@
 import { unwrap } from '@skipa/api-client';
 import { applyKey, Button, ExitBand, Keypad, WeightCheck, WeightEntry } from '@skipa/ui';
 import { useMutation } from '@tanstack/react-query';
-import { createFileRoute, redirect, useNavigate } from '@tanstack/react-router';
+import { createFileRoute, useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 
 import { api } from '../../api.ts';
 import { CheckError } from '../../features/check/CheckError.tsx';
 import { useComplete } from '../../features/check/complete.ts';
 import { checkStore, useChecks } from '../../features/check/store.ts';
+import { loadOpenCheck } from '../../features/check/resume.ts';
 import { en } from '../../i18n/en.ts';
 import { barPosition, deltaPercent, gramsFrom, kg, tolerance } from '../../lib/format.ts';
 
@@ -153,9 +154,8 @@ function Weigh() {
 }
 
 export const Route = createFileRoute('/_app/check/$checkId/weigh')({
-  beforeLoad: ({ params }) => {
-    const check = checkStore.get(params.checkId);
-    if (check === undefined || check.outcome !== null) throw redirect({ to: '/' });
+  beforeLoad: async ({ params }) => {
+    await loadOpenCheck(params.checkId);
   },
   component: Weigh,
 });

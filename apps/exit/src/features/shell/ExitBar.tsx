@@ -1,5 +1,5 @@
-// The exit top bar (EX-App): ink while online, red while checks are paused (Exit-F04), with the
-// checker's name. Tapping the name opens the shift summary, where they hand over or end the shift
+// The exit top bar (EX-App): "Exit · Lekki Phase 1", ink while online, red while checks are paused
+// (Exit-F04), with the checker's name. Tapping the name opens the shift summary, where they hand over or end the shift
 // (canvas: "tap it to hand over"). `data-exit-name` is the tour's step 4.
 import { cx, Icon } from '@skipa/ui';
 import { Link } from '@tanstack/react-router';
@@ -16,7 +16,16 @@ function initials(name: string): string {
     .toUpperCase();
 }
 
-export function ExitBar({ name, state }: { name: string; state: ConnectionState }) {
+export function ExitBar({
+  name,
+  branch,
+  state,
+}: {
+  name: string;
+  /** The checker's branch; "Exit mode" until the session names it. */
+  branch: string | null;
+  state: ConnectionState;
+}) {
   const online = state === 'online';
   return (
     <header
@@ -28,7 +37,9 @@ export function ExitBar({ name, state }: { name: string; state: ConnectionState 
       <span className="flex min-w-0 items-center gap-[10px]">
         <Icon glyph="exit" size={22} />
         <span className="flex min-w-0 flex-col">
-          <b className="t-label whitespace-nowrap">{en.bar.title}</b>
+          <b className="t-label truncate whitespace-nowrap">
+            {branch === null ? en.bar.title : en.bar.titleAt(branch)}
+          </b>
           <span className="t-micro whitespace-nowrap opacity-80" aria-live="polite">
             {state === 'online'
               ? en.bar.online

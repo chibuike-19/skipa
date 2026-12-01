@@ -12,7 +12,7 @@ import '../features/connection/heartbeat.ts';
 import { NoConnection } from '../features/connection/NoConnection.tsx';
 import { checkStore } from '../features/check/store.ts';
 import { ExitBar } from '../features/shell/ExitBar.tsx';
-import { sessionQuery, useStaff } from '../session.ts';
+import { branchName, sessionQuery, useStaff } from '../session.ts';
 
 function AppLayout() {
   const staff = useStaff();
@@ -31,7 +31,7 @@ function AppLayout() {
   const paused = conn.state !== 'online';
   return (
     <>
-      <ExitBar name={staff.name} state={conn.state} />
+      <ExitBar name={staff.name} branch={branchName(staff)} state={conn.state} />
       {paused && <NoConnection snapshot={conn} />}
       <div hidden={paused} className="flex min-h-0 flex-1 flex-col">
         <Outlet />

@@ -21,6 +21,11 @@ export const sessionQuery = queryOptions({
   staleTime: 5 * 60_000,
 });
 
+/** The branch this checker works at (an exit checker is bound to one), or null if not named. */
+export function branchName(staff: StaffMe): string | null {
+  return staff.branches?.[0]?.name ?? null;
+}
+
 /** The signed-in staff member; null once the session has ended (the layout then redirects). */
 export function useStaff(): StaffMe | null {
   return useQuery(sessionQuery).data ?? null;

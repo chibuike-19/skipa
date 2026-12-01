@@ -75,4 +75,51 @@ describe('describeCheck', () => {
     expect(at('not_paid').listSummary).toBe('No paid items to show');
     expect(at('something_new').title).toBe('Not found');
   });
+
+  it('expired and wrong-branch results name the time and branches when the API gives them', () => {
+    const invalid = (extra: Partial<Decision>) =>
+      checkStore.add({
+        ...flagged,
+        checkId: crypto.randomUUID(),
+        decision: 'invalid',
+        items: [],
+        ...extra,
+      });
+    const expired = invalid({ invalidReason: 'expired' });
+    expect(describeCheck(expired).detail).toBe('Exit time ended 15:32. Send to a till.');
+    const noWindow = invalid({
+      invalidReason: 'expired',
+      receipt: { receiptNumber: 'LK-04812', paidAt: '2026-11-25T14:02:10Z', itemCount: 19 },
+    });
+    expect(describeCheck(noWindow).detail).toBe(
+      'The exit time for this receipt has ended. Send to a till.',
+    );
+    const other = invalid({ invalidReason: 'other_branch', branchName: 'Ikeja GRA' });
+    expect(describeCheck(other, { branchName: 'Lekki Phase 1' }).detail).toBe(
+      'This receipt is for Ikeja GRA, not Lekki Phase 1. Send to a till.',
+    );
+    expect(describeCheck(other).detail).toBe('This receipt is for Ikeja GRA. Send to a till.');
+    expect(describeCheck(invalid({ invalidReason: 'other_branch' })).detail).toBe(
+      'This receipt is for another branch. Send to a till.',
+    );
+  });
+
+  it('shows each line total in naira when the API sends it', () => {
+    const view = describeCheck(checkStore.add({ ...flagged, checkId: crypto.randomUUID() }));
+    expect(view.items.map((i) => i.total)).toEqual(['₦18,500', '₦19,600']);
+    const noPrices = describeCheck(
+      checkStore.add({
+        ...flagged,
+        checkId: crypto.randomUUID(),
+        items: (flagged.items ?? []).map((i) => ({
+          orderItemId: i.orderItemId,
+          name: i.name,
+          quantity: i.quantity,
+          flagged: i.flagged,
+          flagReason: i.flagReason ?? null,
+        })),
+      }),
+    );
+    expect(noPrices.items.every((i) => i.total === undefined)).toBe(true);
+  });
 });

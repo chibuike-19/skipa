@@ -2,6 +2,34 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-12-01 (late)
+
+### Done — F4 follow-up: exit mode uses the fields from SKP-22 (#42) (PR to `main`)
+
+| Gap (F4 list) | Now                                                                                                                                                                  | PRD            |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| 1 EXIT-007    | `completeCheck` documents 422; the mock answers EXIT-007 instead of SYS-400                                                                                          | 6.5            |
+| 2 Branch name | Bar "Exit · Lekki Phase 1" from `StaffMe.branches`; Wrong branch: "This receipt is for Ikeja GRA, not Lekki Phase 1. Send to a till." (`ExitDecision.branchName`)    | RCPT-005       |
+| 3 Exit window | Expired: "Exit time ended 15:05. Send to a till." (`receipt.exitValidUntil`, WAT)                                                                                    | RCPT-003       |
+| 4 Prices      | Every line on the result shows its total (`lineTotalKobo`, `formatNaira`), as on the canvas; `ExitResult` takes an optional `total`                                  | EX-02          |
+| 5 Tour events | `tour_started` / `tour_skipped` / `tour_completed` sent from the staff session (memory batch only: exit keeps no queue, D-16)                                        | EX-12, AN-01   |
+| 6 Reload      | Result, checklist, weigh and mismatch read an open check back with `getExitCheck` after a reload; finished or unknown checks go to the scanner. Ticks are re-entered | EX-06, AD §6.5 |
+
+Each new field is optional in the contract, so the app falls back to the F4 wording without it.
+Mocks: fixtures carry the new fields, `getExitCheck`, `StaffMe.branches`. `mocks:validate`: 1,897
+checks, 0 failures; 47 of 178 operations mocked. Tests: exit 124 (+ 6 unit), ui 652, mocks 40.
+Budgets: exit entry 76.6 KB gz, route chunks 108.4 KB gz. Gallery `exit` baselines removed so CI
+makes them again with the line totals (committed from its artifact).
+
+Still not sent: "I looked for flagged-category items not on the receipt" (needs a lead decision
+first, backend SKP-22 note).
+
+### Next
+
+- F5 Store dashboard, starting with the shell and sign-in, then the areas the API already serves
+  (refunds with Record refund payment, exit checks, support inbox, staff, FAQs, catalogue,
+  settings).
+
 ## 2026-12-01 (night)
 
 ### Done — F4 Exit mode (PR to `main`)

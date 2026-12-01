@@ -25,7 +25,14 @@ const NETWORK_DOWN: Partial<Record<Scenario, (op: OperationId) => boolean>> = {
   offline: () => true,
   // Every exit call fails without a connection (D-16); hand-over is sign-out, which still works.
   'exit-no-connection': (op) =>
-    ['exitLookup', 'exitHeartbeat', 'recordWeight', 'completeCheck', 'shiftSummary'].includes(op),
+    [
+      'exitLookup',
+      'exitHeartbeat',
+      'getExitCheck',
+      'recordWeight',
+      'completeCheck',
+      'shiftSummary',
+    ].includes(op),
 };
 
 export interface ValidationReport {

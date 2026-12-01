@@ -11,6 +11,7 @@ import { createMemoryHistory, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { tracker } from './analytics.ts';
 import { api, createQueryClient } from './api.ts';
 import { checkStore } from './features/check/store.ts';
 import { connection } from './features/connection/connection.ts';
@@ -27,6 +28,7 @@ beforeAll(() => {
 });
 beforeEach(() => {
   requests.length = 0;
+  events.length = 0;
   setScenario('default');
   // The tour is tested on its own; elsewhere this checker has seen it.
   localStorage.setItem(`skipa.tour.exit_first_shift.${STAFF.exit.id}`, 'completed');
@@ -75,6 +77,16 @@ async function typeReceipt(number = 'LK-04812') {
   fireEvent.click(within(dialog).getByRole('button', { name: 'Check receipt' }));
 }
 
+/** Analytics batches sent to POST /v1/events. */
+const events: { events: { name: string; properties: unknown }[] }[] = [];
+server.events.on('request:start', ({ request }) => {
+  if (request.method === 'POST' && request.url.endsWith('/v1/events'))
+    void request
+      .clone()
+      .json()
+      .then((b: (typeof events)[number]) => events.push(b));
+});
+
 const lookups = () => requests.filter((r) => r.path === '/v1/exit/lookups');
 const completions = () => requests.filter((r) => r.path.endsWith('/complete'));
 
@@ -87,6 +99,8 @@ describe('sign-in (Exit-F01, AD-04)', () => {
     await screen.findByRole('heading', { name: 'Scan the receipt QR' });
     expect(router.state.location.pathname).toBe('/');
     expect(screen.getByRole('link', { name: /Signed in as Chidi O\./ })).toBeTruthy();
+    // The bar names the checker's branch (StaffMe.branches).
+    expect(screen.getByText('Exit · Lekki Phase 1')).toBeTruthy();
   });
 
   it('a wrong code is said under the code, which stays open, with the resend countdown gone', async () => {
@@ -134,13 +148,15 @@ describe('results (Exit-F02, 6.6 AC)', () => {
     [
       'exit-invalid-expired',
       'Expired',
-      'The exit time for this receipt has ended. Send to a till.',
+      // The window from the receipt (exitValidUntil 14:05:41 UTC), in WAT.
+      'Exit time ended 15:05. Send to a till.',
     ],
     ['exit-invalid-unpaid', 'Not paid', 'No confirmed payment. Send to a till.'],
     [
       'exit-invalid-other-branch',
       'Wrong branch',
-      'This receipt is for another branch. Send to a till.',
+      // RCPT-005 names the receipt's branch; the session names this one.
+      'This receipt is for Ikeja GRA, not Lekki Phase 1. Send to a till.',
     ],
   ] as const)('%s → %s, with the reason', async (scenario, title, detail) => {
     await startShift(scenario);
@@ -183,6 +199,40 @@ describe('flagged baskets (Exit-F03, 6.4, 6.5)', () => {
     await screen.findByRole('heading', { name: 'Scan the receipt QR' });
     expect(completions()).toHaveLength(1);
     expect(await screen.findByText(/LK-04812 · Matched · /)).toBeTruthy();
+  });
+
+  it('lists every line with its total, as on the receipt', async () => {
+    await startShift('exit-flagged');
+    await typeReceipt();
+    await screen.findByRole('heading', { name: 'Weigh the basket' });
+    const rows = screen.getAllByRole('listitem').map((li) => li.textContent);
+    expect(rows[0]).toContain('Baby formula 900 g');
+    expect(rows[0]).toContain('₦18,500');
+    expect(rows[1]).toContain('₦19,600');
+  });
+
+  it('a reload during a check reads the open check back and carries on (getExitCheck)', async () => {
+    const { router } = await startShift('exit-random');
+    await typeReceipt();
+    await screen.findByRole('heading', { name: 'Random full check' });
+    const checkId = router.state.location.pathname.split('/').pop() ?? '';
+    // The page reloads: this phone forgets the check, the server still has it open.
+    cleanup();
+    checkStore.clear();
+    renderAt(`/check/${checkId}/items`);
+    expect(await screen.findByRole('checkbox', { name: /Baby formula 900 g/ })).toBeTruthy();
+    expect(
+      requests.some((r) => r.method === 'GET' && r.path === `/v1/exit/checks/${checkId}`),
+    ).toBe(true);
+  });
+
+  it('a reload on a finished check goes back to the scanner', async () => {
+    await startShift('exit-clear');
+    cleanup();
+    checkStore.clear();
+    const { router } = renderAt('/check/0193a1f2-8888-7000-8000-0000000000aa/items');
+    await screen.findByRole('heading', { name: 'Scan the receipt QR' });
+    expect(router.state.location.pathname).toBe('/');
   });
 
   it('a random check is labelled and every line must be ticked (EX-07)', async () => {
@@ -323,5 +373,12 @@ describe('first-shift tour (D-22, EX-12)', () => {
     });
     expect(localStorage.getItem(`skipa.tour.exit_first_shift.${STAFF.exit.id}`)).toBe('completed');
     expect(put).toHaveBeenCalled();
+    // tour_started and tour_completed reach POST /v1/events from the staff session (AD §9.1).
+    await tracker.flush();
+    const sent = events.flatMap((b) => b.events).filter((e) => e.name.startsWith('tour_'));
+    expect(sent.map((e) => [e.name, e.properties])).toEqual([
+      ['tour_started', { tour: 'exit_first_shift', step_reached: 1, replay: false }],
+      ['tour_completed', { tour: 'exit_first_shift', step_reached: 4, replay: false }],
+    ]);
   });
 });

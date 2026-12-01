@@ -1,5 +1,6 @@
 // What the result screen shows for a check (ExitResult, EX-02, EX-03, 6.2): which of the fixed
 // results it is, the big word, the reason, and the next step. Pure, so every result is tested.
+import { formatNaira, kobo } from '@skipa/domain/money';
 import type { ExitResultItem, ExitResultKind } from '@skipa/ui';
 
 import { en } from '../../i18n/en.ts';
@@ -30,7 +31,12 @@ const INVALID_REASONS = new Set<string>([
   'refunded',
 ]);
 
-export function describeCheck(check: CheckState): ResultView {
+/** Where this phone is: the checker's branch, for "Receipt is for Ikeja GRA, not Lekki Phase 1". */
+export interface Here {
+  branchName: string | null;
+}
+
+export function describeCheck(check: CheckState, here: Here = { branchName: null }): ResultView {
   const d = check.decision;
   const items = d.items ?? [];
   const facts =
@@ -51,6 +57,7 @@ export function describeCheck(check: CheckState): ResultView {
     items: items.map((i) => ({
       name: i.name,
       quantity: i.quantity,
+      ...(i.lineTotalKobo === undefined ? {} : { total: formatNaira(kobo(i.lineTotalKobo)) }),
       // A random check flags every line; the band already says so, so the list isn't all yellow.
       flagReason: i.flagged && d.randomCheck !== true ? (i.flagReason ?? null) : null,
     })),
@@ -86,12 +93,16 @@ export function describeCheck(check: CheckState): ResultView {
       ? (d.invalidReason as InvalidReason)
       : 'not_found';
     const copy = en.result.invalid[reason];
+    const at = (iso: string | null | undefined) =>
+      iso === null || iso === undefined ? null : watTime(iso);
     const detail =
       reason === 'already_used'
-        ? en.result.invalid.already_used.detail(
-            d.usedAt === null || d.usedAt === undefined ? null : watTime(d.usedAt),
-          )
-        : en.result.invalid[reason].detail;
+        ? en.result.invalid.already_used.detail(at(d.usedAt))
+        : reason === 'expired'
+          ? en.result.invalid.expired.detail(at(d.receipt?.exitValidUntil))
+          : reason === 'other_branch'
+            ? en.result.invalid.other_branch.detail(d.branchName ?? null, here.branchName)
+            : en.result.invalid[reason].detail;
     return {
       ...base,
       kind: 'invalid',

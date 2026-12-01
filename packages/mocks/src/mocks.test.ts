@@ -8,6 +8,7 @@ import { createMockServer } from './node.ts';
 import { scenarioFromLocation, setScenario } from './scenarios.ts';
 import { CATALOGUE_PRODUCTS, fixtures, gs1CheckDigit } from './seed.ts';
 import {
+  auth,
   PAYMENT_SETTLE_MS,
   PENDING_TOO_LONG_MS,
   reportedUnknownBarcodes,
@@ -262,6 +263,8 @@ describe('sign-in', () => {
     expect(await getJson<{ name: string; role: string }>(me)).toMatchObject({
       name: 'Chidi O.',
       role: 'exit_checker',
+      // The bar says "Exit · Lekki Phase 1".
+      branches: [{ name: 'Lekki Phase 1', code: 'LK' }],
     });
   });
 });
@@ -478,10 +481,13 @@ describe('scan and cart (F2)', () => {
 });
 
 describe('exit checks (F4)', () => {
+  const asExit = { 'X-Skipa-Client': 'exit/0.0.0' };
   type Decision = {
     checkId: string;
     decision: string;
     invalidReason: string | null;
+    branchName?: string | null;
+    receipt: { exitValidUntil?: string } | null;
     items: { orderItemId: string; flagged: boolean }[];
   };
   const lookup = async (body: Record<string, string>) => {
@@ -506,7 +512,7 @@ describe('exit checks (F4)', () => {
     const flaggedIds = body.items.filter((i) => i.flagged).map((i) => i.orderItemId);
     expect(flaggedIds.length).toBeGreaterThan(0);
     expect((await complete(body.checkId, { result: 'match', tickedOrderItemIds: [] })).status).toBe(
-      400,
+      422,
     );
     const done = await complete(body.checkId, { result: 'match', tickedOrderItemIds: flaggedIds });
     expect(await getJson<{ result: string }>(done)).toMatchObject({ result: 'match' });
@@ -516,13 +522,43 @@ describe('exit checks (F4)', () => {
     ).toBe(404);
   });
 
+  it('an open check reads back as the lookup answered it, until it is completed', async () => {
+    setScenario('exit-flagged');
+    auth.signIn('exit');
+    const { body } = await lookup({ receiptNumber: 'LK-04812' });
+    const read = await fetch(`${API}/v1/exit/checks/${body.checkId}`, { headers: asExit });
+    expect(await getJson(read)).toEqual(body);
+    expect(body.receipt?.exitValidUntil).toBe('2026-11-25T14:32:10Z');
+    expect(body.items[1]).toMatchObject({
+      quantity: 2,
+      unitPriceKobo: 980000,
+      lineTotalKobo: 1960000,
+    });
+    const flaggedIds = body.items.filter((i) => i.flagged).map((i) => i.orderItemId);
+    await complete(body.checkId, { result: 'match', tickedOrderItemIds: flaggedIds });
+    const gone = await fetch(`${API}/v1/exit/checks/${body.checkId}`, { headers: asExit });
+    expect(gone.status).toBe(404);
+    expect((await getJson<{ error: { code: string } }>(gone)).error.code).toBe('EXIT-003');
+  });
+
+  it('a receipt for another branch names that branch (RCPT-005)', async () => {
+    const { body } = await lookup({ receiptNumber: 'IK-01377' });
+    expect(body).toMatchObject({
+      decision: 'invalid',
+      invalidReason: 'other_branch',
+      branchName: 'Ikeja GRA',
+    });
+    setScenario('exit-invalid-other-branch');
+    expect((await lookup({ receiptNumber: 'LK-04822' })).body.branchName).toBe('Ikeja GRA');
+  });
+
   it('a weight outside tolerance makes every line a must-tick (EX-04)', async () => {
     setScenario('exit-large-basket');
     const { body } = await lookup({ receiptNumber: 'LK-04812' });
     const weigh = await post(`/v1/exit/checks/${body.checkId}/weight`, { actualWeightGrams: 8620 });
     expect(await getJson(weigh)).toMatchObject({ withinTolerance: false, requiresFullCheck: true });
     expect((await complete(body.checkId, { result: 'match', tickedOrderItemIds: [] })).status).toBe(
-      400,
+      422,
     );
     const all = body.items.map((i) => i.orderItemId);
     expect(
