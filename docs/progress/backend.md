@@ -751,3 +751,50 @@ Both M3 PRs are open or merged: #36 (lookups and checks), SKP-21 (phones and sig
 tests: one-scan clear; no double use (two checkers at once); random rate within 1 pp over 1,000
 receipts (SKP-17); every check on the dashboard stream within 5 s; no endpoint for offline checks;
 manager alert within 60 s of the last heartbeat; a rate below 1% (or between the allowed steps) cannot be saved (test added in SKP-21).
+
+## 2026-12-01
+
+### SKP-22 contract gaps from the frontend (contract-change)
+
+- On `feat/SKP-22-contract-gaps` from `main` (after #41). Every change is additive; 178 operations
+  (was 177), 148 schemas.
+- Errors the API already raised but the contract did not document: new `E422` and `E503`
+  responses; `createOrder` (CART-004, PAY-003 → 422; PAY-001 → 503), `startPayment` (PAY-003 →
+  422; PAY-001 → 503), `completeCheck` (EXIT-007 → 422).
+- Exit (frontend F3 gaps 1–6):
+  - `ExitDecision.branchName` for `other_branch` (RCPT-005 "This receipt is for Ikeja GRA"); only
+    ever a branch of the checker's own store.
+  - `ExitDecision.receipt.exitValidUntil` on every decision that has a receipt ("Exit time ended
+    15:06").
+  - `ExitDecision.items[].unitPriceKobo` / `lineTotalKobo`.
+  - New `GET /v1/exit/checks/{checkId}` (`getExitCheck`): an open flagged check at the checker's
+    branch, exactly as the lookup returned it, so a reload can rebuild the checklist. Completed,
+    abandoned, clear or other-branch checks → 404 `EXIT-003`.
+  - `StaffMe.branches` (`{id, name, code}` in `branchIds` order) for the "Exit · Lekki Phase 1" bar.
+  - `POST /v1/events` accepts a staff session (bearer or cookie) as well as the device token, so
+    exit and store tour events and `dashboard_viewed` can be sent. Ingest itself is still to come.
+- `packages/contracts/src/events.ts` (`@skipa/contracts/events`): the tracking plan's names and
+  properties. Client events with the apps that may send them, server events, reserved Phase 2/3
+  names. Tests refuse personal-data keys and check the brief §17 server list.
+  `ServerAnalytics.track()` is now typed against it, so a server event with an unlisted property no
+  longer compiles. The client list matches `packages/analytics/src/plan.ts` as it is today; the
+  frontend can derive `PLAN` from it.
+- Regenerated `packages/api-client/src/generated/schema.ts` and
+  `packages/mocks/src/generated/operations.ts` (generator output only).
+- Tests: 3 new exit integration tests, staff session test extended, 5 tracking-plan unit tests;
+  308 integration tests pass; `mocks:validate` 0 failures.
+
+#### Not in SKP-22
+
+- `checkIn` and an unknown QR: the API answers 400 `SYS-400` (`unknown_code`), which the contract
+  documents and the mocks already do. No change.
+- Turnstile token on `OtpRequest` and `payments_unavailable` in store search: separate PRs with
+  their implementation (identity; tenancy).
+- "I looked for flagged-category items not on the receipt" (exit, gap noted by the frontend): not
+  stored anywhere today; needs a lead decision on whether it is recorded before a field is added.
+
+#### Choices made (tell me if any should change)
+
+1. `getExitCheck` serves **open** checks only; the store's exit log is the place for finished ones.
+2. Ingest from staff apps is limited per app by `CLIENT_EVENTS[...].apps` (e.g. `dashboard_viewed`
+   from store and admin only, tours from shopper, exit and store).

@@ -1277,9 +1277,29 @@ export type paths = {
         put?: never;
         /**
          * Batch of client analytics events (standard properties added server-side)
-         * @description PRD: AN-01, AN-02, AN-03. Auth: device token. Rate limit: 60 batches/min per device.
+         * @description PRD: AN-01, AN-02, AN-03. Auth: device token (shopper app) or a staff session (exit, store and admin apps). Event names and properties must be in the tracking plan (packages/contracts events.ts). Rate limit: 60 batches/min per device or user.
          */
         post: operations["ingestEvents"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/exit/checks/{checkId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * An open flagged check at this branch, as the lookup returned it (resume after a reload)
+         * @description PRD: EX-02, EX-06, 6.5. Auth: exit_checker session bound to a branch. Completed, abandoned or other-branch checks: 404 EXIT-003.
+         */
+        get: operations["getExitCheck"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3721,6 +3741,7 @@ export type components = {
             tickedOrderItemIds: string[];
         };
         ExitDecision: {
+            branchName?: string | null;
             /** Format: uuid */
             checkId: string;
             /** @enum {string} */
@@ -3730,14 +3751,26 @@ export type components = {
             items?: {
                 flagged: boolean;
                 flagReason?: string | null;
+                /**
+                 * Format: int64
+                 * @description Amount in kobo (₦1 = 100 kobo).
+                 */
+                lineTotalKobo?: number;
                 name: string;
                 /** Format: uuid */
                 orderItemId: string;
                 quantity: number;
+                /**
+                 * Format: int64
+                 * @description Amount in kobo (₦1 = 100 kobo).
+                 */
+                unitPriceKobo?: number;
             }[];
             largeBasket?: boolean;
             randomCheck?: boolean;
             receipt: {
+                /** Format: date-time */
+                exitValidUntil?: string;
                 itemCount: number;
                 /** Format: date-time */
                 paidAt: string;
@@ -4644,6 +4677,12 @@ export type components = {
             role: "exit_checker" | "store_manager" | "head_office_admin";
         };
         StaffMe: {
+            branches?: {
+                code: string;
+                /** Format: uuid */
+                id: string;
+                name: string;
+            }[];
             branchIds: string[];
             email: string;
             /** Format: uuid */
@@ -4990,6 +5029,26 @@ export type components = {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description Business rule refused the request (e.g. cart over the branch limit, payment method off, flagged items not ticked) */
+        E422: {
+            headers: {
+                "X-Request-Id": components["headers"]["RequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "error": {
+                 *         "code": "CART-004",
+                 *         "message": "cart over the branch limit",
+                 *         "userMessage": "Your cart is over ₦150,000. Pay for the rest at a till.",
+                 *         "requestId": "91c0-44ad"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description Rate limited */
         E429: {
             headers: {
@@ -5023,6 +5082,26 @@ export type components = {
                  *         "code": "SYS-500",
                  *         "message": "unexpected",
                  *         "userMessage": "Something went wrong on our side.",
+                 *         "requestId": "91c0-44ad"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description Temporarily unavailable (payments unavailable: pay at the till) */
+        E503: {
+            headers: {
+                "X-Request-Id": components["headers"]["RequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "error": {
+                 *         "code": "PAY-001",
+                 *         "message": "payments are unavailable; pay at the till",
+                 *         "userMessage": "We can't confirm payments right now. Please pay at the till.",
                  *         "requestId": "91c0-44ad"
                  *       }
                  *     }
@@ -7283,6 +7362,37 @@ export interface operations {
             500: components["responses"]["E500"];
         };
     };
+    getExitCheck: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional client-generated ID; the edge generates one if absent (ER-03). */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path: {
+                checkId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExitDecision"];
+                };
+            };
+            401: components["responses"]["E401"];
+            403: components["responses"]["E403"];
+            404: components["responses"]["E404"];
+            429: components["responses"]["E429"];
+            500: components["responses"]["E500"];
+        };
+    };
     completeCheck: {
         parameters: {
             query?: never;
@@ -7318,6 +7428,7 @@ export interface operations {
             403: components["responses"]["E403"];
             404: components["responses"]["E404"];
             409: components["responses"]["E409"];
+            422: components["responses"]["E422"];
             429: components["responses"]["E429"];
             500: components["responses"]["E500"];
         };
@@ -7918,8 +8029,10 @@ export interface operations {
             401: components["responses"]["E401"];
             403: components["responses"]["E403"];
             409: components["responses"]["E409"];
+            422: components["responses"]["E422"];
             429: components["responses"]["E429"];
             500: components["responses"]["E500"];
+            503: components["responses"]["E503"];
         };
     };
     getOrder: {
@@ -7988,8 +8101,10 @@ export interface operations {
             403: components["responses"]["E403"];
             404: components["responses"]["E404"];
             409: components["responses"]["E409"];
+            422: components["responses"]["E422"];
             429: components["responses"]["E429"];
             500: components["responses"]["E500"];
+            503: components["responses"]["E503"];
         };
     };
     nudgeVerify: {

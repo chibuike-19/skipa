@@ -136,6 +136,11 @@ export class ReceiptsService {
     return repo.lockByNumber(tx, branchId, receiptNumber);
   }
 
+  /** The receipt of an open exit check (resume after a reload); not locked. */
+  async forExitByIdIn(tx: Tx, receiptId: string) {
+    return repo.forExitById(tx, receiptId);
+  }
+
   async claimExitIn(tx: Tx, receiptId: string, checkId: string, now: Date) {
     return repo.claimExit(tx, receiptId, checkId, now);
   }

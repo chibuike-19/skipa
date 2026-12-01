@@ -674,12 +674,13 @@ export class IdentityService {
   }
 
   async staffMe(user: StaffIdentity) {
-    const organisation =
-      user.organisationId === null
-        ? undefined
-        : await this.deps.db.withPlatformTx((tx) =>
-            repo.organisationSummary(tx, user.organisationId as string),
-          );
+    const { organisation, branches } = await this.deps.db.withPlatformTx(async (tx) => ({
+      organisation:
+        user.organisationId === null
+          ? undefined
+          : await repo.organisationSummary(tx, user.organisationId),
+      branches: await repo.branchLabels(tx, user.branchIds),
+    }));
     return {
       id: user.id,
       name: user.name,
@@ -687,6 +688,7 @@ export class IdentityService {
       role: user.role,
       organisationId: user.organisationId,
       branchIds: [...user.branchIds],
+      branches,
       permissions: [...user.permissions],
       ...(organisation && { plan: organisation.plan as 'pilot' | 'paid' }),
     };

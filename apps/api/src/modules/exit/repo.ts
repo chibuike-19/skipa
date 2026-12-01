@@ -182,6 +182,11 @@ export async function lockCheck(tx: Tx, id: string) {
   return row;
 }
 
+export async function checkById(tx: Tx, id: string) {
+  const [row] = await tx.select(checkColumns).from(exitChecks).where(eq(exitChecks.id, id));
+  return row;
+}
+
 /** The open (flagged, unfinished) check of an order, if any: a re-scan resumes it (6.5). */
 export async function openCheckOf(tx: Tx, orderId: string) {
   const [row] = await tx

@@ -285,6 +285,28 @@ export const sharedComponents = {
         },
       },
     },
+    E422: {
+      description:
+        'Business rule refused the request (e.g. cart over the branch limit, payment method off, flagged items not ticked)',
+      headers: {
+        'X-Request-Id': {
+          $ref: '#/components/headers/RequestId',
+        },
+      },
+      content: {
+        'application/json': {
+          schema: ErrorSchema,
+          example: {
+            error: {
+              code: 'CART-004',
+              message: 'cart over the branch limit',
+              userMessage: 'Your cart is over ₦150,000. Pay for the rest at a till.',
+              requestId: '91c0-44ad',
+            },
+          },
+        },
+      },
+    },
     E429: {
       description: 'Rate limited',
       headers: {
@@ -321,6 +343,27 @@ export const sharedComponents = {
               code: 'SYS-500',
               message: 'unexpected',
               userMessage: 'Something went wrong on our side.',
+              requestId: '91c0-44ad',
+            },
+          },
+        },
+      },
+    },
+    E503: {
+      description: 'Temporarily unavailable (payments unavailable: pay at the till)',
+      headers: {
+        'X-Request-Id': {
+          $ref: '#/components/headers/RequestId',
+        },
+      },
+      content: {
+        'application/json': {
+          schema: ErrorSchema,
+          example: {
+            error: {
+              code: 'PAY-001',
+              message: 'payments are unavailable; pay at the till',
+              userMessage: "We can't confirm payments right now. Please pay at the till.",
               requestId: '91c0-44ad',
             },
           },

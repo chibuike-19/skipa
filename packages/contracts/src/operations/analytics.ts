@@ -10,11 +10,17 @@ export const analyticsOperations = [
     tags: ['Analytics'],
     summary: 'Batch of client analytics events (standard properties added server-side)',
     description:
-      'PRD: AN-01, AN-02, AN-03. Auth: device token. Rate limit: 60 batches/min per device.',
+      'PRD: AN-01, AN-02, AN-03. Auth: device token (shopper app) or a staff session (exit, store and admin apps). Event names and properties must be in the tracking plan (packages/contracts events.ts). Rate limit: 60 batches/min per device or user.',
     'x-prd': ['AN-01', 'AN-02', 'AN-03'],
     security: [
       {
         deviceToken: [],
+      },
+      {
+        bearer: [],
+      },
+      {
+        cookie: [],
       },
     ],
     parameters: [

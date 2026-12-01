@@ -135,6 +135,19 @@ export const StaffMeSchema = named(
     ]),
     organisationId: z.uuid().nullable(),
     branchIds: z.array(z.uuid()),
+    branches: z
+      .array(
+        z.strictObject({
+          id: z.uuid(),
+          name: z.string(),
+          code: z.string(),
+        }),
+      )
+      .optional()
+      .meta({
+        description:
+          'The branches in branchIds with their names and codes, in the same order (exit bar "Exit · Lekki Phase 1").',
+      }),
     permissions: z.array(z.string()),
     plan: z.enum(['pilot', 'paid']).optional(),
   }),
@@ -492,6 +505,10 @@ export const ExitDecisionSchema = named(
       .nullable()
       .optional(),
     usedAt: z.iso.datetime().nullable().optional(),
+    branchName: z.string().nullable().optional().meta({
+      description:
+        'For invalidReason other_branch: the name of the branch the receipt belongs to (RCPT-005).',
+    }),
     randomCheck: z.boolean().optional(),
     largeBasket: z.boolean().optional(),
     expectedWeightGrams: z.int().nullable().optional(),
@@ -507,6 +524,9 @@ export const ExitDecisionSchema = named(
         receiptNumber: z.string(),
         paidAt: z.iso.datetime(),
         itemCount: z.int(),
+        exitValidUntil: z.iso.datetime().optional().meta({
+          description: 'End of the 30-minute exit window ("Exit time ended 15:06" when expired).',
+        }),
       })
       .nullable(),
     items: z
@@ -515,6 +535,8 @@ export const ExitDecisionSchema = named(
           orderItemId: z.uuid(),
           name: z.string(),
           quantity: z.int(),
+          unitPriceKobo: kobo.optional(),
+          lineTotalKobo: kobo.optional(),
           flagged: z.boolean(),
           flagReason: z.string().nullable().optional(),
         }),

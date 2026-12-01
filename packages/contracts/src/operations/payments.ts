@@ -71,11 +71,17 @@ export const paymentsOperations = [
       '409': {
         $ref: '#/components/responses/E409',
       },
+      '422': {
+        $ref: '#/components/responses/E422',
+      },
       '429': {
         $ref: '#/components/responses/E429',
       },
       '500': {
         $ref: '#/components/responses/E500',
+      },
+      '503': {
+        $ref: '#/components/responses/E503',
       },
     },
   }),
@@ -206,11 +212,17 @@ export const paymentsOperations = [
       '409': {
         $ref: '#/components/responses/E409',
       },
+      '422': {
+        $ref: '#/components/responses/E422',
+      },
       '429': {
         $ref: '#/components/responses/E429',
       },
       '500': {
         $ref: '#/components/responses/E500',
+      },
+      '503': {
+        $ref: '#/components/responses/E503',
       },
     },
   }),
