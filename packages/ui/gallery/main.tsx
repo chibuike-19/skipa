@@ -519,7 +519,7 @@ function Dashboard() {
             user={{
               name: 'Bisi Kalu',
               role: 'Store manager',
-              menuLabel: 'Bisi Kalu, account menu',
+              menuHint: 'account menu',
               menu: [{ label: 'Sign out', glyph: 'power', onSelect: noop }],
             }}
           />

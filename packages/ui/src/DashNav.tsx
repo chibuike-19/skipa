@@ -132,8 +132,11 @@ export interface TopBarProps {
   /** e.g. "Live · updated 3 s ago" */
   updated?: ReactNode;
   alerts: { count: number; label: string; onOpen: () => void };
-  /** The name menu (SD-22): notification settings, the tour again, sign out. */
-  user: { name: string; role: string; menuLabel?: string; menu?: MenuItem[] };
+  /**
+   * The name menu (SD-22): notification settings, the tour again, sign out. `menuHint` is read
+   * after the name by screen readers ("account menu"); the visible name and role stay the label.
+   */
+  user: { name: string; role: string; menuHint?: string; menu?: MenuItem[] };
   className?: string;
 }
 
@@ -166,14 +169,20 @@ export function TopBar({ branch, status, updated, alerts, user, className }: Top
       {branch.name}
     </>
   );
+  // Screen readers hear "Choose branch, Lekki Phase 1"; the visible text stays in the name.
+  const branchHint = <span className="sr-only">{`${branch.label}, `}</span>;
   const branchClass =
     'inline-flex h-[44px] items-center gap-[10px] rounded-md border-[1.5px] border-default bg-surface px-3 text-[14px]/[20px] font-semibold text-primary';
   const userFace = (
     <>
-      <span className="flex size-[36px] items-center justify-center rounded-full bg-(--indigo-100) text-[13px] font-bold leading-none text-(--indigo-700)">
+      <span
+        aria-hidden
+        className="flex size-[36px] items-center justify-center rounded-full bg-(--indigo-100) text-[13px] font-bold leading-none text-(--indigo-700)"
+      >
         {initials(user.name)}
       </span>
-      <span className="hidden flex-col lg:flex">
+      {/* Under 1024 px only the initials show; the name and role stay for screen readers. */}
+      <span className="sr-only flex-col lg:not-sr-only lg:flex">
         <span className="t-d-label">{user.name}</span>
         <span className="t-d-caption text-muted">{user.role}</span>
       </span>
@@ -191,9 +200,9 @@ export function TopBar({ branch, status, updated, alerts, user, className }: Top
           <DropdownMenu.Trigger
             data-branch-picker
             // The menu is named by its trigger (Radix): "Choose branch, Lekki Phase 1".
-            aria-label={`${branch.label}, ${branch.name}`}
             className={cx(branchClass, 'cursor-pointer outline-none focus-visible:shadow-focus')}
           >
+            {branchHint}
             {branchFace}
             <Icon glyph="chevron-down" size={18} />
           </DropdownMenu.Trigger>
@@ -258,10 +267,10 @@ export function TopBar({ branch, status, updated, alerts, user, className }: Top
         <DropdownMenu.Root>
           <DropdownMenu.Trigger
             data-name-menu
-            aria-label={user.menuLabel}
             className="inline-flex cursor-pointer items-center gap-[10px] rounded-pill border-0 bg-transparent p-0 pr-1 text-left text-primary outline-none focus-visible:shadow-focus"
           >
             {userFace}
+            {user.menuHint !== undefined && <span className="sr-only">{`, ${user.menuHint}`}</span>}
             <Icon glyph="chevron-down" size={18} />
           </DropdownMenu.Trigger>
           <DropdownMenu.Portal>

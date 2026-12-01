@@ -715,12 +715,15 @@ describe('TopBar (DashNav, SD-22)', () => {
         user={{
           name: 'Bisi Kalu',
           role: 'Store manager',
-          menuLabel: 'Bisi Kalu, account menu',
+          menuHint: 'account menu',
           menu: [{ label: 'Sign out', glyph: 'power', onSelect: signOut }],
         }}
       />,
     );
-    const trigger = screen.getByRole('button', { name: 'Bisi Kalu, account menu' });
+    // The visible name and role are the label, then the hint (axe label-content-name-mismatch).
+    const trigger = screen.getByRole('button', {
+      name: /^Bisi Kalu Store manager\s*, account menu$/,
+    });
     await userEvent.click(trigger);
     await screen.findByRole('menu');
     await userEvent.keyboard('{Escape}');

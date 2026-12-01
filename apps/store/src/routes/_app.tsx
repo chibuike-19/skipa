@@ -117,7 +117,7 @@ function Frame({ staff }: { staff: StaffMe }) {
           user={{
             name: staff.name,
             role: en.roles[staff.role],
-            menuLabel: en.topBar.menuLabel(staff.name),
+            menuHint: en.topBar.menuHint,
             menu: [
               {
                 label: en.topBar.notifications,

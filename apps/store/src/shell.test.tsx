@@ -158,12 +158,12 @@ describe('frame (DashNav)', () => {
     const { router } = renderAt('/');
     await signIn();
     await screen.findByRole('heading', { name: 'Live view' });
-    openMenu(screen.getByRole('button', { name: 'Bisi Kalu, account menu' }));
+    openMenu(screen.getByRole('button', { name: /account menu/ }));
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Notification settings' }));
     await waitFor(() => {
       expect(router.state.location.pathname).toBe('/settings/notifications');
     });
-    openMenu(screen.getByRole('button', { name: 'Bisi Kalu, account menu' }));
+    openMenu(screen.getByRole('button', { name: /account menu/ }));
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Sign out' }));
     await screen.findByRole('heading', { name: 'Sign in' });
     expect(router.state.location.pathname).toBe('/sign-in');

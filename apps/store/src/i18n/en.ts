@@ -79,7 +79,7 @@ export const en = {
     allBranchesDetail: 'Combined view · head office',
     alerts: (n: number) =>
       n === 0 ? 'Notifications, nothing needs action' : `Notifications, ${String(n)} need action`,
-    menuLabel: (name: string) => `${name}, account menu`,
+    menuHint: 'account menu',
     notifications: 'Notification settings',
     signOut: 'Sign out',
   },
