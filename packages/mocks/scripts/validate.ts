@@ -23,7 +23,9 @@ const BASE = 'http://localhost:4000';
 /** Scenarios in which an operation is expected to fail at the network level. */
 const NETWORK_DOWN: Partial<Record<Scenario, (op: OperationId) => boolean>> = {
   offline: () => true,
-  'exit-no-connection': (op) => op === 'exitLookup' || op === 'exitHeartbeat',
+  // Every exit call fails without a connection (D-16); hand-over is sign-out, which still works.
+  'exit-no-connection': (op) =>
+    ['exitLookup', 'exitHeartbeat', 'recordWeight', 'completeCheck', 'shiftSummary'].includes(op),
 };
 
 export interface ValidationReport {
@@ -66,7 +68,9 @@ export async function runValidation(): Promise<ValidationReport> {
   const server = createMockServer();
   server.listen({ onUnhandledFrame: 'error' });
   try {
-    const scenarios = (Object.keys(SCENARIOS) as Scenario[]).filter((s) => SCENARIOS[s].built);
+    // Widened: every listed scenario is built today, but a new one may be listed before it is.
+    const list: Record<Scenario, { built: boolean }> = SCENARIOS;
+    const scenarios = (Object.keys(list) as Scenario[]).filter((s) => list[s].built);
     for (const m of MOCKS) {
       const op = OPERATIONS[m.operationId];
       for (const [i, sample] of m.samples.entries()) {

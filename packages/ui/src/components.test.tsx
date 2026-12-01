@@ -8,6 +8,9 @@ import { BrandScope } from './BrandScope.tsx';
 import { Button } from './Button.tsx';
 import { CartBar } from './CartBar.tsx';
 import { ExitQr } from './ExitQr.tsx';
+import { ExitResult } from './ExitResult.tsx';
+import { ExitScanner } from './ExitScanner.tsx';
+import { applyKey, ExitChecklist, Keypad, WeightEntry } from './ExitTools.tsx';
 import { FullScreen } from './FullScreen.tsx';
 import { ChatBubble, QuestionChips } from './Help.tsx';
 import { PayMethod } from './PayMethod.tsx';
@@ -478,5 +481,158 @@ describe('FullScreen', () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
     await userEvent.click(screen.getByRole('button', { name: 'Close help' }));
     expect(onOpenChange).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('ExitResult (EX-02, EX-03, 6.2)', () => {
+  it('announces the result with a word and a reason, flagged lines first', () => {
+    render(
+      <ExitResult
+        kind="flagged"
+        tag="Flagged"
+        title="Check 1 item"
+        detail="Tick the flagged items, then glance over the rest."
+        facts={['3 items', 'Paid 14:36']}
+        reference="LK-04812"
+        listTitle="All items on this receipt"
+        listSummary="1 flagged · 2 lines"
+        items={[
+          { name: 'Parboiled rice 5 kg', quantity: 2 },
+          {
+            name: 'Baby formula 900 g',
+            quantity: 1,
+            flagReason: 'Extra-checks category: Baby care',
+          },
+        ]}
+        action={{ label: 'Start check', onClick: () => undefined }}
+      />,
+    );
+    // Colour is never the only signal: the band is a live region with the word and the reason.
+    const band = screen.getByRole('status');
+    expect(band.getAttribute('aria-live')).toBe('assertive');
+    expect(band.textContent).toContain('Check 1 item');
+    expect(band.textContent).toContain('Tick the flagged items');
+    const rows = screen.getAllByRole('listitem').map((li) => li.textContent);
+    expect(rows[0]).toContain('Baby formula 900 g');
+    expect(rows[0]).toContain('Extra-checks category: Baby care');
+    expect(screen.getByRole('button', { name: 'Start check' })).toBeTruthy();
+  });
+
+  it('never animates: no transition or animation classes on the result', () => {
+    const { container } = render(
+      <ExitResult
+        kind="mismatch"
+        tag="Mismatch recorded"
+        title="Mismatch"
+        detail="Send the shopper to a till. Manager alerted."
+        listTitle="All items on this receipt"
+        listSummary="2 lines"
+        items={[]}
+      />,
+    );
+    expect(container.innerHTML).not.toMatch(/\b(transition|animate-)/);
+  });
+});
+
+describe('ExitChecklist (6.4)', () => {
+  it('ticks lines as real checkboxes; All match stays locked while one is unticked', async () => {
+    function Harness() {
+      const [ticked, setTicked] = useState<Set<string>>(new Set());
+      const lines = [
+        { id: 'a', name: 'Red wine 75 cl', detail: 'Alcoholic drinks', quantity: 1 },
+        { id: 'b', name: 'Hair dryer 1800 W', detail: 'Over ₦25,000', quantity: 1 },
+      ].map((l) => ({ ...l, checked: ticked.has(l.id) }));
+      return (
+        <ExitChecklist
+          title="Check these items"
+          lines={lines}
+          onToggle={(id, on) => {
+            setTicked((t) => {
+              const next = new Set(t);
+              if (on) next.add(id);
+              else next.delete(id);
+              return next;
+            });
+          }}
+          mismatchLabel="Mismatch"
+          matchLabel="All match"
+          onMismatch={() => undefined}
+          onMatch={() => undefined}
+          matchLocked={lines.some((l) => !l.checked)}
+          note="All match unlocks when every flagged item is ticked."
+        />
+      );
+    }
+    render(<Harness />);
+    const match = screen.getByRole('button', { name: 'All match' });
+    expect((match as HTMLButtonElement).disabled).toBe(true);
+    await userEvent.click(screen.getByRole('checkbox', { name: /Red wine/ }));
+    expect((match as HTMLButtonElement).disabled).toBe(true);
+    await userEvent.click(screen.getByRole('checkbox', { name: /Hair dryer/ }));
+    expect((match as HTMLButtonElement).disabled).toBe(false);
+  });
+});
+
+describe('Weight keypad (EX-04, EX-05)', () => {
+  it('builds a reading: one point, two decimals, three whole digits, delete', () => {
+    const typed = (keys: string[]) =>
+      keys.reduce((v, k) => applyKey(v, k as Parameters<typeof applyKey>[1]), '');
+    expect(typed(['9', '.', '5', '1'])).toBe('9.51');
+    expect(typed(['9', '.', '5', '1', '7'])).toBe('9.51');
+    expect(typed(['.', '5'])).toBe('0.5');
+    expect(typed(['0', '7'])).toBe('7');
+    expect(typed(['1', '2', '3', '4'])).toBe('123');
+    expect(typed(['9', '.', '.', '5'])).toBe('9.5');
+    expect(typed(['9', '.', '5', 'del'])).toBe('9.');
+  });
+
+  it('keys are named buttons and the reading is a labelled input', async () => {
+    const onKey = vi.fn();
+    render(
+      <>
+        <WeightEntry
+          label="Weight on the scale in kilograms"
+          value="9.5"
+          onChange={() => undefined}
+          unit="kg"
+        />
+        <Keypad onKey={onKey} labels={{ delete: 'Delete', decimal: 'Decimal point' }} />
+      </>,
+    );
+    expect(screen.getByLabelText<HTMLInputElement>('Weight on the scale in kilograms').value).toBe(
+      '9.5',
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Decimal point' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    await userEvent.click(screen.getByRole('button', { name: '7' }));
+    expect(onKey.mock.calls).toEqual([['.'], ['del'], ['7']]);
+  });
+});
+
+describe('ExitScanner (EX-01)', () => {
+  const copy = {
+    label: 'Receipt scanner',
+    title: 'Scan the receipt QR',
+    hint: 'On the shopper’s phone or printed receipt',
+    checking: 'Checking receipt…',
+    typeNumber: 'Type receipt number',
+    torchOn: 'Turn torch on',
+    torchOff: 'Turn torch off',
+    deniedTitle: 'Camera is off',
+    deniedBody: 'Allow the camera, or type the receipt number.',
+    noCameraTitle: 'No camera',
+    noCameraBody: 'Type the receipt number instead.',
+  };
+
+  it('says it is checking while the API answers, and always offers typing', () => {
+    render(<ExitScanner state="checking" onType={() => undefined} copy={copy} />);
+    expect(screen.getByRole('status').textContent).toBe('Checking receipt…');
+    expect(screen.getByRole('button', { name: 'Type receipt number' })).toBeTruthy();
+  });
+
+  it('without a camera it explains and still offers typing', () => {
+    render(<ExitScanner state="denied" onType={() => undefined} copy={copy} />);
+    expect(screen.getByRole('heading', { name: 'Camera is off' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Type receipt number' })).toBeTruthy();
   });
 });

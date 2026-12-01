@@ -19,6 +19,7 @@ const SECTIONS = [
   'pay',
   'rating',
   'help',
+  'exit',
   'brand',
 ];
 const OVERLAYS: [string, string][] = [

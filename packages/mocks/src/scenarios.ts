@@ -87,8 +87,8 @@ export const SCENARIOS = {
   'exit-random': { milestone: 'F4', built: true, about: 'Exit lookup: random full check' },
   'exit-mismatch': {
     milestone: 'F4',
-    built: false,
-    about: 'Weigh result out of tolerance (needs recordWeight, F4)',
+    built: true,
+    about: 'Large basket whose weight is always out of tolerance: full check, then a mismatch',
   },
   'exit-invalid-used': {
     milestone: 'F4',

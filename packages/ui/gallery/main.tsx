@@ -18,7 +18,14 @@ import {
   Checkbox,
   ColourField,
   ConfirmDialog,
+  ExitBand,
+  ExitChecklist,
   ExitQr,
+  ExitResult,
+  ExitScanner,
+  Keypad,
+  WeightCheck,
+  WeightEntry,
   Feedback,
   HoldButton,
   Icon,
@@ -68,6 +75,7 @@ import {
   type AvatarId,
   type ButtonVariant,
   type CartBarState,
+  type ExitResultKind,
   type PayChannel,
   type PayStatusState,
   type ProductRowState,
@@ -1411,6 +1419,208 @@ function Rating() {
   );
 }
 
+// Exit (C-Exit): fixed exit colours in every brand mode (BR-06). Shown at 248 × 640 like the canvas
+// board; in the app they fill the phone or tablet.
+const EXIT_ITEMS = [
+  { name: 'Red wine 75 cl', quantity: 1, flagReason: 'Alcoholic drinks' },
+  { name: 'Hair dryer 1800 W', quantity: 1, flagReason: 'Over ₦25,000' },
+  { name: 'Rechargeable torch', quantity: 1 },
+  { name: 'Parboiled rice 5 kg', quantity: 1 },
+  { name: 'Vegetable oil 1 L', quantity: 2 },
+  { name: 'Instant noodles 70 g', quantity: 5 },
+];
+const PLAIN = EXIT_ITEMS.slice(2);
+const EXIT_RESULTS: {
+  kind: ExitResultKind;
+  tag: string;
+  title: string;
+  detail: string;
+  action?: string;
+  flagged?: boolean;
+}[] = [
+  {
+    kind: 'clear',
+    tag: 'Not flagged',
+    title: 'Clear to exit',
+    detail: 'Let the shopper through.',
+    action: 'Scan next receipt',
+  },
+  {
+    kind: 'flagged',
+    tag: 'Flagged',
+    title: 'Check 2 items',
+    detail: 'Tick the flagged items, then glance over the rest.',
+    action: 'Start check',
+    flagged: true,
+  },
+  {
+    kind: 'large',
+    tag: 'Flagged · large basket',
+    title: 'Weigh the basket',
+    detail: '19 items, over 15. Expected 9.42 kg (±3%).',
+    action: 'Enter weight',
+  },
+  {
+    kind: 'random',
+    tag: 'Random check',
+    title: 'Random full check',
+    detail: 'Picked by the system. Check every item below.',
+    action: 'Start full check',
+  },
+  {
+    kind: 'mismatch',
+    tag: 'Mismatch recorded',
+    title: 'Mismatch',
+    detail: 'Send the shopper to a till. Manager alerted.',
+    action: 'Send to till',
+    flagged: true,
+  },
+  {
+    kind: 'invalid',
+    tag: 'Invalid',
+    title: 'Already used',
+    detail: 'This receipt went through the exit at 14:39.',
+    action: 'Scan next receipt',
+  },
+];
+
+function Exit() {
+  const [ticked, setTicked] = useState<Set<string>>(new Set(['wine']));
+  const [weight, setWeight] = useState('9.51');
+  const lines = [
+    { id: 'wine', name: 'Red wine 75 cl', detail: 'Alcoholic drinks · extra checks', quantity: 1 },
+    { id: 'dryer', name: 'Hair dryer 1800 W', detail: 'Over ₦25,000 · ₦38,500', quantity: 1 },
+  ].map((l) => ({ ...l, checked: ticked.has(l.id) }));
+  const scannerCopy = {
+    label: 'Receipt scanner',
+    title: 'Scan the receipt QR',
+    hint: 'On the shopper’s phone or printed receipt',
+    checking: 'Checking receipt…',
+    typeNumber: 'Type receipt number',
+    torchOn: 'Turn torch on',
+    torchOff: 'Turn torch off',
+    deniedTitle: 'Camera is off',
+    deniedBody: 'Allow the camera for this site, or type the receipt number.',
+    noCameraTitle: 'No camera found',
+    noCameraBody: 'Type the receipt number printed under the QR code.',
+  };
+  return (
+    <Section id="exit" title="ExitScanner · ExitResult · ExitTools" wide>
+      <div className="flex flex-wrap gap-4">
+        {EXIT_RESULTS.map((r) => (
+          <div key={r.kind} className="flex h-[640px] w-[248px] overflow-hidden rounded-md">
+            <ExitResult
+              kind={r.kind}
+              tag={r.tag}
+              title={r.title}
+              detail={r.detail}
+              facts={['13 items', 'Paid 14:36']}
+              reference="LK-04822"
+              listTitle="All items on this receipt"
+              listSummary={r.flagged === true ? '2 flagged · 6 lines' : '4 lines'}
+              items={r.flagged === true ? EXIT_ITEMS : PLAIN}
+              {...(r.action === undefined ? {} : { action: { label: r.action, onClick: noop } })}
+            />
+          </div>
+        ))}
+      </div>
+      <div className="mt-4 flex flex-wrap items-start gap-4">
+        <div className="flex h-[560px] w-[390px] overflow-hidden rounded-md">
+          <ExitScanner
+            state="checking"
+            onType={noop}
+            torch={{ on: false, onToggle: noop }}
+            copy={scannerCopy}
+          />
+        </div>
+        <div className="w-[390px] overflow-hidden rounded-md">
+          <ExitBand
+            tone="flagged"
+            glyph="flag"
+            title="Flagged · check 2 items"
+            reference="LK-04822"
+          />
+          <ExitChecklist
+            title="Check these items"
+            lines={lines}
+            onToggle={(id, on) => {
+              setTicked((t) => {
+                const next = new Set(t);
+                if (on) next.add(id);
+                else next.delete(id);
+                return next;
+              });
+            }}
+            others={{
+              title: 'Also on this receipt',
+              summary: '4 items · not flagged',
+              items: PLAIN,
+            }}
+            lookedForExtras={{
+              label: 'I looked for flagged-category items not on the receipt',
+              checked: false,
+              onChange: noop,
+            }}
+            mismatchLabel="Mismatch"
+            matchLabel="All match"
+            onMismatch={noop}
+            onMatch={noop}
+            matchLocked={lines.some((l) => !l.checked)}
+            note="All match unlocks when every flagged item is ticked."
+          />
+        </div>
+        <div className="flex w-[390px] flex-col gap-4 overflow-hidden rounded-md bg-surface">
+          <ExitBand
+            tone="flagged"
+            glyph="scale"
+            title="Large basket · 19 items"
+            reference="LK-04822"
+          />
+          <div className="flex flex-col gap-4 px-6 pb-6">
+            <WeightEntry
+              label="Weight on the scale in kilograms"
+              value={weight}
+              onChange={setWeight}
+              unit="kg"
+            />
+            <Keypad
+              onKey={(k) => {
+                setWeight((w) => (k === 'del' ? w.slice(0, -1) : w + k));
+              }}
+              labels={{ delete: 'Delete', decimal: 'Decimal point' }}
+            />
+          </div>
+        </div>
+        <div className="flex w-[390px] flex-col gap-4 rounded-md bg-surface p-5">
+          <WeightCheck
+            expectedLabel="Expected"
+            expected="9.42 kg"
+            allowed="Allowed 9.14 – 9.70 kg (±3%)"
+            actualLabel="On the scale"
+            actual="9.51 kg"
+            actualNote="Typed in by hand"
+            within
+            result="Within tolerance (+1.0%)"
+            position={0.53}
+          />
+          <WeightCheck
+            expectedLabel="Expected"
+            expected="9.42 kg"
+            allowed="Allowed 9.14 – 9.70 kg (±3%)"
+            actualLabel="On the scale"
+            actual="8.62 kg"
+            actualNote="Typed in by hand"
+            within={false}
+            result="Outside tolerance (−8.5%). Do a full item check."
+            position={0.12}
+          />
+          <ExitBand tone="mismatch" glyph="alert" title="Record a mismatch" reference="LK-04822" />
+        </div>
+      </div>
+    </Section>
+  );
+}
+
 function HelpChat() {
   return (
     <Section id="help" title="Help · ChatBubble · QuestionChips">
@@ -1481,6 +1691,7 @@ function Gallery() {
           <Tables />
           <Shopper />
           <Pay />
+          <Exit />
           <BrandArt />
         </main>
       </BrandScope>

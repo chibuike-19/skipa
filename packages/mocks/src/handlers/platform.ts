@@ -21,6 +21,24 @@ function mask(destination: string): string {
   return `${destination.slice(0, 4)} *** *** ${destination.slice(-4)}`;
 }
 
+const INVITES: Record<
+  string,
+  { email: string; role: string; organisationName: string; status: string }
+> = {
+  'inv-exit': {
+    email: STAFF.exit.email,
+    role: 'exit_checker',
+    organisationName: 'Adunni Mart',
+    status: 'pending',
+  },
+  'inv-used': {
+    email: STAFF.exit.email,
+    role: 'exit_checker',
+    organisationName: 'Adunni Mart',
+    status: 'accepted',
+  },
+};
+
 const STAFF_SURFACE = { staff_sign_in: undefined, admin_sign_in: 'admin' } as const;
 
 export const OTP = {
@@ -111,6 +129,18 @@ export const platformMocks: MockDefinition[] = [
     },
     // Unknown challenge in a fresh state: exercises the AUTH-003 path against the contract.
     [{ body: { challengeId: '0193a1f2-0000-7000-8000-0000000000ff', code: '123456' } }],
+  ),
+
+  // Staff invites (RB-03): `inv-exit` is Chidi's pending exit invite; `inv-used` was accepted.
+  mock(
+    'getInvite',
+    ({ params }) => {
+      const invite = INVITES[params.token ?? ''];
+      return invite === undefined
+        ? apiError('SYS-404', 'no invite with this token')
+        : json({ ...invite });
+    },
+    [{ params: { token: 'inv-exit' } }, { params: { token: 'inv-unknown' } }],
   ),
 
   mock(
