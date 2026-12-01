@@ -2,6 +2,59 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-12-01 (late night, F5 part 3)
+
+### Done — F5 part 3: Refunds and disputes (PR to `main`)
+
+| Area                      | What                                                                                                                                                                                                                              | PRD          |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
+| Tabs                      | To decide · Waiting for head office · To record · Chargebacks (brief §6.3), in the URL (`?tab=`); counts on the tabs the person can act on; branch in the top bar, or all branches for head office                                | PY-07, PY-08 |
+| To decide                 | Oldest first: when, how long it has waited, receipt, amount, reason and the shopper's words, status; Approve / Decline                                                                                                            | PY-07        |
+| Approve                   | Canvas Overlay "refund", with AD-07's words: the store pays the shopper back directly and records it here. "Within your limit" or "Head office approval"; optional logged note. No fee line (AD-08)                               | PY-07, AD-07 |
+| Decline                   | A reason the shopper sees, at least 5 characters (the API's rule)                                                                                                                                                                 | PY-07, RB-04 |
+| Waiting for head office   | A manager sees "Head office decides"; head office approves or declines                                                                                                                                                            | PY-08        |
+| **Record refund payment** | New side panel: how the store paid (cash, bank transfer, card reversal at the till, other), date and time (WAT), reference (required for bank transfers, PAY-023), note. Checked with the API's own rule (`paymentRecordProblem`) | PY-10, AD-07 |
+| Chargebacks               | Receipt, amount, issuer's reason, evidence sent, decision by (red when due within 2 days), who pays if lost, status. Read only: Skipa answers them                                                                                | PY-09        |
+| Live                      | Refetched from the branch or organisation stream (5 s polling while it is down); a decision clears its Needs action alert                                                                                                         | SD-01        |
+
+Every decision and payment record carries an Idempotency-Key that lives as long as its dialog.
+Shared helpers taken out of Live view: `useMinute`, `useFlash` (5 s confirmation),
+`storeChannel`, and `useLiveUpdates(channel, keys)`. `packages/ui`: `TextField` gets a `datetime`
+kind (`datetime-local`).
+
+Mocks: `listRefunds`, `approveRefund`, `declineRefund`, `recordRefundPayment` and
+`listStoreDisputes`, following the API's rules (`canDecide`, PAY-021, SYS-409, PAY-023, dates
+checked with `paymentRecordProblem`). Seeded: Lekki has two to decide, one waiting for head office
+(the pack fixture), one to record (the PAY-022 alert), one paid and one declined; Ikeja has one to
+decide; there are three chargebacks. A refund a shopper asks for reaches the store, and the
+store's decision and recorded payment show in the shopper's refund status. The mocks' branch limit
+is now ₦20,000 (the canvas's), as is the PAY-021 alert's amount (₦24,800, the fixture's). Tests:
+store 115 (refunds 9), ui 660, mocks 42. `mocks:validate`: 2,729 checks, 0 failures; 57 of 178
+operations mocked. Budgets: store entry 72.5 KB gz, route chunks 115.5 KB gz.
+
+### Canvas copy older than AD-07
+
+SD-Refunds says "Approved refunds go back through Paystack within 24 hours", and the approve
+Overlay says "Paid back: To the card ending 4567". Both predate AD-07, so the brief's words are
+used instead. The canvas's Decline overlay has a reason list and a separate message to the
+shopper; the contract has one text (`RefundDecline.reason`, which the shopper sees), so the
+dialog has one field.
+
+### Not built, for want of contract fields (to raise with the backend agent)
+
+8. **`Refund` has no shopper and no "what we found"**: the canvas shows "Halima S." / "Guest · 803
+   \*\*\* 0091" and checks such as "2 Paystack charges, 14:12:08 and 14:12:31" or "Exit check
+   matched all 9 items". Proposal: `shopperLabel` (masked) and `findings[]` (or `exitCheck` and
+   `paymentAttempts` counts) on `Refund`.
+9. **No branch on `Refund` or `Dispute`, and `listStoreDisputes` has no `branchId`**: head office's
+   All branches can't show a branch column, and chargebacks can't follow the branch chosen in the
+   top bar (the page says "Chargebacks for all your branches").
+10. **No `approvedAt` on `Refund`**: "To record" can't show how long the store has had to pay
+    (PAY-022 fires at 24 h), so it shows the request date.
+11. **No raised date on `Dispute`**: the canvas's "Raised" column is left out.
+12. **Paid and declined refunds aren't on this page**: the brief's four tabs hold open work only.
+    A closed refund is still found from its receipt (Receipts, next).
+
 ## 2026-12-01 (night, F5 part 2)
 
 ### Decided by the lead

@@ -1,10 +1,12 @@
 // Store dashboard (F5, brief §6.3). Who is signed in decides the scope: Bisi Kalu (store manager,
 // Lekki Phase 1) or Femi Ogunleye (head office, both Adunni Mart branches and organisation-wide
 // alerts), as the API scopes by role and branch (AD §6.3, DM-04).
+import { canDecide, paymentRecordProblem, type RefundMethod } from '@skipa/domain/refunds';
+
 import { apiError, empty, json, mock, readJson, type MockDefinition } from '../http.ts';
 import { getScenario } from '../scenarios.ts';
 import { BRANCHES, branchById, HEAD_OFFICE, STAFF, type StoreAlert } from '../seed.ts';
-import { auth, branchSwitch, branchSwitchedOff, storeAlerts } from '../state.ts';
+import { auth, branchSwitch, branchSwitchedOff, storeAlerts, storeRefunds } from '../state.ts';
 
 const AS_STORE = { 'X-Skipa-Client': 'store/0.0.0' };
 const MANAGER = { surface: 'store', email: STAFF.store.email } as const;
@@ -69,6 +71,21 @@ function scopeOf(
 }
 
 const ALERT_STATUSES = new Set(['open', 'acknowledged', 'resolved']);
+
+const REFUND_STATUSES = new Set([
+  'requested',
+  'awaiting_head_office',
+  'approved',
+  'declined',
+  'paid',
+]);
+
+/** Seeded refunds the samples act on (seed.ts seedStoreRefunds). */
+const SEEDED = {
+  toDecide: '0193a1f2-0000-7000-8000-00000000f001',
+  headOffice: '0193a1f2-9999-7000-8000-000000000001',
+  toRecord: '0193a1f2-0000-7000-8000-00000000f004',
+} as const;
 
 export const storeMocks: MockDefinition[] = [
   // Needs action and the bell (SD-Live, AD-05): open alerts first; `status` is a comma list.
@@ -211,7 +228,204 @@ export const storeMocks: MockDefinition[] = [
       },
     ],
   ),
+
+  // Refunds (SD-Refunds, AD-07, PY-07–10): the store decides and records the payment it made
+  // outside Skipa. `status` is a comma list; head office may narrow to one branch.
+  mock(
+    'listRefunds',
+    ({ url }) => {
+      const user = storeUser();
+      if (user instanceof Response) return user;
+      const scope = scopeOf(user, url.searchParams.get('branchId'));
+      if (scope instanceof Response) return scope;
+      const status = url.searchParams.get('status');
+      const wanted = status === null || status === '' ? null : status.split(',');
+      if (wanted?.some((s) => !REFUND_STATUSES.has(s)))
+        return apiError('SYS-400', 'unknown status');
+      const data =
+        getScenario() === 'empty-states'
+          ? []
+          : storeRefunds.list(scope).filter((r) => wanted === null || wanted.includes(r.status));
+      return json({ data, nextCursor: null });
+    },
+    [
+      { headers: AS_STORE, signIn: MANAGER, query: { status: 'requested,approved' } },
+      { headers: AS_STORE, signIn: HEAD },
+      { headers: AS_STORE, signIn: MANAGER, query: { status: 'refunded' } },
+      { headers: AS_STORE },
+    ],
+  ),
+  mock(
+    'approveRefund',
+    async ({ request, params }) => decide(request, params.refundId ?? '', 'approved'),
+    [
+      {
+        headers: { ...AS_STORE, 'Idempotency-Key': '0193a1f2-0000-7000-8000-0000000005a1' },
+        signIn: MANAGER,
+        params: { refundId: SEEDED.toDecide },
+        body: { note: 'Two charges on Paystack' },
+      },
+      // Above the limit: head office decides (PAY-021).
+      {
+        headers: { ...AS_STORE, 'Idempotency-Key': '0193a1f2-0000-7000-8000-0000000005a2' },
+        signIn: MANAGER,
+        params: { refundId: SEEDED.headOffice },
+        body: {},
+      },
+      {
+        headers: { ...AS_STORE, 'Idempotency-Key': '0193a1f2-0000-7000-8000-0000000005a3' },
+        signIn: HEAD,
+        params: { refundId: SEEDED.headOffice },
+        body: {},
+      },
+    ],
+  ),
+  mock(
+    'declineRefund',
+    async ({ request, params }) => decide(request, params.refundId ?? '', 'declined'),
+    [
+      {
+        headers: { ...AS_STORE, 'Idempotency-Key': '0193a1f2-0000-7000-8000-0000000005d1' },
+        signIn: MANAGER,
+        params: { refundId: SEEDED.toDecide },
+        body: { reason: 'Our exit check matched all 9 items when you left.' },
+      },
+      {
+        headers: { ...AS_STORE, 'Idempotency-Key': '0193a1f2-0000-7000-8000-0000000005d2' },
+        signIn: MANAGER,
+        params: { refundId: SEEDED.toDecide },
+        body: { reason: '      ' },
+      },
+    ],
+  ),
+  mock(
+    'recordRefundPayment',
+    async ({ request, params }) => {
+      const user = storeUser();
+      if (user instanceof Response) return user;
+      const entry = refundInScope(user, params.refundId ?? '');
+      if (entry instanceof Response) return entry;
+      const { refund } = entry;
+      if (refund.status !== 'approved')
+        return apiError(
+          'SYS-409',
+          refund.status === 'paid'
+            ? 'refund payment already recorded'
+            : `refund is ${refund.status}: approve it first`,
+        );
+      const body = await readJson<{
+        method?: RefundMethod;
+        paidAt?: string;
+        reference?: string;
+        note?: string;
+      }>(request);
+      if (body?.method === undefined || body.paidAt === undefined)
+        return apiError('SYS-400', 'method and paidAt are required');
+      const paidAt = new Date(body.paidAt);
+      const problem = paymentRecordProblem(
+        { method: body.method, paidAt, reference: body.reference },
+        { requestedAt: new Date(refund.createdAt), now: new Date() },
+      );
+      if (problem === 'reference_required')
+        return apiError('PAY-023', 'bank transfers need the transfer reference');
+      if (problem !== null)
+        return apiError(
+          'SYS-400',
+          problem === 'paid_in_future' ? 'paidAt is in the future' : 'paidAt is before the request',
+        );
+      Object.assign(refund, {
+        status: 'paid',
+        paymentMethod: body.method,
+        paidAt: paidAt.toISOString(),
+        recordedByName: user.name,
+      });
+      storeRefunds.changed(refund.id);
+      return json(refund);
+    },
+    [
+      {
+        headers: { ...AS_STORE, 'Idempotency-Key': '0193a1f2-0000-7000-8000-0000000005b1' },
+        signIn: MANAGER,
+        params: { refundId: SEEDED.toRecord },
+        body: { method: 'cash', paidAt: new Date().toISOString(), note: 'Paid at the desk' },
+      },
+      {
+        headers: { ...AS_STORE, 'Idempotency-Key': '0193a1f2-0000-7000-8000-0000000005b2' },
+        signIn: MANAGER,
+        params: { refundId: SEEDED.toRecord },
+        body: { method: 'bank_transfer', paidAt: new Date().toISOString() },
+      },
+      // Not approved yet.
+      {
+        headers: { ...AS_STORE, 'Idempotency-Key': '0193a1f2-0000-7000-8000-0000000005b3' },
+        signIn: MANAGER,
+        params: { refundId: SEEDED.toDecide },
+        body: { method: 'cash', paidAt: new Date().toISOString() },
+      },
+    ],
+  ),
+
+  // Chargebacks (SD-Refunds, PY-09): Skipa answers each one with the evidence.
+  mock(
+    'listStoreDisputes',
+    ({ url }) => {
+      const user = storeUser();
+      if (user instanceof Response) return user;
+      const status = url.searchParams.get('status');
+      const data =
+        getScenario() === 'empty-states'
+          ? []
+          : storeRefunds
+              .disputes(user.branchIds)
+              .filter((d) => status === null || status.split(',').includes(d.status));
+      return json({ data, nextCursor: null });
+    },
+    [
+      { headers: AS_STORE, signIn: MANAGER },
+      { headers: AS_STORE, signIn: HEAD, query: { status: 'open,evidence_submitted' } },
+      { headers: AS_STORE },
+    ],
+  ),
 ];
+
+/** A refund in one of the user's branches, or the 404 the API answers (no hint it exists). */
+function refundInScope(
+  user: typeof STAFF.store | typeof HEAD_OFFICE,
+  refundId: string,
+): NonNullable<ReturnType<typeof storeRefunds.get>> | Response {
+  const entry = storeRefunds.get(refundId);
+  if (entry === undefined || !(user.branchIds as readonly string[]).includes(entry.branchId))
+    return apiError('SYS-404', 'no refund with this id');
+  return entry;
+}
+
+async function decide(
+  request: Request,
+  refundId: string,
+  to: 'approved' | 'declined',
+): Promise<Response> {
+  const user = storeUser();
+  if (user instanceof Response) return user;
+  const entry = refundInScope(user, refundId);
+  if (entry instanceof Response) return entry;
+  const { refund } = entry;
+  const status = refund.status as Parameters<typeof canDecide>[0];
+  if (!canDecide(status, user.role)) {
+    if (status === 'awaiting_head_office')
+      return apiError('PAY-021', 'above the threshold: head office decides');
+    return apiError('SYS-409', `refund is ${refund.status}`);
+  }
+  if (to === 'declined') {
+    const body = await readJson<{ reason?: string }>(request);
+    const reason = body?.reason?.trim() ?? '';
+    if (reason.length < 5) return apiError('SYS-400', 'a decline needs a reason');
+    Object.assign(refund, { status: 'declined', declineReason: reason });
+  } else {
+    refund.status = 'approved';
+  }
+  storeRefunds.changed(refund.id);
+  return json(refund);
+}
 
 async function switchBranch(request: Request, branchId: string, on: boolean): Promise<Response> {
   const user = storeUser();

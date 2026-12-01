@@ -30,3 +30,41 @@ export function age(since: string, now: Date): string {
   if (hours < 24) return en.live.age.hours(hours, minutes % 60);
   return en.live.age.days(Math.floor(hours / 24));
 }
+
+const dateFormatter = new Intl.DateTimeFormat('en-GB', {
+  day: 'numeric',
+  month: 'short',
+  timeZone: BUSINESS_TZ,
+});
+const shortDayFormatter = new Intl.DateTimeFormat('en-GB', {
+  weekday: 'short',
+  day: 'numeric',
+  month: 'short',
+  timeZone: BUSINESS_TZ,
+});
+
+/** "24 Nov" in WAT. */
+export const watDate = (instant: string | Date): string =>
+  dateFormatter.format(typeof instant === 'string' ? new Date(instant) : instant);
+
+/** In a list: "14:29" today, otherwise "Fri 21 Nov" (WAT). */
+export function watWhen(instant: string, now: Date): string {
+  const d = new Date(instant);
+  return dateFormatter.format(d) === dateFormatter.format(now)
+    ? watTime(d)
+    : shortDayFormatter.format(d).replace(',', '');
+}
+
+// WAT is UTC+1 all year (no daylight saving), so a datetime-local value maps directly.
+const WAT_OFFSET_MS = 60 * 60_000;
+
+/** A date-and-time field's value for an instant, in WAT: "2026-11-24T14:05". */
+export const watInputValue = (instant: Date): string =>
+  new Date(instant.getTime() + WAT_OFFSET_MS).toISOString().slice(0, 16);
+
+/** The instant a date-and-time field's WAT value names, or null when it isn't one. */
+export function fromWatInput(value: string): Date | null {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) return null;
+  const d = new Date(`${value}:00+01:00`);
+  return Number.isNaN(d.getTime()) ? null : d;
+}

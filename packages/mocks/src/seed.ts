@@ -222,11 +222,192 @@ export function seedStoreAlerts(): StoreAlert[] {
       code: 'PAY-021',
       severity: 'medium',
       status: 'open',
-      title: 'Refund waiting for head office · ₦24,500',
+      title: 'Refund waiting for head office · ₦24,800',
       body: 'SKP-LK-04790 · above the ₦20,000 branch limit.',
       firstSeenAt: minutesAgo(95),
       linkPath: '/refunds',
       branchId: null,
+    },
+  ];
+}
+
+type Refund = typeof refundFixture.data;
+type MockRefundFields = Omit<
+  Refund,
+  'note' | 'declineReason' | 'paymentMethod' | 'paidAt' | 'recordedByName' | 'ticketId'
+> & {
+  note: string | null;
+  declineReason: string | null;
+  paymentMethod: string | null;
+  paidAt: string | null;
+  recordedByName: string | null;
+  ticketId: string | null;
+};
+export interface SeedRefund {
+  refund: MockRefundFields;
+  branchId: string;
+}
+
+/** Branch refund limit in the mocks: above it head office decides (PY-08, canvas ₦20,000). */
+export const REFUND_HEAD_OFFICE_KOBO = 2_000_000;
+
+/**
+ * Refunds on the store dashboard (canvas SD-Refunds, AD-07): two to decide and one waiting for
+ * head office (the pack fixture) at Lekki, one approved and waiting to be recorded (the PAY-022
+ * alert), one paid and one declined; one to decide at Ikeja.
+ */
+export function seedStoreRefunds(): SeedRefund[] {
+  const r = (
+    n: number,
+    fields: Partial<MockRefundFields> &
+      Pick<MockRefundFields, 'receiptNumber' | 'amountKobo' | 'status' | 'reason' | 'createdAt'>,
+  ): MockRefundFields => ({
+    id: `0193a1f2-0000-7000-8000-00000000f${String(n).padStart(3, '0')}`,
+    orderId: `0193a1f2-0000-7000-8000-00000000e${String(n).padStart(3, '0')}`,
+    note: null,
+    needsHeadOffice: fields.amountKobo > REFUND_HEAD_OFFICE_KOBO,
+    declineReason: null,
+    paymentMethod: null,
+    paidAt: null,
+    recordedByName: null,
+    ticketId: null,
+    ...fields,
+  });
+  return [
+    {
+      branchId: lekki.branchId,
+      refund: r(1, {
+        receiptNumber: 'LK-04818',
+        amountKobo: 1_245_000,
+        status: 'requested',
+        reason: 'charged_twice',
+        note: 'I was charged twice at 14:12.',
+        createdAt: minutesAgo(64),
+      }),
+    },
+    {
+      branchId: lekki.branchId,
+      refund: r(2, {
+        receiptNumber: 'LK-04809',
+        amountKobo: 1_870_000,
+        status: 'requested',
+        reason: 'other',
+        note: 'The bread was damaged.',
+        createdAt: minutesAgo(151),
+      }),
+    },
+    {
+      branchId: lekki.branchId,
+      refund: { ...structuredClone(fixtures.refund), createdAt: minutesAgo(120) },
+    },
+    {
+      branchId: lekki.branchId,
+      refund: r(4, {
+        receiptNumber: 'LK-04815',
+        amountKobo: 930_000,
+        status: 'approved',
+        reason: 'wrong_price',
+        note: 'The app showed ₦9,300 for the rice; the shelf said ₦8,100.',
+        createdAt: minutesAgo(26 * 60),
+      }),
+    },
+    {
+      branchId: lekki.branchId,
+      refund: r(5, {
+        receiptNumber: 'LK-04711',
+        amountKobo: 415_000,
+        status: 'paid',
+        reason: 'item_missing',
+        createdAt: minutesAgo(4 * 24 * 60),
+        paymentMethod: 'cash',
+        paidAt: minutesAgo(3 * 24 * 60),
+        recordedByName: 'Bisi Kalu',
+      }),
+    },
+    {
+      branchId: lekki.branchId,
+      refund: r(6, {
+        receiptNumber: 'LK-04650',
+        amountKobo: 390_000,
+        status: 'declined',
+        reason: 'item_missing',
+        createdAt: minutesAgo(5 * 24 * 60),
+        declineReason: 'Our exit check matched all 4 items when you left.',
+      }),
+    },
+    {
+      branchId: ikeja.branchId,
+      refund: r(7, {
+        receiptNumber: 'IK-01902',
+        amountKobo: 765_000,
+        status: 'requested',
+        reason: 'item_missing',
+        createdAt: minutesAgo(40),
+      }),
+    },
+  ];
+}
+
+export interface SeedDispute {
+  branchId: string;
+  dispute: {
+    id: string;
+    orderId: string;
+    orderNumber: string;
+    amountKobo: number;
+    status: 'open' | 'evidence_submitted' | 'awaiting_bank' | 'won' | 'lost' | 'accepted';
+    dueAt: string;
+    evidenceSubmittedAt: string | null;
+    liability: 'store' | 'skipa';
+    category: string | null;
+  };
+}
+
+/** Chargebacks (canvas SD-Refunds, Chargebacks tab): Skipa answers each one with the evidence. */
+export function seedStoreDisputes(): SeedDispute[] {
+  const days = (d: number) => minutesAgo(-d * 24 * 60);
+  return [
+    {
+      branchId: lekki.branchId,
+      dispute: {
+        id: '0193a1f2-0000-7000-8000-00000000d501',
+        orderId: '0193a1f2-0000-7000-8000-00000000e501',
+        orderNumber: 'SKP-LK-04760',
+        amountKobo: 3_130_000,
+        status: 'evidence_submitted',
+        dueAt: days(7),
+        evidenceSubmittedAt: days(-1),
+        liability: 'store',
+        category: 'Goods not received',
+      },
+    },
+    {
+      branchId: lekki.branchId,
+      dispute: {
+        id: '0193a1f2-0000-7000-8000-00000000d502',
+        orderId: '0193a1f2-0000-7000-8000-00000000e502',
+        orderNumber: 'SKP-LK-04402',
+        amountKobo: 2_275_000,
+        status: 'won',
+        dueAt: days(-12),
+        evidenceSubmittedAt: days(-19),
+        liability: 'store',
+        category: 'Fraudulent transaction',
+      },
+    },
+    {
+      branchId: ikeja.branchId,
+      dispute: {
+        id: '0193a1f2-0000-7000-8000-00000000d503',
+        orderId: '0193a1f2-0000-7000-8000-00000000e503',
+        orderNumber: 'SKP-IK-01877',
+        amountKobo: 740_000,
+        status: 'lost',
+        dueAt: days(-22),
+        evidenceSubmittedAt: days(-29),
+        liability: 'skipa',
+        category: 'Duplicate charge',
+      },
     },
   ];
 }

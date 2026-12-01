@@ -38,14 +38,33 @@ const LIVE_EVENTS = new Set([
 
 export const LIVE_POLL_MS = 5_000;
 
-/** Keeps Live view and the alert bell current while the page is open. */
-export function useLiveUpdates(channel: string | null): void {
+/** The stream channel for the branch in view, or head office's organisation for all branches. */
+export function storeChannel(
+  branchId: string | null,
+  organisationId: string | null | undefined,
+): string | null {
+  if (branchId !== null) return `branch:${branchId}`;
+  return organisationId === null || organisationId === undefined ? null : `org:${organisationId}`;
+}
+
+const LIVE_KEYS = [['store', 'live']] as const;
+
+/**
+ * Keeps a page's data (Live view by default) and the alert bell current while the page is open:
+ * refetched on the stream's events, or every 5 s while the stream is down.
+ */
+export function useLiveUpdates(
+  channel: string | null,
+  keys: readonly (readonly string[])[] = LIVE_KEYS,
+): void {
   const queryClient = useQueryClient();
+  const keyList = JSON.stringify(keys);
   useEffect(() => {
     if (channel === null) return;
+    const queryKeys = JSON.parse(keyList) as string[][];
     const refresh = () => {
-      void queryClient.invalidateQueries({ queryKey: ['store', 'live'] });
-      void queryClient.invalidateQueries({ queryKey: ['store', 'alerts'] });
+      for (const queryKey of [...queryKeys, ['store', 'alerts']])
+        void queryClient.invalidateQueries({ queryKey });
     };
     const subscription = subscribeRealtime({
       baseUrl: import.meta.env.VITE_API_URL,
@@ -59,5 +78,5 @@ export function useLiveUpdates(channel: string | null): void {
     return () => {
       subscription.close();
     };
-  }, [channel, queryClient]);
+  }, [channel, keyList, queryClient]);
 }
