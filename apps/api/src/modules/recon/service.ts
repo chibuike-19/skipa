@@ -7,10 +7,14 @@
 // what may still arrive waits (postings until the end of the next day, payouts 2 business days).
 // A later run closes items that now match; people resolve the rest with a reason (12.4). Each run
 // also writes the day's payout report: sales − Paystack fees − Skipa fee − chargebacks = payout.
+// `recon.billing_monthly` (1st, 03:00 WAT) writes each store's statement for the month before:
+// the fee its settled sales carried against Skipa's share Paystack split (SA-08).
 import {
+  billingStatus,
   matchOrder,
   payoutDueBy,
   payoutKobo,
+  previousMonth,
   REFUND_RECORD_MS,
   type PostingState,
 } from '@skipa/domain/recon';
@@ -102,11 +106,14 @@ export class ReconService {
   async fetchSettlements() {
     const now = this.now();
     const from = new Date(now.getTime() - SETTLEMENT_LOOKBACK_DAYS * DAY_MS);
+    // Paystack dates settlements at 00:00 UTC; just after midnight WAT that is still "tomorrow"
+    // in UTC, so the window runs a day ahead to include today's.
+    const to = new Date(now.getTime() + DAY_MS);
     const accounts = await this.deps.db.withPlatformTx((tx) => repo.subaccounts(tx));
     let stored = 0;
     for (const account of accounts) {
       try {
-        stored += await this.fetchFor(account, from, now);
+        stored += await this.fetchFor(account, from, to);
       } catch (error) {
         this.deps.logger.error(
           {
@@ -684,6 +691,97 @@ export class ReconService {
     });
   }
 
+  // ---- monthly billing (SA-08) -----------------------------------------------------------------
+
+  /**
+   * recon.billing_monthly: every store's statement for a month (default: last month in WAT).
+   * Safe to repeat. A fee that does not match the split raises RECON-005 for the super admin.
+   */
+  async billMonth(month?: string) {
+    const first = month ?? previousMonth(watDate(this.now()));
+    const day = this.dateParam('month', first);
+    if (!day.endsWith('-01'))
+      throw new AppError('SYS-400', {
+        message: 'month starts on day 1',
+        details: { field: 'month' },
+      });
+    const now = this.now();
+    return this.deps.db.withPlatformTx(async (tx) => {
+      const rows = await repo.monthSettled(tx, day);
+      let mismatches = 0;
+      for (const r of rows) {
+        const status = billingStatus({
+          feeExpectedKobo: r.feeExpectedKobo,
+          feeSplitKobo: r.feeSplitKobo,
+          transactions: r.transactions,
+          paymentsOff: r.paymentsOff,
+        });
+        await repo.upsertBillingStatement(tx, {
+          organisationId: r.organisationId,
+          month: day,
+          settledSalesKobo: r.settledSalesKobo,
+          feeRateBps: r.feeRateBps,
+          feeExpectedKobo: r.feeExpectedKobo,
+          feeSplitByPaystackKobo: r.feeSplitKobo,
+          status,
+          now,
+        });
+        const key = `RECON-005:${r.organisationId}:${day}`;
+        if (status !== 'mismatch') {
+          await this.deps.notifications.resolveAlertIn(tx, key, now);
+          continue;
+        }
+        mismatches += 1;
+        this.deps.logger.warn(
+          {
+            event: 'recon.billing_mismatch',
+            code: 'RECON-005',
+            organisation_id: r.organisationId,
+            month: day,
+            fee_expected_kobo: r.feeExpectedKobo,
+            fee_split_kobo: r.feeSplitKobo,
+          },
+          'monthly fee does not match the Paystack split',
+        );
+        await this.deps.notifications.raiseAlertIn(
+          tx,
+          {
+            scope: 'platform',
+            organisationId: r.organisationId,
+            branchId: null,
+            severity: 'high',
+            code: 'RECON-005',
+            title: `Fee for ${day.slice(0, 7)} does not match the Paystack split`,
+            body: `Expected ${naira(r.feeExpectedKobo)}, Paystack split ${naira(r.feeSplitKobo)} to Skipa over ${String(r.transactions)} payments.`,
+            linkPath: `/billing?month=${day}`,
+            dedupeKey: key,
+          },
+          now,
+        );
+      }
+      this.deps.logger.info(
+        { event: 'recon.billing_built', month: day, statements: rows.length, mismatches },
+        'monthly billing statements built',
+      );
+      return { month: day, statements: rows.length, mismatches };
+    });
+  }
+
+  /** GET /v1/admin/billing?month= (SA-08): 'YYYY-MM' or 'YYYY-MM-01'; default last month. */
+  async listBilling(month: string | undefined) {
+    let first: string = previousMonth(watDate(this.now()));
+    if (month !== undefined && month !== '') {
+      const text = /^\d{4}-\d{2}$/.test(month) ? `${month}-01` : month;
+      first = this.dateParam('month', text);
+      if (!first.endsWith('-01'))
+        throw new AppError('SYS-400', {
+          message: 'month is like 2026-11',
+          details: { field: 'month' },
+        });
+    }
+    return this.deps.db.withPlatformTx((tx) => repo.billingStatementsFor(tx, first));
+  }
+
   /** GET /v1/store/payouts/{date} (PO-08, PY-13). */
   async payoutReport(actor: StaffIdentity, date: string) {
     const organisationId = this.organisationOf(actor);
@@ -694,6 +792,10 @@ export class ReconService {
       return report;
     });
   }
+}
+
+function naira(kobo: number): string {
+  return `₦${(kobo / 100).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
 function mostCommon(values: string[]): string | null {

@@ -155,3 +155,34 @@ export function payoutKobo(r: {
 }): number {
   return r.salesKobo - r.paystackFeesKobo - r.skipaFeeKobo - r.chargebacksKobo;
 }
+
+// ---- monthly billing (SA-08, AD-08) ---------------------------------------------------------------
+
+export type BillingStatus = 'matched' | 'mismatch' | 'pilot_no_fee';
+
+/**
+ * A store's month: the fee Skipa expected on its settled sales (the orders' own fee, never
+ * reversed by refunds, AD-08) against Skipa's share Paystack split. Each payment may be off by ₦1
+ * for rounding, but one payment off by more is a mismatch however small against the month. No
+ * fee expected and none split is a pilot month.
+ */
+export function billingStatus(input: {
+  feeExpectedKobo: number;
+  feeSplitKobo: number;
+  transactions: number;
+  /** Payments whose Skipa share differs from their fee by more than ₦1. */
+  paymentsOff: number;
+}): BillingStatus {
+  if (input.feeExpectedKobo === 0 && input.feeSplitKobo === 0) return 'pilot_no_fee';
+  if (input.paymentsOff > 0) return 'mismatch';
+  const tolerance = FEE_SPLIT_TOLERANCE_KOBO * input.transactions;
+  return Math.abs(input.feeExpectedKobo - input.feeSplitKobo) <= tolerance ? 'matched' : 'mismatch';
+}
+
+/** The calendar month before the one `date` falls in, as its first day ('2026-11-01'). */
+export function previousMonth(date: WatDate): WatDate {
+  const [y, m] = date.split('-').map(Number) as [number, number];
+  const year = m === 1 ? y - 1 : y;
+  const month = m === 1 ? 12 : m - 1;
+  return `${String(year)}-${String(month).padStart(2, '0')}-01` as WatDate;
+}

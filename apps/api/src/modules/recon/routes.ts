@@ -1,7 +1,8 @@
-// Reconciliation routes (PO-07, PO-08, PY-13, 12.4): days, items, resolve, retry and payout report.
+// Reconciliation routes (PO-07, PO-08, PY-13, 12.4, SA-08): days, items, resolve, retry, payout
+// report and the super admin's monthly billing.
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
-import { requireSession, requireStaff } from '../../platform/auth.ts';
+import { requirePermission, requireSession, requireStaff } from '../../platform/auth.ts';
 import { AppError } from '../../platform/errors.ts';
 import { addRoute } from '../../platform/route.ts';
 import type { ReconService } from './service.ts';
@@ -44,6 +45,14 @@ export function reconRoutes(recon: ReconService) {
       await recon.retryItem(actorOf(request), itemParam(request));
       return reply.code(202).send();
     });
+
+    // SA-08: the super admin's billing (support agents read it too).
+    addRoute(
+      app,
+      'listBilling',
+      { preHandler: [requireSession({ surfaces: ['admin'] }), requirePermission('admin.read')] },
+      (request) => recon.listBilling((request.query as { month?: string }).month),
+    );
 
     addRoute(app, 'getPayoutReport', { preHandler: guard }, (request) =>
       recon.payoutReport(actorOf(request), (request.params as { date: string }).date),

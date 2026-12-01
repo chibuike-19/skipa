@@ -451,4 +451,67 @@ describe('reconciliation (PO-07, PO-08, 12.5)', () => {
       ).statusCode,
     ).toBe(404);
   });
+
+  describe('monthly billing (SA-08)', () => {
+    it("ac-SA-08: the month's fee is checked against the Paystack split, and the super admin sees it", async () => {
+      const o8 = orders[7] as Order;
+      const month = `${addWatDays(LATE as never, 1).slice(0, 7)}-01`;
+      const result = await h.modules.recon.billMonth(month);
+      expect(result.month).toBe(month);
+      const row = await one<{
+        settled_sales_kobo: string;
+        fee_rate_bps: number;
+        fee_expected_kobo: string;
+        fee_split_by_paystack_kobo: string;
+        status: string;
+      }>(
+        `SELECT settled_sales_kobo, fee_rate_bps, fee_expected_kobo, fee_split_by_paystack_kobo, status
+         FROM billing_statements WHERE organisation_id = $1 AND month = $2`,
+        [fx.org, month],
+      );
+      // One payment carried no Skipa share: the month does not match, by exactly its fee.
+      expect(row.status).toBe('mismatch');
+      expect(row.fee_rate_bps).toBe(200);
+      expect(Number(row.fee_expected_kobo) - Number(row.fee_split_by_paystack_kobo)).toBe(o8.fee);
+      const alert = await one<{ status: string }>(
+        `SELECT status FROM alerts WHERE dedupe_key = $1`,
+        [`RECON-005:${fx.org}:${month}`],
+      );
+      expect(alert.status).toBe('open');
+
+      // Running again keeps one statement.
+      await h.modules.recon.billMonth(month);
+      const count = await one<{ n: number }>(
+        `SELECT count(*)::int AS n FROM billing_statements WHERE organisation_id = $1 AND month = $2`,
+        [fx.org, month],
+      );
+      expect(count.n).toBe(1);
+
+      const admin = (
+        await staffSession(
+          h.sql,
+          (
+            await one<{ id: string }>(
+              `INSERT INTO users (organisation_id, email, name, role, status)
+             VALUES (NULL, $1, 'Test super admin', 'super_admin', 'active') RETURNING id`,
+              [`super.${tag}@test.skipa`],
+            )
+          ).id,
+          'admin',
+        )
+      ).headers;
+      const list = await h.get(`/v1/admin/billing?month=${month.slice(0, 7)}`, admin);
+      expect(list.statusCode).toBe(200);
+      expect(
+        list.json<{ organisationId: string }[]>().find((s) => s.organisationId === fx.org),
+      ).toMatchObject({
+        storeName: `Org recon-${tag}`,
+        month,
+        feeRateBps: 200,
+        status: 'mismatch',
+      });
+      expect((await h.get(`/v1/admin/billing?month=2026-13`, admin)).statusCode).toBe(400);
+      expect((await h.get(`/v1/admin/billing`, ho)).statusCode).toBe(403);
+    });
+  });
 });
