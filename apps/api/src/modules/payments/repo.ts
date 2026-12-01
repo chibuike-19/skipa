@@ -46,6 +46,7 @@ const orderColumns = {
   platformFeeKobo: orders.platformFeeKobo,
   paidAt: orders.paidAt,
   exitValidUntil: orders.exitValidUntil,
+  exitedAt: orders.exitedAt,
   createdAt: orders.createdAt,
 };
 export type OrderRow = NonNullable<Awaited<ReturnType<typeof orderById>>>;

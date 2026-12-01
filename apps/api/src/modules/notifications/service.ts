@@ -49,6 +49,11 @@ export class NotificationsService {
     await repo.raiseAlert(tx, alert, now);
   }
 
+  /** Raise an alert unless one with the same key is already open; true when this call raised it. */
+  async raiseNewAlertIn(tx: Tx, alert: repo.NewAlert, now = new Date()) {
+    return repo.raiseNewAlert(tx, alert, now);
+  }
+
   async resolveAlertIn(tx: Tx, dedupeKey: string, now = new Date()) {
     await repo.resolveAlert(tx, dedupeKey, now);
   }

@@ -9,6 +9,7 @@ import { dirname, join } from 'node:path';
 import {
   isPosRowError,
   type PosProduct,
+  type PosRefund,
   type PosRowError,
   type PosSale,
   type PosSaleLine,
@@ -116,6 +117,49 @@ export class PosService {
       branchId: sale.branchId,
       kind: 'sale',
       sourceId: sale.orderId,
+      idempotencyKey,
+      payload,
+      now: this.now(),
+    });
+  }
+
+  /**
+   * Queue a recorded refund for the store's POS (PO-04, PY-10) in the transaction that records it:
+   * the whole order's lines, as sold. Key `refund:<refundId>`.
+   */
+  async queueRefundIn(
+    tx: Tx,
+    refund: Omit<PosRefund, 'idempotencyKey' | 'tillId' | 'lines'> & {
+      refundId: string;
+      organisationId: string;
+      branchId: string;
+      lines: (Omit<PosSaleLine, 'posProductId'> & { productId: string })[];
+    },
+  ) {
+    const posIds = await this.deps.catalogue.posProductIdsIn(
+      tx,
+      refund.lines.map((l) => l.productId),
+    );
+    const idempotencyKey = `refund:${refund.refundId}`;
+    const payload: PosRefund = {
+      idempotencyKey,
+      originalReceiptNumber: refund.originalReceiptNumber,
+      branchCode: refund.branchCode,
+      tillId: (await repo.skipaTill(tx, refund.organisationId)) ?? 'SKIPA',
+      refundedAt: refund.refundedAt,
+      reason: refund.reason,
+      lines: refund.lines.map(({ productId, ...line }) => ({
+        ...line,
+        posProductId: posIds.get(productId) ?? productId,
+      })),
+      totalKobo: refund.totalKobo,
+      method: refund.method,
+    };
+    await repo.insertPosting(tx, {
+      organisationId: refund.organisationId,
+      branchId: refund.branchId,
+      kind: 'refund',
+      sourceId: refund.refundId,
       idempotencyKey,
       payload,
       now: this.now(),

@@ -798,3 +798,65 @@ manager alert within 60 s of the last heartbeat; a rate below 1% (or between the
 1. `getExitCheck` serves **open** checks only; the store's exit log is the place for finished ones.
 2. Ingest from staff apps is limited per app by `CLIENT_EVENTS[...].apps` (e.g. `dashboard_viewed`
    from store and admin only, tours from shopper, exit and store).
+
+## 2026-12-01 (M4)
+
+M4 is four PRs, each from `main`: SKP-23 refunds; SKP-24 disputes, the chargeback reserve and
+receivables; SKP-25 support tickets and FAQs; SKP-26 stars.
+
+### SKP-23 refunds (recorded, off-platform)
+
+- On `feat/SKP-23-refunds` from `main`. Independent of #42 (contract gaps).
+- New module `refunds` (owns `refunds`, `refund_status_history`), all seven refund operations:
+  - `POST /v1/receipts/{id}/refund-requests` (SH-22, Q04): the paying device or signed-in shopper;
+    always the whole order (`amountKobo` = order total; the contract has no item or amount field).
+    One live refund per order → 409 `PAY-020`; only `paid` or `exited` orders (else `SYS-409`
+    `not_refundable`). Order → `refund_requested`, or `awaiting_head_office` above the branch's
+    `refund_head_office_threshold_kobo` (₦20,000, PY-08). Managers get `refund_requested` by email;
+    above the threshold head office gets `refund_head_office` and a `PAY-021` dashboard alert.
+  - `GET /v1/me/refunds/{id}` (SH-32) and the receipt's `refund` field (was always null).
+  - `GET /v1/store/refunds` (status filter, comma-separated; branch scope; cursor pages of 25).
+  - `POST /v1/store/refunds` (store-initiated, HP-11): approved at once when the person may
+    approve that amount, otherwise waits for head office.
+  - `approve` / `decline` (reason ≥ 5 characters): managers up to the threshold, head office any;
+    a manager on a refund above it → 403 `PAY-021`. A decline puts the order back to Paid or
+    Exited.
+  - `payment` (PY-10): only after approval; method and date required, reference for bank
+    transfers (`PAY-023`); the date cannot be in the future or before the request. Order →
+    `refunded`; POS refund posting `refund:<id>` with the whole order's lines (PO-04).
+  - Every change: `refund_status_history`, `audit.audit_log` (before/after/reason), SSE
+    `refund.updated` on order, device, shopper, branch and org, and the shopper's email (their
+    account email, else the guest's contact email) with the new `refund_update` template.
+    Analytics `refund_requested` and `refund_resolved` (with `hours_to_record`).
+- `refunds.record_reminder` (hourly): approved and not recorded after 24 h → `PAY-022` branch alert
+  and email to the branch managers; after 48 h → organisation alert and email to head office.
+  Once per stage; recording the payment resolves both.
+- No Paystack refund call exists; Skipa's fee is untouched (AD-07, AD-08).
+- `packages/domain/refunds.ts`: threshold, who decides, the payment record checks, order status
+  rules.
+- Migration `0007_refund_contact` (data protection, see question 1).
+- Templates: `refund_update`, `refund_requested`, `refund_head_office`, `refund_record_reminder`.
+- Tests: 10 refund integration tests (ac-SH-22, ac-PY-08, ac-PY-10, guest email, decline after exit,
+  other store, store-initiated, list paging, reminders), 5 domain tests; 318 integration tests pass.
+
+#### Not in SKP-23
+
+- Stars reversal when a refund is paid (ST-06): SKP-26, with the stars module.
+- Refunds for stray charges (IR-02, liability Skipa): see question 2.
+- Linking a refund to a support ticket (`ticketId`): SKP-25.
+
+#### Questions (default if no answer by 4 Dec 2026)
+
+1. **Guest contact email for refunds (data protection, brief §19).** `RefundRequest.contactEmail`
+   is in the agreed contract but had nowhere to live. Migration 0007 lets `pii.contact_details`
+   hold `refund_update` emails (encrypted, masked copy for display) and links the refund to it; it
+   expires 90 days after the refund is resolved (AD §7.6, like support replies). Default: keep.
+2. **Stray-charge refunds (money flow, IR-02).** AD §6.4 says a duplicate or superseded charge on
+   a paid order opens a store refund with `liability = skipa`. Three things need your call before I
+   build it: (a) `one_live_refund_per_order` would then block the shopper's own whole-order
+   refund on that order, so the index should exclude `origin = 'stray_charge'`; (b) `Refund` in the
+   contract has no `origin`/`liability`, so the store could not tell these apart (additive contract
+   change); (c) who pays the shopper when the liability is Skipa's, and how Skipa settles that with
+   the store. Default: not built until answered; stray charges stay recorded and alerted (PAY-011).
+3. **Disputed orders** cannot get a refund (only Paid or Exited), to keep refunds and chargebacks
+   from paying the same money twice. Default: keep.

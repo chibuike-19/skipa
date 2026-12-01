@@ -93,6 +93,9 @@ const handlers: JobHandlers = {
   'exit.checker_signals': async () => {
     await modules.exit.computeCheckerSignals();
   },
+  'refunds.record_reminder': async () => {
+    await modules.refunds.remindUnrecorded();
+  },
   'exit.abandon_open_checks': async () => {
     await modules.exit.abandonOpenChecks();
   },

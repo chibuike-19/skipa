@@ -825,6 +825,54 @@ export class IdentityService {
     };
   }
 
+  /** Head office admins of an organisation: refunds above the threshold, 48 h reminders. */
+  async headOfficeAdminsIn(tx: Tx, organisationId: string) {
+    return repo.headOfficeAdmins(tx, organisationId);
+  }
+
+  /** Staff names by id (who recorded a refund, who decided). */
+  async userNamesIn(tx: Tx, ids: readonly string[]) {
+    return new Map((await repo.userNames(tx, ids)).map((u) => [u.id, u.name]));
+  }
+
+  /**
+   * A guest's email for one purpose (AD-10): encrypted, masked copy for display, removed by the
+   * retention purge after `expiresAt` (AD §7.6). Returns its id for the caller to keep.
+   */
+  async saveContactEmailIn(
+    tx: Tx,
+    input: {
+      email: string;
+      deviceId: string | null;
+      purpose: 'support_reply' | 'receipt' | 'refund_update';
+      expiresAt: Date;
+    },
+    now: Date,
+  ) {
+    const email = input.email.trim().toLowerCase();
+    const id = await repo.insertContactDetail(tx, {
+      deviceId: input.deviceId,
+      emailEnc: this.deps.crypto.encrypt(email, 'pii.contact_details.email'),
+      emailMasked: maskEmail(email),
+      purpose: input.purpose,
+      expiresAt: input.expiresAt,
+      now,
+    });
+    return id;
+  }
+
+  /** The email behind a contact detail, while it is kept. */
+  async contactEmailIn(tx: Tx, id: string, now: Date) {
+    const row = await repo.contactDetail(tx, id);
+    if (!row || row.expiresAt < now) return null;
+    return this.deps.crypto.decrypt(row.emailEnc, 'pii.contact_details.email');
+  }
+
+  /** Keep a guest's contact until `expiresAt` (e.g. 90 days after their refund is resolved). */
+  async setContactExpiryIn(tx: Tx, id: string, expiresAt: Date) {
+    await repo.setContactExpiry(tx, id, expiresAt);
+  }
+
   /** Who gets a branch's store alerts by email: its active managers. */
   async branchManagersIn(tx: Tx, branchId: string) {
     return repo.branchManagers(tx, branchId);
