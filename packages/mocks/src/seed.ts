@@ -762,3 +762,284 @@ export function seedCheckerSignals(): SeedCheckerSignal[] {
     },
   ];
 }
+
+export interface SeedStoreTicket {
+  ticket: {
+    id: string;
+    ticketNumber: string;
+    status: 'new' | 'in_progress' | 'waiting_for_shopper' | 'resolved';
+    category: string;
+    branchId: string;
+    storeName: string;
+    orderId: string | null;
+    lastMessageAt: string;
+    unreadForShopper: boolean;
+    createdAt: string;
+    resolvedAt: string | null;
+    rating: number | null;
+  };
+  /** Store-only: the HP-08 snapshot, the first-reply target and what happened since. */
+  meta: {
+    context: Record<string, unknown>;
+    firstReplyDueAt: string;
+    firstRepliedAt: string | null;
+    escalatedAt: string | null;
+  };
+  messages: {
+    id: string;
+    authorType: 'shopper' | 'store' | 'skipa' | 'bot' | 'system';
+    authorName?: string;
+    body: string;
+    internalNote?: boolean;
+    createdAt: string;
+  }[];
+}
+
+/** First reply within 15 minutes (HP-12, the canvas's target). */
+export const FIRST_REPLY_MINUTES = 15;
+
+/**
+ * Other shoppers' tickets in the store inbox (canvas SD-Support): new, past the target (Ikeja, the
+ * SUPP-004 alert), in progress, waiting for the shopper and resolved. Each carries the HP-08
+ * snapshot the API attaches: order, payments, refund, app version, help chat, request IDs.
+ */
+export function seedStoreTickets(): SeedStoreTicket[] {
+  const id = (n: number) => `0193a1f2-0000-7000-8000-0000000a7${String(n).padStart(3, '0')}`;
+  const msg = (n: number, m: number) =>
+    `0193a1f2-0000-7000-8000-0000000a8${String(n)}${String(m).padStart(2, '0')}`;
+  const order = (
+    n: number,
+    orderNumber: string,
+    status: string,
+    totalKobo: number,
+    itemCount: number,
+    paidMinutesAgo: number | null,
+    extra: Record<string, unknown> = {},
+  ) => ({
+    orderNumber,
+    status,
+    totalKobo,
+    itemCount,
+    paidAt: paidMinutesAgo === null ? null : minutesAgo(paidMinutesAgo),
+    receiptNumber: paidMinutesAgo === null ? null : orderNumber.replace(/^SKP-/, ''),
+    payments: [
+      {
+        channel: 'card',
+        status: paidMinutesAgo === null ? 'pending' : 'success',
+        reference: `T28491${String(1000 + n)}`,
+      },
+    ],
+    refund: null,
+    ...extra,
+  });
+  const ticket = (
+    n: number,
+    fields: Pick<
+      SeedStoreTicket['ticket'],
+      'ticketNumber' | 'status' | 'category' | 'branchId' | 'storeName'
+    > & { minutes: number; orderId?: string | null; resolvedMinutesAgo?: number },
+  ): SeedStoreTicket['ticket'] => ({
+    id: id(n),
+    ticketNumber: fields.ticketNumber,
+    status: fields.status,
+    category: fields.category,
+    branchId: fields.branchId,
+    storeName: fields.storeName,
+    orderId: fields.orderId ?? `0193a1f2-0000-7000-8000-0000000a9${String(n).padStart(3, '0')}`,
+    lastMessageAt: minutesAgo(Math.max(0, fields.minutes - 1)),
+    unreadForShopper: false,
+    createdAt: minutesAgo(fields.minutes),
+    resolvedAt:
+      fields.resolvedMinutesAgo === undefined ? null : minutesAgo(fields.resolvedMinutesAgo),
+    rating: null,
+  });
+  const due = (minutes: number) => minutesAgo(minutes - FIRST_REPLY_MINUTES);
+  const ctx = (category: string, o: Record<string, unknown> | null, chat: number) => ({
+    capturedAt: minutesAgo(1),
+    category,
+    appVersion: '1.4.0',
+    deviceId: null,
+    registered: true,
+    order: o,
+    chatTranscript: Array.from({ length: chat }, (_, i) => ({ role: i % 2 ? 'bot' : 'shopper' })),
+    recentRequestIds: ['req_3c9e77a1'],
+  });
+  const lk = { branchId: lekki.branchId, storeName: 'Adunni Mart Lekki Phase 1' };
+  const ik = { branchId: ikeja.branchId, storeName: 'Adunni Mart Ikeja GRA' };
+  return [
+    {
+      ticket: ticket(1, {
+        ...lk,
+        ticketNumber: 'T-LK-1049',
+        status: 'new',
+        category: 'payment',
+        minutes: 3,
+      }),
+      meta: {
+        context: ctx('payment', order(1, 'SKP-LK-04823', 'pending', 3_130_000, 12, null), 2),
+        firstReplyDueAt: due(3),
+        firstRepliedAt: null,
+        escalatedAt: null,
+      },
+      messages: [
+        {
+          id: msg(1, 1),
+          authorType: 'shopper',
+          body: 'Payment is taking long',
+          createdAt: minutesAgo(4),
+        },
+        {
+          id: msg(1, 2),
+          authorType: 'bot',
+          authorName: 'Skipa assistant',
+          body: 'Your payment of ₦31,300 is being confirmed. I’ve asked the store team to look.',
+          createdAt: minutesAgo(3),
+        },
+      ],
+    },
+    {
+      ticket: ticket(2, {
+        ...ik,
+        ticketNumber: 'T-IK-1047',
+        status: 'new',
+        category: 'exit',
+        minutes: 22,
+      }),
+      meta: {
+        context: ctx('exit', order(2, 'SKP-IK-01904', 'paid', 2_218_000, 9, 29), 3),
+        firstReplyDueAt: due(22),
+        firstRepliedAt: null,
+        escalatedAt: null,
+      },
+      messages: [
+        {
+          id: msg(2, 1),
+          authorType: 'shopper',
+          body: 'Paid but receipt won’t scan',
+          createdAt: minutesAgo(23),
+        },
+        {
+          id: msg(2, 2),
+          authorType: 'bot',
+          authorName: 'Skipa assistant',
+          body: 'Your payment of ₦22,180 is confirmed by Paystack. If the exit screen disagrees, I’ll get the store team.',
+          createdAt: minutesAgo(23),
+        },
+        {
+          id: msg(2, 3),
+          authorType: 'shopper',
+          body: 'I’m at the door, the man says not paid. Please help me.',
+          createdAt: minutesAgo(22),
+        },
+      ],
+    },
+    {
+      ticket: ticket(3, {
+        ...lk,
+        ticketNumber: 'T-LK-1046',
+        status: 'in_progress',
+        category: 'refund',
+        minutes: 64,
+        // The refund already asked for (seedStoreRefunds, LK-04818).
+        orderId: '0193a1f2-0000-7000-8000-00000000e001',
+      }),
+      meta: {
+        context: ctx(
+          'refund',
+          order(3, 'SKP-LK-04818', 'refund_requested', 1_245_000, 6, 70, {
+            refund: { status: 'requested', amountKobo: 1_245_000 },
+          }),
+          0,
+        ),
+        firstReplyDueAt: due(64),
+        firstRepliedAt: minutesAgo(58),
+        escalatedAt: null,
+      },
+      messages: [
+        {
+          id: msg(3, 1),
+          authorType: 'shopper',
+          body: 'I was charged twice at 14:12.',
+          createdAt: minutesAgo(64),
+        },
+        {
+          id: msg(3, 2),
+          authorType: 'store',
+          authorName: 'Bisi K.',
+          body: 'Thanks, Halima. We can see two charges and are sorting it now.',
+          createdAt: minutesAgo(58),
+        },
+        {
+          id: msg(3, 3),
+          authorType: 'store',
+          authorName: 'Bisi K.',
+          internalNote: true,
+          body: 'Two Paystack charges, 14:12:08 and 14:12:31. Approve the refund.',
+          createdAt: minutesAgo(57),
+        },
+      ],
+    },
+    {
+      ticket: ticket(4, {
+        ...lk,
+        ticketNumber: 'T-LK-1043',
+        status: 'waiting_for_shopper',
+        category: 'wrong_price',
+        minutes: 100,
+      }),
+      meta: {
+        context: ctx('wrong_price', order(4, 'SKP-LK-04806', 'exited', 845_000, 4, 110), 0),
+        firstReplyDueAt: due(100),
+        firstRepliedAt: minutesAgo(92),
+        escalatedAt: null,
+      },
+      messages: [
+        {
+          id: msg(4, 1),
+          authorType: 'shopper',
+          body: 'Wrong price on the noodles',
+          createdAt: minutesAgo(100),
+        },
+        {
+          id: msg(4, 2),
+          authorType: 'store',
+          authorName: 'Bisi K.',
+          body: 'We’ve checked with the POS team. Can you send a photo of the shelf label?',
+          createdAt: minutesAgo(92),
+        },
+      ],
+    },
+    {
+      ticket: ticket(5, {
+        ...lk,
+        ticketNumber: 'T-LK-1038',
+        status: 'resolved',
+        category: 'other',
+        minutes: 300,
+        orderId: null,
+        resolvedMinutesAgo: 240,
+      }),
+      meta: {
+        context: ctx('other', null, 1),
+        firstReplyDueAt: due(300),
+        firstRepliedAt: minutesAgo(295),
+        escalatedAt: null,
+      },
+      messages: [
+        {
+          id: msg(5, 1),
+          authorType: 'shopper',
+          body: 'Where is the customer service desk?',
+          createdAt: minutesAgo(300),
+        },
+        {
+          id: msg(5, 2),
+          authorType: 'store',
+          authorName: 'Bisi K.',
+          body: 'By the bakery, on your left as you come in.',
+          createdAt: minutesAgo(295),
+        },
+      ],
+    },
+  ];
+}

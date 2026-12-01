@@ -23,7 +23,10 @@ import {
   exitChecks,
   storeAlerts,
   storeRefunds,
+  storeSupport,
+  receiptsByOrder,
   type MockExitCheck,
+  type MockTicket,
 } from '../state.ts';
 
 const AS_STORE = { 'X-Skipa-Client': 'store/0.0.0' };
@@ -89,6 +92,14 @@ function scopeOf(
 }
 
 const ALERT_STATUSES = new Set(['open', 'acknowledged', 'resolved']);
+
+const TICKET_STATUSES = new Set(['new', 'in_progress', 'waiting_for_shopper', 'resolved']);
+
+/** Seeded inbox tickets the samples use (seed.ts seedStoreTickets). */
+const SEEDED_TICKETS = {
+  lekkiNew: '0193a1f2-0000-7000-8000-0000000a7001',
+  ikejaLate: '0193a1f2-0000-7000-8000-0000000a7002',
+} as const;
 
 const REFUND_STATUSES = new Set([
   'requested',
@@ -448,6 +459,126 @@ export const storeMocks: MockDefinition[] = [
     ],
   ),
 
+  // Support inbox (SD-Support, HP-08–13): tickets in the person's branches with the HP-08 snapshot.
+  // `status` is a comma list; `late=true` keeps those past the first-reply target.
+  mock(
+    'listInbox',
+    ({ url }) => {
+      const user = storeUser();
+      if (user instanceof Response) return user;
+      const scope = scopeOf(user, url.searchParams.get('branchId'));
+      if (scope instanceof Response) return scope;
+      const status = url.searchParams.get('status');
+      const wanted = status === null || status === '' ? null : status.split(',');
+      if (wanted?.some((s) => !TICKET_STATUSES.has(s)))
+        return apiError('SYS-400', 'unknown status');
+      const late = url.searchParams.get('late') === 'true';
+      const now = Date.now();
+      const data =
+        getScenario() === 'empty-states'
+          ? []
+          : storeSupport
+              .list(scope)
+              .filter((t) => wanted === null || wanted.includes(t.status))
+              .filter((t) => !late || isLate(t.id, now))
+              .map(toStoreTicket);
+      return json({ data, nextCursor: null });
+    },
+    [
+      { headers: AS_STORE, signIn: MANAGER },
+      { headers: AS_STORE, signIn: HEAD, query: { status: 'new,in_progress', late: 'true' } },
+      { headers: AS_STORE, signIn: MANAGER, query: { status: 'closed' } },
+      { headers: AS_STORE },
+    ],
+  ),
+  mock(
+    'getInboxTicket',
+    ({ params }) => {
+      const user = storeUser();
+      if (user instanceof Response) return user;
+      const found = ticketInScope(user, params.ticketId ?? '');
+      return found instanceof Response ? found : json(toStoreTicket(found));
+    },
+    [
+      { headers: AS_STORE, signIn: MANAGER, params: { ticketId: SEEDED_TICKETS.lekkiNew } },
+      // Ikeja's ticket is not the manager's.
+      { headers: AS_STORE, signIn: MANAGER, params: { ticketId: SEEDED_TICKETS.ikejaLate } },
+    ],
+  ),
+  mock(
+    'updateTicket',
+    async ({ request, params }) => {
+      const user = storeUser();
+      if (user instanceof Response) return user;
+      const found = ticketInScope(user, params.ticketId ?? '');
+      if (found instanceof Response) return found;
+      const body = await readJson<{ status?: MockTicket['status'] }>(request);
+      if (body?.status === undefined || body.status === 'new' || !TICKET_STATUSES.has(body.status))
+        return apiError('SYS-400', 'status must be in_progress, waiting_for_shopper or resolved');
+      const ticket = storeSupport.setStatus(found.id, body.status);
+      return ticket === undefined ? apiError('SYS-404') : json(toStoreTicket(ticket));
+    },
+    [
+      {
+        headers: AS_STORE,
+        signIn: MANAGER,
+        params: { ticketId: SEEDED_TICKETS.lekkiNew },
+        body: { status: 'resolved' },
+      },
+    ],
+  ),
+  mock(
+    'escalateTicket',
+    ({ params }) => {
+      const user = storeUser();
+      if (user instanceof Response) return user;
+      const found = ticketInScope(user, params.ticketId ?? '');
+      if (found instanceof Response) return found;
+      const ticket = storeSupport.escalate(found.id, user.name);
+      return ticket === undefined ? apiError('SYS-404') : json(toStoreTicket(ticket));
+    },
+    [{ headers: AS_STORE, signIn: HEAD, params: { ticketId: SEEDED_TICKETS.ikejaLate } }],
+  ),
+  // A whole-order refund the store starts (from a ticket, HP-11): approved by asking, within the
+  // person's limit.
+  mock(
+    'createStoreRefund',
+    async ({ request }) => {
+      const user = storeUser();
+      if (user instanceof Response) return user;
+      const body = await readJson<{ orderId?: string; reason?: string; note?: string }>(request);
+      if (body?.orderId === undefined || body.reason === undefined)
+        return apiError('SYS-400', 'orderId and reason are required');
+      const order = orderForRefund(body.orderId);
+      if (order === undefined || !(user.branchIds as readonly string[]).includes(order.branchId))
+        return apiError('SYS-404', 'no such order');
+      const refund = storeRefunds.create({
+        headOffice: user.role === 'head_office_admin',
+        orderId: body.orderId,
+        branchId: order.branchId,
+        receiptNumber: order.receiptNumber,
+        amountKobo: order.totalKobo,
+        reason: body.reason,
+        note: body.note?.trim() === '' ? null : (body.note?.trim() ?? null),
+      });
+      if (refund === 'exists') return apiError('PAY-020', 'this order already has a refund');
+      return json(refund, 201);
+    },
+    [
+      {
+        headers: { ...AS_STORE, 'Idempotency-Key': '0193a1f2-0000-7000-8000-0000000005c1' },
+        signIn: MANAGER,
+        body: { orderId: '0193a1f2-0000-7000-8000-0000000a9004', reason: 'wrong_price' },
+      },
+      // LK-04818 already has one.
+      {
+        headers: { ...AS_STORE, 'Idempotency-Key': '0193a1f2-0000-7000-8000-0000000005c2' },
+        signIn: MANAGER,
+        body: { orderId: '0193a1f2-0000-7000-8000-00000000e001', reason: 'charged_twice' },
+      },
+    ],
+  ),
+
   // Chargebacks (SD-Refunds, PY-09): Skipa answers each one with the evidence.
   mock(
     'listStoreDisputes',
@@ -549,4 +680,66 @@ function exitLog(): SeedExitLogRow[] {
     },
   }));
   return [...seedExitLog(), ...recorded];
+}
+
+/** HP-12: no first reply by the due time, and not resolved. */
+function isLate(ticketId: string, now: number): boolean {
+  const found = storeSupport.get(ticketId);
+  if (found === undefined) return false;
+  const { ticket, meta } = found;
+  return (
+    ticket.status !== 'resolved' &&
+    meta.firstRepliedAt === null &&
+    Date.parse(meta.firstReplyDueAt) < now
+  );
+}
+
+/** The store's view of a ticket: the contract's fields plus the HP-08 snapshot and target. */
+function toStoreTicket(t: MockTicket) {
+  const meta = storeSupport.get(t.id)?.meta;
+  return {
+    id: t.id,
+    ticketNumber: t.ticketNumber,
+    status: t.status,
+    category: t.category,
+    branchId: t.branchId,
+    storeName: t.storeName,
+    orderId: t.orderId,
+    ...(meta === undefined ? {} : { context: meta.context, firstReplyDueAt: meta.firstReplyDueAt }),
+    lastMessageAt: t.lastMessageAt,
+    unreadForShopper: t.unreadForShopper,
+    createdAt: t.createdAt,
+    resolvedAt: t.resolvedAt,
+    rating: t.rating,
+  };
+}
+
+function ticketInScope(
+  user: typeof STAFF.store | typeof HEAD_OFFICE,
+  ticketId: string,
+): MockTicket | Response {
+  const found = storeSupport.get(ticketId);
+  if (found === undefined || !(user.branchIds as readonly string[]).includes(found.ticket.branchId))
+    return apiError('SYS-404', 'no ticket with this id');
+  return found.ticket;
+}
+
+/** An order the store may refund: a receipt from this tab, or one a seeded ticket is about. */
+function orderForRefund(
+  orderId: string,
+): { branchId: string; receiptNumber: string; totalKobo: number } | undefined {
+  const receipt = receiptsByOrder(orderId);
+  if (receipt !== undefined) return receipt;
+  for (const t of storeSupport.list(BRANCHES.map((b) => b.branch.branchId))) {
+    if (t.orderId !== orderId) continue;
+    const order = storeSupport.get(t.id)?.meta.context.order as
+      { receiptNumber?: string | null; totalKobo?: number } | null | undefined;
+    if (typeof order?.receiptNumber === 'string' && typeof order.totalKobo === 'number')
+      return {
+        branchId: t.branchId,
+        receiptNumber: order.receiptNumber,
+        totalKobo: order.totalKobo,
+      };
+  }
+  return undefined;
 }

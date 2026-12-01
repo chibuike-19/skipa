@@ -2,6 +2,44 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-12-02 (F5 part 5)
+
+### Done — F5 part 5: Support inbox and ticket (PR to `main`)
+
+| Area     | What                                                                                                                                                                                       | PRD          |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------ |
+| Inbox    | Tabs New (longest wait first, count on the tab) · In progress · Waiting for shopper · Resolved · All, in the URL; ticket, subject (category), order, branch (head office), waiting, status | HP-10        |
+| Late     | No first reply by the target: waiting time in red and "Past target"; the note says late tickets go to head office                                                                          | HP-12        |
+| Ticket   | Breadcrumb, category, status, ticket number, branch, opened, first reply due; the conversation (shopper and assistant left, store right, internal notes across)                            | HP-08, HP-11 |
+| Composer | Reply to shopper or Internal note; Send, Add note, Send and mark waiting; a client ID and Idempotency-Key for each message                                                                 | HP-11        |
+| Attached | The HP-08 snapshot: receipt or order, order state and paid time, amount and items, payment attempts, refund, app version, help chat messages, request IDs. No contact details              | HP-08        |
+| Actions  | Refund this order in full (paid orders only; approved within the person's limit, else to head office; "already has a refund" otherwise), Escalate to Skipa, Mark resolved / Reopen         | HP-11, HP-13 |
+| Live     | Inbox and ticket refetch from the branch or organisation stream                                                                                                                            | SD-01        |
+
+Mocks: `listInbox` (status list, `late`), `getInboxTicket`, `updateTicket`, `escalateTicket` (once,
+with a system note) and `createStoreRefund` (approved by asking within the limit, as the API does;
+PAY-020 when the order already has one). Staff read and post on the shared message endpoints, with
+internal notes the shopper never sees. Seeded: five tickets (new, past target at Ikeja, in progress
+with a note, waiting for the shopper, resolved) with their snapshots; a ticket a shopper opens in
+this tab reaches the inbox. Resolving clears the branch's SUPP-004 alert. Tests: store 131
+(support 10), mocks 43. `mocks:validate`: 3,369 checks, 0 failures; 64 of 178 operations mocked.
+Budgets: store entry 73.8 KB gz, route chunks 130.1 KB gz.
+
+### Not built, for want of contract fields (to raise with the backend agent)
+
+16. **`Ticket.context` is an open object** (`looseObject`). The page reads the HP-08 snapshot the API
+    writes (`order.{orderNumber, receiptNumber, status, totalKobo, itemCount, paidAt, payments,
+refund}`, `appVersion`, `chatTranscript`, `recentRequestIds`) with a check on every field, and
+    leaves out anything unexpected. Proposal: a typed `TicketContext` schema.
+17. **No shopper or subject on `Ticket`**: the canvas shows "Guest · 816 \*\*\* 2201", the
+    subject and the last message on each row. The category stands in. Proposal: `shopperLabel`
+    (masked), `subject` (the first message) and `lastMessagePreview`.
+18. **No `firstRepliedAt` or `escalatedAt` on `Ticket`**: "late" is shown while a ticket is still New
+    past its due time, "first reply after 22 min" can't be shown, and Escalate stays offered after
+    escalating (the API ignores a second one).
+19. **Escalate takes no body**: the canvas's "What went wrong" and "Note for Skipa" can't be sent.
+    Proposal: `TicketEscalate { reason, note? }`.
+
 ## 2026-12-02 (F5 part 4)
 
 ### Done — F5 part 4: Exit check log (PR to `main`)

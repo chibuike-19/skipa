@@ -17,6 +17,8 @@ import { Route as AppExitChecksRouteImport } from './routes/_app/exit-checks'
 import { Route as AppLiveRouteImport } from './routes/_app/live'
 import { Route as AppRefundsRouteImport } from './routes/_app/refunds'
 import { Route as InviteTokenRouteImport } from './routes/invite.$token'
+import { Route as AppSupportIndexRouteImport } from './routes/_app/support.index'
+import { Route as AppSupportTicketIdRouteImport } from './routes/_app/support.$ticketId'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
@@ -57,6 +59,16 @@ const InviteTokenRoute = InviteTokenRouteImport.update({
   path: '/invite/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AppSupportIndexRoute = AppSupportIndexRouteImport.update({
+  id: '/support/',
+  path: '/support/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSupportTicketIdRoute = AppSupportTicketIdRouteImport.update({
+  id: '/support/$ticketId',
+  path: '/support/$ticketId',
+  getParentRoute: () => AppRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
@@ -66,6 +78,8 @@ export interface FileRoutesByFullPath {
   '/live': typeof AppLiveRoute
   '/refunds': typeof AppRefundsRoute
   '/invite/$token': typeof InviteTokenRoute
+  '/support/$ticketId': typeof AppSupportTicketIdRoute
+  '/support/': typeof AppSupportIndexRoute
 }
 export interface FileRoutesByTo {
   '/sign-in': typeof SignInRoute
@@ -75,6 +89,8 @@ export interface FileRoutesByTo {
   '/refunds': typeof AppRefundsRoute
   '/invite/$token': typeof InviteTokenRoute
   '/': typeof AppIndexRoute
+  '/support/$ticketId': typeof AppSupportTicketIdRoute
+  '/support': typeof AppSupportIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -86,6 +102,8 @@ export interface FileRoutesById {
   '/_app/refunds': typeof AppRefundsRoute
   '/invite/$token': typeof InviteTokenRoute
   '/_app/': typeof AppIndexRoute
+  '/_app/support/$ticketId': typeof AppSupportTicketIdRoute
+  '/_app/support/': typeof AppSupportIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -97,6 +115,8 @@ export interface FileRouteTypes {
     | '/live'
     | '/refunds'
     | '/invite/$token'
+    | '/support/$ticketId'
+    | '/support/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/sign-in'
@@ -106,6 +126,8 @@ export interface FileRouteTypes {
     | '/refunds'
     | '/invite/$token'
     | '/'
+    | '/support/$ticketId'
+    | '/support'
   id:
     | '__root__'
     | '/_app'
@@ -116,6 +138,8 @@ export interface FileRouteTypes {
     | '/_app/refunds'
     | '/invite/$token'
     | '/_app/'
+    | '/_app/support/$ticketId'
+    | '/_app/support/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -182,6 +206,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof InviteTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_app/support/': {
+      id: '/_app/support/'
+      path: '/support'
+      fullPath: '/support/'
+      preLoaderRoute: typeof AppSupportIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/support/$ticketId': {
+      id: '/_app/support/$ticketId'
+      path: '/support/$ticketId'
+      fullPath: '/support/$ticketId'
+      preLoaderRoute: typeof AppSupportTicketIdRouteImport
+      parentRoute: typeof AppRoute
+    }
   }
 }
 
@@ -191,6 +229,8 @@ interface AppRouteChildren {
   AppLiveRoute: typeof AppLiveRoute
   AppRefundsRoute: typeof AppRefundsRoute
   AppIndexRoute: typeof AppIndexRoute
+  AppSupportTicketIdRoute: typeof AppSupportTicketIdRoute
+  AppSupportIndexRoute: typeof AppSupportIndexRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
@@ -199,6 +239,8 @@ const AppRouteChildren: AppRouteChildren = {
   AppLiveRoute: AppLiveRoute,
   AppRefundsRoute: AppRefundsRoute,
   AppIndexRoute: AppIndexRoute,
+  AppSupportTicketIdRoute: AppSupportTicketIdRoute,
+  AppSupportIndexRoute: AppSupportIndexRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)

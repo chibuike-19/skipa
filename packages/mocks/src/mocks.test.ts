@@ -280,6 +280,30 @@ describe('scenarios', () => {
     });
   });
 
+  it('the store’s internal notes on a ticket never reach the shopper (HP-11)', async () => {
+    auth.signIn('store', STAFF.store.email);
+    const ticket = '0193a1f2-0000-7000-8000-0000000a7001';
+    const asStore = { 'X-Skipa-Client': 'store/0.0.0' };
+    const say = (body: string, internalNote: boolean) =>
+      post(
+        `/v1/support/tickets/${ticket}/messages`,
+        { body, clientMessageId: crypto.randomUUID(), internalNote },
+        { ...asStore, 'Idempotency-Key': crypto.randomUUID() },
+      );
+    await say('Paystack still says pending.', true);
+    await say('We can see it confirming.', false);
+    const bodies = async (headers: Record<string, string>) =>
+      (
+        await getJson<{ body: string }[]>(
+          await fetch(`${API}/v1/support/tickets/${ticket}/messages`, { headers }),
+        )
+      ).map((m) => m.body);
+    expect(await bodies(asStore)).toContain('Paystack still says pending.');
+    const shopper = await bodies({ 'X-Skipa-Client': 'shopper/0.0.0' });
+    expect(shopper).toContain('We can see it confirming.');
+    expect(shopper).not.toContain('Paystack still says pending.');
+  });
+
   it('Harbour Grocers checks in with its own brand', async () => {
     const res = await post('/v1/check-ins', { qrCode: 'QR-HBR-VIC-01' });
     expect(await getJson<{ branch: { brand: { primary: string } } }>(res)).toMatchObject({
