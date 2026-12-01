@@ -502,11 +502,26 @@ function Dashboard() {
         </div>
         <div className="flex flex-1 flex-col gap-4">
           <TopBar
-            branch={{ name: 'Lekki Phase 1', open: false, onOpen: noop }}
+            branch={{
+              name: 'Lekki Phase 1',
+              label: 'Choose branch',
+              options: [
+                { id: 'all', name: 'All branches' },
+                { id: 'lk', name: 'Lekki Phase 1' },
+                { id: 'ik', name: 'Ikeja GRA' },
+              ],
+              selectedId: 'lk',
+              onSelect: noop,
+            }}
             status="live"
             updated="Live · updated 3 s ago"
             alerts={{ count: 4, label: 'Notifications, 4 need action', onOpen: noop }}
-            user={{ name: 'Bisi Kalu', role: 'Store manager' }}
+            user={{
+              name: 'Bisi Kalu',
+              role: 'Store manager',
+              menuHint: 'account menu',
+              menu: [{ label: 'Sign out', glyph: 'power', onSelect: noop }],
+            }}
           />
           <BranchMenu
             label="Choose branch"

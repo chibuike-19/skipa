@@ -31,6 +31,13 @@ const INVITES: Record<
     organisationName: 'Adunni Mart',
     status: 'pending',
   },
+  // A new store manager's dashboard invite (Store-B01); exit invites opened there say so.
+  'inv-store': {
+    email: STAFF.store.email,
+    role: 'store_manager',
+    organisationName: 'Adunni Mart',
+    status: 'pending',
+  },
   'inv-used': {
     email: STAFF.exit.email,
     role: 'exit_checker',
@@ -119,7 +126,7 @@ export const platformMocks: MockDefinition[] = [
           surface: 'shopper',
         });
       }
-      auth.signIn(challenge.surface);
+      auth.signIn(challenge.surface, challenge.destination);
       return json({
         token: `mock.${crypto.randomUUID()}`,
         expiresAt: minutesFromNow(12 * 60),
@@ -149,14 +156,16 @@ export const platformMocks: MockDefinition[] = [
       const surface = surfaceOf(request);
       if (surface === undefined || surface === 'shopper' || !auth.isSignedIn(surface))
         return apiError('AUTH-001');
+      // The dashboard is Bisi (manager) or Femi (head office), by the email that signed in.
+      const me = surface === 'store' ? auth.storeUser() : STAFF[surface];
       return json({
-        ...STAFF[surface],
-        branchIds: [...STAFF[surface].branchIds],
-        branches: STAFF[surface].branchIds.flatMap((id) => {
+        ...me,
+        branchIds: [...me.branchIds],
+        branches: me.branchIds.flatMap((id) => {
           const seed = branchById(id);
           return seed === undefined ? [] : [{ id, name: seed.branch.branchName, code: seed.code }];
         }),
-        permissions: [...STAFF[surface].permissions],
+        permissions: [...me.permissions],
       });
     },
     [{ headers: { 'X-Skipa-Client': 'store/0.0.0' } }],

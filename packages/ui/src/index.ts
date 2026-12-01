@@ -47,6 +47,7 @@ export {
   type BranchLiveStatus,
   type BranchMenuProps,
   type BranchOption,
+  type MenuItem,
   type SidebarItem,
   type SidebarProps,
   type TopBarProps,

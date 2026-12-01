@@ -9,6 +9,7 @@ import { homeMocks } from './handlers/home.ts';
 import { platformMocks } from './handlers/platform.ts';
 import { createStreamHandler } from './handlers/realtime.ts';
 import { shoppingMocks } from './handlers/shopping.ts';
+import { storeMocks } from './handlers/store.ts';
 import { supportMocks } from './handlers/support.ts';
 import { fallbackHandlers, type MockDefinition } from './http.ts';
 
@@ -18,6 +19,7 @@ export const MOCKS: readonly MockDefinition[] = [
   ...shoppingMocks,
   ...supportMocks,
   ...exitMocks,
+  ...storeMocks,
 ];
 
 /** Operation IDs served by a mock (the stream included). */
@@ -54,6 +56,7 @@ export {
   BRANCHES,
   CATALOGUE_PRODUCTS,
   gs1CheckDigit,
+  HEAD_OFFICE,
   STAFF,
   SHOPPER,
   SHOPPER_RECEIPTS,

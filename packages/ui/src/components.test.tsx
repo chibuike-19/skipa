@@ -10,6 +10,7 @@ import { CartBar } from './CartBar.tsx';
 import { ExitQr } from './ExitQr.tsx';
 import { ExitResult } from './ExitResult.tsx';
 import { ExitScanner } from './ExitScanner.tsx';
+import { TopBar } from './DashNav.tsx';
 import { applyKey, ExitChecklist, Keypad, WeightEntry } from './ExitTools.tsx';
 import { FullScreen } from './FullScreen.tsx';
 import { ChatBubble, QuestionChips } from './Help.tsx';
@@ -660,5 +661,76 @@ describe('exit components are never branded (BR-06)', () => {
     const button = screen.getByRole('button', { name: 'Mismatch' });
     expect(button.closest('[data-brand]')?.getAttribute('data-brand')).toBe('skipa');
     expect(container.querySelector('[data-brand="adunni"]')).not.toBeNull();
+  });
+});
+
+describe('TopBar (DashNav, SD-22)', () => {
+  const base = {
+    alerts: { count: 2, label: 'Notifications, 2 need action', onOpen: () => undefined },
+  };
+
+  it('one branch is a plain label; several open a radio menu named by its trigger', async () => {
+    const onSelect = vi.fn();
+    const { rerender } = render(
+      <TopBar
+        {...base}
+        branch={{ name: 'Lekki Phase 1', label: 'Choose branch' }}
+        user={{ name: 'Bisi Kalu', role: 'Store manager' }}
+      />,
+    );
+    expect(screen.getByText('Lekki Phase 1')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Lekki Phase 1/ })).toBeNull();
+    rerender(
+      <TopBar
+        {...base}
+        branch={{
+          name: 'All branches',
+          label: 'Choose branch',
+          options: [
+            { id: 'all', name: 'All branches' },
+            { id: 'ik', name: 'Ikeja GRA' },
+          ],
+          selectedId: 'all',
+          onSelect,
+        }}
+        user={{ name: 'Femi Ogunleye', role: 'Head office admin' }}
+      />,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Choose branch, All branches' }));
+    const menu = await screen.findByRole('menu', { name: 'Choose branch, All branches' });
+    expect(
+      screen.getByRole('menuitemradio', { name: 'All branches' }).getAttribute('aria-checked'),
+    ).toBe('true');
+    await userEvent.click(screen.getByRole('menuitemradio', { name: 'Ikeja GRA' }));
+    expect(onSelect).toHaveBeenCalledWith('ik');
+    expect(menu.isConnected).toBe(false);
+  });
+
+  it('the name menu lists its actions; Escape closes it and focus returns', async () => {
+    const signOut = vi.fn();
+    render(
+      <TopBar
+        {...base}
+        branch={{ name: 'Lekki Phase 1', label: 'Choose branch' }}
+        user={{
+          name: 'Bisi Kalu',
+          role: 'Store manager',
+          menuHint: 'account menu',
+          menu: [{ label: 'Sign out', glyph: 'power', onSelect: signOut }],
+        }}
+      />,
+    );
+    // The visible name and role are the label, then the hint (axe label-content-name-mismatch).
+    const trigger = screen.getByRole('button', {
+      name: /^Bisi Kalu Store manager\s*, account menu$/,
+    });
+    await userEvent.click(trigger);
+    await screen.findByRole('menu');
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+    await userEvent.click(trigger);
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Sign out' }));
+    expect(signOut).toHaveBeenCalledOnce();
   });
 });

@@ -63,6 +63,8 @@ export interface MockSample {
   query?: Record<string, string>;
   body?: unknown;
   headers?: Record<string, string>;
+  /** Sign this staff member in first (validation), e.g. { surface: 'store', email: … }. */
+  signIn?: { surface: 'exit' | 'store' | 'admin'; email?: string };
 }
 
 export interface MockRequestInfo {

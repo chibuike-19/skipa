@@ -1,6 +1,8 @@
 // DashNav (canvas C-Dashboard · DashNav): sidebar (store and super admin; full 248 px or compact
-// 72 px), top bar (branch switcher, live status, alerts, user) and branch menu. Fixed Skipa indigo:
+// 72 px), top bar (branch switcher, live status, alerts, name menu) and branch menu. The menus use
+// Radix DropdownMenu (focus, keyboard and Escape handled there). Fixed Skipa indigo:
 // dashboards are never store-branded. Items and labels come from the app (its i18n/en.ts).
+import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import type { ReactNode } from 'react';
 
 import { Mark, Wordmark } from './Brand.tsx';
@@ -106,13 +108,35 @@ export function Sidebar({
 
 export type BranchLiveStatus = 'live' | 'paused' | 'offline' | 'onboarding';
 
+export interface MenuItem {
+  label: string;
+  glyph?: Glyph;
+  onSelect: () => void;
+}
+
 export interface TopBarProps {
-  branch: { name: string; onOpen: () => void; open: boolean };
-  status: BranchLiveStatus;
+  /**
+   * The branch in view. With two or more options it opens "Choose branch" (head office also gets
+   * "All branches"); with one it is a plain label.
+   */
+  branch: {
+    name: string;
+    /** Accessible name of the menu, e.g. "Choose branch". */
+    label: string;
+    options?: BranchOption[];
+    selectedId?: string;
+    onSelect?: (id: string) => void;
+  };
+  /** Omitted until the app knows it: no chip and no dot. */
+  status?: BranchLiveStatus;
   /** e.g. "Live · updated 3 s ago" */
-  updated: ReactNode;
+  updated?: ReactNode;
   alerts: { count: number; label: string; onOpen: () => void };
-  user: { name: string; role: string; onOpen?: () => void };
+  /**
+   * The name menu (SD-22): notification settings, the tour again, sign out. `menuHint` is read
+   * after the name by screen readers ("account menu"); the visible name and role stay the label.
+   */
+  user: { name: string; role: string; menuHint?: string; menu?: MenuItem[] };
   className?: string;
 }
 
@@ -132,7 +156,38 @@ function initials(name: string): string {
     .toUpperCase();
 }
 
+const MENU =
+  'sk z-50 min-w-[240px] rounded-md bg-surface p-2 font-ui text-primary shadow-4 outline-none';
+const MENU_ITEM =
+  'flex min-h-[44px] cursor-pointer items-center gap-3 rounded-sm px-3 py-2 text-[14px]/[20px] font-medium outline-none data-[highlighted]:bg-sunken';
+
 export function TopBar({ branch, status, updated, alerts, user, className }: TopBarProps) {
+  const options = branch.options ?? [];
+  const branchFace = (
+    <>
+      <Icon glyph="store" size={20} />
+      {branch.name}
+    </>
+  );
+  // Screen readers hear "Choose branch, Lekki Phase 1"; the visible text stays in the name.
+  const branchHint = <span className="sr-only">{`${branch.label}, `}</span>;
+  const branchClass =
+    'inline-flex h-[44px] items-center gap-[10px] rounded-md border-[1.5px] border-default bg-surface px-3 text-[14px]/[20px] font-semibold text-primary';
+  const userFace = (
+    <>
+      <span
+        aria-hidden
+        className="flex size-[36px] items-center justify-center rounded-full bg-(--indigo-100) text-[13px] font-bold leading-none text-(--indigo-700)"
+      >
+        {initials(user.name)}
+      </span>
+      {/* Under 1024 px only the initials show; the name and role stay for screen readers. */}
+      <span className="sr-only flex-col lg:not-sr-only lg:flex">
+        <span className="t-d-label">{user.name}</span>
+        <span className="t-d-caption text-muted">{user.role}</span>
+      </span>
+    </>
+  );
   return (
     <header
       className={cx(
@@ -140,28 +195,62 @@ export function TopBar({ branch, status, updated, alerts, user, className }: Top
         className,
       )}
     >
-      <button
-        type="button"
-        aria-haspopup="listbox"
-        aria-expanded={branch.open}
-        onClick={branch.onOpen}
-        className="inline-flex h-[44px] items-center gap-[10px] rounded-md border-[1.5px] border-default bg-surface px-3 text-[14px]/[20px] font-semibold text-primary"
-      >
-        <Icon glyph="store" size={20} />
-        {branch.name}
-        <Icon glyph="chevron-down" size={18} />
-      </button>
-      <StatusChip status={status === 'paused' ? 'paused' : status} />
+      {options.length > 1 ? (
+        <DropdownMenu.Root>
+          <DropdownMenu.Trigger
+            data-branch-picker
+            // The menu is named by its trigger (Radix): "Choose branch, Lekki Phase 1".
+            className={cx(branchClass, 'cursor-pointer outline-none focus-visible:shadow-focus')}
+          >
+            {branchHint}
+            {branchFace}
+            <Icon glyph="chevron-down" size={18} />
+          </DropdownMenu.Trigger>
+          <DropdownMenu.Portal>
+            <DropdownMenu.Content align="start" sideOffset={6} className={cx(MENU, 'w-[280px]')}>
+              <DropdownMenu.RadioGroup
+                value={branch.selectedId ?? ''}
+                onValueChange={(id) => branch.onSelect?.(id)}
+              >
+                {options.map((o) => (
+                  <DropdownMenu.RadioItem
+                    key={o.id}
+                    value={o.id}
+                    className={cx(MENU_ITEM, 'min-h-[52px] data-[state=checked]:bg-(--indigo-100)')}
+                  >
+                    <span className="flex flex-1 flex-col">
+                      <span className="t-d-label">{o.name}</span>
+                      {o.detail !== undefined && (
+                        <span className="t-d-caption text-muted">{o.detail}</span>
+                      )}
+                    </span>
+                    <DropdownMenu.ItemIndicator>
+                      <Icon glyph="check" size={18} />
+                    </DropdownMenu.ItemIndicator>
+                  </DropdownMenu.RadioItem>
+                ))}
+              </DropdownMenu.RadioGroup>
+            </DropdownMenu.Content>
+          </DropdownMenu.Portal>
+        </DropdownMenu.Root>
+      ) : (
+        <span data-branch-picker className={branchClass}>
+          {branchFace}
+        </span>
+      )}
+      {status !== undefined && <StatusChip status={status === 'paused' ? 'paused' : status} />}
       <span className="flex-1" />
-      <span className="t-d-caption inline-flex items-center gap-[6px] whitespace-nowrap text-muted">
-        <span className={cx('size-[8px] rounded-full', DOT[status])} />
-        {updated}
-      </span>
+      {updated !== undefined && (
+        <span className="t-d-caption inline-flex items-center gap-[6px] whitespace-nowrap text-muted">
+          {status !== undefined && <span className={cx('size-[8px] rounded-full', DOT[status])} />}
+          {updated}
+        </span>
+      )}
       <button
         type="button"
         aria-label={alerts.label}
         onClick={alerts.onOpen}
-        className="relative flex size-[44px] items-center justify-center rounded-full border-0 bg-transparent text-primary"
+        className="relative flex size-[44px] cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-primary outline-none focus-visible:shadow-focus"
       >
         <Icon glyph="alert" size={22} />
         {alerts.count > 0 && (
@@ -170,19 +259,37 @@ export function TopBar({ branch, status, updated, alerts, user, className }: Top
           </span>
         )}
       </button>
-      <button
-        type="button"
-        onClick={user.onOpen}
-        className="inline-flex items-center gap-[10px] border-0 bg-transparent p-0 text-left text-primary"
-      >
-        <span className="flex size-[36px] items-center justify-center rounded-full bg-(--indigo-100) text-[13px] font-bold leading-none text-(--indigo-700)">
-          {initials(user.name)}
+      {user.menu === undefined || user.menu.length === 0 ? (
+        <span className="inline-flex items-center gap-[10px] text-left text-primary">
+          {userFace}
         </span>
-        <span className="hidden flex-col lg:flex">
-          <span className="t-d-label">{user.name}</span>
-          <span className="t-d-caption text-muted">{user.role}</span>
-        </span>
-      </button>
+      ) : (
+        <DropdownMenu.Root>
+          <DropdownMenu.Trigger
+            data-name-menu
+            className="inline-flex cursor-pointer items-center gap-[10px] rounded-pill border-0 bg-transparent p-0 pr-1 text-left text-primary outline-none focus-visible:shadow-focus"
+          >
+            {userFace}
+            {user.menuHint !== undefined && <span className="sr-only">{`, ${user.menuHint}`}</span>}
+            <Icon glyph="chevron-down" size={18} />
+          </DropdownMenu.Trigger>
+          <DropdownMenu.Portal>
+            <DropdownMenu.Content align="end" sideOffset={6} className={MENU}>
+              <div className="flex flex-col px-3 pt-1 pb-2">
+                <span className="t-d-label">{user.name}</span>
+                <span className="t-d-caption text-muted">{user.role}</span>
+              </div>
+              <DropdownMenu.Separator className="my-1 h-px bg-(--color-border-subtle)" />
+              {user.menu.map((item) => (
+                <DropdownMenu.Item key={item.label} onSelect={item.onSelect} className={MENU_ITEM}>
+                  {item.glyph !== undefined && <Icon glyph={item.glyph} size={18} />}
+                  {item.label}
+                </DropdownMenu.Item>
+              ))}
+            </DropdownMenu.Content>
+          </DropdownMenu.Portal>
+        </DropdownMenu.Root>
+      )}
     </header>
   );
 }
