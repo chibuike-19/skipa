@@ -476,3 +476,111 @@ describe('scan and cart (F2)', () => {
     expect((await post(`/v1/sessions/${SESSION}/end`, {})).status).toBe(204);
   });
 });
+
+describe('exit checks (F4)', () => {
+  type Decision = {
+    checkId: string;
+    decision: string;
+    invalidReason: string | null;
+    items: { orderItemId: string; flagged: boolean }[];
+  };
+  const lookup = async (body: Record<string, string>) => {
+    const res = await post('/v1/exit/lookups', body, { 'Idempotency-Key': crypto.randomUUID() });
+    return {
+      status: res.status,
+      body: await getJson<Decision & { error?: { code: string } }>(res),
+    };
+  };
+  const complete = (checkId: string, body: unknown) =>
+    post(`/v1/exit/checks/${checkId}/complete`, body, { 'Idempotency-Key': crypto.randomUUID() });
+
+  it('a code that is not a Skipa receipt is EXIT-002', async () => {
+    const { status, body } = await lookup({ qrPayload: 'QR-ADN-LKK-01' });
+    expect(status).toBe(400);
+    expect(body.error?.code).toBe('EXIT-002');
+  });
+
+  it('a flagged check completes only with every flagged line ticked (6.5)', async () => {
+    setScenario('exit-flagged');
+    const { body } = await lookup({ receiptNumber: 'LK-04812' });
+    const flaggedIds = body.items.filter((i) => i.flagged).map((i) => i.orderItemId);
+    expect(flaggedIds.length).toBeGreaterThan(0);
+    expect((await complete(body.checkId, { result: 'match', tickedOrderItemIds: [] })).status).toBe(
+      400,
+    );
+    const done = await complete(body.checkId, { result: 'match', tickedOrderItemIds: flaggedIds });
+    expect(await getJson<{ result: string }>(done)).toMatchObject({ result: 'match' });
+    // Closed: a second completion finds no open check.
+    expect(
+      (await complete(body.checkId, { result: 'match', tickedOrderItemIds: flaggedIds })).status,
+    ).toBe(404);
+  });
+
+  it('a weight outside tolerance makes every line a must-tick (EX-04)', async () => {
+    setScenario('exit-large-basket');
+    const { body } = await lookup({ receiptNumber: 'LK-04812' });
+    const weigh = await post(`/v1/exit/checks/${body.checkId}/weight`, { actualWeightGrams: 8620 });
+    expect(await getJson(weigh)).toMatchObject({ withinTolerance: false, requiresFullCheck: true });
+    expect((await complete(body.checkId, { result: 'match', tickedOrderItemIds: [] })).status).toBe(
+      400,
+    );
+    const all = body.items.map((i) => i.orderItemId);
+    expect(
+      (await complete(body.checkId, { result: 'match', tickedOrderItemIds: all })).status,
+    ).toBe(200);
+  });
+
+  it('a mismatch needs a reason; the shift summary counts every check', async () => {
+    const challenge = await getJson<{ challengeId: string }>(
+      await post(
+        '/v1/auth/otp',
+        { destination: 'chidi.o@adunnimart.example', purpose: 'staff_sign_in', surface: 'exit' },
+        { 'X-Skipa-Client': 'exit/0.0.0' },
+      ),
+    );
+    await post('/v1/auth/otp/verify', { challengeId: challenge.challengeId, code: '482913' });
+    await lookup({ receiptNumber: 'LK-04822' }); // clear
+    await lookup({ receiptNumber: 'IK-01234' }); // other branch
+    setScenario('exit-flagged');
+    const { body } = await lookup({ receiptNumber: 'LK-04812' });
+    const ids = body.items.map((i) => i.orderItemId);
+    expect(
+      (await complete(body.checkId, { result: 'mismatch', tickedOrderItemIds: ids })).status,
+    ).toBe(400);
+    const mm = await complete(body.checkId, {
+      result: 'mismatch',
+      tickedOrderItemIds: ids,
+      mismatchReasons: ['extra_item'],
+      notes: 'Second bottle in the bag',
+    });
+    expect(mm.status).toBe(200);
+    const summary = await getJson(
+      await fetch(`${API}/v1/exit/shift-summary`, { headers: { 'X-Skipa-Client': 'exit/0.0.0' } }),
+    );
+    expect(summary).toMatchObject({ checks: 3, clear: 1, invalid: 1, flagged: 1, mismatches: 1 });
+  });
+
+  it('a receipt paid in the shopper app clears once, then reads as already used', async () => {
+    const order = await placeOrder();
+    await post(
+      `/v1/orders/${order.id}/payment-attempts`,
+      { channel: 'card' },
+      {
+        'Idempotency-Key': crypto.randomUUID(),
+      },
+    );
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.now() + PAYMENT_SETTLE_MS + 1);
+    const paid = await getJson<Order>(await fetch(`${API}/v1/orders/${order.id}`));
+    vi.useRealTimers();
+    expect(paid.receiptId).not.toBeNull();
+    const receipt = await getJson<{ exit: { qrPayload: string } }>(
+      await fetch(`${API}/v1/receipts/${paid.receiptId ?? ''}`),
+    );
+    expect((await lookup({ qrPayload: receipt.exit.qrPayload })).body.decision).toBe('clear');
+    expect((await lookup({ qrPayload: receipt.exit.qrPayload })).body).toMatchObject({
+      decision: 'invalid',
+      invalidReason: 'already_used',
+    });
+  });
+});

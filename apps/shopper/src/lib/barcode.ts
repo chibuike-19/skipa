@@ -7,6 +7,10 @@ import { isValidBarcode } from '@skipa/domain/catalogue';
 export type BarcodeFormat = 'ean_13' | 'ean_8' | 'upc_a' | 'upc_e';
 export const BARCODE_FORMATS: readonly BarcodeFormat[] = ['ean_13', 'ean_8', 'upc_a', 'upc_e'];
 
+/** A detector's format name, if it is one of ours. */
+export const asBarcodeFormat = (format: string): BarcodeFormat | undefined =>
+  (BARCODE_FORMATS as readonly string[]).includes(format) ? (format as BarcodeFormat) : undefined;
+
 /** Lookup key: digits only, UPC-A written as EAN-13. */
 export function barcodeKey(barcode: string): string {
   const digits = barcode.replace(/\D/g, '');

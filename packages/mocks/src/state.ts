@@ -101,6 +101,9 @@ interface State {
   clientIds: Map<string, string>;
   /** Check-ins in this tab: session → branch, so orders are placed where the shopper is. */
   sessions: Map<string, string>;
+  /** Exit checks opened in this tab (F4), and when the exit checker's shift began. */
+  exitChecks: Map<string, MockExitCheck>;
+  shiftStartedAt: string | null;
   /** Not-found and not-included scans the phones reported (by clientEventId: replays are harmless). */
   unknownBarcodes: Map<string, UnknownBarcode>;
   listeners: Set<Listener>;
@@ -129,6 +132,8 @@ const state: State = {
   clientIds: new Map(),
   listeners: new Set(),
   timers: new Set(),
+  exitChecks: new Map(),
+  shiftStartedAt: null,
 };
 
 export function resetState(): void {
@@ -152,6 +157,8 @@ export function resetState(): void {
   state.tickets.clear();
   state.messages.clear();
   state.clientIds.clear();
+  state.exitChecks.clear();
+  state.shiftStartedAt = null;
   ticketSeq = 1042;
   resetIdempotency();
 }
@@ -223,7 +230,14 @@ export const auth = {
     state.shopper = { ...state.shopper, ...patch };
     return state.shopper;
   },
-  signIn: (surface: Surface) => state.signedIn.add(surface),
+  signIn: (surface: Surface) => {
+    state.signedIn.add(surface);
+    // An exit checker's shift starts when they sign in (RB-06, EX-06).
+    if (surface === 'exit') {
+      state.shiftStartedAt = new Date().toISOString();
+      state.exitChecks.clear();
+    }
+  },
   signOut: (surface: Surface) => state.signedIn.delete(surface),
   isSignedIn: (surface: Surface) => state.signedIn.has(surface),
 };
@@ -476,9 +490,10 @@ function progress(order: Order): void {
 
 function issueReceipt(order: Order, at: Date): Receipt {
   const branch = branchById(order.branchId);
+  const id = crypto.randomUUID();
   const receipt: Receipt = {
     ...structuredClone(fixtures.receipt),
-    id: crypto.randomUUID(),
+    id,
     receiptNumber: order.orderNumber.replace(/^SKP-/, ''),
     orderId: order.id,
     store: branch?.branch.brand ?? fixtures.receipt.store,
@@ -489,6 +504,8 @@ function issueReceipt(order: Order, at: Date): Receipt {
     totalKobo: order.totalKobo,
     exit: {
       ...fixtures.receipt.exit,
+      // Each receipt has its own code, so the exit app's lookup finds this one (AD §6.5 format).
+      qrPayload: mockExitToken(id),
       validUntil: new Date(at.getTime() + EXIT_WINDOW_MS).toISOString(),
     },
   };
@@ -499,6 +516,57 @@ function issueReceipt(order: Order, at: Date): Receipt {
 export function getReceipt(id: string): Receipt | undefined {
   return state.receipts.get(id);
 }
+
+/** A receipt's exit code in the API's format, `v1.<kid>.<payload>.<signature>` (AD §6.5). */
+function mockExitToken(receiptId: string): string {
+  const payload = btoa(JSON.stringify({ j: receiptId, b: 'lk' })).replace(/=+$/, '');
+  return `v1.k1.${payload.replace(/\+/g, '-').replace(/\//g, '_')}.bW9jaw`;
+}
+
+/** The receipt whose exit code this is: the fixture's, or one paid in this tab. */
+export function receiptByExitCode(qrPayload: string): Receipt | undefined {
+  for (const r of state.receipts.values()) if (r.exit.qrPayload === qrPayload) return r;
+  return undefined;
+}
+
+/** The receipt with this number (typed at the exit). */
+export function receiptByNumber(receiptNumber: string): Receipt | undefined {
+  for (const r of state.receipts.values()) if (r.receiptNumber === receiptNumber) return r;
+  return undefined;
+}
+
+// ---------- exit checks (F4, EX-01–07) ----------
+
+export interface MockExitCheck {
+  id: string;
+  decision: 'clear' | 'flagged' | 'invalid';
+  receiptNumber: string | null;
+  randomCheck: boolean;
+  expectedWeightGrams: number | null;
+  weightRange: { min: number; max: number } | null;
+  /** Order item ID → whether it must be ticked (6.5). Every line after a failed weigh (EX-04). */
+  items: Map<string, boolean>;
+  result: 'clear' | 'match' | 'mismatch' | 'invalid' | null;
+  flagReasons: string[];
+  actualWeightGrams: number | null;
+  notes: string | null;
+  startedAt: string;
+  completedAt: string | null;
+}
+
+export const exitChecks = {
+  add(check: MockExitCheck): void {
+    state.exitChecks.set(check.id, check);
+  },
+  get: (id: string): MockExitCheck | undefined => state.exitChecks.get(id),
+  all: (): MockExitCheck[] => [...state.exitChecks.values()],
+  shiftStartedAt: (): string => state.shiftStartedAt ?? new Date().toISOString(),
+  /** Hand over (RB-06): this checker's shift ends; the next one starts with a clean count. */
+  endShift(): void {
+    state.exitChecks.clear();
+    state.shiftStartedAt = null;
+  },
+};
 
 /** The exit device cleared this receipt (EX-01): the code is used and the visit is over. */
 export function exitReceipt(id: string): Receipt | undefined {

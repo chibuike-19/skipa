@@ -9,6 +9,9 @@ import {
 
 const CANVAS_URL = import.meta.env.VITE_CANVAS_URL;
 
+// Widened: every scenario is built today, but a new one may be listed first.
+const LIST: Record<Scenario, { built: boolean }> = SCENARIOS;
+
 export default function ScenarioBar() {
   const current = getScenario();
   return (
@@ -28,9 +31,9 @@ export default function ScenarioBar() {
         className="t-micro rounded-sm bg-surface px-2 py-1 text-primary"
       >
         {(Object.keys(SCENARIOS) as Scenario[]).map((s) => (
-          <option key={s} value={s} disabled={!SCENARIOS[s].built}>
+          <option key={s} value={s} disabled={!LIST[s].built}>
             {s}
-            {SCENARIOS[s].built ? '' : ' (not built yet)'}
+            {LIST[s].built ? '' : ' (not built yet)'}
           </option>
         ))}
       </select>

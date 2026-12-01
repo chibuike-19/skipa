@@ -35,6 +35,8 @@ const NOT_CLASSES = new Set([
   'data-help',
   'data-cart-total',
   'data-scanner-frame',
+  'data-exit-frame',
+  'data-exit-type',
   'price-changed',
   'pending-long',
   ...Object.keys(GLYPHS),

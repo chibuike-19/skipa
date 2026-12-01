@@ -311,7 +311,7 @@ function CheckIn() {
         // The product list downloads while the shopper reads the welcome (SH-11, 01.1).
         void queryClient.query(catalogueQuery(session.branch.branchId)).catch(() => undefined);
         // So is the barcode reader, on phones without a built-in one (iPhone).
-        void import('../features/scan/detector.ts').then((m) => {
+        void import('@skipa/scan/detector').then((m) => {
           m.warmUpDetector(BARCODE_FORMATS);
         });
       }

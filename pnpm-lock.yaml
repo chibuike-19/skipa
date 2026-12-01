@@ -403,6 +403,12 @@ importers:
       '@skipa/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@skipa/domain':
+        specifier: workspace:*
+        version: link:../../packages/domain
+      '@skipa/scan':
+        specifier: workspace:*
+        version: link:../../packages/scan
       '@skipa/tokens':
         specifier: workspace:*
         version: link:../../packages/tokens
@@ -488,6 +494,9 @@ importers:
       '@skipa/domain':
         specifier: workspace:*
         version: link:../../packages/domain
+      '@skipa/scan':
+        specifier: workspace:*
+        version: link:../../packages/scan
       '@skipa/tokens':
         specifier: workspace:*
         version: link:../../packages/tokens
@@ -500,9 +509,6 @@ importers:
       '@tanstack/react-router':
         specifier: 1.170.46
         version: 1.170.46(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      barcode-detector:
-        specifier: 3.2.4
-        version: 3.2.4(@types/emscripten@1.41.6)
       dexie:
         specifier: 4.4.7
         version: 4.4.7
@@ -524,9 +530,6 @@ importers:
       workbox-window:
         specifier: 7.4.1
         version: 7.4.1
-      zxing-wasm:
-        specifier: 3.1.7
-        version: 3.1.7(@types/emscripten@1.41.6)
     devDependencies:
       '@playwright/test':
         specifier: 1.65.1
@@ -816,6 +819,37 @@ importers:
       typescript:
         specifier: 7.0.2
         version: 7.0.2
+      vitest:
+        specifier: 5.1.1
+        version: 5.1.1(@opentelemetry/api@1.10.0)(@types/node@24.19.2)(@vitest/coverage-v8@5.1.1)(happy-dom@21.0.4)(msw@3.0.7(@types/node@24.19.2)(supports-color@10.2.2)(typescript@7.0.2)(vite@8.3.8(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1)))(vite@8.3.8(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1))
+
+  packages/scan:
+    dependencies:
+      barcode-detector:
+        specifier: 3.2.4
+        version: 3.2.4(@types/emscripten@1.41.6)
+      zxing-wasm:
+        specifier: 3.1.7
+        version: 3.1.7(@types/emscripten@1.41.6)
+    devDependencies:
+      '@skipa/config':
+        specifier: workspace:*
+        version: link:../config
+      '@types/react':
+        specifier: 19.3.3
+        version: 19.3.3
+      happy-dom:
+        specifier: 21.0.4
+        version: 21.0.4
+      react:
+        specifier: 19.3.1
+        version: 19.3.1
+      typescript:
+        specifier: 7.0.2
+        version: 7.0.2
+      vite:
+        specifier: 8.3.8
+        version: 8.3.8(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1)
       vitest:
         specifier: 5.1.1
         version: 5.1.1(@opentelemetry/api@1.10.0)(@types/node@24.19.2)(@vitest/coverage-v8@5.1.1)(happy-dom@21.0.4)(msw@3.0.7(@types/node@24.19.2)(supports-color@10.2.2)(typescript@7.0.2)(vite@8.3.8(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1)))(vite@8.3.8(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1))

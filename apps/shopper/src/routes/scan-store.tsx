@@ -1,42 +1,14 @@
 // Scan store QR (SH-F10 10.2, SH-01): the in-app camera reads the entrance QR and opens that store.
-// Native BarcodeDetector when it reads QR codes; otherwise the zxing-wasm ponyfill, loaded only
-// here (brief §11). No frames are kept or sent.
+// Native BarcodeDetector when it reads QR codes; otherwise the self-hosted zxing reader
+// (@skipa/scan, brief §11). No frames are kept or sent.
 import { Button, Feedback, SkipaHeader, State } from '@skipa/ui';
 import { createFileRoute, useNavigate, useRouter } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
 
+import { createDetector } from '@skipa/scan/detector';
+
 import { en } from '../i18n/en.ts';
 import { parseStoreQr } from '../lib/qr.ts';
-
-interface Detector {
-  detect(source: HTMLVideoElement): Promise<{ rawValue: string }[]>;
-}
-
-async function qrDetector(): Promise<Detector> {
-  const native = (globalThis as { BarcodeDetector?: BarcodeDetectorCtor }).BarcodeDetector;
-  if (native !== undefined) {
-    const formats = await native.getSupportedFormats();
-    if (formats.includes('qr_code')) return new native({ formats: ['qr_code'] });
-  }
-  // Self-hosted WebAssembly: the library would otherwise fetch it from a public CDN, a third
-  // party the shopper's phone must not talk to (brief §19).
-  const [{ BarcodeDetector, prepareZXingModule }, { default: wasmUrl }] = await Promise.all([
-    import('barcode-detector/ponyfill'),
-    import('zxing-wasm/reader/zxing_reader.wasm?url'),
-  ]);
-  prepareZXingModule({
-    overrides: {
-      locateFile: (path: string, prefix: string) =>
-        path.endsWith('.wasm') ? wasmUrl : prefix + path,
-    },
-  });
-  return new BarcodeDetector({ formats: ['qr_code'] });
-}
-
-interface BarcodeDetectorCtor {
-  new (options: { formats: string[] }): Detector;
-  getSupportedFormats(): Promise<string[]>;
-}
 
 type Camera = 'starting' | 'ready' | 'denied' | 'none';
 
@@ -71,7 +43,7 @@ function ScanStore() {
       video.current.srcObject = stream;
       await video.current.play().catch(() => undefined);
       setCamera('ready');
-      const detector = await qrDetector();
+      const detector = await createDetector(['qr_code']);
       const tick = async (): Promise<void> => {
         if (stopped || video.current === null) return;
         const found = await detector.detect(video.current).catch(() => []);
