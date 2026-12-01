@@ -11,6 +11,7 @@
     "./settings": "./src/settings.ts",
     "./catalogue": "./src/catalogue.ts",
     "./pos": "./src/pos.ts",
+    "./recon": "./src/recon.ts",
     "./exit": "./src/exit.ts",
     "./refunds": "./src/refunds.ts",
     "./disputes": "./src/disputes.ts",

@@ -26,6 +26,8 @@ import { receiptRoutes } from './modules/receipts/routes.ts';
 import { ReceiptsService } from './modules/receipts/service.ts';
 import { streamRoutes } from './modules/realtime/routes.ts';
 import { PosService } from './modules/pos/service.ts';
+import { reconRoutes } from './modules/recon/routes.ts';
+import { ReconService } from './modules/recon/service.ts';
 import { DeliveryReports } from './modules/notifications/reports.ts';
 import { NotificationsService } from './modules/notifications/service.ts';
 import { shoppingRoutes } from './modules/shopping/routes.ts';
@@ -83,6 +85,7 @@ export interface Modules {
   tenancy: TenancyService;
   catalogue: CatalogueService;
   pos: PosService;
+  recon: ReconService;
   shopping: ShoppingService;
   payments: PaymentsService;
   receipts: ReceiptsService;
@@ -283,6 +286,18 @@ export function composeModules(deps: {
     shopperAppUrl: config.SHOPPER_APP_URL,
     ...(deps.now && { now: deps.now }),
   });
+  const recon = new ReconService({
+    db,
+    queue: deps.queue,
+    paystack,
+    notifications,
+    identity,
+    pos,
+    crypto,
+    logger,
+    storeAppUrl: config.STORE_APP_URL,
+    ...(deps.now && { now: deps.now }),
+  });
   const tours = new ToursService({ db, ...(deps.now && { now: deps.now }) });
   const reports = new DeliveryReports({
     db,
@@ -300,6 +315,7 @@ export function composeModules(deps: {
     tenancy,
     catalogue,
     pos,
+    recon,
     shopping,
     payments,
     receipts,
@@ -316,6 +332,7 @@ export function composeModules(deps: {
       await app.register(tenancyRoutes(tenancy));
       await app.register(catalogueRoutes(catalogue));
       await app.register(posRoutes(pos));
+      await app.register(reconRoutes(recon));
       await app.register(shoppingRoutes(shopping));
       await app.register(paymentsRoutes(payments, config.SHOPPER_APP_URL));
       await app.register(paystackWebhookRoutes(payments));

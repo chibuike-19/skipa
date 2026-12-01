@@ -196,6 +196,18 @@ export class PosService {
     if (postingId !== null) await this.queuePostIn(tx, postingId);
   }
 
+  /**
+   * Retry one posting now (PO-05), for the Retry button on a reconciliation item. `posted` when it
+   * is already in the POS, `missing` when nothing was ever queued.
+   */
+  async retryPostingIn(tx: Tx, idempotencyKey: string): Promise<'queued' | 'posted' | 'missing'> {
+    const row = await repo.resetPosting(tx, idempotencyKey, this.now());
+    if (!row) return 'missing';
+    if (row.status === 'posted' || row.status === 'confirmed') return 'posted';
+    await this.queuePostIn(tx, row.id);
+    return 'queued';
+  }
+
   /** Send it straight away (it posts within seconds of Paid); the minute dispatch is the net. */
   private async queuePostIn(tx: Tx, postingId: string) {
     await this.deps.queue.enqueue(

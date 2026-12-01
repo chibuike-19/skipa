@@ -561,3 +561,22 @@ export async function confirmFile(tx: Tx, id: string, now: Date) {
     .returning({ id: posPostings.id });
   return confirmed.length;
 }
+
+/**
+ * Retry a posting now (PO-05, from its reconciliation item): back to pending, due now. A sale in
+ * an unconfirmed file leaves that file and goes into the next. Returns the status it had.
+ */
+export async function resetPosting(tx: Tx, idempotencyKey: string, now: Date) {
+  const [row] = await tx
+    .select({ id: posPostings.id, status: posPostings.status })
+    .from(posPostings)
+    .where(eq(posPostings.idempotencyKey, idempotencyKey))
+    .for('update');
+  if (!row) return undefined;
+  if (row.status === 'posted' || row.status === 'confirmed') return row;
+  await tx
+    .update(posPostings)
+    .set({ status: 'pending', nextAttemptAt: now, posFileId: null, updatedAt: now })
+    .where(eq(posPostings.id, row.id));
+  return row;
+}

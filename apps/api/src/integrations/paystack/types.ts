@@ -88,7 +88,47 @@ export interface PaystackDisputes {
   ): Promise<void>;
 }
 
-export interface PaystackApi extends PaystackDisputes {
+/** A payout to a subaccount (GET /settlement). Amounts in kobo. */
+export interface PaystackSettlement {
+  id: number;
+  /** pending, success, failed (Paystack also uses processing). */
+  status: string;
+  /** The day Paystack settles, YYYY-MM-DD. */
+  settlementDate: string;
+  totalAmountKobo: number;
+  totalFeesKobo: number;
+  totalProcessedKobo: number;
+  raw: unknown;
+}
+
+/** One transaction inside a settlement (GET /settlement/:id/transactions). */
+export interface PaystackSettlementLine {
+  reference: string;
+  amountKobo: number;
+  feesKobo: number;
+  /**
+   * The split for a subaccount transaction (`fees_split`): Skipa's share (`integration`) and the
+   * store's (`subaccount`). Null when Paystack did not send one. Field names to confirm in the
+   * sandbox (docs/paystack-sandbox-findings.md).
+   */
+  split: { skipaShareKobo: number; subaccountShareKobo: number } | null;
+}
+
+export interface PaystackSettlements {
+  /** One page of a subaccount's settlements between two instants (50 per page). */
+  listSettlements(request: {
+    subaccountCode: string;
+    from: Date;
+    to: Date;
+    page: number;
+  }): Promise<{ settlements: PaystackSettlement[]; pageCount: number }>;
+  settlementTransactions(
+    settlementId: number,
+    page: number,
+  ): Promise<{ lines: PaystackSettlementLine[]; pageCount: number }>;
+}
+
+export interface PaystackApi extends PaystackDisputes, PaystackSettlements {
   readonly publicKey: string;
   /** Paystack signs webhooks with the secret key (HMAC-SHA512, AD §11.4). */
   readonly webhookSecret: string;

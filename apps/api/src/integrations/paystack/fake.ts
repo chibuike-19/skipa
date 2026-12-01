@@ -9,6 +9,8 @@ import type {
   InitializeResult,
   PaystackApi,
   PaystackDispute,
+  PaystackSettlement,
+  PaystackSettlementLine,
   TransactionStatus,
   VerifiedTransaction,
 } from './types.ts';
@@ -32,7 +34,15 @@ export interface FakeDispute extends PaystackDispute {
   resolutions: Parameters<PaystackApi['resolveDispute']>[1][];
 }
 
+export interface FakeSettlement extends PaystackSettlement {
+  subaccountCode: string;
+  lines: PaystackSettlementLine[];
+}
+
 export class FakePaystack implements PaystackApi {
+  readonly settlements = new Map<number, FakeSettlement>();
+  private nextSettlementId = 7_000_000 + randomInt(0, 1_000_000) * 10;
+  private failSettlements: ProviderError | undefined;
   readonly disputes = new Map<number, FakeDispute>();
   private nextDisputeId = 9_000_000 + randomInt(0, 1_000_000);
   private failDisputes: ProviderError | undefined;
@@ -205,5 +215,83 @@ export class FakePaystack implements PaystackApi {
     d.resolutions.push(request);
     d.status = 'awaiting-bank-feedback';
     return Promise.resolve();
+  }
+
+  // ---- settlements ------------------------------------------------------------------------------
+
+  /**
+   * Paystack pays a subaccount out: these transactions (by reference), each with its fee and
+   * split. By default the store bears the fee and Skipa's share is the transaction_charge sent at
+   * initialise.
+   */
+  payOut(input: {
+    subaccountCode: string;
+    settlementDate: string;
+    lines: (Partial<PaystackSettlementLine> & { reference: string })[];
+    status?: string;
+  }): FakeSettlement {
+    const lines = input.lines.map((l) => {
+      const tx = this.transactions.get(l.reference);
+      const amountKobo = l.amountKobo ?? tx?.amountKobo ?? 0;
+      const feesKobo = l.feesKobo ?? 0;
+      const skipa = tx?.request.transactionChargeKobo ?? 0;
+      return {
+        reference: l.reference,
+        amountKobo,
+        feesKobo,
+        split:
+          l.split === undefined
+            ? { skipaShareKobo: skipa, subaccountShareKobo: amountKobo - feesKobo - skipa }
+            : l.split,
+      };
+    });
+    const settlement: FakeSettlement = {
+      id: this.nextSettlementId++,
+      status: input.status ?? 'success',
+      settlementDate: input.settlementDate,
+      totalAmountKobo: lines.reduce(
+        (n, l) => n + (l.split?.subaccountShareKobo ?? l.amountKobo),
+        0,
+      ),
+      totalFeesKobo: lines.reduce((n, l) => n + l.feesKobo, 0),
+      totalProcessedKobo: lines.reduce((n, l) => n + l.amountKobo, 0),
+      raw: { fake: true },
+      subaccountCode: input.subaccountCode,
+      lines,
+    };
+    this.settlements.set(settlement.id, settlement);
+    return settlement;
+  }
+
+  /** The next settlements call fails (RECON-001). */
+  failNextSettlements(error = new ProviderError('paystack', 'HTTP 503', true, 503)) {
+    this.failSettlements = error;
+  }
+
+  listSettlements(request: { subaccountCode: string; from: Date; to: Date; page: number }) {
+    const fail = this.failSettlements;
+    this.failSettlements = undefined;
+    if (fail) return Promise.reject(fail);
+    const from = request.from.toISOString().slice(0, 10);
+    const to = request.to.toISOString().slice(0, 10);
+    const all = [...this.settlements.values()].filter(
+      (s) =>
+        s.subaccountCode === request.subaccountCode &&
+        s.settlementDate >= from &&
+        s.settlementDate <= to,
+    );
+    const pageCount = Math.max(1, Math.ceil(all.length / 50));
+    return Promise.resolve({
+      settlements: all.slice((request.page - 1) * 50, request.page * 50),
+      pageCount,
+    });
+  }
+
+  settlementTransactions(settlementId: number, page: number) {
+    const lines = this.settlements.get(settlementId)?.lines ?? [];
+    return Promise.resolve({
+      lines: lines.slice((page - 1) * 50, page * 50),
+      pageCount: Math.max(1, Math.ceil(lines.length / 50)),
+    });
   }
 }

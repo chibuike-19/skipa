@@ -117,6 +117,14 @@ const handlers: JobHandlers = {
   'payments.sweep_pending': async () => {
     await modules.payments.confirmations.sweep();
   },
+  'recon.fetch_settlements': async () => {
+    await modules.recon.fetchSettlements();
+  },
+  'recon.daily': async (job) => {
+    const { organisationId, date, trigger } = job.data;
+    if (organisationId === undefined || date === undefined) await modules.recon.scheduleDaily();
+    else await modules.recon.runDaily(organisationId, date, trigger ?? 'schedule');
+  },
   'pos.build_daily_files': async (job) => {
     const { organisationId, date } = job.data;
     if (organisationId === undefined || date === undefined) await modules.pos.scheduleDailyFiles();

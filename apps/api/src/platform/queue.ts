@@ -60,6 +60,19 @@ export const JOBS = {
   // 10 min for 24 h), picked up by the minute dispatch, so the job itself never retries.
   'pos.post': { retryLimit: 0, expireInSeconds: 30, deleteAfterSeconds: 86_400 },
   // PO-03, PO-06: sales/refunds file and shift-close at 23:30 WAT, ready for upload by 09:00.
+  // AD §6.8: settlements hourly 07:00–21:00 WAT; the three-way match at 02:00 and on payout.
+  'recon.fetch_settlements': {
+    retryLimit: 5,
+    expireInSeconds: 300,
+    retryDelay: 60,
+    deleteAfterSeconds: 604_800,
+  },
+  'recon.daily': {
+    retryLimit: 3,
+    expireInSeconds: 1_800,
+    retryDelay: 60,
+    deleteAfterSeconds: 604_800,
+  },
   'pos.build_daily_files': {
     retryLimit: 5,
     expireInSeconds: 600,
@@ -99,6 +112,8 @@ export const SCHEDULES: Partial<Record<JobName, string>> = {
   'pos.pull_catalogue': '*/5 * * * *',
   'pos.post': '* * * * *',
   'pos.build_daily_files': '30 23 * * *',
+  'recon.fetch_settlements': '0 7-21 * * *',
+  'recon.daily': '0 2 * * *',
   'sessions.timeout': '* * * * *',
   'payments.sweep_pending': '*/5 * * * *',
   'exit.abandon_open_checks': '*/5 * * * *',
@@ -126,6 +141,13 @@ export interface JobPayloads {
   'pos.post': { postingId?: string };
   /** Without an organisation (the cron run): one job per organisation for today's WAT date. */
   'pos.build_daily_files': { organisationId?: string; date?: string };
+  'recon.fetch_settlements': Record<string, never>;
+  /** Without an organisation (the 02:00 run): yesterday and still-open days, per organisation. */
+  'recon.daily': {
+    organisationId?: string;
+    date?: string;
+    trigger?: 'schedule' | 'payout_arrived' | 'manual';
+  };
   'sessions.timeout': Record<string, never>;
   /** +10 s, +30 s, +2 min, +10 min after initialise; also from the sweep and the return URL. */
   'payments.verify': { attemptId: string };
