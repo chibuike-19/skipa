@@ -506,6 +506,11 @@ export class TenancyService {
     return repo.branchName(tx, branchId);
   }
 
+  /** The branch's public phone number (business contact, not personal data). */
+  async branchPhoneIn(tx: Tx, branchId: string) {
+    return repo.branchPhone(tx, branchId);
+  }
+
   async branchIdsOfOrganisationIn(tx: Tx, organisationId: string) {
     return repo.branchIdsOf(tx, organisationId);
   }

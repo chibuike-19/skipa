@@ -677,6 +677,11 @@ export class ExitService {
     return this.toCheck(row);
   }
 
+  /** The exit checks of an order (chargeback evidence, PY-09), inside the caller's transaction. */
+  async checksForOrderIn(tx: Tx, orderId: string) {
+    return (await repo.checksOfOrder(tx, orderId)).map((r) => this.toCheck(r));
+  }
+
   /** GET /v1/exit/shift-summary: this checker's checks since their session began. */
   async shiftSummary(checker: Checker) {
     const branchId = this.branchOf(checker);

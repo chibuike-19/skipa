@@ -12,6 +12,7 @@ import { AppError } from '../../platform/errors.ts';
 import type { Logger } from '../../platform/logger.ts';
 import { ProviderError } from '../../integrations/http.ts';
 import type {
+  DisputeEvidence,
   InitializeRequest,
   InitializeResult,
   PaystackApi,
@@ -260,6 +261,27 @@ export class MonitoredPaystack implements PaystackApi {
 
   async verify(reference: string): Promise<VerifiedTransaction | undefined> {
     return this.watch('verify', () => this.inner.verify(reference));
+  }
+
+  // Dispute calls are not part of the payments breaker (they never block a shopper).
+  fetchDispute(id: number) {
+    return this.inner.fetchDispute(id);
+  }
+
+  disputeUploadUrl(id: number, filename: string) {
+    return this.inner.disputeUploadUrl(id, filename);
+  }
+
+  uploadDisputeFile(signedUrl: string, body: Buffer, contentType: string) {
+    return this.inner.uploadDisputeFile(signedUrl, body, contentType);
+  }
+
+  addDisputeEvidence(id: number, evidence: DisputeEvidence) {
+    return this.inner.addDisputeEvidence(id, evidence);
+  }
+
+  resolveDispute(id: number, request: Parameters<PaystackApi['resolveDispute']>[1]) {
+    return this.inner.resolveDispute(id, request);
   }
 
   private async watch<T>(operation: 'initialize' | 'verify', call: () => Promise<T>): Promise<T> {

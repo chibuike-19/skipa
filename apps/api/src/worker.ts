@@ -93,6 +93,12 @@ const handlers: JobHandlers = {
   'exit.checker_signals': async () => {
     await modules.exit.computeCheckerSignals();
   },
+  'disputes.respond': async (job) => {
+    await modules.disputes.respond(job.data.disputeId);
+  },
+  'disputes.deadline_watch': async () => {
+    await modules.disputes.watchDeadlines();
+  },
   'refunds.record_reminder': async () => {
     await modules.refunds.remindUnrecorded();
   },

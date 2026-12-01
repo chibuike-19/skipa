@@ -14,6 +14,8 @@ import { PaymentsService } from './modules/payments/service.ts';
 import { exitRoutes } from './modules/exit/routes.ts';
 import { ExitService } from './modules/exit/service.ts';
 import { posRoutes } from './modules/pos/routes.ts';
+import { disputeRoutes } from './modules/disputes/routes.ts';
+import { DisputesService } from './modules/disputes/service.ts';
 import { refundRoutes } from './modules/refunds/routes.ts';
 import { RefundsService } from './modules/refunds/service.ts';
 import { receiptRoutes } from './modules/receipts/routes.ts';
@@ -81,6 +83,7 @@ export interface Modules {
   payments: PaymentsService;
   receipts: ReceiptsService;
   refunds: RefundsService;
+  disputes: DisputesService;
   exit: ExitService;
   tours: ToursService;
   notifications: NotificationsService;
@@ -190,6 +193,7 @@ export function composeModules(deps: {
     logger,
     ...(deps.now && { now: deps.now }),
   });
+  const paystack = deps.paystack ?? paystackFor(config, logger);
   const payments = new PaymentsService({
     db,
     tenancy,
@@ -201,7 +205,7 @@ export function composeModules(deps: {
     exit,
     pos,
     notifications,
-    paystack: deps.paystack ?? paystackFor(config, logger),
+    paystack,
     logger,
     callbackUrl: config.PAYSTACK_CALLBACK_URL,
     paymentEmailDomain: config.PAYMENT_EMAIL_DOMAIN,
@@ -223,6 +227,25 @@ export function composeModules(deps: {
     ...(deps.now && { now: deps.now }),
   });
   receipts.refunds = refunds;
+  const disputes = new DisputesService({
+    db,
+    payments,
+    receipts,
+    exit,
+    refunds,
+    tenancy,
+    identity,
+    notifications,
+    pos,
+    paystack,
+    queue: deps.queue,
+    logger,
+    filesDir: config.FILES_DIR,
+    storeAppUrl: config.STORE_APP_URL,
+    paymentEmailDomain: config.PAYMENT_EMAIL_DOMAIN,
+    ...(deps.now && { now: deps.now }),
+  });
+  payments.disputes = disputes;
   const tours = new ToursService({ db, ...(deps.now && { now: deps.now }) });
   const reports = new DeliveryReports({
     db,
@@ -244,6 +267,7 @@ export function composeModules(deps: {
     payments,
     receipts,
     refunds,
+    disputes,
     exit,
     tours,
     notifications,
@@ -258,6 +282,7 @@ export function composeModules(deps: {
       await app.register(paystackWebhookRoutes(payments));
       await app.register(receiptRoutes(receipts));
       await app.register(refundRoutes(refunds));
+      await app.register(disputeRoutes(disputes));
       await app.register(exitRoutes(exit));
       await app.register(streamRoutes({ hub: deps.hub, payments, shopping, tenancy }));
       await app.register(tourRoutes(tours));

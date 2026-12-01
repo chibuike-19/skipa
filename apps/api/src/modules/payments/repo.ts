@@ -458,6 +458,7 @@ export async function eventById(tx: Tx, id: string) {
       id: paystackEvents.id,
       eventType: paystackEvents.eventType,
       reference: paystackEvents.reference,
+      payload: paystackEvents.payload,
       processedAt: paystackEvents.processedAt,
     })
     .from(paystackEvents)

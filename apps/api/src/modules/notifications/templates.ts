@@ -178,6 +178,23 @@ export const BUILT_IN_TEMPLATES = [
       'Skipa',
     ].join('\n'),
   ),
+  // PY-09, AD §6.9: head office hears of a chargeback; Skipa answers it automatically.
+  t(
+    'chargeback_raised',
+    'email',
+    'Chargeback raised · {{receiptNumber}}',
+    [
+      'Hello {{name}},',
+      '',
+      "A shopper's bank has disputed {{amount}} paid for receipt {{receiptNumber}} at {{branchName}}.",
+      'Skipa is sending the receipt, the items and the exit check to Paystack as evidence; you',
+      "don't need to do anything now. If the chargeback is lost, the amount is listed as owed.",
+      '',
+      'Follow it on the dashboard: {{link}}',
+      '',
+      'Skipa',
+    ].join('\n'),
+  ),
 ] as const satisfies readonly Template[];
 
 export type TemplateKey = (typeof BUILT_IN_TEMPLATES)[number]['key'];
