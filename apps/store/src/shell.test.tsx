@@ -31,6 +31,9 @@ beforeEach(async () => {
   // Events still waiting from the last test go now, so each test sees only its own.
   await tracker.flush();
   events.length = 0;
+  // The dashboard tour is tested in live.test.tsx; here these people have seen it.
+  for (const id of [STAFF.store.id, HEAD_OFFICE.id])
+    localStorage.setItem(`skipa.tour.dashboard.${id}`, 'completed');
 });
 afterEach(() => {
   cleanup();
