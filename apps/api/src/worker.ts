@@ -120,6 +120,9 @@ const handlers: JobHandlers = {
   'recon.fetch_settlements': async () => {
     await modules.recon.fetchSettlements();
   },
+  'recon.billing_monthly': async (job) => {
+    await modules.recon.billMonth(job.data.month);
+  },
   'recon.daily': async (job) => {
     const { organisationId, date, trigger } = job.data;
     if (organisationId === undefined || date === undefined) await modules.recon.scheduleDaily();

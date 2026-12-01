@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 
 import {
   addBusinessDays,
+  billingStatus,
   expectedPaystackFeeKobo,
   matchOrder,
   payoutDueBy,
   payoutKobo,
+  previousMonth,
   type OrderEvidence,
 } from './recon.ts';
 import { parseWatDate } from './time.ts';
@@ -104,5 +106,46 @@ describe('payoutKobo (PO-08)', () => {
         chargebacksKobo: 50_000,
       }),
     ).toBe(905_000);
+  });
+});
+
+describe('monthly billing (SA-08)', () => {
+  it('matches within ₦1 per transaction, flags the rest, and knows a pilot month', () => {
+    expect(
+      billingStatus({ feeExpectedKobo: 0, feeSplitKobo: 0, transactions: 40, paymentsOff: 0 }),
+    ).toBe('pilot_no_fee');
+    expect(
+      billingStatus({
+        feeExpectedKobo: 100_000,
+        feeSplitKobo: 99_700,
+        transactions: 3,
+        paymentsOff: 0,
+      }),
+    ).toBe('matched');
+    expect(
+      billingStatus({
+        feeExpectedKobo: 100_000,
+        feeSplitKobo: 99_600,
+        transactions: 3,
+        paymentsOff: 0,
+      }),
+    ).toBe('mismatch');
+    expect(
+      billingStatus({ feeExpectedKobo: 0, feeSplitKobo: 500, transactions: 1, paymentsOff: 1 }),
+    ).toBe('mismatch');
+    // One payment with no share is a mismatch even inside ₦1 × 500 payments.
+    expect(
+      billingStatus({
+        feeExpectedKobo: 1_000_000,
+        feeSplitKobo: 998_000,
+        transactions: 500,
+        paymentsOff: 1,
+      }),
+    ).toBe('mismatch');
+  });
+
+  it('finds the month before', () => {
+    expect(previousMonth(parseWatDate('2026-12-01'))).toBe('2026-11-01');
+    expect(previousMonth(parseWatDate('2027-01-01'))).toBe('2026-12-01');
   });
 });

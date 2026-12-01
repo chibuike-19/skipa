@@ -1165,3 +1165,57 @@ SKP-29 settlements, three-way reconciliation and payout reports, SKP-30 monthly 
    the POS's line prices, which only an API connector can give.
 7. **`listPlatformRecon`** (admin) is left for M6. Contract gap: its `ReconDay` rows carry no
    store id, so a per-store list cannot say which store each row is.
+
+## 2026-12-02
+
+### SKP-30 monthly billing (SA-08, PY-13)
+
+- **`recon.billing_monthly`** runs at 03:00 WAT on the 1st and covers the month before (a month
+  can also be passed). For every store with settled Skipa payments that month, by settlement date,
+  it writes `billing_statements`:
+  - settled sales;
+  - the fee rate;
+  - the fee those orders carried (never reversed by refunds, AD-08);
+  - Skipa's share as split by Paystack;
+  - a status: `matched`, `mismatch` or `pilot_no_fee`.
+
+  It is safe to repeat. A mismatch raises RECON-005 for the super admin; it closes when a re-run
+  matches.
+
+- **Matching rule:** each payment may be off by ₦1 for rounding, but any single payment off by
+  more is a mismatch. A month-wide tolerance alone (₦1 × 500 payments) would hide a payment with
+  no Skipa share at all.
+- **`listBilling`** (`GET /v1/admin/billing?month=2026-11`): super admins, and support agents
+  read-only. Defaults to last month; mismatches first.
+- **Fix:** the hourly settlement fetch now looks up to a day ahead. Paystack dates settlements at
+  00:00 UTC, so just after midnight WAT today's settlement was outside the window. A test caught
+  this at 00:30 WAT.
+- Tests: ac-SA-08 integration test (one payment with no share → mismatch by exactly its fee,
+  RECON-005, idempotent, the admin list, 400 and 403) and domain tests. 357 integration tests
+  pass. No contract change.
+
+#### Choices made (tell me if any should change)
+
+1. A month is counted by **settlement date**, not sale date, because the fee is deducted when
+   Paystack settles.
+2. `feeRateBps` is the highest rate on that month's orders (they snapshot it). A mid-month plan
+   change shows the new rate, while the fee totals use each order's own fee.
+
+## M5 status
+
+All four M5 PRs: #53 postings worker, #54 daily files and shift-close, #55 settlements and
+reconciliation, and SKP-30 billing. Acceptance criteria with named tests:
+
+- ac-12.5-1: a 500-order day matched or listed with causes;
+- ac-12.5-3: 2-hour POS outage, all sales post once;
+- ac-12.5-4: the payout's Skipa fee equals the Paystack split;
+- ac-PO-03, ac-PO-06, ac-SA-08.
+
+Not done:
+
+- PO-02 in API mode, "a price change shows within 5 minutes", needs the pilot store's POS
+  connector. The pull already runs every 5 minutes against `mock_pos`, and the conformance suite
+  checks a price change on the next pull.
+- The vendor API connector itself waits for the pilot POS to be known.
+- The Paystack settlement rows (P16a–c) wait for staging.
+- `listPlatformRecon` is in M6; its contract has no store id.

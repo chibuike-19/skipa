@@ -6,6 +6,7 @@ import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 
 import {
   auditLogInAudit,
+  billingStatements,
   paystackSettlements,
   payoutReports,
   reconciliationItems,
@@ -709,4 +710,95 @@ export async function latestRun(tx: Tx, organisationId: string, date: string) {
     .orderBy(desc(reconciliationRuns.startedAt))
     .limit(1);
   return row;
+}
+
+// ---- monthly billing (SA-08) ----------------------------------------------------------------------
+
+/**
+ * Per organisation, the month's settled Skipa payments (by settlement date): sales, the fee the
+ * orders carried, Skipa's share Paystack split, and the highest fee rate charged.
+ */
+export async function monthSettled(tx: Tx, month: string) {
+  const result = await tx.execute<{
+    organisation_id: string;
+    transactions: number;
+    sales: string;
+    fee_expected: string;
+    fee_split: string;
+    fee_bps: number | null;
+    payments_off: number;
+  }>(sql`
+    SELECT l.organisation_id, count(*)::int AS transactions, sum(l.amount_kobo) AS sales,
+           (count(*) FILTER (WHERE abs(l.skipa_share_kobo - o.platform_fee_kobo) > 100))::int
+             AS payments_off,
+           sum(o.platform_fee_kobo) AS fee_expected, sum(l.skipa_share_kobo) AS fee_split,
+           max(o.platform_fee_bps) AS fee_bps
+      FROM settlement_lines l
+      JOIN paystack_settlements s ON s.id = l.settlement_id
+      JOIN payment_attempts a ON a.reference = l.reference
+      JOIN orders o ON o.id = a.order_id
+     WHERE s.status <> 'failed'
+       AND s.settlement_date >= ${month}::date
+       AND s.settlement_date < (${month}::date + interval '1 month')
+     GROUP BY l.organisation_id`);
+  return result.rows.map((r) => ({
+    organisationId: r.organisation_id,
+    transactions: r.transactions,
+    settledSalesKobo: Number(r.sales),
+    feeExpectedKobo: Number(r.fee_expected),
+    feeSplitKobo: Number(r.fee_split),
+    feeRateBps: r.fee_bps ?? 0,
+    paymentsOff: r.payments_off,
+  }));
+}
+
+export async function upsertBillingStatement(
+  tx: Tx,
+  s: {
+    organisationId: string;
+    month: string;
+    settledSalesKobo: number;
+    feeRateBps: number;
+    feeExpectedKobo: number;
+    feeSplitByPaystackKobo: number;
+    status: 'matched' | 'mismatch' | 'pilot_no_fee';
+    now: Date;
+  },
+) {
+  const { now, ...values } = s;
+  await tx
+    .insert(billingStatements)
+    .values({ ...values, generatedAt: now })
+    .onConflictDoUpdate({
+      target: [billingStatements.organisationId, billingStatements.month],
+      set: { ...values, generatedAt: now },
+    });
+}
+
+export async function billingStatementsFor(tx: Tx, month: string) {
+  const result = await tx.execute<{
+    organisation_id: string;
+    store_name: string;
+    month: string;
+    settled_sales_kobo: string;
+    fee_rate_bps: number;
+    fee_expected_kobo: string;
+    fee_split_by_paystack_kobo: string;
+    status: 'matched' | 'mismatch' | 'pilot_no_fee';
+  }>(sql`
+    SELECT b.organisation_id, o.name AS store_name, b.month::text AS month, b.settled_sales_kobo,
+           b.fee_rate_bps, b.fee_expected_kobo, b.fee_split_by_paystack_kobo, b.status
+      FROM billing_statements b JOIN organisations o ON o.id = b.organisation_id
+     WHERE b.month = ${month}::date
+     ORDER BY (b.status = 'mismatch') DESC, o.name`);
+  return result.rows.map((r) => ({
+    organisationId: r.organisation_id,
+    storeName: r.store_name,
+    month: r.month,
+    settledSalesKobo: Number(r.settled_sales_kobo),
+    feeRateBps: r.fee_rate_bps,
+    feeExpectedKobo: Number(r.fee_expected_kobo),
+    feeSplitByPaystackKobo: Number(r.fee_split_by_paystack_kobo),
+    status: r.status,
+  }));
 }
