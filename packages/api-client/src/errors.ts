@@ -6,7 +6,13 @@ import { isErrorCode, renderUserMessage, type ErrorCode } from '@skipa/contracts
 export type ApiErrorKind = 'api' | 'network';
 
 interface Envelope {
-  error: { code: string; message?: string; userMessage?: string; requestId?: string };
+  error: {
+    code: string;
+    message?: string;
+    userMessage?: string;
+    requestId?: string;
+    details?: unknown;
+  };
 }
 
 const isEnvelope = (value: unknown): value is Envelope => {
@@ -43,6 +49,8 @@ export class ApiError extends Error {
   readonly userMessage: string;
   /** Short reference for the user and support (ER-08), when the request reached the API. */
   readonly requestId: string | null;
+  /** The envelope's open `details` object (e.g. {field, reason} on SYS-400), or an empty one. */
+  readonly details: Readonly<Record<string, unknown>>;
 
   constructor(init: {
     kind: ApiErrorKind;
@@ -52,6 +60,7 @@ export class ApiError extends Error {
     userMessage: string;
     requestId: string | null;
     message: string;
+    details?: Record<string, unknown>;
     cause?: unknown;
   }) {
     super(init.message, { cause: init.cause });
@@ -61,6 +70,13 @@ export class ApiError extends Error {
     this.rawCode = init.rawCode;
     this.userMessage = init.userMessage;
     this.requestId = init.requestId;
+    this.details = init.details ?? {};
+  }
+
+  /** `details[key]` when it is a string: the contract leaves `details` open, so check each read. */
+  detail(key: string): string | null {
+    const value = this.details[key];
+    return typeof value === 'string' ? value : null;
   }
 }
 
@@ -84,6 +100,7 @@ export function errorFromResponse(response: Response, body: unknown): ApiError {
   const rawCode = envelope?.code ?? null;
   const code: ErrorCode = rawCode !== null && isErrorCode(rawCode) ? rawCode : 'SYS-500';
   const known = rawCode !== null && isErrorCode(rawCode);
+  const details = envelope?.details;
   return new ApiError({
     kind: 'api',
     status: response.status,
@@ -95,5 +112,8 @@ export function errorFromResponse(response: Response, body: unknown): ApiError {
       known && envelope?.userMessage !== undefined ? envelope.userMessage : renderUserMessage(code),
     requestId: envelope?.requestId ?? (header === null ? null : shortRef(header)),
     message: `${String(response.status)} ${rawCode ?? 'no error code'}${envelope?.message === undefined ? '' : `: ${envelope.message}`}`,
+    ...(typeof details === 'object' && details !== null && !Array.isArray(details)
+      ? { details: details as Record<string, unknown> }
+      : {}),
   });
 }

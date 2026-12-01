@@ -1043,3 +1043,105 @@ export function seedStoreTickets(): SeedStoreTicket[] {
     },
   ];
 }
+
+// ---------- staff and roles (SD-Staff, RB-01, RB-03) ----------
+
+/** A staff member as the API lists them (contract `StaffMember`). */
+export interface SeedStaffMember {
+  id: string;
+  name: string;
+  email: string;
+  role: 'exit_checker' | 'store_manager' | 'head_office_admin';
+  status: 'pending' | 'active' | 'suspended';
+  branchIds: string[];
+  invitedAt: string | null;
+  lastSignInAt: string | null;
+  activeSessions: number;
+}
+
+/** Adunni Mart's team (canvas SD-Staff): head office covers every branch, so has none listed. */
+export function seedStoreStaff(): SeedStaffMember[] {
+  const lk = lekki.branchId;
+  const ik = ikeja.branchId;
+  const member = (
+    n: number,
+    m: Omit<SeedStaffMember, 'id' | 'invitedAt'> & { id?: string; invitedMinutesAgo?: number },
+  ): SeedStaffMember => {
+    const { id, invitedMinutesAgo, ...rest } = m;
+    return {
+      id: id ?? `0193a1f2-0000-7000-8000-00000000c1${String(n).padStart(2, '0')}`,
+      invitedAt: minutesAgo(invitedMinutesAgo ?? 60 * 24 * 90),
+      ...rest,
+    };
+  };
+  return [
+    member(0, {
+      id: HEAD_OFFICE.id,
+      name: HEAD_OFFICE.name,
+      email: HEAD_OFFICE.email,
+      role: 'head_office_admin',
+      status: 'active',
+      branchIds: [],
+      lastSignInAt: minutesAgo(1),
+      activeSessions: 1,
+    }),
+    member(0, {
+      id: STAFF.store.id,
+      name: STAFF.store.name,
+      email: STAFF.store.email,
+      role: 'store_manager',
+      status: 'active',
+      branchIds: [lk],
+      lastSignInAt: minutesAgo(2),
+      activeSessions: 2,
+    }),
+    member(1, {
+      name: 'Musa Ibrahim',
+      email: 'musa.i@adunnimart.example',
+      role: 'store_manager',
+      status: 'active',
+      branchIds: [ik],
+      lastSignInAt: minutesAgo(60),
+      activeSessions: 1,
+    }),
+    member(0, {
+      id: STAFF.exit.id,
+      name: 'Chidi Okafor',
+      email: STAFF.exit.email,
+      role: 'exit_checker',
+      status: 'active',
+      branchIds: [lk],
+      lastSignInAt: minutesAgo(0),
+      activeSessions: 1,
+    }),
+    member(0, {
+      id: TOBI.id,
+      name: 'Tobi Adewale',
+      email: 'tobi.a@adunnimart.example',
+      role: 'exit_checker',
+      status: 'active',
+      branchIds: [lk],
+      lastSignInAt: minutesAgo(18),
+      activeSessions: 1,
+    }),
+    member(2, {
+      name: 'Amaka Eze',
+      email: 'amaka.e@adunnimart.example',
+      role: 'exit_checker',
+      status: 'pending',
+      branchIds: [lk],
+      invitedMinutesAgo: 95,
+      lastSignInAt: null,
+      activeSessions: 0,
+    }),
+    member(3, {
+      name: 'Yemi Lawal',
+      email: 'yemi.l@adunnimart.example',
+      role: 'exit_checker',
+      status: 'suspended',
+      branchIds: [ik],
+      lastSignInAt: minutesAgo(60 * 24 * 29),
+      activeSessions: 0,
+    }),
+  ];
+}

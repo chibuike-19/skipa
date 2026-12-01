@@ -2,6 +2,45 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-12-02 (F5 part 6)
+
+### Done — F5 part 6: Staff and roles (PR to `main`)
+
+| Area          | What                                                                                                                                                                                           | PRD          |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
+| Team          | Name and work email, role, branches (head office: "All branches"), what they use (exit mode or dashboard), last active (or when invited), active sessions, status; the person's own row: "You" | RB-01, RB-03 |
+| Scope         | A manager sees exit checkers and managers who share one of their branches; head office sees everyone; one branch in view narrows to that branch (and head office)                              | RB-01        |
+| Invite        | Role (only the roles this person may give: AD §6.3), full name, work email (everyone by email, AD-04), branches (one for an exit checker, at least one for a manager, none for head office)    | RB-03, NF-28 |
+| Invite errors | Checked first in the form; the API's "already invited" / "already has a Skipa account" shown on the email field (from `details.field`/`reason`)                                                | RB-03        |
+| Pending       | Resend invite (new link, the old one stops working), Cancel invite                                                                                                                             | RB-03, NF-28 |
+| Change        | Edit role and branches with a logged reason (only once something changed); Suspend (reason from a list or written), Restore (reason), Remove (from the edit panel). Each signs them out        | RB-03, RB-04 |
+
+The invite carries an Idempotency-Key that lives as long as its panel. `packages/api-client`:
+`ApiError` keeps the envelope's `details` (open in the contract) and reads string fields with
+`detail(key)`. Mocks: `listStaff`, `inviteStaff`, `resendInvite`, `cancelInvite`, `updateStaff`
+and `removeStaff`, with the API's rules (`canInvite`, branch rules, nobody changes themselves,
+reason of 3+ characters, email already used). Seeded: Adunni Mart's team from the canvas (Femi,
+Bisi, Musa, Chidi, Tobi, Amaka invited, Yemi suspended). Tests: store 142 (staff 11), mocks 43,
+api-client +1. `mocks:validate`: 3,881 checks, 0 failures; 70 of 179 operations mocked. Budgets:
+store entry 74 KB gz, route chunks 140.2 KB gz.
+
+### Not built, for want of contract fields (to raise with the backend agent)
+
+20. **No session list or per-session sign-out**: the canvas's "Active sessions" tab and "Sign out"
+    on a row (sign one device out without suspending) can't be built; `StaffMember` has only a
+    count. Proposal: `GET /v1/store/staff/{userId}/sessions` and
+    `DELETE /v1/store/staff/{userId}/sessions/{sessionId}`.
+21. **Resend and cancel answer 400 where the contract has none**: the API throws SYS-400
+    `no_pending_invite`, but `resendInvite` lists 204/401/403/404/409/429/500 and `cancelInvite`
+    has no 400 either. The mocks answer 404. Proposal: add 400 to both (or answer 404 in the API).
+22. **`Error.details` is open** (`looseObject`): the invite form relies on `details.field` and
+    `details.reason` (`already_invited`, `already_registered`) to put the error on the email
+    field. Proposal: type `details` as `{ field?, reason? }` for SYS-400.
+23. **Removing someone and cancelling an invite take no reason**, though every other change is
+    logged with one (RB-04). Proposal: an optional `reason` body on `removeStaff`.
+
+The canvas invites exit checkers by phone; AD-04 wins (email for everyone, as the brief says).
+
 ## 2026-12-02 (F5 part 5)
 
 ### Done — F5 part 5: Support inbox and ticket (PR to `main`)

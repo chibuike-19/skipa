@@ -199,7 +199,7 @@ describe('frame (DashNav)', () => {
     await signIn();
     await screen.findByRole('heading', { name: 'Live view' });
     fireEvent.click(screen.getByRole('link', { name: 'Staff' }));
-    await screen.findByRole('heading', { name: 'Staff' });
+    await screen.findByRole('heading', { name: 'Staff and roles' });
     await tracker.flush();
     const viewed = events.flatMap((b) => b.events).filter((e) => e.name === 'dashboard_viewed');
     expect(viewed.map((e) => e.properties)).toEqual([

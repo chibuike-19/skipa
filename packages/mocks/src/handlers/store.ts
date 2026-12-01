@@ -23,8 +23,10 @@ import {
   exitChecks,
   storeAlerts,
   storeRefunds,
+  storeStaff,
   storeSupport,
   receiptsByOrder,
+  type StaffFailure,
   type MockExitCheck,
   type MockTicket,
 } from '../state.ts';
@@ -89,6 +91,29 @@ function scopeOf(
   if (branchId === null) return [...mine];
   if (!mine.includes(branchId)) return apiError('AUTH-005');
   return [branchId];
+}
+
+/** Seeded staff the samples use (seed.ts seedStoreStaff). */
+const SEEDED_STAFF = {
+  tobi: TOBI.id,
+  amaka: '0193a1f2-0000-7000-8000-00000000c102',
+  yemi: '0193a1f2-0000-7000-8000-00000000c103',
+} as const;
+const LEKKI = BRANCHES[0]?.branch.branchId ?? '';
+const IKEJA = BRANCHES[1]?.branch.branchId ?? '';
+
+function staffError(failure: StaffFailure): Response {
+  return failure.code === 'SYS-400'
+    ? apiError(
+        'SYS-400',
+        `${failure.field}: ${failure.reason}`,
+        {},
+        {
+          field: failure.field,
+          reason: failure.reason,
+        },
+      )
+    : apiError(failure.code);
 }
 
 const ALERT_STATUSES = new Set(['open', 'acknowledged', 'resolved']);
@@ -598,6 +623,170 @@ export const storeMocks: MockDefinition[] = [
       { headers: AS_STORE, signIn: MANAGER },
       { headers: AS_STORE, signIn: HEAD, query: { status: 'open,evidence_submitted' } },
       { headers: AS_STORE },
+    ],
+  ),
+
+  // Staff and roles (SD-Staff, RB-01, RB-03, RB-04): the API's rules, in state.ts storeStaff.
+  mock(
+    'listStaff',
+    () => {
+      const user = storeUser();
+      if (user instanceof Response) return user;
+      return json(getScenario() === 'empty-states' ? [] : storeStaff.list(user));
+    },
+    [
+      { headers: AS_STORE, signIn: MANAGER },
+      { headers: AS_STORE, signIn: HEAD },
+      { headers: AS_STORE },
+    ],
+  ),
+  mock(
+    'inviteStaff',
+    async ({ request }) => {
+      const user = storeUser();
+      if (user instanceof Response) return user;
+      const body = await readJson<{
+        name?: string;
+        email?: string;
+        role?: 'exit_checker' | 'store_manager' | 'head_office_admin';
+        branchIds?: string[];
+      }>(request);
+      if (
+        body?.name === undefined ||
+        body.email === undefined ||
+        body.role === undefined ||
+        body.branchIds === undefined
+      )
+        return apiError('SYS-400', 'name, email, role and branchIds are required');
+      const member = storeStaff.invite(user, {
+        name: body.name,
+        email: body.email,
+        role: body.role,
+        branchIds: body.branchIds,
+      });
+      return 'code' in member ? staffError(member) : json(member, 201);
+    },
+    [
+      {
+        headers: { ...AS_STORE, 'Idempotency-Key': '0193a1f2-0000-7000-8000-0000000005d1' },
+        signIn: MANAGER,
+        body: {
+          name: 'Ngozi Bello',
+          email: 'ngozi.b@adunnimart.example',
+          role: 'exit_checker',
+          branchIds: [LEKKI],
+        },
+      },
+      // Amaka already has a pending invite.
+      {
+        headers: { ...AS_STORE, 'Idempotency-Key': '0193a1f2-0000-7000-8000-0000000005d2' },
+        signIn: MANAGER,
+        body: {
+          name: 'Amaka Eze',
+          email: 'amaka.e@adunnimart.example',
+          role: 'exit_checker',
+          branchIds: [LEKKI],
+        },
+      },
+      // A manager cannot invite head office.
+      {
+        headers: { ...AS_STORE, 'Idempotency-Key': '0193a1f2-0000-7000-8000-0000000005d3' },
+        signIn: MANAGER,
+        body: {
+          name: 'Kemi Ade',
+          email: 'kemi.a@adunnimart.example',
+          role: 'head_office_admin',
+          branchIds: [],
+        },
+      },
+    ],
+  ),
+  mock(
+    'resendInvite',
+    ({ params }) => {
+      const user = storeUser();
+      if (user instanceof Response) return user;
+      const failed = storeStaff.resend(user, params.userId ?? '');
+      return failed === null ? empty(204) : staffError(failed);
+    },
+    [
+      { headers: AS_STORE, signIn: MANAGER, params: { userId: SEEDED_STAFF.amaka } },
+      { headers: AS_STORE, signIn: MANAGER, params: { userId: SEEDED_STAFF.tobi } },
+    ],
+  ),
+  mock(
+    'cancelInvite',
+    ({ params }) => {
+      const user = storeUser();
+      if (user instanceof Response) return user;
+      const failed = storeStaff.cancel(user, params.userId ?? '');
+      return failed === null ? empty(204) : staffError(failed);
+    },
+    [
+      { headers: AS_STORE, signIn: MANAGER, params: { userId: SEEDED_STAFF.amaka } },
+      // Yemi works at Ikeja: not the Lekki manager's.
+      { headers: AS_STORE, signIn: MANAGER, params: { userId: SEEDED_STAFF.yemi } },
+    ],
+  ),
+  mock(
+    'updateStaff',
+    async ({ request, params }) => {
+      const user = storeUser();
+      if (user instanceof Response) return user;
+      const body = await readJson<{
+        status?: 'active' | 'suspended';
+        role?: 'exit_checker' | 'store_manager' | 'head_office_admin';
+        branchIds?: string[];
+        reason?: string;
+      }>(request);
+      if (body?.reason === undefined) return apiError('SYS-400', 'reason is required');
+      const member = storeStaff.update(user, params.userId ?? '', {
+        reason: body.reason,
+        ...(body.status === undefined ? {} : { status: body.status }),
+        ...(body.role === undefined ? {} : { role: body.role }),
+        ...(body.branchIds === undefined ? {} : { branchIds: body.branchIds }),
+      });
+      return 'code' in member ? staffError(member) : json(member);
+    },
+    [
+      {
+        headers: AS_STORE,
+        signIn: MANAGER,
+        params: { userId: SEEDED_STAFF.tobi },
+        body: { status: 'suspended', reason: 'Under review: unusual exit pattern' },
+      },
+      {
+        headers: AS_STORE,
+        signIn: HEAD,
+        params: { userId: SEEDED_STAFF.yemi },
+        body: { role: 'store_manager', branchIds: [LEKKI, IKEJA], reason: 'Promoted' },
+      },
+      // Nobody changes their own access.
+      {
+        headers: AS_STORE,
+        signIn: MANAGER,
+        params: { userId: STAFF.store.id },
+        body: { status: 'suspended', reason: 'Testing' },
+      },
+      {
+        headers: AS_STORE,
+        signIn: MANAGER,
+        params: { userId: SEEDED_STAFF.tobi },
+        body: { status: 'suspended', reason: ' ' },
+      },
+    ],
+  ),
+  mock(
+    'removeStaff',
+    ({ params }) => {
+      const user = storeUser();
+      if (user instanceof Response) return user;
+      const failed = storeStaff.remove(user, params.userId ?? '');
+      return failed === null ? empty(204) : staffError(failed);
+    },
+    [
+      { headers: AS_STORE, signIn: HEAD, params: { userId: SEEDED_STAFF.yemi } },
+      { headers: AS_STORE, signIn: MANAGER, params: { userId: STAFF.store.id } },
     ],
   ),
 ];

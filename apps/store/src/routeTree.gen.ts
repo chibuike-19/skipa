@@ -16,6 +16,7 @@ import { Route as AppSplatRouteImport } from './routes/_app/$'
 import { Route as AppExitChecksRouteImport } from './routes/_app/exit-checks'
 import { Route as AppLiveRouteImport } from './routes/_app/live'
 import { Route as AppRefundsRouteImport } from './routes/_app/refunds'
+import { Route as AppStaffRouteImport } from './routes/_app/staff'
 import { Route as InviteTokenRouteImport } from './routes/invite.$token'
 import { Route as AppSupportIndexRouteImport } from './routes/_app/support.index'
 import { Route as AppSupportTicketIdRouteImport } from './routes/_app/support.$ticketId'
@@ -54,6 +55,11 @@ const AppRefundsRoute = AppRefundsRouteImport.update({
   path: '/refunds',
   getParentRoute: () => AppRoute,
 } as any)
+const AppStaffRoute = AppStaffRouteImport.update({
+  id: '/staff',
+  path: '/staff',
+  getParentRoute: () => AppRoute,
+} as any)
 const InviteTokenRoute = InviteTokenRouteImport.update({
   id: '/invite/$token',
   path: '/invite/$token',
@@ -77,6 +83,7 @@ export interface FileRoutesByFullPath {
   '/exit-checks': typeof AppExitChecksRoute
   '/live': typeof AppLiveRoute
   '/refunds': typeof AppRefundsRoute
+  '/staff': typeof AppStaffRoute
   '/invite/$token': typeof InviteTokenRoute
   '/support/$ticketId': typeof AppSupportTicketIdRoute
   '/support/': typeof AppSupportIndexRoute
@@ -87,6 +94,7 @@ export interface FileRoutesByTo {
   '/exit-checks': typeof AppExitChecksRoute
   '/live': typeof AppLiveRoute
   '/refunds': typeof AppRefundsRoute
+  '/staff': typeof AppStaffRoute
   '/invite/$token': typeof InviteTokenRoute
   '/': typeof AppIndexRoute
   '/support/$ticketId': typeof AppSupportTicketIdRoute
@@ -100,6 +108,7 @@ export interface FileRoutesById {
   '/_app/exit-checks': typeof AppExitChecksRoute
   '/_app/live': typeof AppLiveRoute
   '/_app/refunds': typeof AppRefundsRoute
+  '/_app/staff': typeof AppStaffRoute
   '/invite/$token': typeof InviteTokenRoute
   '/_app/': typeof AppIndexRoute
   '/_app/support/$ticketId': typeof AppSupportTicketIdRoute
@@ -114,6 +123,7 @@ export interface FileRouteTypes {
     | '/exit-checks'
     | '/live'
     | '/refunds'
+    | '/staff'
     | '/invite/$token'
     | '/support/$ticketId'
     | '/support/'
@@ -124,6 +134,7 @@ export interface FileRouteTypes {
     | '/exit-checks'
     | '/live'
     | '/refunds'
+    | '/staff'
     | '/invite/$token'
     | '/'
     | '/support/$ticketId'
@@ -136,6 +147,7 @@ export interface FileRouteTypes {
     | '/_app/exit-checks'
     | '/_app/live'
     | '/_app/refunds'
+    | '/_app/staff'
     | '/invite/$token'
     | '/_app/'
     | '/_app/support/$ticketId'
@@ -199,6 +211,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppRefundsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/staff': {
+      id: '/_app/staff'
+      path: '/staff'
+      fullPath: '/staff'
+      preLoaderRoute: typeof AppStaffRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/invite/$token': {
       id: '/invite/$token'
       path: '/invite/$token'
@@ -228,6 +247,7 @@ interface AppRouteChildren {
   AppExitChecksRoute: typeof AppExitChecksRoute
   AppLiveRoute: typeof AppLiveRoute
   AppRefundsRoute: typeof AppRefundsRoute
+  AppStaffRoute: typeof AppStaffRoute
   AppIndexRoute: typeof AppIndexRoute
   AppSupportTicketIdRoute: typeof AppSupportTicketIdRoute
   AppSupportIndexRoute: typeof AppSupportIndexRoute
@@ -238,6 +258,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppExitChecksRoute: AppExitChecksRoute,
   AppLiveRoute: AppLiveRoute,
   AppRefundsRoute: AppRefundsRoute,
+  AppStaffRoute: AppStaffRoute,
   AppIndexRoute: AppIndexRoute,
   AppSupportTicketIdRoute: AppSupportTicketIdRoute,
   AppSupportIndexRoute: AppSupportIndexRoute,
