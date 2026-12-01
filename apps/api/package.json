@@ -9,6 +9,7 @@
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run --project unit",
     "test:int": "vitest run --project int",
+    "test:pos-conformance": "vitest run --project unit src/integrations/pos/conformance.test.ts -t",
     "dev": "node --env-file-if-exists=.env --watch src/server.ts",
     "start": "node src/server.ts",
     "db:seed": "node --env-file-if-exists=.env scripts/db-seed.ts"

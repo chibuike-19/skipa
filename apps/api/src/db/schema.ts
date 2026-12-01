@@ -2340,6 +2340,8 @@ export const posConnections = pgTable(
     lastSyncAt: timestamp('last_sync_at', { withTimezone: true, mode: 'date' }),
     lastSuccessAt: timestamp('last_success_at', { withTimezone: true, mode: 'date' }),
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+    postingFailures: integer('posting_failures').default(0).notNull(),
+    postingsPausedUntil: timestamp('postings_paused_until', { withTimezone: true, mode: 'date' }),
   },
   (table) => [
     foreignKey({

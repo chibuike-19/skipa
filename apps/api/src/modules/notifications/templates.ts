@@ -148,6 +148,20 @@ export const BUILT_IN_TEMPLATES = [
     ].join('\n'),
   ),
   t(
+    'pos_posting_failing',
+    'email',
+    '{{title}}',
+    [
+      'Hello {{name}},',
+      '',
+      '{{detail}}',
+      '',
+      'See what is waiting and retry: {{link}}',
+      '',
+      'Skipa',
+    ].join('\n'),
+  ),
+  t(
     'refund_head_office',
     'email',
     'Refund waiting for head office · {{receiptNumber}}',

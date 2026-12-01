@@ -64,6 +64,13 @@
       "when": 1764806400000,
       "tag": "0008_ticket_counter",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1764892800000,
+      "tag": "0009_pos_posting_breaker",
+      "breakpoints": true
     }
   ]
 }

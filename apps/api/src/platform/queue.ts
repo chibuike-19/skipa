@@ -56,6 +56,9 @@ export const JOBS = {
   // A failed pull is recorded and the next 5-minute run tries again (AD §6.7), so no retries.
   'sessions.timeout': { retryLimit: 3, expireInSeconds: 60, deleteAfterSeconds: 3_600 },
   'pos.pull_catalogue': { retryLimit: 0, expireInSeconds: 240, deleteAfterSeconds: 86_400 },
+  // PO-05: retries are the posting's own backoff (next_attempt_at, 1/2/5/10 min, then every
+  // 10 min for 24 h), picked up by the minute dispatch, so the job itself never retries.
+  'pos.post': { retryLimit: 0, expireInSeconds: 30, deleteAfterSeconds: 86_400 },
   // Payment confirmation (AD §6.6). Each is idempotent: state is checked under the order lock.
   'payments.verify': { retryLimit: 3, expireInSeconds: 15, deleteAfterSeconds: 604_800 },
   'payments.process_webhook': {
@@ -87,6 +90,7 @@ export const SCHEDULES: Partial<Record<JobName, string>> = {
   'invites.expire': '0 * * * *',
   'catalogue.stale_price_check': '*/15 * * * *',
   'pos.pull_catalogue': '*/5 * * * *',
+  'pos.post': '* * * * *',
   'sessions.timeout': '* * * * *',
   'payments.sweep_pending': '*/5 * * * *',
   'exit.abandon_open_checks': '*/5 * * * *',
@@ -110,6 +114,8 @@ export interface JobPayloads {
   'pos.import_file': { posFileId: string };
   /** Without an organisation (the cron run): one pull job per API-mode organisation. */
   'pos.pull_catalogue': { organisationId?: string };
+  /** Without a posting (the minute run): one job per due posting. */
+  'pos.post': { postingId?: string };
   'sessions.timeout': Record<string, never>;
   /** +10 s, +30 s, +2 min, +10 min after initialise; also from the sweep and the return URL. */
   'payments.verify': { attemptId: string };

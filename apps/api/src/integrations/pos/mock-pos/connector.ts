@@ -1,8 +1,11 @@
 // mock_pos (AD §6.7): an API-mode POS for local, staging and tests. It serves the seed's catalogue
 // for one seeded organisation (config.seedOrganisation), at the seed's prices and stock, so a pull
-// keeps local data fresh. Tests and demos change it through MockPosState: price and stock
-// changes, removed products, and outages (the POS answers 503) for the conformance suite.
-import type { PosProduct } from '@skipa/domain/pos';
+// keeps local data fresh, and takes sales, refunds and chargebacks on the Skipa till. Like a real
+// POS that enforces unique references, posting the same receipt twice returns the first POS
+// reference. Tests and demos change it through MockPosState: price and stock changes, removed
+// products, outages (the POS answers 503), rejected receipts and lost responses (the POS keeps the
+// sale but the answer never arrives) for the conformance suite.
+import type { PosPostResult, PosProduct, PosRefund, PosSale } from '@skipa/domain/pos';
 
 import { branchPriceKobo, generateCatalogue } from '../../../db/seed/catalogue-data.ts';
 import { FIXTURE, ORGANISATIONS } from '../../../db/seed/seed.ts';
@@ -10,12 +13,27 @@ import { PosConnectorError, type ConnectorCtx, type PosConnector } from '../conn
 
 type Key = `${string}|${string}`; // posProductId|branchCode
 
+export type MockPosEntry = {
+  key: string;
+  posReference: string;
+  kind: 'sale' | 'refund' | 'chargeback';
+  tillId: string;
+  totalKobo: number;
+  payload: PosSale | PosRefund;
+};
+
 export class MockPosState {
   private readonly prices = new Map<Key, number>();
   private readonly stock = new Map<Key, number | null>();
   private readonly inactive = new Set<string>();
   private readonly extra = new Map<string, PosProduct[]>();
   private outageUntil: Date | null = null;
+  private readonly entries = new Map<string, MockPosEntry>();
+  private readonly rejected = new Set<string>();
+  private lostResponses = 0;
+  private sequence = 0;
+  /** Every posting call that reached the POS, including duplicates and failures. */
+  calls = 0;
 
   setPrice(posProductId: string, branchCode: string, priceKobo: number) {
     this.prices.set(`${posProductId}|${branchCode}`, priceKobo);
@@ -44,12 +62,62 @@ export class MockPosState {
     return this.outageUntil !== null && now < this.outageUntil;
   }
 
+  /** The POS refuses this receipt number (or refund key) as invalid: never retryable. */
+  reject(key: string) {
+    this.rejected.add(key);
+  }
+
+  /** The next `count` postings are kept by the POS but their answer is lost (a timeout). */
+  loseResponses(count: number) {
+    this.lostResponses = count;
+  }
+
+  /** What the POS holds: one entry per receipt number (sales) or refund key. */
+  posted(): readonly MockPosEntry[] {
+    return [...this.entries.values()];
+  }
+
   reset() {
     this.prices.clear();
     this.stock.clear();
     this.inactive.clear();
     this.extra.clear();
     this.outageUntil = null;
+    this.entries.clear();
+    this.rejected.clear();
+    this.lostResponses = 0;
+    this.sequence = 0;
+    this.calls = 0;
+  }
+
+  /** Post once per key; a repeat returns the first reference (AD §6.7 idempotency at the POS). */
+  post(key: string, entry: Omit<MockPosEntry, 'key' | 'posReference'>, now: Date): PosPostResult {
+    this.calls += 1;
+    if (this.isDown(now))
+      return {
+        ok: false,
+        retryable: true,
+        code: 'POS-503',
+        detail: 'mock_pos: 503 Service Unavailable',
+      };
+    if (this.rejected.has(key))
+      return {
+        ok: false,
+        retryable: false,
+        code: 'POS-422',
+        detail: `mock_pos: ${key} is invalid`,
+      };
+    let stored = this.entries.get(key);
+    if (!stored) {
+      this.sequence += 1;
+      stored = { key, posReference: `MOCK-${String(this.sequence).padStart(6, '0')}`, ...entry };
+      this.entries.set(key, stored);
+    }
+    if (this.lostResponses > 0) {
+      this.lostResponses -= 1;
+      throw new PosConnectorError('POS-504', 'mock_pos: no answer (timeout)', { retryable: true });
+    }
+    return { ok: true, posReference: stored.posReference };
   }
 
   apply(p: PosProduct): PosProduct {
@@ -129,8 +197,8 @@ export function createMockPos(state: MockPosState): PosConnector {
     capabilities: {
       pullCatalogue: true,
       pushWebhook: false,
-      postSale: false,
-      postRefund: false,
+      postSale: true,
+      postRefund: true,
       shiftClose: 'none',
     },
     testConnection(ctx) {
@@ -148,6 +216,30 @@ export function createMockPos(state: MockPosState): PosConnector {
       for (const p of seededPosProducts(seedOrganisation(ctx))) yield state.apply(p);
       for (const p of state.added(ctx.organisationId)) yield state.apply(p);
       await Promise.resolve();
+    },
+    // The POS's own reference is the receipt number, so a sale can only be entered once.
+    postSale(ctx, sale) {
+      return Promise.resolve(
+        state.post(
+          sale.receiptNumber,
+          { kind: 'sale', tillId: sale.tillId, totalKobo: sale.totalKobo, payload: sale },
+          ctx.now,
+        ),
+      );
+    },
+    postRefund(ctx, refund) {
+      return Promise.resolve(
+        state.post(
+          refund.idempotencyKey,
+          {
+            kind: refund.reason,
+            tillId: refund.tillId,
+            totalKobo: refund.totalKobo,
+            payload: refund,
+          },
+          ctx.now,
+        ),
+      );
     },
   };
 }

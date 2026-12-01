@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { isPosRowError, posProductProblem, type PosProduct } from './pos.ts';
+import {
+  afterPostingFailure,
+  isPosRowError,
+  postingDelayMs,
+  posProductProblem,
+  type PosProduct,
+} from './pos.ts';
 
 const good: PosProduct = {
   posProductId: 'P-1',
@@ -65,5 +71,42 @@ describe('isPosRowError', () => {
   it('tells row errors from products', () => {
     expect(isPosRowError({ row: 3, error: 'x' })).toBe(true);
     expect(isPosRowError(good)).toBe(false);
+  });
+});
+
+describe('posting retries (PO-05)', () => {
+  const createdAt = new Date('2026-12-02T10:00:00Z');
+  const at = (minutes: number) => new Date(createdAt.getTime() + minutes * 60_000);
+
+  it('backs off 1, 2, 5, 10 minutes, then every 10 minutes', () => {
+    expect([1, 2, 3, 4, 5, 9, 40].map((n) => postingDelayMs(n) / 60_000)).toEqual([
+      1, 2, 5, 10, 10, 10, 10,
+    ]);
+  });
+
+  it('alerts on the 5th failure only, and keeps retrying', () => {
+    const fifth = afterPostingFailure({ failures: 5, retryable: true, createdAt, now: at(20) });
+    expect(fifth).toEqual({ status: 'failed', nextAttemptAt: at(30), alert: true });
+    expect(
+      afterPostingFailure({ failures: 6, retryable: true, createdAt, now: at(30) }).alert,
+    ).toBe(false);
+  });
+
+  it('stops at once on a rejection the POS will never accept', () => {
+    expect(afterPostingFailure({ failures: 1, retryable: false, createdAt, now: at(0) })).toEqual({
+      status: 'dead',
+      nextAttemptAt: null,
+      alert: true,
+    });
+  });
+
+  it('gives up 24 hours after the posting was queued', () => {
+    expect(
+      afterPostingFailure({ failures: 150, retryable: true, createdAt, now: at(24 * 60 - 1) })
+        .status,
+    ).toBe('failed');
+    expect(
+      afterPostingFailure({ failures: 151, retryable: true, createdAt, now: at(24 * 60) }),
+    ).toEqual({ status: 'dead', nextAttemptAt: null, alert: true });
   });
 });

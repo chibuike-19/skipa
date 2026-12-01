@@ -90,3 +90,49 @@ export function posProductProblem(
     return 'stock_qty must be a whole number, 0 or more';
   return null;
 }
+
+// ---- postings (PO-03–05, AD §6.7) -----------------------------------------------------------------
+
+/** Waits after the 1st, 2nd, 3rd and 4th failure; every later failure waits the last one. */
+export const POSTING_BACKOFF_MINUTES = [1, 2, 5, 10] as const;
+/** A posting still failing this long after it was queued is dead (POS-012, `pos_missing`). */
+export const POSTING_GIVE_UP_MS = 24 * 60 * 60 * 1000;
+/** Failures of one posting before head office and the super admin are told (PO-05). */
+export const POSTING_ALERT_AFTER = 5;
+/** Consecutive failures across an organisation's postings that pause them all ... */
+export const POSTING_BREAKER_FAILURES = 5;
+/** ... for this long (a POS that is down is not hammered). */
+export const POSTING_BREAKER_PAUSE_MS = 10 * 60 * 1000;
+
+export function postingDelayMs(failures: number): number {
+  const index = Math.min(Math.max(failures, 1), POSTING_BACKOFF_MINUTES.length) - 1;
+  return (POSTING_BACKOFF_MINUTES[index] ?? 10) * 60_000;
+}
+
+export type PostingFailure = {
+  status: 'failed' | 'dead';
+  /** When to try again; null once dead. */
+  nextAttemptAt: Date | null;
+  /** Tell people now: the 5th failure, a rejection the POS will never accept, or giving up. */
+  alert: boolean;
+};
+
+/**
+ * What happens to a posting after a failed attempt. `failures` counts this one. Rejections the POS
+ * will never accept (validation) stop at once; anything else is retried for 24 hours.
+ */
+export function afterPostingFailure(input: {
+  failures: number;
+  retryable: boolean;
+  createdAt: Date;
+  now: Date;
+}): PostingFailure {
+  const { failures, retryable, createdAt, now } = input;
+  if (!retryable || now.getTime() - createdAt.getTime() >= POSTING_GIVE_UP_MS)
+    return { status: 'dead', nextAttemptAt: null, alert: true };
+  return {
+    status: 'failed',
+    nextAttemptAt: new Date(now.getTime() + postingDelayMs(failures)),
+    alert: failures === POSTING_ALERT_AFTER,
+  };
+}
