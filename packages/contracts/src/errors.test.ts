@@ -42,6 +42,7 @@ describe('error catalogue', () => {
       ...range('RECON', 1, 5),
       ...range('NOTIF', 2, 6),
       'SUPP-001',
+      'SUPP-002',
       'SUPP-003',
       'SUPP-004',
       'SYS-001',

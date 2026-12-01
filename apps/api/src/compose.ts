@@ -18,6 +18,8 @@ import { disputeRoutes } from './modules/disputes/routes.ts';
 import { DisputesService } from './modules/disputes/service.ts';
 import { refundRoutes } from './modules/refunds/routes.ts';
 import { RefundsService } from './modules/refunds/service.ts';
+import { supportRoutes } from './modules/support/routes.ts';
+import { SupportService } from './modules/support/service.ts';
 import { receiptRoutes } from './modules/receipts/routes.ts';
 import { ReceiptsService } from './modules/receipts/service.ts';
 import { streamRoutes } from './modules/realtime/routes.ts';
@@ -84,6 +86,7 @@ export interface Modules {
   receipts: ReceiptsService;
   refunds: RefundsService;
   disputes: DisputesService;
+  support: SupportService;
   exit: ExitService;
   tours: ToursService;
   notifications: NotificationsService;
@@ -246,6 +249,20 @@ export function composeModules(deps: {
     ...(deps.now && { now: deps.now }),
   });
   payments.disputes = disputes;
+  const support = new SupportService({
+    db,
+    tenancy,
+    identity,
+    payments,
+    receipts,
+    refunds,
+    notifications,
+    analytics,
+    logger,
+    storeAppUrl: config.STORE_APP_URL,
+    shopperAppUrl: config.SHOPPER_APP_URL,
+    ...(deps.now && { now: deps.now }),
+  });
   const tours = new ToursService({ db, ...(deps.now && { now: deps.now }) });
   const reports = new DeliveryReports({
     db,
@@ -268,6 +285,7 @@ export function composeModules(deps: {
     receipts,
     refunds,
     disputes,
+    support,
     exit,
     tours,
     notifications,
@@ -283,6 +301,7 @@ export function composeModules(deps: {
       await app.register(receiptRoutes(receipts));
       await app.register(refundRoutes(refunds));
       await app.register(disputeRoutes(disputes));
+      await app.register(supportRoutes(support));
       await app.register(exitRoutes(exit));
       await app.register(streamRoutes({ hub: deps.hub, payments, shopping, tenancy }));
       await app.register(tourRoutes(tours));

@@ -395,6 +395,13 @@ export const ERRORS = define({
     http: 500,
     userMessage: "Your message didn't send. Try again.",
   },
+  // Added in SKP-25 (the AD's catalogue skips 002): a store sent a platform fault to Skipa (HP-13).
+  'SUPP-002': {
+    meaning: 'Ticket escalated to Skipa by a store',
+    severity: 'high',
+    http: null,
+    userMessage: null,
+  },
   'SUPP-003': {
     meaning: 'Support message did not reach the store inbox',
     severity: 'high',

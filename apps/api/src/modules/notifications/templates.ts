@@ -195,6 +195,36 @@ export const BUILT_IN_TEMPLATES = [
       'Skipa',
     ].join('\n'),
   ),
+  // AD §6.9: a store reply reaches the Support tab and, when we have an address, email.
+  t(
+    'support_reply',
+    'email',
+    '{{storeName}} replied · {{ticketNumber}}',
+    [
+      '{{storeName}} {{branchName}} replied to your message:',
+      '',
+      '{{reply}}',
+      '',
+      'Reply in the app: {{link}}',
+      '',
+      'Skipa',
+    ].join('\n'),
+  ),
+  // HP-12: no first reply in time → head office.
+  t(
+    'ticket_late',
+    'email',
+    'No reply yet · {{ticketNumber}} at {{branchName}}',
+    [
+      'Hello {{name}},',
+      '',
+      'Support message {{ticketNumber}} at {{branchName}} has had no reply within the time you set.',
+      '',
+      'Reply or pass it on: {{link}}',
+      '',
+      'Skipa',
+    ].join('\n'),
+  ),
 ] as const satisfies readonly Template[];
 
 export type TemplateKey = (typeof BUILT_IN_TEMPLATES)[number]['key'];

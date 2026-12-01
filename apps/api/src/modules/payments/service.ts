@@ -350,6 +350,25 @@ export class PaymentsService {
     });
   }
 
+  // ---- support (HP-08) -----------------------------------------------------------------------------
+
+  /** The order and its payment attempts, for a support ticket's snapshot and the help chat. */
+  async orderContextIn(tx: Tx, orderId: string) {
+    const order = await repo.orderById(tx, orderId);
+    if (!order) return undefined;
+    const attempts = await repo.attemptsOf(tx, orderId);
+    return {
+      order,
+      attempts: attempts.map((a) => ({
+        reference: a.reference,
+        channel: a.channel,
+        status: a.status,
+        amountKobo: a.amountKobo,
+        createdAt: a.createdAt.toISOString(),
+      })),
+    };
+  }
+
   // ---- disputes (PY-09, AD §6.4) -----------------------------------------------------------------
 
   /** The attempt (and so the order) a Paystack reference belongs to. */

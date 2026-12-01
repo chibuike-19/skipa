@@ -76,6 +76,7 @@ export const JOBS = {
     deleteAfterSeconds: 604_800,
   },
   'disputes.deadline_watch': { retryLimit: 3, expireInSeconds: 60, deleteAfterSeconds: 86_400 },
+  'support.sla_watch': { retryLimit: 3, expireInSeconds: 60, deleteAfterSeconds: 86_400 },
 } as const satisfies Record<string, JobDefinition>;
 
 /** Cron jobs (brief §8), evaluated in WAT. The worker registers them at start. */
@@ -89,6 +90,8 @@ export const SCHEDULES: Partial<Record<JobName, string>> = {
   'exit.checker_signals': '0 6 * * *',
   'refunds.record_reminder': '0 * * * *',
   'disputes.deadline_watch': '*/15 * * * *',
+  // HP-12: only alerts while the branch is open (checked per ticket).
+  'support.sla_watch': '*/5 * * * *',
 };
 
 export type JobName = keyof typeof JOBS;
@@ -114,6 +117,7 @@ export interface JobPayloads {
   'refunds.record_reminder': Record<string, never>;
   'disputes.respond': { disputeId: string };
   'disputes.deadline_watch': Record<string, never>;
+  'support.sla_watch': Record<string, never>;
 }
 
 /** Cron jobs carry no requestId; the worker gives each run its own. */

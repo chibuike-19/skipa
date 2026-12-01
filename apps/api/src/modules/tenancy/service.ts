@@ -550,6 +550,12 @@ export class TenancyService {
     };
   }
 
+  /** HP-12: minutes a branch has to send the first reply to a support ticket. */
+  async supportFirstReplyMinutesIn(tx: Tx, branchId: string, organisationId: string) {
+    const s = await repo.branchSettingsFor(tx, branchId, organisationId);
+    return s.supportFirstReplyMinutes;
+  }
+
   /** PY-08: refunds above this amount need head office. Read inside the caller's transaction. */
   async refundThresholdIn(tx: Tx, branchId: string, organisationId: string) {
     const s = await repo.branchSettingsFor(tx, branchId, organisationId);
