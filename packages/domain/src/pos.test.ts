@@ -87,9 +87,9 @@ describe('posting retries (PO-05)', () => {
   it('alerts on the 5th failure only, and keeps retrying', () => {
     const fifth = afterPostingFailure({ failures: 5, retryable: true, createdAt, now: at(20) });
     expect(fifth).toEqual({ status: 'failed', nextAttemptAt: at(30), alert: true });
-    expect(afterPostingFailure({ failures: 6, retryable: true, createdAt, now: at(30) }).alert).toBe(
-      false,
-    );
+    expect(
+      afterPostingFailure({ failures: 6, retryable: true, createdAt, now: at(30) }).alert,
+    ).toBe(false);
   });
 
   it('stops at once on a rejection the POS will never accept', () => {
