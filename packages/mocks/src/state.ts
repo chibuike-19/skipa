@@ -91,6 +91,8 @@ interface State {
   storeUser: typeof STAFF.store | typeof HEAD_OFFICE;
   /** Dashboard and email alerts for the organisation (AD-05), by ID. */
   storeAlerts: Map<string, StoreAlert>;
+  /** Branches switched off from the dashboard (SD-03): branch ID → by whom and why. */
+  switchedOff: Map<string, { at: string; by: string; reason: string }>;
   /** Registration tokens from verifyOtp(shopper_register) → the phone they verified. */
   registrations: Map<string, string>;
   /** The signed-in shopper (registration or sign-in), changed by updateMe. */
@@ -128,6 +130,7 @@ const state: State = {
   signedIn: new Set(),
   storeUser: STAFF.store,
   storeAlerts: new Map(),
+  switchedOff: new Map(),
   registrations: new Map(),
   shopper: { ...SHOPPER },
   orderSeq: 4815,
@@ -157,6 +160,7 @@ export function resetState(): void {
   state.signedIn.clear();
   state.storeUser = STAFF.store;
   state.storeAlerts = new Map(seedStoreAlerts().map((a) => [a.id, a]));
+  state.switchedOff.clear();
   state.registrations.clear();
   state.shopper = { ...SHOPPER };
   state.orderSeq = 4815;
@@ -181,6 +185,17 @@ resetState();
 export function subscribe(listener: Listener): () => void {
   state.listeners.add(listener);
   return () => state.listeners.delete(listener);
+}
+
+/** To a branch's dashboard and its organisation's head office (AD §6.11 channels). */
+export function publishToBranch(
+  branchId: string,
+  type: string,
+  data: Record<string, unknown>,
+): void {
+  publish(`branch:${branchId}`, type, data);
+  const org = branchById(branchId)?.branch.organisationId;
+  if (org !== undefined) publish(`org:${org}`, type, data);
 }
 
 export function publish(channel: string, type: string, data: Record<string, unknown>): void {
@@ -260,6 +275,24 @@ export const auth = {
 };
 
 // ---------- store dashboard (F5) ----------
+
+/** Skipa is off at this branch: switched off from the dashboard, or the scenario (Lekki). */
+export function branchSwitchedOff(branchId: string): boolean {
+  if (state.switchedOff.has(branchId)) return true;
+  return getScenario() === 'branch-switched-off' && branchById(branchId)?.code === 'LK';
+}
+
+export const branchSwitch = {
+  off(branchId: string, by: string, reason: string): void {
+    if (!state.switchedOff.has(branchId))
+      state.switchedOff.set(branchId, { at: new Date().toISOString(), by, reason });
+    publishToBranch(branchId, 'branch.status', { branchId });
+  },
+  on(branchId: string): void {
+    state.switchedOff.delete(branchId);
+    publishToBranch(branchId, 'branch.status', { branchId });
+  },
+};
 
 export const storeAlerts = {
   /** Alerts in the user's branches (organisation-wide ones have no branch), newest first. */
@@ -515,6 +548,8 @@ function progress(order: Order): void {
   order.receiptId = receipt.id;
   publish(`order:${order.id}`, 'order.updated', { orderId: order.id, status: order.status });
   publish(`order:${order.id}`, 'receipt.issued', { orderId: order.id, receiptId: receipt.id });
+  // The dashboard of that branch (and head office) hears it too (SD-01).
+  publishToBranch(order.branchId, 'receipt.issued', { orderId: order.id, receiptId: receipt.id });
 }
 
 function issueReceipt(order: Order, at: Date): Receipt {

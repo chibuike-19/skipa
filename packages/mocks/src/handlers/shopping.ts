@@ -113,7 +113,7 @@ export const shoppingMocks: MockDefinition[] = [
       if (seed === undefined) return apiError('SYS-400', `unknown QR code ${body?.qrCode ?? ''}`);
       const scenario = getScenario();
       const status =
-        scenario === 'branch-switched-off'
+        scenario === 'branch-switched-off' || db.branchSwitchedOff(seed.branch.branchId)
           ? 'switched_off'
           : scenario === 'payments-unavailable'
             ? 'payments_unavailable'

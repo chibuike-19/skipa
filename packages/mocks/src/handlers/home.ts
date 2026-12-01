@@ -13,13 +13,13 @@ import {
   SKIPA_FAQS,
   type SeedBranch,
 } from '../seed.ts';
-import { auth, issuedReceipts, ticketsOpened } from '../state.ts';
+import { auth, branchSwitchedOff, issuedReceipts, ticketsOpened } from '../state.ts';
 import { storeFaqs } from './support.ts';
 
 const empty = (): boolean => getScenario() === 'empty-states';
 
 function skipaStatus(seed: SeedBranch): 'on' | 'off' {
-  return getScenario() === 'branch-switched-off' && seed.code === 'LK' ? 'off' : 'on';
+  return branchSwitchedOff(seed.branch.branchId) ? 'off' : 'on';
 }
 
 function searchResult(seed: SeedBranch) {

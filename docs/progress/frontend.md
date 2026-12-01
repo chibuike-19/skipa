@@ -2,6 +2,44 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-12-01 (night, F5 part 2)
+
+### Decided by the lead
+
+- **Name menu (SD-22)** as built in part 1 is approved.
+- **`@radix-ui/react-dropdown-menu` 2.2.1** is approved.
+
+### Done — F5 part 2: Live view, switch off/on, dashboard tour (PR to `main`)
+
+| Area          | What                                                                                                                                                                                  | PRD          |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
+| Needs action  | Open alerts from the live snapshot, oldest first, tone and button by code (mismatch Open, late ticket Reply in red, refund Review, signal View), age, link to the record; empty state | SD-01, EX-08 |
+| Today         | Sales and receipts, shoppers in store (visits today), payments confirming, exit checks with mismatches and exit phones online; each links to its records with its definition (AN-08)  | SD-01, SD-04 |
+| All branches  | Head office sees the organisation's totals and every alert, including head office's own                                                                                               | SD-04        |
+| Live          | `branch:<id>` (or `org:<id>`) stream; any change refetches; polling every 5 s while the stream is down                                                                                | SD-01        |
+| Switch off/on | Canvas Overlay: reason list (logged; "Other" needs words), 1.5 s hold to switch off, Idempotency-Key; banner says who, when and why; switch back on with a reason                     | SD-03        |
+| Tour          | SD-Tour welcome + 6 steps over the real page, once per person; "Take the tour again" in the name menu; `PUT /v1/tours/dashboard`; tour events                                         | SD-21, D-22  |
+
+Mocks: `getLive`, `switchOffBranch`, `switchOnBranch` (scoped by person; a branch switched off in
+the dashboard turns the shopper app's check-ins away), receipts and exit checks reach the branch
+and organisation channels, `live.counters` every 5 s on dashboard streams. Tests: store 106 (live
+8), mocks 41. `mocks:validate`: 2,249 checks, 0 failures; 52 of 178 operations mocked. Budgets:
+store entry 72.3 KB gz, route chunks 102.8 KB gz.
+
+### Not built, for want of contract fields (gaps 1–2 above, plus)
+
+5. **Shoppers in store now** (SD-Live table: shopper, time in store, items, cart, state):
+   `LiveSnapshot` has counts only.
+6. **Live activity feed** (SD-Live right column): event payloads are `Record<string, never>`, so a
+   feed line ("Guest paid ₦8,950 by transfer · SKP-LK-04831") can't be written from them.
+   Proposal: a `GET /v1/store/activity?branchId&since` list, or typed `data` on the events.
+7. **Changes since last week** on the KPI tiles ("12% more than last Saturday"): not in the
+   snapshot; the tiles show their own detail line instead.
+
+Until gap 1 closes, the page knows a branch is off only after switching it off in this tab; it
+offers "Switch off Skipa" otherwise, which is safe because the API ignores a switch to the state a
+branch is already in and answers with the real state.
+
 ## 2026-12-01 (night, F5 part 1)
 
 ### Done — F5 part 1: dashboard sign-in, invites and frame (PR to `main`, includes #47)

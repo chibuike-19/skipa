@@ -12,6 +12,7 @@ import {
   auth,
   exitChecks,
   exitReceipt,
+  publishToBranch,
   receiptByExitCode,
   receiptByNumber,
   type MockExitCheck,
@@ -188,6 +189,8 @@ function record(d: Decision): void {
     completedAt: d.decision === 'flagged' ? null : now,
     answer: d,
   });
+  // Chidi works at Lekki: the branch's dashboard hears every check (SD-01, EX-08).
+  publishToBranch(fixtures.checkIn.branch.branchId, 'exit.check_recorded', { checkId: d.checkId });
 }
 
 /** An open check, or EXIT-003 (the API's `openCheck`). */

@@ -20,6 +20,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 
 import { track } from '../analytics.ts';
 import { api } from '../api.ts';
+import { branchStatus } from '../features/live/switch.tsx';
 import { ALL, BranchScopeProvider, useBranchScope } from '../features/shell/branch.tsx';
 import { en } from '../i18n/en.ts';
 import { NAV } from '../nav.ts';
@@ -111,7 +112,7 @@ function Frame({ staff }: { staff: StaffMe }) {
             count: alertCount,
             label: en.topBar.alerts(alertCount),
             onOpen: () => {
-              void navigate({ to: '/$', params: { _splat: 'live' } });
+              void navigate({ to: '/live' });
             },
           }}
           user={{
@@ -127,9 +128,17 @@ function Frame({ staff }: { staff: StaffMe }) {
                 },
               },
               {
+                label: en.tour.again,
+                glyph: 'help',
+                onSelect: () => {
+                  void navigate({ to: '/live', search: { tour: 'again' } });
+                },
+              },
+              {
                 label: en.topBar.signOut,
                 glyph: 'power',
                 onSelect: () => {
+                  branchStatus.clear();
                   void signOut();
                 },
               },
