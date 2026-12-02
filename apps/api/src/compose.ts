@@ -34,7 +34,7 @@ import { paymentsRoutes, paystackWebhookRoutes } from './modules/payments/routes
 import { PaymentsService } from './modules/payments/service.ts';
 import { exitRoutes } from './modules/exit/routes.ts';
 import { ExitService } from './modules/exit/service.ts';
-import { posRoutes } from './modules/pos/routes.ts';
+import { posPushRoutes, posRoutes } from './modules/pos/routes.ts';
 import { disputeRoutes } from './modules/disputes/routes.ts';
 import { DisputesService } from './modules/disputes/service.ts';
 import { refundRoutes } from './modules/refunds/routes.ts';
@@ -489,6 +489,7 @@ export function composeModules(deps: {
       await app.register(shoppingRoutes(shopping));
       await app.register(paymentsRoutes(payments, config.SHOPPER_APP_URL));
       await app.register(paystackWebhookRoutes(payments));
+      await app.register(posPushRoutes(pos));
       await app.register(receiptRoutes(receipts));
       await app.register(refundRoutes(refunds));
       await app.register(disputeRoutes(disputes));

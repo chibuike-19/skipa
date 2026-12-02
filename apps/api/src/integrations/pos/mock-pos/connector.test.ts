@@ -2,7 +2,14 @@ import type { PosProduct } from '@skipa/domain/pos';
 import { describe, expect, it } from 'vitest';
 
 import { PosConnectorError } from '../connector.ts';
-import { createMockPos, MockPosState, seededPosProducts } from './connector.ts';
+import {
+  createMockPos,
+  MAX_PUSH_PRODUCTS,
+  MockPosState,
+  seededPosProducts,
+  signMockPush,
+  verifyMockPush,
+} from './connector.ts';
 
 const now = new Date('2026-11-29T10:00:00Z');
 const ctx = { organisationId: 'org-a', config: { seedOrganisation: 'adunni' }, now };
@@ -75,5 +82,65 @@ describe('mock_pos', () => {
       createMockPos(new MockPosState()).testConnection({ ...ctx, config: {} }),
     ).resolves.toEqual({ ok: false, detail: 'mock_pos needs config.seedOrganisation' });
     expect(() => [...seededPosProducts('nope')]).toThrow(PosConnectorError);
+  });
+});
+
+describe('mock_pos pushes', () => {
+  const secret = 'a'.repeat(32);
+  const pushCtx = { ...ctx, config: { ...ctx.config, pushSecret: secret } };
+  const product: PosProduct = {
+    posProductId: 'FIX-1',
+    barcode: null,
+    name: 'Malt',
+    department: 'DRINKS',
+    branchCode: 'LK',
+    priceKobo: 40_000,
+    stockQty: 3,
+    active: true,
+    variablePrice: false,
+    soldByWeight: false,
+  };
+  const body = Buffer.from(JSON.stringify({ products: [product] }));
+  const signed = (b: Buffer | string = body, at = now.getTime() / 1000, key = secret) =>
+    signMockPush(key, b, at);
+  const code = (fn: () => unknown) => {
+    try {
+      fn();
+    } catch (error) {
+      return error instanceof PosConnectorError ? error.code : 'other';
+    }
+    return null;
+  };
+
+  it('says it takes pushes and returns the products of a signed body', () => {
+    const pos = createMockPos(new MockPosState());
+    expect(pos.capabilities.pushWebhook).toBe(true);
+    expect(pos.verifyPush?.(pushCtx, signed(), body)).toEqual([product]);
+  });
+
+  it('refuses a bad signature, a changed body, a replay and an unset secret (POS-003)', () => {
+    expect(code(() => verifyMockPush(pushCtx, signed(body, undefined, 'b'.repeat(32)), body))).toBe(
+      'POS-003',
+    );
+    const tampered = Buffer.from(body.toString().replace('40000', '100'));
+    expect(code(() => verifyMockPush(pushCtx, signed(), tampered))).toBe('POS-003');
+    expect(
+      code(() => verifyMockPush(pushCtx, signed(body, now.getTime() / 1000 - 301), body)),
+    ).toBe('POS-003');
+    expect(
+      code(() => verifyMockPush(pushCtx, signed(body, now.getTime() / 1000 + 299), body)),
+    ).toBe(null);
+    expect(code(() => verifyMockPush(ctx, signed(), body))).toBe('POS-003');
+    expect(code(() => verifyMockPush(pushCtx, {}, body))).toBe('POS-003');
+  });
+
+  it('refuses a signed body that is not a push (POS-004)', () => {
+    const bad = (raw: string) => () => verifyMockPush(pushCtx, signed(raw), Buffer.from(raw));
+    expect(code(bad('nope'))).toBe('POS-004');
+    expect(code(bad('{"items":[]}'))).toBe('POS-004');
+    const many = JSON.stringify({
+      products: Array.from({ length: MAX_PUSH_PRODUCTS + 1 }, () => product),
+    });
+    expect(code(bad(many))).toBe('POS-004');
   });
 });

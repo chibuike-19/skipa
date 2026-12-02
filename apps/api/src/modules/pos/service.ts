@@ -565,6 +565,106 @@ export class PosService {
     });
   }
 
+  // ---- API mode: pushes (PO-02, AD §6.7) -------------------------------------------------------
+
+  /**
+   * POST /v1/webhooks/pos/{connectorKey}/{organisationId}. The connector checks the signature on
+   * the raw bytes with the organisation's own secret; anything we cannot verify (no such connection,
+   * connection switched off, wrong connector, bad signature) is the same POS-003, so the endpoint
+   * never tells a caller which organisations use which POS. A verified push is applied at once,
+   * like a pull that only names the products that changed: products it leaves out are untouched.
+   */
+  async receivePush(
+    connectorKey: string,
+    organisationId: string,
+    headers: Record<string, string>,
+    body: Buffer,
+  ): Promise<{ syncRunId: string; seen: number; changed: number; rejected: number }> {
+    const connector = this.deps.connectors(connectorKey);
+    if (!connector?.verifyPush || !connector.capabilities.pushWebhook)
+      throw new AppError('SYS-404', { message: `no POS connector ${connectorKey} takes pushes` });
+    const conn = await this.deps.db.withPlatformTx((tx) => repo.connection(tx, organisationId));
+    const reject = (detail: string): never => {
+      this.deps.logger.warn(
+        {
+          event: 'webhook.rejected',
+          source: `pos:${connectorKey}`,
+          code: 'POS-003',
+          organisation_id: conn ? organisationId : undefined,
+          reason: detail,
+        },
+        'POS push rejected',
+      );
+      throw new AppError('POS-003', { message: 'invalid POS push signature' });
+    };
+    if (
+      conn?.connectorKey !== connectorKey ||
+      conn.mode !== 'api' ||
+      conn.status === 'disabled' ||
+      !['onboarding', 'pilot', 'live'].includes(conn.orgStatus)
+    )
+      return reject('no live API connection for this connector');
+
+    let products: PosProduct[];
+    try {
+      products = connector.verifyPush(this.ctx(conn), headers, body);
+    } catch (error) {
+      if (error instanceof PosConnectorError && error.code === 'POS-003')
+        return reject(error.message);
+      throw new AppError('SYS-400', {
+        message: error instanceof Error ? error.message : 'unexpected POS push body',
+        details: { field: 'body', reason: 'invalid' },
+      });
+    }
+
+    const runId = uuidv7(this.now().getTime());
+    const startedAt = this.now();
+    return this.deps.db.withPlatformTx(async (tx) => {
+      await repo.insertSyncRun(tx, {
+        id: runId,
+        organisationId,
+        branchId: null,
+        kind: 'catalogue_push',
+        startedAt,
+      });
+      const result = await this.deps.catalogue.applyPosProducts(tx, {
+        organisationId,
+        items: products.map((product) => ({ row: null, product })),
+        source: 'pos_push',
+        syncRunId: runId,
+        strictBarcode: false,
+      });
+      await repo.finishSyncRun(tx, runId, {
+        status: 'succeeded',
+        productsSeen: result.seen,
+        productsChanged: result.changed,
+        errorCode: result.errors.length > 0 ? 'POS-004' : null,
+        errorDetail: summarise(result.seen - result.errors.length, result.errors),
+        finishedAt: this.now(),
+      });
+      // Not recordConnectionResult: last_success_at is the next pull's `since`, and a push of a
+      // few products says nothing about the ones it left out.
+      await repo.recordPush(tx, organisationId, this.now());
+      this.deps.logger.info(
+        {
+          event: 'pos.push_applied',
+          organisation_id: organisationId,
+          sync_run_id: runId,
+          seen: result.seen,
+          changed: result.changed,
+          rejected: result.errors.length,
+        },
+        'POS push applied',
+      );
+      return {
+        syncRunId: runId,
+        seen: result.seen,
+        changed: result.changed,
+        rejected: result.errors.length,
+      };
+    });
+  }
+
   // ---- file mode: product files (12.1, PO-02) ----------------------------------------------------
 
   private requireStoreManagement(actor: StaffIdentity): string {

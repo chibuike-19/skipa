@@ -92,3 +92,51 @@ export function posRoutes(pos: PosService) {
     return Promise.resolve();
   };
 }
+
+/** The most a push may carry: 5,000 products in the shared format is about 1.5 MB of JSON. */
+const MAX_PUSH_BYTES = 2 * 1024 * 1024;
+
+/** POST /v1/webhooks/pos/{connectorKey}/{organisationId}, in its own scope for the raw body. */
+export function posPushRoutes(pos: PosService) {
+  return (app: FastifyInstance): Promise<void> => {
+    app.removeAllContentTypeParsers();
+    app.addContentTypeParser(
+      '*',
+      { parseAs: 'buffer', bodyLimit: MAX_PUSH_BYTES },
+      (_req, body, done) => {
+        done(null, body);
+      },
+    );
+    const target = (r: FastifyRequest) =>
+      r.params as { connectorKey: string; organisationId: string };
+    addRoute(
+      app,
+      'posPush',
+      {
+        config: {
+          // Per organisation: a POS pushes in bursts after a price change, never thousands a minute.
+          rateLimit: {
+            max: 120,
+            timeWindow: 60_000,
+            keyGenerator: (r: FastifyRequest) =>
+              `pos-push:${target(r).connectorKey}:${target(r).organisationId}`,
+          },
+        },
+      },
+      async (request, reply) => {
+        const { connectorKey, organisationId } = target(request);
+        const headers: Record<string, string> = {};
+        for (const [name, value] of Object.entries(request.headers))
+          if (typeof value === 'string') headers[name] = value;
+        await pos.receivePush(
+          connectorKey,
+          organisationId,
+          headers,
+          Buffer.isBuffer(request.body) ? request.body : Buffer.alloc(0),
+        );
+        return reply.code(202).send();
+      },
+    );
+    return Promise.resolve();
+  };
+}

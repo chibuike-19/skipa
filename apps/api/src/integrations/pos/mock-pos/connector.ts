@@ -5,6 +5,16 @@
 // reference. Tests and demos change it through MockPosState: price and stock changes, removed
 // products, outages (the POS answers 503), rejected receipts and lost responses (the POS keeps the
 // sale but the answer never arrives) for the conformance suite.
+//
+// It also pushes (PO-02): with config.pushSecret set, it POSTs changed products to
+// /v1/webhooks/pos/mock_pos/<organisationId> as {"products": [PosProduct…]}, signed like most
+// vendor webhooks: X-Mock-Pos-Timestamp (unix seconds) and X-Mock-Pos-Signature
+// "sha256=<hex HMAC-SHA256 of `<timestamp>.<raw body>`>". A push older or newer than 5 minutes is
+// refused, so a captured request cannot be replayed later.
+import { createHmac, timingSafeEqual } from 'node:crypto';
+
+import { z } from 'zod';
+
 import type { PosPostResult, PosProduct, PosRefund, PosSale } from '@skipa/domain/pos';
 
 import { branchPriceKobo, generateCatalogue } from '../../../db/seed/catalogue-data.ts';
@@ -177,6 +187,69 @@ export function* seededPosProducts(seedOrganisation: string): Generator<PosProdu
   }
 }
 
+/** How far a push's timestamp may be from our clock. */
+export const PUSH_TOLERANCE_SECONDS = 300;
+export const MAX_PUSH_PRODUCTS = 5_000;
+
+const pushedProduct = z.object({
+  posProductId: z.string(),
+  barcode: z.string().nullable(),
+  name: z.string(),
+  department: z.string().nullable(),
+  branchCode: z.string(),
+  priceKobo: z.number(),
+  stockQty: z.number().nullable(),
+  active: z.boolean(),
+  variablePrice: z.boolean(),
+  soldByWeight: z.boolean(),
+});
+const pushBody = z.object({ products: z.array(pushedProduct).max(MAX_PUSH_PRODUCTS) });
+
+/** The headers mock_pos sends with a push (tests and local demos sign with this too). */
+export function signMockPush(secret: string, body: Buffer | string, timestamp: number) {
+  const ts = String(Math.floor(timestamp));
+  const mac = createHmac('sha256', secret).update(`${ts}.`).update(body).digest('hex');
+  return { 'x-mock-pos-timestamp': ts, 'x-mock-pos-signature': `sha256=${mac}` };
+}
+
+function badSignature(detail: string) {
+  return new PosConnectorError('POS-003', `mock_pos push: ${detail}`, { retryable: false });
+}
+
+/** Checks the signature on the raw bytes, then the body; returns the pushed products. */
+export function verifyMockPush(
+  ctx: ConnectorCtx,
+  headers: Record<string, string>,
+  rawBody: Buffer,
+): PosProduct[] {
+  const secret = ctx.config.pushSecret;
+  if (typeof secret !== 'string' || secret.length < 16) throw badSignature('pushes are not set up');
+  const ts = headers['x-mock-pos-timestamp'];
+  const given = headers['x-mock-pos-signature'];
+  if (ts === undefined || given === undefined || !/^\d{1,12}$/.test(ts))
+    throw badSignature('missing timestamp or signature');
+  if (Math.abs(ctx.now.getTime() / 1000 - Number(ts)) > PUSH_TOLERANCE_SECONDS)
+    throw badSignature('timestamp outside 5 minutes');
+  const expected = Buffer.from(signMockPush(secret, rawBody, Number(ts))['x-mock-pos-signature']);
+  const actual = Buffer.from(given);
+  if (actual.length !== expected.length || !timingSafeEqual(actual, expected))
+    throw badSignature('signature mismatch');
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawBody.toString('utf8'));
+  } catch {
+    throw new PosConnectorError('POS-004', 'mock_pos push: body is not JSON', { retryable: false });
+  }
+  const result = pushBody.safeParse(parsed);
+  if (!result.success)
+    throw new PosConnectorError(
+      'POS-004',
+      `mock_pos push: expected {"products": [...]} with at most ${String(MAX_PUSH_PRODUCTS)} products`,
+      { retryable: false },
+    );
+  return result.data.products;
+}
+
 function seedOrganisation(ctx: ConnectorCtx): string {
   const key = ctx.config.seedOrganisation;
   if (typeof key !== 'string')
@@ -196,7 +269,7 @@ export function createMockPos(state: MockPosState): PosConnector {
     mode: 'api',
     capabilities: {
       pullCatalogue: true,
-      pushWebhook: false,
+      pushWebhook: true,
       postSale: true,
       postRefund: true,
       shiftClose: 'none',
@@ -217,6 +290,7 @@ export function createMockPos(state: MockPosState): PosConnector {
       for (const p of state.added(ctx.organisationId)) yield state.apply(p);
       await Promise.resolve();
     },
+    verifyPush: verifyMockPush,
     // The POS's own reference is the receipt number, so a sale can only be entered once.
     postSale(ctx, sale) {
       return Promise.resolve(
