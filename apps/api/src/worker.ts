@@ -9,6 +9,7 @@ import { createNotificationJobs } from './modules/notifications/jobs.ts';
 import { ConfigError, loadConfig } from './platform/config.ts';
 import { PiiCrypto } from './platform/crypto.ts';
 import { Database } from './platform/db.ts';
+import { ErrorIndex, installErrorIndex } from './platform/error-index.ts';
 import { createLogger } from './platform/logger.ts';
 import { PGBOSS_SCHEMA, Queue } from './platform/queue.ts';
 import { flushSentry, initSentry } from './platform/sentry.ts';
@@ -36,6 +37,15 @@ const db = new Database({
   poolMax: config.PG_POOL_MAX,
   applicationName: 'skipa-worker',
 });
+
+// Coded job failures and alerts logged by the worker feed the Errors screen (ER-11).
+const errorIndex = new ErrorIndex({
+  pool: db.platform,
+  app: 'worker',
+  release: config.RELEASE,
+  environment: config.APP_ENV,
+});
+installErrorIndex(errorIndex);
 
 const boss = new PgBoss({
   connectionString: config.DATABASE_PLATFORM_URL,
@@ -217,6 +227,8 @@ async function shutdown(signal: string) {
   clearInterval(availabilityTick);
   clearInterval(heartbeatTick);
   await queue.stop();
+  installErrorIndex(undefined);
+  await errorIndex.flush();
   await db.close();
   await flushSentry();
   process.exit(0);

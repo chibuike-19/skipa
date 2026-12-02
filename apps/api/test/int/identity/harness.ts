@@ -68,7 +68,9 @@ export interface IdentityHarness {
   lastCode(to: string): Promise<string>;
 }
 
-export async function identityHarness(): Promise<IdentityHarness> {
+export async function identityHarness(
+  options: { monitoring?: Parameters<typeof composeModules>[0]['monitoring'] } = {},
+): Promise<IdentityHarness> {
   const urls = inject('db');
   const db = new Database({ appUrl: urls.appUrl, platformUrl: urls.platformUrl, poolMax: 5 });
   const queue = Queue.sender(urls.appUrl);
@@ -124,7 +126,16 @@ export async function identityHarness(): Promise<IdentityHarness> {
   const paystack = new FakePaystack();
   const hub = new RealtimeHub(urls.platformUrl, logger);
   await hub.start();
-  const modules = composeModules({ config, db, queue, logger, now: clock.now, paystack, hub });
+  const modules = composeModules({
+    config,
+    db,
+    queue,
+    logger,
+    now: clock.now,
+    paystack,
+    hub,
+    ...(options.monitoring && { monitoring: options.monitoring }),
+  });
   const app = await buildApp({
     logger,
     release: config.RELEASE,

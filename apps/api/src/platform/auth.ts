@@ -9,6 +9,7 @@
 import { hasPermission, type Permission, type Role } from '@skipa/domain/rbac';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
+import { currentContext } from './context.ts';
 import { AppError } from './errors.ts';
 import type { DeviceTokens } from './tokens.ts';
 import { hashToken } from './tokens.ts';
@@ -149,6 +150,9 @@ export function registerAuth(app: FastifyInstance, deps: AuthDeps) {
       MUTATING.has(request.method) &&
       path.startsWith('/v1/') &&
       !path.startsWith('/v1/webhooks/') &&
+      // The Sentry SDK posts envelopes as a simple request without our header (no session, so
+      // nothing to forge).
+      path !== '/v1/monitoring/tunnel' &&
       !client
     ) {
       throw new AppError('SYS-400', {
@@ -172,7 +176,18 @@ export function registerAuth(app: FastifyInstance, deps: AuthDeps) {
       return;
     }
     request.auth.session = { ...resolved.session, token };
-    if (resolved.user) request.auth.user = resolved.user;
+    if (resolved.user) {
+      request.auth.user = resolved.user;
+      // Logs and the error index carry who and where (AD §10.2): the staff member's role and
+      // store; a branch only when the session is bound to one (exit phones).
+      const ctx = currentContext();
+      if (ctx) {
+        ctx.role = resolved.user.role;
+        if (resolved.user.organisationId !== null)
+          ctx.organisationId = resolved.user.organisationId;
+        if (resolved.session.branchId) ctx.branchId = resolved.session.branchId;
+      }
+    }
     if (resolved.shopperId !== undefined) request.auth.shopperId = resolved.shopperId;
     if (resolved.secondStepPending === true) request.auth.secondStepPending = true;
     if (resolved.viewAs === true) {

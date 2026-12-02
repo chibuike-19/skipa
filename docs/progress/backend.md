@@ -1626,3 +1626,48 @@ store's exports and purges after 30 days, and a shopper's export downloads for 7
 3. **Suspended shoppers** may still ask for their data or deletion (a legal right).
 4. **Known gap:** `@skipa/api-client`'s realtime test times out locally on clean `main` too (MSW
    timing on this machine); it passes in CI.
+
+### SKP-39 errors index, service health and the Sentry tunnel (ER-01, ER-02, ER-09, ER-11, AD §10.1)
+
+- **Error index** (`platform/error-index.ts`): every catalogue code logged at warn or above by the
+  API or the worker becomes an `error_events` row, sampled to one per app, code, store and minute
+  per process (AD §10.1). The logger feeds it, so no call site changes; writes never block or fail
+  a request. Severity `warning` is stored as medium and `store` as low (the table allows four).
+- **Log context:** a staff request now puts the user's role, store and (exit phones) branch on the
+  request context, so log lines carry `org_id` and `role` as AD §10.2 shows, and errors are
+  attributed to a store.
+- **`listErrors`** (`GET /v1/admin/errors`, super admin, support agent read): one row per code and
+  store with the sampled count, newest severity, release and last seen; filters `from` (WAT date
+  or ISO time, default 7 days, at most 366), `module` (code prefix such as `PAY`),
+  `organisationId`, `release`. `glitchtipUrl` links to GlitchTip's issue search for the code when
+  `GLITCHTIP_URL` is set.
+- **`getServiceHealth`** (`GET /v1/admin/health`): api (release), database (query time), queue
+  (jobs waiting, oldest, failed in the last hour; bad above 500 waiting, AD §10.5), paystack
+  (breaker and forced modes), pos (failing connections), sms (delivery rate over 30 min; warn
+  below 90%), email (sent today, held by the budget, failed), telegram (failed alert sends in
+  24 h). `/health/ready` now reports the Paystack breaker (`degraded` while payments are off).
+- **`sentryTunnel`** (`POST /v1/monitoring/tunnel`): no session or `X-Skipa-Client` (the SDK posts
+  a simple request), 60/min per IP, 1 MB. Only envelopes for the web apps' own DSNs
+  (`SENTRY_FRONTEND_DSNS`) are forwarded to GlitchTip, so the API is no open relay; only event,
+  session and client-report items are kept (attachments dropped); events are scrubbed again on the
+  server (browser and OS name kept); coded API errors the apps report (`error_code` tag) are
+  indexed with app, release, screen, browser and request ID. Always 200.
+- New optional env: `SENTRY_FRONTEND_DSNS` (comma list), `GLITCHTIP_URL`. Staging needs both set
+  in `staging.sops.env` once the four GlitchTip projects exist.
+- No contract change.
+- Tests: 5 integration tests (logged code indexed once per minute with its store, Errors filters
+  and validation, Service health incl. a forced-off breaker and failing SMS, tunnel forwarding and
+  scrubbing and indexing, foreign DSN and malformed envelopes dropped), 6 unit tests (envelope
+  parser, sampling, severity mapping, logger feed). 418 integration tests pass.
+
+With this PR the backend side of M6 is done except branding (next PR) and the POS push webhook.
+
+#### Choices made (tell me if any should change)
+
+1. **Every coded error is indexed**, including low ones such as AUTH-001 and SYS-404; sampling
+   keeps the volume bounded and the screen can filter by module. Uncoded browser crashes stay in
+   GlitchTip only (AD §10.1 indexes "errors with a Skipa code").
+2. **Counts are sampled:** a code that fires 300 times in one minute for one store counts 1. The
+   Errors screen shows trends, GlitchTip the exact numbers.
+3. **The tunnel answers 200 for dropped envelopes**, so a misconfigured app does not retry forever
+   and nobody learns which DSNs are accepted.

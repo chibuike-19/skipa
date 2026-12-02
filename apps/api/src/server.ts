@@ -3,6 +3,7 @@ import { buildApp } from './app.ts';
 import { composeModules } from './compose.ts';
 import { ConfigError, loadConfig } from './platform/config.ts';
 import { Database } from './platform/db.ts';
+import { ErrorIndex, installErrorIndex } from './platform/error-index.ts';
 import { createLogger } from './platform/logger.ts';
 import { Queue } from './platform/queue.ts';
 import { RealtimeHub } from './platform/realtime.ts';
@@ -31,7 +32,27 @@ await queue.start();
 const hub = new RealtimeHub(config.DATABASE_PLATFORM_URL, logger);
 await hub.start();
 
-const modules = composeModules({ config, db, queue, logger, hub });
+// Coded errors logged here, and coded web-app errors from the tunnel, feed the Errors screen.
+const errorIndex = new ErrorIndex({
+  pool: db.platform,
+  app: 'api',
+  release: config.RELEASE,
+  environment: config.APP_ENV,
+});
+installErrorIndex(errorIndex);
+
+const modules = composeModules({
+  config,
+  db,
+  queue,
+  logger,
+  hub,
+  monitoring: {
+    frontendDsns: config.SENTRY_FRONTEND_DSNS,
+    glitchtipUrl: config.GLITCHTIP_URL,
+    errorIndex,
+  },
+});
 
 const app = await buildApp({
   logger,
@@ -40,6 +61,7 @@ const app = await buildApp({
   platformPool: db.platform,
   pingDatabase: () => db.ping(),
   queueStatus: async () => ((await queue.boss.isInstalled()) ? 'ok' : 'not_installed'),
+  paymentsAvailable: async () => (await modules.payments.availability.state()).available,
   rateLimitSecret: Buffer.from(config.PII_HMAC_KEY, 'base64'),
   auth: modules.auth,
   routes: modules.routes,
@@ -51,6 +73,8 @@ async function shutdown(signal: string) {
   shuttingDown = true;
   logger.info({ event: 'process.shutdown', signal }, 'shutting down');
   await app.close();
+  installErrorIndex(undefined);
+  await errorIndex.flush();
   await hub.stop();
   await queue.stop();
   await db.close();
