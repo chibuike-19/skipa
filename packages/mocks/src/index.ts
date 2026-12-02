@@ -4,6 +4,7 @@ import type { AnyHandler } from 'msw';
 
 import type { MockConfig } from './config.ts';
 import { OPERATIONS } from './generated/operations.ts';
+import { catalogueMocks } from './handlers/catalogue.ts';
 import { exitMocks } from './handlers/exit.ts';
 import { homeMocks } from './handlers/home.ts';
 import { platformMocks } from './handlers/platform.ts';
@@ -20,6 +21,7 @@ export const MOCKS: readonly MockDefinition[] = [
   ...supportMocks,
   ...exitMocks,
   ...storeMocks,
+  ...catalogueMocks,
 ];
 
 /** Operation IDs served by a mock (the stream included). */
@@ -52,6 +54,7 @@ export {
   type UnknownBarcode,
 } from './state.ts';
 export { OTP } from './handlers/platform.ts';
+export { storeCatalogue } from './catalogue.ts';
 export {
   BRANCHES,
   CATALOGUE_PRODUCTS,
