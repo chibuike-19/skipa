@@ -8,152 +8,159 @@
 // You should NOT make any changes in this file as it will be overwritten.
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
-import { Route as rootRouteImport } from './routes/__root'
-import { Route as AppRouteImport } from './routes/_app'
-import { Route as SignInRouteImport } from './routes/sign-in'
-import { Route as AppIndexRouteImport } from './routes/_app/index'
-import { Route as AppSplatRouteImport } from './routes/_app/$'
-import { Route as AppExitChecksRouteImport } from './routes/_app/exit-checks'
-import { Route as AppFaqsRouteImport } from './routes/_app/faqs'
-import { Route as AppLiveRouteImport } from './routes/_app/live'
-import { Route as AppRefundsRouteImport } from './routes/_app/refunds'
-import { Route as AppStaffRouteImport } from './routes/_app/staff'
-import { Route as InviteTokenRouteImport } from './routes/invite.$token'
-import { Route as AppCatalogueIndexRouteImport } from './routes/_app/catalogue.index'
-import { Route as AppSupportIndexRouteImport } from './routes/_app/support.index'
-import { Route as AppSupportTicketIdRouteImport } from './routes/_app/support.$ticketId'
-import { Route as AppCatalogueCategoriesCategoryIdRouteImport } from './routes/_app/catalogue.categories.$categoryId'
-import { Route as AppCatalogueCategoriesNewRouteImport } from './routes/_app/catalogue.categories.new'
+import { Route as rootRouteImport } from './routes/__root';
+import { Route as AppRouteImport } from './routes/_app';
+import { Route as SignInRouteImport } from './routes/sign-in';
+import { Route as AppIndexRouteImport } from './routes/_app/index';
+import { Route as AppSplatRouteImport } from './routes/_app/$';
+import { Route as AppExitChecksRouteImport } from './routes/_app/exit-checks';
+import { Route as AppFaqsRouteImport } from './routes/_app/faqs';
+import { Route as AppLiveRouteImport } from './routes/_app/live';
+import { Route as AppRefundsRouteImport } from './routes/_app/refunds';
+import { Route as AppSettingsRouteImport } from './routes/_app/settings';
+import { Route as AppStaffRouteImport } from './routes/_app/staff';
+import { Route as InviteTokenRouteImport } from './routes/invite.$token';
+import { Route as AppCatalogueIndexRouteImport } from './routes/_app/catalogue.index';
+import { Route as AppSupportIndexRouteImport } from './routes/_app/support.index';
+import { Route as AppSupportTicketIdRouteImport } from './routes/_app/support.$ticketId';
+import { Route as AppCatalogueCategoriesCategoryIdRouteImport } from './routes/_app/catalogue.categories.$categoryId';
+import { Route as AppCatalogueCategoriesNewRouteImport } from './routes/_app/catalogue.categories.new';
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
   getParentRoute: () => rootRouteImport,
-} as any)
+} as any);
 const SignInRoute = SignInRouteImport.update({
   id: '/sign-in',
   path: '/sign-in',
   getParentRoute: () => rootRouteImport,
-} as any)
+} as any);
 const AppIndexRoute = AppIndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => AppRoute,
-} as any)
+} as any);
 const AppSplatRoute = AppSplatRouteImport.update({
   id: '/$',
   path: '/$',
   getParentRoute: () => AppRoute,
-} as any)
+} as any);
 const AppExitChecksRoute = AppExitChecksRouteImport.update({
   id: '/exit-checks',
   path: '/exit-checks',
   getParentRoute: () => AppRoute,
-} as any)
+} as any);
 const AppFaqsRoute = AppFaqsRouteImport.update({
   id: '/faqs',
   path: '/faqs',
   getParentRoute: () => AppRoute,
-} as any)
+} as any);
 const AppLiveRoute = AppLiveRouteImport.update({
   id: '/live',
   path: '/live',
   getParentRoute: () => AppRoute,
-} as any)
+} as any);
 const AppRefundsRoute = AppRefundsRouteImport.update({
   id: '/refunds',
   path: '/refunds',
   getParentRoute: () => AppRoute,
-} as any)
+} as any);
+const AppSettingsRoute = AppSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => AppRoute,
+} as any);
 const AppStaffRoute = AppStaffRouteImport.update({
   id: '/staff',
   path: '/staff',
   getParentRoute: () => AppRoute,
-} as any)
+} as any);
 const InviteTokenRoute = InviteTokenRouteImport.update({
   id: '/invite/$token',
   path: '/invite/$token',
   getParentRoute: () => rootRouteImport,
-} as any)
+} as any);
 const AppCatalogueIndexRoute = AppCatalogueIndexRouteImport.update({
   id: '/catalogue/',
   path: '/catalogue/',
   getParentRoute: () => AppRoute,
-} as any)
+} as any);
 const AppSupportIndexRoute = AppSupportIndexRouteImport.update({
   id: '/support/',
   path: '/support/',
   getParentRoute: () => AppRoute,
-} as any)
+} as any);
 const AppSupportTicketIdRoute = AppSupportTicketIdRouteImport.update({
   id: '/support/$ticketId',
   path: '/support/$ticketId',
   getParentRoute: () => AppRoute,
-} as any)
-const AppCatalogueCategoriesCategoryIdRoute =
-  AppCatalogueCategoriesCategoryIdRouteImport.update({
-    id: '/catalogue/categories/$categoryId',
-    path: '/catalogue/categories/$categoryId',
-    getParentRoute: () => AppRoute,
-  } as any)
-const AppCatalogueCategoriesNewRoute =
-  AppCatalogueCategoriesNewRouteImport.update({
-    id: '/catalogue/categories/new',
-    path: '/catalogue/categories/new',
-    getParentRoute: () => AppRoute,
-  } as any)
+} as any);
+const AppCatalogueCategoriesCategoryIdRoute = AppCatalogueCategoriesCategoryIdRouteImport.update({
+  id: '/catalogue/categories/$categoryId',
+  path: '/catalogue/categories/$categoryId',
+  getParentRoute: () => AppRoute,
+} as any);
+const AppCatalogueCategoriesNewRoute = AppCatalogueCategoriesNewRouteImport.update({
+  id: '/catalogue/categories/new',
+  path: '/catalogue/categories/new',
+  getParentRoute: () => AppRoute,
+} as any);
 
 export interface FileRoutesByFullPath {
-  '/': typeof AppIndexRoute
-  '/sign-in': typeof SignInRoute
-  '/$': typeof AppSplatRoute
-  '/exit-checks': typeof AppExitChecksRoute
-  '/faqs': typeof AppFaqsRoute
-  '/live': typeof AppLiveRoute
-  '/refunds': typeof AppRefundsRoute
-  '/staff': typeof AppStaffRoute
-  '/invite/$token': typeof InviteTokenRoute
-  '/support/$ticketId': typeof AppSupportTicketIdRoute
-  '/catalogue/': typeof AppCatalogueIndexRoute
-  '/support/': typeof AppSupportIndexRoute
-  '/catalogue/categories/$categoryId': typeof AppCatalogueCategoriesCategoryIdRoute
-  '/catalogue/categories/new': typeof AppCatalogueCategoriesNewRoute
+  '/': typeof AppIndexRoute;
+  '/sign-in': typeof SignInRoute;
+  '/$': typeof AppSplatRoute;
+  '/exit-checks': typeof AppExitChecksRoute;
+  '/faqs': typeof AppFaqsRoute;
+  '/live': typeof AppLiveRoute;
+  '/refunds': typeof AppRefundsRoute;
+  '/settings': typeof AppSettingsRoute;
+  '/staff': typeof AppStaffRoute;
+  '/invite/$token': typeof InviteTokenRoute;
+  '/support/$ticketId': typeof AppSupportTicketIdRoute;
+  '/catalogue/': typeof AppCatalogueIndexRoute;
+  '/support/': typeof AppSupportIndexRoute;
+  '/catalogue/categories/$categoryId': typeof AppCatalogueCategoriesCategoryIdRoute;
+  '/catalogue/categories/new': typeof AppCatalogueCategoriesNewRoute;
 }
 export interface FileRoutesByTo {
-  '/sign-in': typeof SignInRoute
-  '/$': typeof AppSplatRoute
-  '/exit-checks': typeof AppExitChecksRoute
-  '/faqs': typeof AppFaqsRoute
-  '/live': typeof AppLiveRoute
-  '/refunds': typeof AppRefundsRoute
-  '/staff': typeof AppStaffRoute
-  '/invite/$token': typeof InviteTokenRoute
-  '/': typeof AppIndexRoute
-  '/support/$ticketId': typeof AppSupportTicketIdRoute
-  '/catalogue': typeof AppCatalogueIndexRoute
-  '/support': typeof AppSupportIndexRoute
-  '/catalogue/categories/$categoryId': typeof AppCatalogueCategoriesCategoryIdRoute
-  '/catalogue/categories/new': typeof AppCatalogueCategoriesNewRoute
+  '/sign-in': typeof SignInRoute;
+  '/$': typeof AppSplatRoute;
+  '/exit-checks': typeof AppExitChecksRoute;
+  '/faqs': typeof AppFaqsRoute;
+  '/live': typeof AppLiveRoute;
+  '/refunds': typeof AppRefundsRoute;
+  '/settings': typeof AppSettingsRoute;
+  '/staff': typeof AppStaffRoute;
+  '/invite/$token': typeof InviteTokenRoute;
+  '/': typeof AppIndexRoute;
+  '/support/$ticketId': typeof AppSupportTicketIdRoute;
+  '/catalogue': typeof AppCatalogueIndexRoute;
+  '/support': typeof AppSupportIndexRoute;
+  '/catalogue/categories/$categoryId': typeof AppCatalogueCategoriesCategoryIdRoute;
+  '/catalogue/categories/new': typeof AppCatalogueCategoriesNewRoute;
 }
 export interface FileRoutesById {
-  __root__: typeof rootRouteImport
-  '/_app': typeof AppRouteWithChildren
-  '/sign-in': typeof SignInRoute
-  '/_app/$': typeof AppSplatRoute
-  '/_app/exit-checks': typeof AppExitChecksRoute
-  '/_app/faqs': typeof AppFaqsRoute
-  '/_app/live': typeof AppLiveRoute
-  '/_app/refunds': typeof AppRefundsRoute
-  '/_app/staff': typeof AppStaffRoute
-  '/invite/$token': typeof InviteTokenRoute
-  '/_app/': typeof AppIndexRoute
-  '/_app/support/$ticketId': typeof AppSupportTicketIdRoute
-  '/_app/catalogue/': typeof AppCatalogueIndexRoute
-  '/_app/support/': typeof AppSupportIndexRoute
-  '/_app/catalogue/categories/$categoryId': typeof AppCatalogueCategoriesCategoryIdRoute
-  '/_app/catalogue/categories/new': typeof AppCatalogueCategoriesNewRoute
+  __root__: typeof rootRouteImport;
+  '/_app': typeof AppRouteWithChildren;
+  '/sign-in': typeof SignInRoute;
+  '/_app/$': typeof AppSplatRoute;
+  '/_app/exit-checks': typeof AppExitChecksRoute;
+  '/_app/faqs': typeof AppFaqsRoute;
+  '/_app/live': typeof AppLiveRoute;
+  '/_app/refunds': typeof AppRefundsRoute;
+  '/_app/settings': typeof AppSettingsRoute;
+  '/_app/staff': typeof AppStaffRoute;
+  '/invite/$token': typeof InviteTokenRoute;
+  '/_app/': typeof AppIndexRoute;
+  '/_app/support/$ticketId': typeof AppSupportTicketIdRoute;
+  '/_app/catalogue/': typeof AppCatalogueIndexRoute;
+  '/_app/support/': typeof AppSupportIndexRoute;
+  '/_app/catalogue/categories/$categoryId': typeof AppCatalogueCategoriesCategoryIdRoute;
+  '/_app/catalogue/categories/new': typeof AppCatalogueCategoriesNewRoute;
 }
 export interface FileRouteTypes {
-  fileRoutesByFullPath: FileRoutesByFullPath
+  fileRoutesByFullPath: FileRoutesByFullPath;
   fullPaths:
     | '/'
     | '/sign-in'
@@ -162,14 +169,15 @@ export interface FileRouteTypes {
     | '/faqs'
     | '/live'
     | '/refunds'
+    | '/settings'
     | '/staff'
     | '/invite/$token'
     | '/support/$ticketId'
     | '/catalogue/'
     | '/support/'
     | '/catalogue/categories/$categoryId'
-    | '/catalogue/categories/new'
-  fileRoutesByTo: FileRoutesByTo
+    | '/catalogue/categories/new';
+  fileRoutesByTo: FileRoutesByTo;
   to:
     | '/sign-in'
     | '/$'
@@ -177,6 +185,7 @@ export interface FileRouteTypes {
     | '/faqs'
     | '/live'
     | '/refunds'
+    | '/settings'
     | '/staff'
     | '/invite/$token'
     | '/'
@@ -184,7 +193,7 @@ export interface FileRouteTypes {
     | '/catalogue'
     | '/support'
     | '/catalogue/categories/$categoryId'
-    | '/catalogue/categories/new'
+    | '/catalogue/categories/new';
   id:
     | '__root__'
     | '/_app'
@@ -194,6 +203,7 @@ export interface FileRouteTypes {
     | '/_app/faqs'
     | '/_app/live'
     | '/_app/refunds'
+    | '/_app/settings'
     | '/_app/staff'
     | '/invite/$token'
     | '/_app/'
@@ -201,138 +211,146 @@ export interface FileRouteTypes {
     | '/_app/catalogue/'
     | '/_app/support/'
     | '/_app/catalogue/categories/$categoryId'
-    | '/_app/catalogue/categories/new'
-  fileRoutesById: FileRoutesById
+    | '/_app/catalogue/categories/new';
+  fileRoutesById: FileRoutesById;
 }
 export interface RootRouteChildren {
-  AppRoute: typeof AppRouteWithChildren
-  SignInRoute: typeof SignInRoute
-  InviteTokenRoute: typeof InviteTokenRoute
+  AppRoute: typeof AppRouteWithChildren;
+  SignInRoute: typeof SignInRoute;
+  InviteTokenRoute: typeof InviteTokenRoute;
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
     '/_app': {
-      id: '/_app'
-      path: ''
-      fullPath: '/'
-      preLoaderRoute: typeof AppRouteImport
-      parentRoute: typeof rootRouteImport
-    }
+      id: '/_app';
+      path: '';
+      fullPath: '/';
+      preLoaderRoute: typeof AppRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
     '/sign-in': {
-      id: '/sign-in'
-      path: '/sign-in'
-      fullPath: '/sign-in'
-      preLoaderRoute: typeof SignInRouteImport
-      parentRoute: typeof rootRouteImport
-    }
+      id: '/sign-in';
+      path: '/sign-in';
+      fullPath: '/sign-in';
+      preLoaderRoute: typeof SignInRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
     '/_app/': {
-      id: '/_app/'
-      path: '/'
-      fullPath: '/'
-      preLoaderRoute: typeof AppIndexRouteImport
-      parentRoute: typeof AppRoute
-    }
+      id: '/_app/';
+      path: '/';
+      fullPath: '/';
+      preLoaderRoute: typeof AppIndexRouteImport;
+      parentRoute: typeof AppRoute;
+    };
     '/_app/$': {
-      id: '/_app/$'
-      path: '/$'
-      fullPath: '/$'
-      preLoaderRoute: typeof AppSplatRouteImport
-      parentRoute: typeof AppRoute
-    }
+      id: '/_app/$';
+      path: '/$';
+      fullPath: '/$';
+      preLoaderRoute: typeof AppSplatRouteImport;
+      parentRoute: typeof AppRoute;
+    };
     '/_app/exit-checks': {
-      id: '/_app/exit-checks'
-      path: '/exit-checks'
-      fullPath: '/exit-checks'
-      preLoaderRoute: typeof AppExitChecksRouteImport
-      parentRoute: typeof AppRoute
-    }
+      id: '/_app/exit-checks';
+      path: '/exit-checks';
+      fullPath: '/exit-checks';
+      preLoaderRoute: typeof AppExitChecksRouteImport;
+      parentRoute: typeof AppRoute;
+    };
     '/_app/faqs': {
-      id: '/_app/faqs'
-      path: '/faqs'
-      fullPath: '/faqs'
-      preLoaderRoute: typeof AppFaqsRouteImport
-      parentRoute: typeof AppRoute
-    }
+      id: '/_app/faqs';
+      path: '/faqs';
+      fullPath: '/faqs';
+      preLoaderRoute: typeof AppFaqsRouteImport;
+      parentRoute: typeof AppRoute;
+    };
     '/_app/live': {
-      id: '/_app/live'
-      path: '/live'
-      fullPath: '/live'
-      preLoaderRoute: typeof AppLiveRouteImport
-      parentRoute: typeof AppRoute
-    }
+      id: '/_app/live';
+      path: '/live';
+      fullPath: '/live';
+      preLoaderRoute: typeof AppLiveRouteImport;
+      parentRoute: typeof AppRoute;
+    };
     '/_app/refunds': {
-      id: '/_app/refunds'
-      path: '/refunds'
-      fullPath: '/refunds'
-      preLoaderRoute: typeof AppRefundsRouteImport
-      parentRoute: typeof AppRoute
-    }
+      id: '/_app/refunds';
+      path: '/refunds';
+      fullPath: '/refunds';
+      preLoaderRoute: typeof AppRefundsRouteImport;
+      parentRoute: typeof AppRoute;
+    };
+    '/_app/settings': {
+      id: '/_app/settings';
+      path: '/settings';
+      fullPath: '/settings';
+      preLoaderRoute: typeof AppSettingsRouteImport;
+      parentRoute: typeof AppRoute;
+    };
     '/_app/staff': {
-      id: '/_app/staff'
-      path: '/staff'
-      fullPath: '/staff'
-      preLoaderRoute: typeof AppStaffRouteImport
-      parentRoute: typeof AppRoute
-    }
+      id: '/_app/staff';
+      path: '/staff';
+      fullPath: '/staff';
+      preLoaderRoute: typeof AppStaffRouteImport;
+      parentRoute: typeof AppRoute;
+    };
     '/invite/$token': {
-      id: '/invite/$token'
-      path: '/invite/$token'
-      fullPath: '/invite/$token'
-      preLoaderRoute: typeof InviteTokenRouteImport
-      parentRoute: typeof rootRouteImport
-    }
+      id: '/invite/$token';
+      path: '/invite/$token';
+      fullPath: '/invite/$token';
+      preLoaderRoute: typeof InviteTokenRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
     '/_app/catalogue/': {
-      id: '/_app/catalogue/'
-      path: '/catalogue'
-      fullPath: '/catalogue/'
-      preLoaderRoute: typeof AppCatalogueIndexRouteImport
-      parentRoute: typeof AppRoute
-    }
+      id: '/_app/catalogue/';
+      path: '/catalogue';
+      fullPath: '/catalogue/';
+      preLoaderRoute: typeof AppCatalogueIndexRouteImport;
+      parentRoute: typeof AppRoute;
+    };
     '/_app/support/': {
-      id: '/_app/support/'
-      path: '/support'
-      fullPath: '/support/'
-      preLoaderRoute: typeof AppSupportIndexRouteImport
-      parentRoute: typeof AppRoute
-    }
+      id: '/_app/support/';
+      path: '/support';
+      fullPath: '/support/';
+      preLoaderRoute: typeof AppSupportIndexRouteImport;
+      parentRoute: typeof AppRoute;
+    };
     '/_app/support/$ticketId': {
-      id: '/_app/support/$ticketId'
-      path: '/support/$ticketId'
-      fullPath: '/support/$ticketId'
-      preLoaderRoute: typeof AppSupportTicketIdRouteImport
-      parentRoute: typeof AppRoute
-    }
+      id: '/_app/support/$ticketId';
+      path: '/support/$ticketId';
+      fullPath: '/support/$ticketId';
+      preLoaderRoute: typeof AppSupportTicketIdRouteImport;
+      parentRoute: typeof AppRoute;
+    };
     '/_app/catalogue/categories/$categoryId': {
-      id: '/_app/catalogue/categories/$categoryId'
-      path: '/catalogue/categories/$categoryId'
-      fullPath: '/catalogue/categories/$categoryId'
-      preLoaderRoute: typeof AppCatalogueCategoriesCategoryIdRouteImport
-      parentRoute: typeof AppRoute
-    }
+      id: '/_app/catalogue/categories/$categoryId';
+      path: '/catalogue/categories/$categoryId';
+      fullPath: '/catalogue/categories/$categoryId';
+      preLoaderRoute: typeof AppCatalogueCategoriesCategoryIdRouteImport;
+      parentRoute: typeof AppRoute;
+    };
     '/_app/catalogue/categories/new': {
-      id: '/_app/catalogue/categories/new'
-      path: '/catalogue/categories/new'
-      fullPath: '/catalogue/categories/new'
-      preLoaderRoute: typeof AppCatalogueCategoriesNewRouteImport
-      parentRoute: typeof AppRoute
-    }
+      id: '/_app/catalogue/categories/new';
+      path: '/catalogue/categories/new';
+      fullPath: '/catalogue/categories/new';
+      preLoaderRoute: typeof AppCatalogueCategoriesNewRouteImport;
+      parentRoute: typeof AppRoute;
+    };
   }
 }
 
 interface AppRouteChildren {
-  AppSplatRoute: typeof AppSplatRoute
-  AppExitChecksRoute: typeof AppExitChecksRoute
-  AppFaqsRoute: typeof AppFaqsRoute
-  AppLiveRoute: typeof AppLiveRoute
-  AppRefundsRoute: typeof AppRefundsRoute
-  AppStaffRoute: typeof AppStaffRoute
-  AppIndexRoute: typeof AppIndexRoute
-  AppSupportTicketIdRoute: typeof AppSupportTicketIdRoute
-  AppCatalogueIndexRoute: typeof AppCatalogueIndexRoute
-  AppSupportIndexRoute: typeof AppSupportIndexRoute
-  AppCatalogueCategoriesCategoryIdRoute: typeof AppCatalogueCategoriesCategoryIdRoute
-  AppCatalogueCategoriesNewRoute: typeof AppCatalogueCategoriesNewRoute
+  AppSplatRoute: typeof AppSplatRoute;
+  AppExitChecksRoute: typeof AppExitChecksRoute;
+  AppFaqsRoute: typeof AppFaqsRoute;
+  AppLiveRoute: typeof AppLiveRoute;
+  AppRefundsRoute: typeof AppRefundsRoute;
+  AppSettingsRoute: typeof AppSettingsRoute;
+  AppStaffRoute: typeof AppStaffRoute;
+  AppIndexRoute: typeof AppIndexRoute;
+  AppSupportTicketIdRoute: typeof AppSupportTicketIdRoute;
+  AppCatalogueIndexRoute: typeof AppCatalogueIndexRoute;
+  AppSupportIndexRoute: typeof AppSupportIndexRoute;
+  AppCatalogueCategoriesCategoryIdRoute: typeof AppCatalogueCategoriesCategoryIdRoute;
+  AppCatalogueCategoriesNewRoute: typeof AppCatalogueCategoriesNewRoute;
 }
 
 const AppRouteChildren: AppRouteChildren = {
@@ -341,6 +359,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppFaqsRoute: AppFaqsRoute,
   AppLiveRoute: AppLiveRoute,
   AppRefundsRoute: AppRefundsRoute,
+  AppSettingsRoute: AppSettingsRoute,
   AppStaffRoute: AppStaffRoute,
   AppIndexRoute: AppIndexRoute,
   AppSupportTicketIdRoute: AppSupportTicketIdRoute,
@@ -348,15 +367,15 @@ const AppRouteChildren: AppRouteChildren = {
   AppSupportIndexRoute: AppSupportIndexRoute,
   AppCatalogueCategoriesCategoryIdRoute: AppCatalogueCategoriesCategoryIdRoute,
   AppCatalogueCategoriesNewRoute: AppCatalogueCategoriesNewRoute,
-}
+};
 
-const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
+const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren);
 
 const rootRouteChildren: RootRouteChildren = {
   AppRoute: AppRouteWithChildren,
   SignInRoute: SignInRoute,
   InviteTokenRoute: InviteTokenRoute,
-}
+};
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
-  ._addFileTypes<FileRouteTypes>()
+  ._addFileTypes<FileRouteTypes>();

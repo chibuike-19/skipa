@@ -40,7 +40,7 @@ export function apiError(
   code: ErrorCode,
   message: string = ERRORS[code].meaning,
   params: Record<string, string> = {},
-  details?: Record<string, string>,
+  details?: Record<string, JsonBodyType>,
 ): Response {
   const requestId = newRequestId();
   const status = ERRORS[code].http ?? 500;
