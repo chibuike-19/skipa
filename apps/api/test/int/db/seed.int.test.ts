@@ -1,5 +1,6 @@
 // pnpm db:seed on a migrated database (M0 AC: `pnpm db:migrate && pnpm db:seed` on a clean DB).
 import { randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 
 import type pg from 'pg';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -251,6 +252,39 @@ describe('seed', () => {
       `SELECT count(*)::int AS n FROM pii.consents WHERE notice_version = '2026-11-v1'`,
     );
     expect(consents.n).toBe(100);
+  });
+
+  it('publishes the fixture brands (BR-01): check-in tokens equal check-in.json', async () => {
+    const fixture = JSON.parse(
+      readFileSync(
+        new URL('../../../../../packages/mocks/fixtures/check-in.json', import.meta.url),
+        'utf8',
+      ),
+    ) as { data: { branch: { brand: Record<string, unknown> } } };
+    const brand = fixture.data.branch.brand;
+    const row = await one<{ derived_tokens: Record<string, unknown>; logo_square_key: string }>(
+      `SELECT derived_tokens, logo_square_key FROM branding_versions
+        WHERE organisation_id = $1 AND status = 'published'`,
+      [FIXTURE.adunniOrgId],
+    );
+    for (const slot of [
+      'primary',
+      'primaryHover',
+      'primaryPressed',
+      'onPrimary',
+      'primaryText',
+      'primarySubtle',
+      'accent',
+      'onAccent',
+      'accentSubtle',
+    ])
+      expect(row.derived_tokens[slot]).toBe(brand[slot]);
+    expect(`https://assets.skipa.ng/${row.logo_square_key}`).toBe(brand.logoSquareUrl);
+    const published = await one<{ n: number }>(
+      `SELECT count(*)::int AS n FROM branding_versions WHERE status = 'published'
+         AND (contrast_report->>'passes')::boolean`,
+    );
+    expect(published.n).toBe(2);
   });
 
   it('can run again without changing anything', async () => {

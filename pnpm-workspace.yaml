@@ -4,3 +4,5 @@ packages:
   - e2e
 allowBuilds:
   esbuild: false
+  # Prebuilt libvips binaries ship as optional dependencies; the script only builds from source.
+  sharp: false

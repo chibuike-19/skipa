@@ -3,6 +3,7 @@ import { buildApp } from './app.ts';
 import { composeModules } from './compose.ts';
 import { ConfigError, loadConfig } from './platform/config.ts';
 import { Database } from './platform/db.ts';
+import { R2AssetStore } from './integrations/storage/r2.ts';
 import { ErrorIndex, installErrorIndex } from './platform/error-index.ts';
 import { createLogger } from './platform/logger.ts';
 import { Queue } from './platform/queue.ts';
@@ -41,12 +42,27 @@ const errorIndex = new ErrorIndex({
 });
 installErrorIndex(errorIndex);
 
+// Brand images (BR-05) go to R2 when it is configured; otherwise to local disk (development).
+const r2 =
+  config.R2_ACCOUNT_ID !== undefined &&
+  config.R2_ACCESS_KEY_ID !== undefined &&
+  config.R2_SECRET_ACCESS_KEY !== undefined &&
+  config.R2_BUCKET_ASSETS !== undefined
+    ? new R2AssetStore({
+        accountId: config.R2_ACCOUNT_ID,
+        accessKeyId: config.R2_ACCESS_KEY_ID,
+        secretAccessKey: config.R2_SECRET_ACCESS_KEY,
+        bucket: config.R2_BUCKET_ASSETS,
+      })
+    : undefined;
+
 const modules = composeModules({
   config,
   db,
   queue,
   logger,
   hub,
+  ...(r2 && { assets: r2 }),
   monitoring: {
     frontendDsns: config.SENTRY_FRONTEND_DSNS,
     glitchtipUrl: config.GLITCHTIP_URL,

@@ -1288,6 +1288,9 @@ export const BrandingVersionSchema = named(
     contrast: ContrastReportSchema,
     publishedAt: z.iso.datetime().nullable().optional(),
     publishedByName: z.string().nullable().optional(),
+    // Added in SKP-40 for the super admin list (BR-09): whose branding this is.
+    organisationId: z.uuid().optional(),
+    storeName: z.string().optional(),
   }),
 );
 

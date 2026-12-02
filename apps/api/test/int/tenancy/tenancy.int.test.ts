@@ -220,8 +220,13 @@ describe('switch off and on (SD-03)', () => {
 
   it('the store page uses Skipa branding until the store publishes its own (BR-07)', async () => {
     const page = await h.modules.tenancy.publicPage(fx.branch);
+    const { rows } = await h.sql.query<{ name: string }>(
+      'SELECT name FROM organisations WHERE id = $1',
+      [fx.org],
+    );
+    // Skipa's colours, the store's own name.
     expect(page.brand).toMatchObject({
-      displayName: 'Skipa',
+      displayName: rows[0]?.name,
       primary: '#23336B',
       accent: '#E8A317',
     });
