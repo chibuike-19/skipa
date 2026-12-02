@@ -146,6 +146,7 @@ describe('Telegram for the Skipa team (AD-05)', () => {
       scope: 'organisation',
       organisationId: fx.org,
       severity: 'store',
+      title: 'Store-only alert',
     });
     expect(await telegramJobs((await alertRow(`tg-medium-${tag}`)).id)).toBe(0);
     expect(await telegramJobs((await alertRow(`tg-store-${tag}`)).id)).toBe(0);
@@ -176,10 +177,10 @@ describe('Telegram for the Skipa team (AD-05)', () => {
     const alert = await alertRow(key);
     await send(alert.id);
     await h.sql.query(`DELETE FROM pgboss.job WHERE name = 'notifications.send_telegram'`);
-    await jobs['alerts.renotify']({ data: {}, retryCount: 0, retryLimit: 1 } as never);
+    await jobs['alerts.renotify']();
     expect(await telegramJobs(alert.id)).toBe(0);
     h.clock.advance(31 * 60_000);
-    await jobs['alerts.renotify']({ data: {}, retryCount: 0, retryLimit: 1 } as never);
+    await jobs['alerts.renotify']();
     expect(await telegramJobs(alert.id)).toBe(1);
 
     await raise({
@@ -188,7 +189,7 @@ describe('Telegram for the Skipa team (AD-05)', () => {
       code: 'NOTIF-003',
       title: 'SMS failover used',
     });
-    await jobs['alerts.digest']({ data: {}, retryCount: 0, retryLimit: 3 } as never);
+    await jobs['alerts.digest']();
     const digest = outbox.last('alerts')?.text ?? '';
     expect(digest).toMatch(/^Daily digest · \d+ alerts?\n/);
     expect(digest).toContain('⚪ LOW NOTIF-003 · SMS failover used');
