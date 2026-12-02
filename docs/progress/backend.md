@@ -1719,7 +1719,7 @@ With this PR the backend side of M6 is done except branding (next PR) and the PO
   for contrast (10), images (2) and SigV4 (4, including AWS's published signing-key example).
   427 integration tests pass.
 
-With this PR the backend side of M6 is done except the POS push webhook.
+With this PR the backend side of M6 is done except the POS push webhook (below).
 
 #### Choices made (tell me if any should change)
 
@@ -1735,3 +1735,44 @@ With this PR the backend side of M6 is done except the POS push webhook.
    (`branding.publish`, AD §6.3). The per-branch welcome override (BR-01) has no field in the
    contract and is not built.
 5. **Reset needs `admin.stores`**; support agents can only list.
+
+### POS push webhook (PO-02, AD §6.7; brief §10)
+
+- `POST /v1/webhooks/pos/{connectorKey}/{organisationId}` (`posPush`, no contract change): the
+  connector's `verifyPush()` checks the signature on the raw bytes with the organisation's own
+  secret (from `pos_connections.config_enc`), then the products are applied in one transaction
+  through `catalogue.applyPosProducts` (`source = 'pos_push'`), with a `catalogue_push` sync run.
+  Answers 202 with no body.
+- A push only names what changed: products it leaves out are untouched (removal is `active:false`,
+  as in pulls). Price history, fresh prices and the debounced snapshot rebuild work as for pulls.
+- **`mock_pos` now pushes:** `config.pushSecret` (≥ 16 characters) turns it on. Headers
+  `X-Mock-Pos-Timestamp` (unix seconds) and `X-Mock-Pos-Signature: sha256=<HMAC-SHA256 of
+"<timestamp>.<raw body>">`; a timestamp more than 5 minutes off is refused (no replays). Body
+  `{"products": [PosProduct…]}`, at most 5,000 products; the route takes up to 2 MB.
+  `signMockPush()` builds the headers for tests and local demos.
+- Errors: unknown connector or one without pushes → 404; bad signature, old timestamp, or an
+  organisation not on that connector in API mode (or switched off, or ended/paused) → 401
+  `POS-003`, logged as `webhook.rejected` with the code, so it shows in the error index; a signed body that
+  is not a push → 400 `SYS-400`; bad rows → 202 with the run's `POS-004` detail, as for pulls.
+- Rate limit 120 per minute per connector and organisation.
+- Tests: 8 integration tests (signed change applied with others untouched, history and run,
+  `last_success_at` kept; new product in its mapped category with a bad row; inactive → removed;
+  wrong secret, replay and unsigned refused with nothing changed; other organisation, unknown
+  organisation and disabled connection alike; 404s; non-push body; failing → live) and 3 unit tests
+  for `verifyMockPush`. 435 integration tests pass.
+
+With this, the backend side of M6 is done.
+
+#### Choices made (tell me if any should change)
+
+1. **Applied in the request, not queued:** a push is at most 5,000 products and applies in
+   well under a second (a full 2,606-product pull takes 80 ms locally), and the POS gets a real
+   answer. 202 is kept as the contract says.
+2. **One answer for everything we cannot verify:** "not connected", "connector switched off" and
+   "wrong signature" are all `POS-003`, so the endpoint cannot be used to learn which stores use
+   which POS. Only an unknown connector key (public knowledge) is 404.
+3. **A push does not move `last_success_at`:** that is the next pull's `since`, and a partial
+   push says nothing about the products it left out. It does update `last_sync_at` and turns a
+   `failing` connection `live` (the POS is clearly reachable).
+4. **Rejected pushes leave no sync run,** so a stranger cannot fill the store's health view with
+   failures; they are in the logs and the error index instead.

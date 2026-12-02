@@ -207,6 +207,7 @@ export async function connection(tx: Tx, organisationId: string) {
     .select({
       organisationId: organisations.id,
       orgMode: organisations.posMode,
+      orgStatus: organisations.status,
       orgConnector: organisations.posConnectorKey,
       connectorKey: posConnections.connectorKey,
       mode: posConnections.mode,
@@ -291,6 +292,17 @@ export async function recordConnectionResult(
             status: sql`CASE WHEN ${posConnections.status} = 'live' THEN 'failing' ELSE ${posConnections.status} END`,
           },
     )
+    .where(eq(posConnections.organisationId, organisationId));
+}
+
+/** A verified push reached us: the POS is talking, so a failing connection is live again. */
+export async function recordPush(tx: Tx, organisationId: string, now: Date) {
+  await tx
+    .update(posConnections)
+    .set({
+      lastSyncAt: sql`${now.toISOString()}::timestamptz`,
+      status: sql`CASE WHEN ${posConnections.status} = 'failing' THEN 'live' ELSE ${posConnections.status} END`,
+    })
     .where(eq(posConnections.organisationId, organisationId));
 }
 
