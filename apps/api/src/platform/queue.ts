@@ -145,6 +145,25 @@ export const JOBS = {
   // ST-01, ST-06: idempotent (one ledger row per order and reason).
   'stars.award': { retryLimit: 5, expireInSeconds: 30, deleteAfterSeconds: 86_400 },
   'stars.reverse': { retryLimit: 5, expireInSeconds: 30, deleteAfterSeconds: 86_400 },
+  // NF-16, NF-17, AD §7.6: shopper exports and deletions, retention, store offboarding.
+  'privacy.process_requests': {
+    retryLimit: 3,
+    expireInSeconds: 1_800,
+    retryDelay: 60,
+    deleteAfterSeconds: 604_800,
+  },
+  'privacy.retention_purge': {
+    retryLimit: 3,
+    expireInSeconds: 3_600,
+    retryDelay: 60,
+    deleteAfterSeconds: 604_800,
+  },
+  'privacy.store_offboarding': {
+    retryLimit: 3,
+    expireInSeconds: 3_600,
+    retryDelay: 60,
+    deleteAfterSeconds: 2_592_000,
+  },
 } as const satisfies Record<string, JobDefinition>;
 
 /** Cron jobs (brief §8), evaluated in WAT. The worker registers them at start. */
@@ -172,6 +191,11 @@ export const SCHEDULES: Partial<Record<JobName, string>> = {
   'disputes.deadline_watch': '*/15 * * * *',
   // HP-12: only alerts while the branch is open (checked per ticket).
   'support.sla_watch': '*/5 * * * *',
+  'privacy.process_requests': '0 * * * *',
+  'privacy.retention_purge': '30 3 * * *',
+  // NF-17: also enqueued when a store is ended; the daily run catches any missed start and
+  // carries out offboardings that have reached their 30 days.
+  'privacy.store_offboarding': '0 4 * * *',
 };
 
 export type JobName = keyof typeof JOBS;
@@ -223,6 +247,13 @@ export interface JobPayloads {
   'support.sla_watch': Record<string, never>;
   'stars.award': { orderId: string };
   'stars.reverse': { orderId: string; reason: 'refund_reversal' | 'chargeback_reversal' };
+  'privacy.process_requests': Record<string, never>;
+  'privacy.retention_purge': Record<string, never>;
+  /**
+   * With an organisation (a super admin just ended the store): open its offboarding and queue the
+   * store's exports as that admin. Without (the daily run): start any missed, finish any due.
+   */
+  'privacy.store_offboarding': { organisationId?: string; requestedBy?: string };
 }
 
 /** Cron jobs carry no requestId; the worker gives each run its own. */

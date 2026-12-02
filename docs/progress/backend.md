@@ -1574,3 +1574,55 @@ store offboarding), SKP-39 errors and health.
 2. **Old files:** export files are removed after 7 days by the retention purge, which comes in
    SKP-38. Until then they stay on disk.
 3. **Size cap:** 100,000 rows per export. A larger export needs a narrower date range.
+
+### SKP-38 privacy: shopper data requests, retention purge, store offboarding (NF-16, NF-17, AD §7.6, §11.5) (contract-change)
+
+The lead chose the defaults on 2 Dec (asked before coding, brief §19): deletion runs at the next
+hourly run, deletion removes the profile and its links (not support text), offboarding queues the
+store's exports and purges after 30 days, and a shopper's export downloads for 7 days.
+
+- New module `privacy`, which owns `pii.data_requests` (migration `0014`: the stores a shopper had
+  visited are copied onto the request, so stores still see it after a deletion; one offboarding per
+  store).
+- **Shopper requests** (`createDataRequest`, `listDataRequests`): `?type=export|delete` (export if
+  left out); one open request of each kind (409); due in 30 days; audited.
+- **`privacy.process_requests`** (hourly):
+  - Export: a JSON file under `FILES_DIR/data-requests/` with the profile (phone and email
+    decrypted), consents, stores visited, devices, orders with items and receipts, refunds, stars
+    and support conversations (store internal notes left out). Downloadable for 7 days.
+  - Delete: the profile becomes a tombstone (name "Deleted shopper", phone and email removed,
+    status `deleted`); devices unlinked; visited stores deleted; sessions revoked; guest contact
+    emails, sign-in codes and masked destinations on notifications removed; the shopper's own
+    export files deleted. Orders, receipts, refunds, disputes, stars, consents and tickets stay,
+    pointing at the tombstone id (AD §7.6).
+  - A request still open 5 days before its deadline raises **PRIV-001** (new code, high) for the
+    Skipa team.
+- **Store view** (`listStoreDataRequests`, head office only, `data_requests.read`): requests from
+  shoppers who had visited the store; never a download link.
+- **`privacy.retention_purge`** (03:30 WAT): guest contact emails past their date (kept while the
+  ticket or refund is open again), sessions and sign-in codes 30 days after they ended, idempotency
+  keys after 24 h, `error_events` after 24 months, export files after 7 days (status `expired`),
+  shopper export files after 7 days.
+- **`privacy.store_offboarding`**: setting a store to `ended` enqueues it in the same transaction.
+  It opens the offboarding (due 30 days after the end, `data_deletion_due_on` set) and queues one
+  CSV export per store dataset as the super admin who ended it (ids in the audit log). The daily
+  run (04:00 WAT) starts any missed one (no exports; medium PRIV-001 alert to make them by hand)
+  and, once due, anonymises the store's staff and signs them out, cancels invites, deletes its
+  shoppers' visited-store links and guest contact emails, clears the head office email. Sales,
+  receipts, refunds, disputes and the audit log stay.
+- **Contract change (additive):** `downloadDataRequest`
+  (`GET /v1/me/data-requests/{requestId}/download`): `DataRequest.downloadUrl` had no route. 182
+  operations. `packages/api-client` types regenerated.
+- Tests: 11 integration tests (export end to end, store visibility, deletion, PRIV-001, retention,
+  offboarding start, missed start, purge after 30 days, export link expiry). 413 integration tests
+  pass.
+
+#### Choices made (tell me if any should change)
+
+1. **Store offboarding exports** are platform exports (made as the super admin who ended the store)
+   so the Skipa team hands them over; the store's own staff are removed 30 days later anyway.
+2. **Audit logs older than 24 months** are not archived yet: AD §7.6 says "archived encrypted to
+   R2", which needs R2 access (staging). They are kept until then.
+3. **Suspended shoppers** may still ask for their data or deletion (a legal right).
+4. **Known gap:** `@skipa/api-client`'s realtime test times out locally on clean `main` too (MSW
+   timing on this machine); it passes in CI.

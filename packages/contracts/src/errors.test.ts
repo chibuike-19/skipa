@@ -45,6 +45,7 @@ describe('error catalogue', () => {
       'SUPP-002',
       'SUPP-003',
       'SUPP-004',
+      'PRIV-001',
       'SYS-001',
       'SYS-002',
       'SYS-003',

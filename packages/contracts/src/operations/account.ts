@@ -323,6 +323,63 @@ export const accountOperations = [
       },
     },
   }),
+  defineOperation('get', '/v1/me/data-requests/{requestId}/download', {
+    operationId: 'downloadDataRequest',
+    tags: ['Account'],
+    summary: 'Download my data (link valid 7 days)',
+    description:
+      'PRD: NF-16. The finished export of a data request, as a JSON attachment; `DataRequest.downloadUrl` points here. Auth: registered shopper session (the shopper who asked).',
+    'x-prd': ['NF-16'],
+    security: [
+      {
+        bearer: [],
+      },
+      {
+        cookie: [],
+      },
+    ],
+    parameters: [
+      {
+        $ref: '#/components/parameters/RequestId',
+      },
+      {
+        name: 'requestId',
+        in: 'path',
+        required: true,
+        schema: z.uuid(),
+      },
+    ],
+    responses: {
+      '200': {
+        description: 'OK',
+        headers: {
+          'X-Request-Id': {
+            $ref: '#/components/headers/RequestId',
+          },
+        },
+        content: {
+          'application/json': {
+            schema: z.string().meta({ contentEncoding: 'binary' }),
+          },
+        },
+      },
+      '401': {
+        $ref: '#/components/responses/E401',
+      },
+      '403': {
+        $ref: '#/components/responses/E403',
+      },
+      '404': {
+        $ref: '#/components/responses/E404',
+      },
+      '429': {
+        $ref: '#/components/responses/E429',
+      },
+      '500': {
+        $ref: '#/components/responses/E500',
+      },
+    },
+  }),
   defineOperation('put', '/v1/tours/{tourKey}', {
     operationId: 'saveTourProgress',
     tags: ['Account'],

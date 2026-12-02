@@ -410,6 +410,15 @@ export const ERRORS = define({
   },
   'SUPP-004': { meaning: 'First reply overdue', severity: 'store', http: null, userMessage: null },
 
+  // Added in SKP-38: a shopper data request or store offboarding near its 30-day deadline (NF-16,
+  // NF-17); raised by privacy.process_requests when one is due within 5 days.
+  'PRIV-001': {
+    meaning: 'Data request close to its 30-day deadline',
+    severity: 'high',
+    http: null,
+    userMessage: null,
+  },
+
   // System. SYS-400/404/500 messages are the contract's; the other generic texts are draft copy
   // pending the frontend agent's review.
   'SYS-001': {

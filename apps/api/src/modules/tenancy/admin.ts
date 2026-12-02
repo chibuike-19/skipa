@@ -17,6 +17,7 @@ import { currentRequestId } from '../../platform/context.ts';
 import type { Database, Tx } from '../../platform/db.ts';
 import { AppError } from '../../platform/errors.ts';
 import type { Logger } from '../../platform/logger.ts';
+import type { Enqueuer } from '../../platform/queue.ts';
 import type { StaffService } from '../identity/staff-service.ts';
 import type { PosService } from '../pos/service.ts';
 import * as repo from './repo.ts';
@@ -57,6 +58,8 @@ export class StoreAdmin {
     staff: StaffService;
     pos: PosService;
     tenancy: TenancyService;
+    /** Ending a store starts its offboarding (privacy.store_offboarding, NF-17). */
+    queue: Enqueuer;
     logger: Logger;
     now?: (() => Date) | undefined;
   };
@@ -238,6 +241,11 @@ export class StoreAdmin {
       };
       if (Object.keys(set).length === 0) throw bad('status', 'nothing to change');
       await repo.updateOrganisation(tx, id, set);
+      if (patch.status === 'ended')
+        await this.deps.queue.enqueue(tx, 'privacy.store_offboarding', {
+          organisationId: id,
+          requestedBy: context.actor.id,
+        });
       await this.audit(tx, context, {
         organisationId: id,
         action: 'organisation.update',
