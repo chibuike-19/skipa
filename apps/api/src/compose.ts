@@ -7,6 +7,8 @@ import { reportRoutes } from './modules/reports/routes.ts';
 import { StoreAdmin } from './modules/tenancy/admin.ts';
 import { auditRoutes } from './modules/audit/routes.ts';
 import { transactionRoutes } from './modules/transactions/routes.ts';
+import { exportRoutes } from './modules/exports/routes.ts';
+import { ExportsService } from './modules/exports/service.ts';
 import { TransactionsService } from './modules/transactions/service.ts';
 import { AuditService } from './modules/audit/service.ts';
 import { PeopleAdmin } from './modules/identity/admin.ts';
@@ -102,6 +104,7 @@ export interface Modules {
   insights: AnalyticsService;
   reporting: ReportsService;
   storeAdmin: StoreAdmin;
+  exports: ExportsService;
   shopping: ShoppingService;
   payments: PaymentsService;
   receipts: ReceiptsService;
@@ -320,6 +323,14 @@ export function composeModules(deps: {
     storeAppUrl: config.STORE_APP_URL,
     ...(deps.now && { now: deps.now }),
   });
+  const exports = new ExportsService({
+    db,
+    queue: deps.queue,
+    crypto,
+    logger,
+    filesDir: config.FILES_DIR,
+    now: deps.now,
+  });
   const storeAdmin = new StoreAdmin({
     db,
     paystack,
@@ -360,6 +371,7 @@ export function composeModules(deps: {
     insights,
     reporting,
     storeAdmin,
+    exports,
     shopping,
     payments,
     receipts,
@@ -391,6 +403,7 @@ export function composeModules(deps: {
       await app.register(storeAdminRoutes({ admin: storeAdmin, catalogue, staff }));
       await app.register(peopleAdminRoutes(new PeopleAdmin({ db, crypto, logger, now: deps.now })));
       await app.register(auditRoutes(new AuditService({ db })));
+      await app.register(exportRoutes(exports));
       await app.register(
         transactionRoutes(
           new TransactionsService({

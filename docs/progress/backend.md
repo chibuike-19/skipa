@@ -1533,3 +1533,44 @@ With this PR, M6's admin APIs are done except exports and privacy (SKP-37) and e
 2. **Exit QR:** traces never include the exit QR, even while it is still valid.
 3. **Phone in lists:** `phoneMasked` stays empty in receipt lists, for stores and the admin alike;
    the admin uses the reason gate (SKP-35) to see a shopper.
+
+### SKP-37 exports (SD-05, SA-07, RB-07) (contract-change)
+
+The rest of M6 is split: SKP-37 exports, SKP-38 privacy (shopper data requests, retention purge,
+store offboarding), SKP-39 errors and health.
+
+- New module `exports`, which owns the `exports` table.
+  - `createExport` (store, `exports.create`) and `createAdminExport` (admin) queue the export.
+    Both are idempotent (`Idempotency-Key`), and every export is written to the audit log, so head
+    office sees who exported what (RB-07).
+  - `exports.build` writes the CSV under `FILES_DIR/exports/` (up to 100,000 rows).
+  - `getExport` / `getAdminExport` report status. The link works for 24 hours, then the status
+    reads `expired`.
+- **Datasets:** receipts, exit_checks, refunds, disputes, support_tickets, reconciliation,
+  audit_log, shoppers (by reference, with visits and stars), and for the Skipa team only
+  `transactions` and `stores`.
+  - Times are WAT and amounts are naira with 2 decimals.
+  - No personal data: shoppers appear only as `S-XXXXXXXX`.
+  - Filters: `from` / `to` (WAT dates) and `branchId`, plus `organisationId` for the admin.
+    Unknown filters are 400.
+- **Who sees what:**
+  - `audit_log` and `shoppers` exports are for head office only.
+  - Managers export only their own branches and see only their own exports; head office sees all
+    of the store's.
+  - Admin exports are invisible to stores.
+- **Contract change (additive):**
+  - `getAdminExport` (`GET /v1/admin/exports/{id}`): the admin could create an export but not
+    follow it.
+  - `downloadExport` (`GET /v1/exports/{id}/download`, store or admin session): `downloadUrl` had
+    no route to point at.
+  - The contract is now 181 operations.
+- Tests: 5 integration tests (head office export end to end, manager scoping and refusals, expiry,
+  admin export kept from stores, every dataset building). 402 integration tests pass.
+
+#### Choices made (tell me if any should change)
+
+1. **xlsx:** refused (400) for now. It needs a spreadsheet library, which is a new dependency for
+   you to approve; CSV opens in Excel and Sheets.
+2. **Old files:** export files are removed after 7 days by the retention purge, which comes in
+   SKP-38. Until then they stay on disk.
+3. **Size cap:** 100,000 rows per export. A larger export needs a narrower date range.
