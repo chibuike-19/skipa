@@ -51,6 +51,8 @@ export interface AuthContext {
   shopperId?: string;
   /** The super admin still has to pass the TOTP step (flag superadmin_second_step). */
   secondStepPending?: boolean;
+  /** "View as store" (SA-03): every write is refused with AUTH-008. */
+  viewAs?: boolean;
   /** Why a presented session was refused (expired, revoked, suspended). */
   sessionError?: 'AUTH-001' | 'AUTH-006';
 }
@@ -61,6 +63,8 @@ export type ResolvedSession =
       user?: StaffIdentity;
       shopperId?: string;
       secondStepPending?: boolean;
+      /** A super admin viewing a store (SA-03): reads only. */
+      viewAs?: boolean;
     }
   | { error: 'AUTH-001' | 'AUTH-006' };
 
@@ -171,6 +175,11 @@ export function registerAuth(app: FastifyInstance, deps: AuthDeps) {
     if (resolved.user) request.auth.user = resolved.user;
     if (resolved.shopperId !== undefined) request.auth.shopperId = resolved.shopperId;
     if (resolved.secondStepPending === true) request.auth.secondStepPending = true;
+    if (resolved.viewAs === true) {
+      request.auth.viewAs = true;
+      if (MUTATING.has(request.method))
+        throw new AppError('AUTH-008', { message: 'view as store is read-only' });
+    }
   });
 }
 

@@ -20,9 +20,11 @@ import type { Logger } from '../../platform/logger.ts';
 import type { StaffService } from '../identity/staff-service.ts';
 import type { PosService } from '../pos/service.ts';
 import * as repo from './repo.ts';
-import type { TenancyService } from './service.ts';
+import { TenancyService } from './service.ts';
 
 const PAGE = 50;
+/** What a super admin types to switch Skipa off (SA-05). */
+const SWITCH_OFF = 'SWITCH OFF SKIPA';
 const DAY_MS = 86_400_000;
 /** Platform settings the super admin edits (PlatformSettings in the contract), by key. */
 const SETTING_KEYS = [
@@ -492,6 +494,87 @@ export class StoreAdmin {
       });
       return health;
     });
+  }
+
+  // ---- switches (SA-05) -----------------------------------------------------------------------------
+
+  private switchInput(input: { enabled: boolean; reason: string; confirmation: string }) {
+    const reason = reasonOf(input.reason);
+    // Switching off is typed out in full, so it is never a slip (SA-05).
+    if (!input.enabled && input.confirmation.trim() !== SWITCH_OFF)
+      throw bad('confirmation', `type ${SWITCH_OFF} to switch off`);
+    return reason;
+  }
+
+  /** POST /v1/admin/branches/{id}/switch: one branch on or off, for any store. */
+  async switchBranch(
+    context: AdminContext,
+    branchId: string,
+    input: { enabled: boolean; reason: string; confirmation: string },
+  ) {
+    const reason = this.switchInput(input);
+    const now = this.now();
+    await this.deps.db.withPlatformTx(async (tx) => {
+      const branch = await repo.lockBranch(tx, branchId);
+      if (!branch) throw new AppError('SYS-404', { message: 'no such branch' });
+      if (branch.skipaEnabled === input.enabled)
+        throw new AppError('SYS-409', {
+          message: `Skipa is already ${input.enabled ? 'on' : 'off'} at this branch`,
+        });
+      await repo.switchBranch(tx, branchId, input.enabled, context.actor.id, reason, now);
+      await repo.insertPlatformAudit(tx, {
+        actorId: context.actor.id,
+        actorRole: context.actor.role,
+        organisationId: branch.organisationId,
+        action: input.enabled ? 'branch.switch_on' : 'branch.switch_off',
+        targetType: 'branch',
+        targetId: branchId,
+        before: { skipaEnabled: branch.skipaEnabled },
+        after: { skipaEnabled: input.enabled, by: 'skipa' },
+        reason,
+        requestId: currentRequestId() ?? null,
+      });
+    });
+    return this.deps.tenancy.publicPage(branchId);
+  }
+
+  /**
+   * POST /v1/admin/platform/switch: Skipa on or off for every store at once. Off, every branch shows
+   * "off" and check-ins stop; on again, each branch goes back to its own switch.
+   */
+  async switchPlatform(
+    context: AdminContext,
+    input: { enabled: boolean; reason: string; confirmation: string },
+  ) {
+    const reason = this.switchInput(input);
+    await this.deps.db.withPlatformTx(async (tx) => {
+      if ((await this.deps.tenancy.platformOnIn(tx)) === input.enabled)
+        throw new AppError('SYS-409', {
+          message: `Skipa is already ${input.enabled ? 'on' : 'off'}`,
+        });
+      await this.deps.tenancy.savePlatformSettingIn(
+        tx,
+        TenancyService.PLATFORM_SWITCH,
+        { enabled: input.enabled, reason, at: this.now().toISOString() },
+        context.actor.id,
+      );
+      await this.audit(tx, context, {
+        organisationId: null,
+        action: input.enabled ? 'platform.switch_on' : 'platform.switch_off',
+        targetType: 'platform',
+        targetId: null,
+        before: { enabled: !input.enabled },
+        after: { enabled: input.enabled },
+        reason,
+      });
+    });
+    this.deps.logger.warn(
+      {
+        event: input.enabled ? 'platform.switched_on' : 'platform.switched_off',
+        by: context.actor.id,
+      },
+      input.enabled ? 'Skipa switched on for every store' : 'Skipa switched off for every store',
+    );
   }
 
   // ---- feature flags (SA-04, D-23) ----------------------------------------------------------------

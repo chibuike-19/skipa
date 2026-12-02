@@ -97,6 +97,26 @@ export function storeAdminRoutes(deps: {
       ),
     );
 
+    addRoute(app, 'adminSwitchBranch', { preHandler: can('admin.platform_switch') }, (request) =>
+      admin.switchBranch(
+        context(request),
+        (request.params as { branchId: string }).branchId,
+        request.body as { enabled: boolean; reason: string; confirmation: string },
+      ),
+    );
+    addRoute(
+      app,
+      'platformSwitch',
+      { preHandler: can('admin.platform_switch') },
+      async (request, reply) => {
+        await admin.switchPlatform(
+          context(request),
+          request.body as { enabled: boolean; reason: string; confirmation: string },
+        );
+        return reply.code(200).send();
+      },
+    );
+
     addRoute(app, 'listFlags', { preHandler: can('admin.read') }, () => admin.flags());
     addRoute(app, 'updateFlag', { preHandler: can('admin.flags') }, (request) =>
       admin.updateFlag(

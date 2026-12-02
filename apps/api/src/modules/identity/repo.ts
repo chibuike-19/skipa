@@ -15,6 +15,7 @@ import {
   otpChallenges,
   sessions,
   shopperDevicesInPii,
+  personalDataAccessInAudit,
   shoppersInPii,
   staffInvites,
   starLedger,
@@ -238,6 +239,8 @@ export interface NewSession {
   absoluteExpiresAt: Date;
   ipHash: Buffer | null;
   userAgent: string | null;
+  /** "View as store" (SA-03): the organisation a read-only admin session acts for. */
+  viewAsOrganisationId?: string | null;
 }
 
 export async function insertSession(tx: Tx, row: NewSession): Promise<string> {
@@ -261,6 +264,7 @@ const sessionColumns = {
   lastSeenAt: sessions.lastSeenAt,
   userAgent: sessions.userAgent,
   revokedAt: sessions.revokedAt,
+  viewAsOrganisationId: sessions.viewAsOrganisationId,
 };
 
 export async function findSessionByTokenHash(tx: Tx, tokenHash: Buffer) {
@@ -859,4 +863,151 @@ export async function adminUsers(
     lastSignInAt: r.last_sign_in_at === null ? null : new Date(r.last_sign_in_at),
     activeSessions: Number(r.active_sessions),
   }));
+}
+
+// ---- super admin: shoppers and the reason gate (RB-05, RB-07, SA-03, 11.1) ------------------------
+
+export interface ShopperAdminRow {
+  id: string;
+  name: string;
+  phoneEnc: Buffer;
+  phoneMasked: string;
+  emailEnc: Buffer | null;
+  status: 'active' | 'suspended' | 'deleted';
+  receipts: number;
+  stars: number;
+  storesVisited: number;
+  createdAt: Date;
+}
+
+const shopperAdminSelect = sql`
+  SELECT s.id, s.name, s.phone_enc, s.phone_masked, s.email_enc, s.status, s.created_at,
+         (SELECT count(*)::int FROM orders o WHERE o.shopper_id = s.id
+            AND o.status NOT IN ('created', 'pending', 'failed')) AS receipts,
+         (SELECT coalesce(sum(delta), 0)::int FROM star_ledger l WHERE l.shopper_id = s.id) AS stars,
+         (SELECT count(DISTINCT organisation_id)::int FROM orders o WHERE o.shopper_id = s.id
+            AND o.status NOT IN ('created', 'pending', 'failed')) AS stores_visited
+    FROM pii.shoppers s`;
+
+type RawShopperAdmin = {
+  id: string;
+  name: string;
+  phone_enc: Buffer;
+  phone_masked: string;
+  email_enc: Buffer | null;
+  status: ShopperAdminRow['status'];
+  created_at: Date | string;
+  receipts: number;
+  stars: number;
+  stores_visited: number;
+};
+
+const shopperAdminOut = (r: RawShopperAdmin): ShopperAdminRow => ({
+  id: r.id,
+  name: r.name,
+  phoneEnc: r.phone_enc,
+  phoneMasked: r.phone_masked,
+  emailEnc: r.email_enc,
+  status: r.status,
+  receipts: r.receipts,
+  stars: r.stars,
+  storesVisited: r.stores_visited,
+  createdAt: new Date(r.created_at),
+});
+
+/** By the phone's lookup key, or the receipt a shopper paid; newest first otherwise. */
+export async function adminShoppers(
+  tx: Tx,
+  filter: {
+    phoneHmac: Buffer | null;
+    receiptNumber: string | null;
+    before: string | null;
+    limit: number;
+  },
+) {
+  const result = await tx.execute<RawShopperAdmin>(sql`
+    ${shopperAdminSelect}
+     WHERE (${filter.phoneHmac}::bytea IS NULL OR s.phone_hmac = ${filter.phoneHmac}::bytea)
+       AND (${filter.receiptNumber}::text IS NULL OR s.id IN (
+              SELECT o.shopper_id FROM receipts r JOIN orders o ON o.id = r.order_id
+               WHERE r.receipt_number = ${filter.receiptNumber}))
+       AND (${filter.before}::uuid IS NULL OR s.id < ${filter.before}::uuid)
+     ORDER BY s.id DESC
+     LIMIT ${filter.limit}`);
+  return result.rows.map(shopperAdminOut);
+}
+
+export async function adminShopper(tx: Tx, id: string) {
+  const result = await tx.execute<RawShopperAdmin>(sql`${shopperAdminSelect} WHERE s.id = ${id}`);
+  const r = result.rows[0];
+  return r ? shopperAdminOut(r) : undefined;
+}
+
+export async function suspendShopper(tx: Tx, id: string, reason: string, now: Date) {
+  const updated = await tx
+    .update(shoppersInPii)
+    .set({ status: 'suspended', suspendedReason: reason, updatedAt: now })
+    .where(and(eq(shoppersInPii.id, id), eq(shoppersInPii.status, 'active')))
+    .returning({ id: shoppersInPii.id });
+  if (updated.length === 0) return false;
+  await tx
+    .update(sessions)
+    .set({ revokedAt: now, revokedReason: 'shopper_suspended' })
+    .where(
+      and(
+        eq(sessions.subjectType, 'shopper'),
+        eq(sessions.subjectId, id),
+        isNull(sessions.revokedAt),
+      ),
+    );
+  return true;
+}
+
+export async function insertAccessGrant(
+  tx: Tx,
+  row: {
+    adminUserId: string;
+    organisationId: string | null;
+    subjectType: 'shopper' | 'organisation_shoppers' | 'order';
+    subjectId: string | null;
+    reason: string;
+    grantTokenHash: Buffer;
+    grantedAt: Date;
+    expiresAt: Date;
+  },
+) {
+  await tx.insert(personalDataAccessInAudit).values(row);
+}
+
+/** A grant this admin holds and that has not expired. */
+export async function accessGrant(tx: Tx, adminUserId: string, tokenHash: Buffer, now: Date) {
+  const [row] = await tx
+    .select({
+      subjectType: personalDataAccessInAudit.subjectType,
+      subjectId: personalDataAccessInAudit.subjectId,
+      organisationId: personalDataAccessInAudit.organisationId,
+    })
+    .from(personalDataAccessInAudit)
+    .where(
+      and(
+        eq(personalDataAccessInAudit.grantTokenHash, tokenHash),
+        eq(personalDataAccessInAudit.adminUserId, adminUserId),
+        sql`${personalDataAccessInAudit.expiresAt} > ${now.toISOString()}::timestamptz`,
+      ),
+    );
+  return row;
+}
+
+/** Whether the organisation exists, and the branch (if given) is its own. */
+export async function organisationAndBranch(
+  tx: Tx,
+  organisationId: string,
+  branchId: string | null,
+) {
+  const result = await tx.execute<{ ok: boolean }>(sql`
+    SELECT EXISTS (SELECT 1 FROM organisations WHERE id = ${organisationId})
+       AND (${branchId}::uuid IS NULL OR EXISTS (
+              SELECT 1 FROM branches WHERE id = ${branchId}::uuid
+                AND organisation_id = ${organisationId})) AS ok`);
+  return result.rows[0]?.ok === true;
 }
