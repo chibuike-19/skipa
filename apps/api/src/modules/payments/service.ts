@@ -413,6 +413,12 @@ export class PaymentsService {
     return this.view(order);
   }
 
+  /** The order as staff see it (traces); undefined when there is no such order. */
+  async staffOrderView(orderId: string) {
+    const order = await this.deps.db.withPlatformTx((tx) => repo.orderById(tx, orderId));
+    return order ? this.view(order) : undefined;
+  }
+
   private async view(order: repo.OrderRow) {
     const { items, attempts } = await this.deps.db.withPlatformTx(async (tx) => ({
       items: await repo.itemsOf(tx, order.id),

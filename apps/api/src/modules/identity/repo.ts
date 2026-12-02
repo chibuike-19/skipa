@@ -1011,3 +1011,12 @@ export async function organisationAndBranch(
                 AND organisation_id = ${organisationId})) AS ok`);
   return result.rows[0]?.ok === true;
 }
+
+/** Names of shoppers (stores' shopper list, ST-09), by id. */
+export async function shopperNames(tx: Tx, ids: readonly string[]) {
+  if (ids.length === 0) return [];
+  return tx
+    .select({ id: shoppersInPii.id, name: shoppersInPii.name, status: shoppersInPii.status })
+    .from(shoppersInPii)
+    .where(inArray(shoppersInPii.id, [...ids]));
+}

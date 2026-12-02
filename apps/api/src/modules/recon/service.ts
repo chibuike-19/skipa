@@ -782,6 +782,36 @@ export class ReconService {
     return this.deps.db.withPlatformTx((tx) => repo.billingStatementsFor(tx, first));
   }
 
+  /** GET /v1/admin/reconciliation?date= (11.1): every store's day; default yesterday (WAT). */
+  async platformDays(date: string | undefined) {
+    const day =
+      date === undefined || date === ''
+        ? addWatDays(watDate(this.now()), -1)
+        : this.dateParam('date', date);
+    const rows = await this.deps.db.withPlatformTx((tx) =>
+      repo.platformDay(tx, day, watDayRange(day, day)),
+    );
+    return rows.map((d) => ({
+      date: day,
+      organisationId: d.organisationId,
+      storeName: d.storeName,
+      receipts: d.receipts,
+      salesKobo: d.salesKobo,
+      posSalesKobo: d.posSalesKobo,
+      payoutKobo:
+        d.reportStatus !== null && d.reportStatus !== 'awaiting_payout' ? d.payoutKobo : null,
+      unmatched: d.openItems,
+      status:
+        d.openItems > 0
+          ? ('mismatch' as const)
+          : d.allItems > 0
+            ? ('resolved' as const)
+            : d.reportStatus === 'tied'
+              ? ('matched' as const)
+              : ('awaiting_payout' as const),
+    }));
+  }
+
   /** GET /v1/store/payouts/{date} (PO-08, PY-13). */
   async payoutReport(actor: StaffIdentity, date: string) {
     const organisationId = this.organisationOf(actor);

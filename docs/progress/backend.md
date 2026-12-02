@@ -1486,3 +1486,50 @@ and traces, store shoppers, visited stores and the platform reconciliation list.
    store surface, so the store dashboard works unchanged.
 4. **Platform switch vs payments:** the platform switch is separate from the payments breaker
    ("pay at the till"). Off means Skipa is off.
+
+### SKP-36 transactions, traces, store shoppers, visited stores, platform reconciliation (11.1, 11.3, SA-06, SD-02, SD-05, CS-01, ST-09, SH-30, PO-07) (contract-change)
+
+- New module `transactions`, which owns no tables. It reads receipts, orders, attempts, history,
+  exit plans, POS postings, payout reports and the star ledger, and reuses the other modules'
+  views.
+- **Receipt lists:**
+  - `listReceipts` (store; `receipts.read`, branch-scoped) and `listTransactions` (admin, any
+    store).
+  - Filters: text (receipt, order or payment reference prefix), status, channel, amount range and
+    WAT dates.
+  - Newest first; keyset cursor; `limit` 1–100.
+  - Shows payment channel and whether the exit plan flagged it. The phone is never shown here.
+- **Traces:** `getReceiptTrace` (store; another store's or another branch's receipt is 404) and
+  `getOrderTrace` (admin). They return:
+  - the receipt, without the exit QR (staff must never hold a usable exit token);
+  - the order;
+  - the CS-01 history with who made each change;
+  - the payment (reference, channel, Paystack fee, Skipa fee, card BIN and last 4);
+  - exit checks, the POS posting, the refund and chargebacks;
+  - the day's payout.
+    The receipts, payments and disputes modules now expose their staff views (`staffViewIn`,
+    `staffOrderView`, `disputesOfOrderIn`).
+- **Store shoppers (ST-09):**
+  - Registered shoppers by visits, with the stars they hold at this store.
+  - Names are first name and last initial only; no phone. The reference is a stable `S-XXXXXXXX`,
+    not the internal id.
+  - `starRange` is `5-9`, `10+` or `10` (a lone number means "or more", because an unencoded `+`
+    arrives as a space).
+- **Visited stores (SH-30):** a registered shopper's stores, most recent first, with logo and last
+  branch.
+- **Platform reconciliation (`listPlatformRecon`):** one row per store for a WAT date (default
+  yesterday): receipts, sales, POS sales, payout, open items and status.
+- **Contract change (additive):** `ReconDay` gains optional `organisationId` and `storeName`
+  (filled on the admin list only). This closes the gap noted in SKP-29.
+- Tests: 6 integration tests (lists and scoping, cursor, traces, shoppers, visited stores, platform
+  reconciliation). 397 integration tests pass.
+
+With this PR, M6's admin APIs are done except exports and privacy (SKP-37) and errors and health
+(SKP-38).
+
+#### Choices made (tell me if any should change)
+
+1. **Shopper names (Q12):** stores see the first name and last initial only, never the phone.
+2. **Exit QR:** traces never include the exit QR, even while it is still valid.
+3. **Phone in lists:** `phoneMasked` stays empty in receipt lists, for stores and the admin alike;
+   the admin uses the reason gate (SKP-35) to see a shopper.

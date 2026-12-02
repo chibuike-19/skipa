@@ -1306,6 +1306,9 @@ export const ReconDaySchema = named(
   'ReconDay',
   z.strictObject({
     date: z.iso.date(),
+    /** Set on the super admin's list (one row per store); absent on a store's own days. */
+    organisationId: z.uuid().optional(),
+    storeName: z.string().optional(),
     receipts: z.int(),
     salesKobo: kobo,
     posSalesKobo: kobo,

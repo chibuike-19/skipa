@@ -802,3 +802,58 @@ export async function billingStatementsFor(tx: Tx, month: string) {
     status: r.status,
   }));
 }
+
+/** The super admin's day across stores (11.1, PO-07): one row per store with sales or a report. */
+export async function platformDay(tx: Tx, date: string, day: Range) {
+  const result = await tx.execute<{
+    organisation_id: string;
+    store_name: string;
+    receipts: number;
+    sales: string;
+    pos_sales: string;
+    open_items: number;
+    all_items: number;
+    report_status: string | null;
+    payout: string | null;
+  }>(sql`
+    WITH sold AS (
+      SELECT o.organisation_id, count(*)::int AS receipts, sum(o.total_kobo) AS sales,
+             sum(CASE WHEN p.status IN ('posted', 'confirmed')
+                      THEN (p.payload->>'totalKobo')::bigint ELSE 0 END) AS pos_sales
+        FROM orders o
+        LEFT JOIN pos_postings p ON p.idempotency_key = 'sale:' || o.id::text
+       WHERE o.paid_at >= ${ts(day.start)} AND o.paid_at < ${ts(day.endExclusive)}
+         AND o.status NOT IN ('created', 'pending', 'failed')
+       GROUP BY 1),
+    items AS (
+      SELECT i.organisation_id, (count(*) FILTER (WHERE i.status = 'open'))::int AS open_items,
+             count(*)::int AS all_items
+        FROM reconciliation_items i JOIN reconciliation_runs r ON r.id = i.run_id
+       WHERE r.business_date = ${date}::date
+       GROUP BY 1),
+    orgs AS (
+      SELECT organisation_id FROM sold
+      UNION SELECT organisation_id FROM payout_reports WHERE business_date = ${date}::date)
+    SELECT g.organisation_id, og.name AS store_name, coalesce(s.receipts, 0) AS receipts,
+           coalesce(s.sales, 0) AS sales, coalesce(s.pos_sales, 0) AS pos_sales,
+           coalesce(i.open_items, 0) AS open_items, coalesce(i.all_items, 0) AS all_items,
+           p.status AS report_status, p.payout_kobo AS payout
+      FROM orgs g
+      JOIN organisations og ON og.id = g.organisation_id
+      LEFT JOIN sold s ON s.organisation_id = g.organisation_id
+      LEFT JOIN items i ON i.organisation_id = g.organisation_id
+      LEFT JOIN payout_reports p ON p.organisation_id = g.organisation_id
+           AND p.business_date = ${date}::date
+     ORDER BY coalesce(i.open_items, 0) DESC, og.name`);
+  return result.rows.map((r) => ({
+    organisationId: r.organisation_id,
+    storeName: r.store_name,
+    receipts: r.receipts,
+    salesKobo: Number(r.sales),
+    posSalesKobo: Number(r.pos_sales),
+    openItems: r.open_items,
+    allItems: r.all_items,
+    reportStatus: r.report_status,
+    payoutKobo: r.payout === null ? null : Number(r.payout),
+  }));
+}

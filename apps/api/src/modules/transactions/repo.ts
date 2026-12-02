@@ -1,0 +1,238 @@
+// Transactions (11.1, 11.3, SA-06, SD-02, SD-05, CS-01, ST-09, SH-30): this module owns no tables. It
+// reads receipts, orders, attempts, history, exit plans, POS postings, payout reports and the star
+// ledger to list and trace what was sold, joining what other modules already show.
+import { sql } from 'drizzle-orm';
+
+import type { Tx } from '../../platform/db.ts';
+
+const PAID = sql`o.status NOT IN ('created', 'pending', 'failed')`;
+const uuids = (ids: readonly string[]) => sql`${`{${ids.join(',')}}`}::uuid[]`;
+
+export interface ReceiptFilter {
+  organisationId: string | null;
+  branchIds: readonly string[] | null;
+  q: string | null;
+  status: string | null;
+  channel: string | null;
+  minKobo: number | null;
+  maxKobo: number | null;
+  from: Date | null;
+  to: Date | null;
+  before: { issuedAt: Date; id: string } | null;
+  limit: number;
+}
+
+/** Receipts newest first, by store, branch, text (receipt, order or payment ref), status and more. */
+export async function receipts(tx: Tx, f: ReceiptFilter) {
+  const like = f.q === null ? null : `${f.q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+  const result = await tx.execute<{
+    id: string;
+    receipt_number: string;
+    store_name: string;
+    branch_name: string;
+    issued_at: Date | string;
+    total_kobo: string;
+    status: string;
+    item_count: number;
+    channel: string | null;
+    flagged: boolean | null;
+  }>(sql`
+    SELECT r.id, r.receipt_number, og.name AS store_name, b.name AS branch_name, r.issued_at,
+           o.total_kobo, o.status, o.item_count, a.channel AS channel, p.flagged
+      FROM receipts r
+      JOIN orders o ON o.id = r.order_id
+      JOIN branches b ON b.id = r.branch_id
+      JOIN organisations og ON og.id = r.organisation_id
+      LEFT JOIN LATERAL (
+        SELECT coalesce(channel_paid, channel_requested) AS channel, reference
+          FROM payment_attempts WHERE order_id = o.id AND status = 'success' LIMIT 1) a ON true
+      LEFT JOIN exit_plans p ON p.order_id = o.id
+     WHERE (${f.organisationId}::uuid IS NULL OR r.organisation_id = ${f.organisationId}::uuid)
+       AND (${f.branchIds === null} OR r.branch_id = ANY(${uuids(f.branchIds ?? [])}))
+       AND (${like}::text IS NULL OR r.receipt_number ILIKE ${like} OR o.order_number ILIKE ${like}
+            OR a.reference ILIKE ${like})
+       AND (${f.status}::text IS NULL OR o.status = ${f.status})
+       AND (${f.channel}::text IS NULL OR a.channel = ${f.channel})
+       AND (${f.minKobo}::bigint IS NULL OR o.total_kobo >= ${f.minKobo}::bigint)
+       AND (${f.maxKobo}::bigint IS NULL OR o.total_kobo <= ${f.maxKobo}::bigint)
+       AND (${f.from?.toISOString() ?? null}::timestamptz IS NULL
+            OR r.issued_at >= ${f.from?.toISOString() ?? null}::timestamptz)
+       AND (${f.to?.toISOString() ?? null}::timestamptz IS NULL
+            OR r.issued_at < ${f.to?.toISOString() ?? null}::timestamptz)
+       AND (${f.before === null}
+            OR (r.issued_at, r.id) < (${f.before?.issuedAt.toISOString() ?? null}::timestamptz,
+                                      ${f.before?.id ?? null}::uuid))
+     ORDER BY r.issued_at DESC, r.id DESC
+     LIMIT ${f.limit}`);
+  return result.rows.map((r) => ({
+    id: r.id,
+    receiptNumber: r.receipt_number,
+    storeName: r.store_name,
+    branchName: r.branch_name,
+    issuedAt: new Date(r.issued_at),
+    totalKobo: Number(r.total_kobo),
+    status: r.status,
+    itemCount: r.item_count,
+    channel: r.channel,
+    flagged: r.flagged ?? false,
+  }));
+}
+
+/** Who a receipt belongs to (for scoping a store's trace). */
+export async function receiptScope(tx: Tx, receiptId: string) {
+  const result = await tx.execute<{ order_id: string; organisation_id: string; branch_id: string }>(
+    sql`SELECT order_id, organisation_id, branch_id FROM receipts WHERE id = ${receiptId}`,
+  );
+  const r = result.rows[0];
+  return r
+    ? { orderId: r.order_id, organisationId: r.organisation_id, branchId: r.branch_id }
+    : undefined;
+}
+
+export async function receiptOfOrder(tx: Tx, orderId: string) {
+  const result = await tx.execute<{ id: string }>(
+    sql`SELECT id FROM receipts WHERE order_id = ${orderId}`,
+  );
+  return result.rows[0]?.id;
+}
+
+/** CS-01: every state change of the order with who made it. */
+export async function history(tx: Tx, orderId: string) {
+  const result = await tx.execute<{
+    created_at: Date | string;
+    from_status: string | null;
+    to_status: string;
+    actor_type: string;
+    actor_name: string | null;
+    reason: string | null;
+  }>(sql`
+    SELECT h.created_at, h.from_status, h.to_status, h.actor_type, u.name AS actor_name, h.reason
+      FROM order_status_history h LEFT JOIN users u ON u.id = h.actor_id
+     WHERE h.order_id = ${orderId}
+     ORDER BY h.created_at, h.id`);
+  return result.rows.map((r) => ({
+    at: new Date(r.created_at),
+    toStatus: r.to_status,
+    actor: r.actor_name ?? r.actor_type,
+    reason: r.reason,
+  }));
+}
+
+export async function paidAttempt(tx: Tx, orderId: string) {
+  const result = await tx.execute<{
+    reference: string;
+    channel: string;
+    amount_kobo: string;
+    paystack_fees_kobo: string | null;
+    transaction_charge_kobo: string;
+    card_bin: string | null;
+    card_last4: string | null;
+  }>(sql`
+    SELECT reference, coalesce(channel_paid, channel_requested) AS channel, amount_kobo,
+           paystack_fees_kobo, transaction_charge_kobo, card_bin, card_last4
+      FROM payment_attempts
+     WHERE order_id = ${orderId}
+     ORDER BY (status = 'success') DESC, created_at DESC LIMIT 1`);
+  const r = result.rows[0];
+  return r
+    ? {
+        reference: r.reference,
+        channel: r.channel,
+        amountKobo: Number(r.amount_kobo),
+        paystackFeesKobo: r.paystack_fees_kobo === null ? null : Number(r.paystack_fees_kobo),
+        skipaFeeKobo: Number(r.transaction_charge_kobo),
+        cardBin: r.card_bin,
+        cardLast4: r.card_last4,
+      }
+    : undefined;
+}
+
+export async function salePosting(tx: Tx, orderId: string) {
+  const result = await tx.execute<{
+    status: string;
+    pos_reference: string | null;
+    posted_at: Date | string | null;
+  }>(sql`SELECT status, pos_reference, posted_at FROM pos_postings
+          WHERE idempotency_key = ${`sale:${orderId}`}`);
+  const r = result.rows[0];
+  return {
+    status: r?.status ?? 'none',
+    posReference: r?.pos_reference ?? null,
+    postedAt: r?.posted_at ? new Date(r.posted_at).toISOString() : null,
+  };
+}
+
+/** The payout report for the WAT day the order was paid, once one exists. */
+export async function payoutOf(tx: Tx, orderId: string) {
+  const result = await tx.execute<{ date: string; payout_kobo: string }>(sql`
+    SELECT p.business_date::text AS date, p.payout_kobo
+      FROM orders o JOIN payout_reports p ON p.organisation_id = o.organisation_id
+       AND p.business_date = (o.paid_at AT TIME ZONE 'Africa/Lagos')::date
+     WHERE o.id = ${orderId}`);
+  const r = result.rows[0];
+  return r ? { date: r.date, payoutKobo: Number(r.payout_kobo) } : null;
+}
+
+/** ST-09: the store's registered shoppers by visits, with the stars they hold there. */
+export async function storeShoppers(
+  tx: Tx,
+  f: {
+    organisationId: string;
+    branchIds: readonly string[] | null;
+    minStars: number | null;
+    maxStars: number | null;
+    offset: number;
+    limit: number;
+  },
+) {
+  const result = await tx.execute<{
+    shopper_id: string;
+    visits: number;
+    stars: number;
+    last_visit_at: Date | string;
+  }>(sql`
+    WITH visits AS (
+      SELECT o.shopper_id, count(*)::int AS visits, max(o.paid_at) AS last_visit_at
+        FROM orders o
+       WHERE o.organisation_id = ${f.organisationId} AND o.shopper_id IS NOT NULL AND ${PAID}
+         AND (${f.branchIds === null} OR o.branch_id = ANY(${uuids(f.branchIds ?? [])}))
+       GROUP BY o.shopper_id),
+    stars AS (
+      SELECT shopper_id, sum(delta)::int AS stars FROM star_ledger
+       WHERE organisation_id = ${f.organisationId} GROUP BY shopper_id)
+    SELECT v.shopper_id, v.visits, coalesce(s.stars, 0) AS stars, v.last_visit_at
+      FROM visits v LEFT JOIN stars s ON s.shopper_id = v.shopper_id
+     WHERE (${f.minStars}::int IS NULL OR coalesce(s.stars, 0) >= ${f.minStars}::int)
+       AND (${f.maxStars}::int IS NULL OR coalesce(s.stars, 0) <= ${f.maxStars}::int)
+     ORDER BY v.visits DESC, v.last_visit_at DESC, v.shopper_id
+     OFFSET ${f.offset} LIMIT ${f.limit}`);
+  return result.rows.map((r) => ({
+    shopperId: r.shopper_id,
+    visits: r.visits,
+    stars: r.stars,
+    lastVisitAt: new Date(r.last_visit_at),
+  }));
+}
+
+/** SH-30: the stores a shopper paid at, most recent first. */
+export async function visitedStores(tx: Tx, shopperId: string) {
+  const result = await tx.execute<{
+    organisation_id: string;
+    store_name: string;
+    last_visit_at: Date | string;
+    last_branch_id: string;
+  }>(sql`
+    SELECT DISTINCT ON (o.organisation_id) o.organisation_id, og.name AS store_name,
+           o.paid_at AS last_visit_at, o.branch_id AS last_branch_id
+      FROM orders o JOIN organisations og ON og.id = o.organisation_id
+     WHERE o.shopper_id = ${shopperId} AND ${PAID}
+     ORDER BY o.organisation_id, o.paid_at DESC`);
+  return result.rows
+    .map((r) => ({
+      organisationId: r.organisation_id,
+      storeName: r.store_name,
+      lastVisitAt: new Date(r.last_visit_at),
+      lastBranchId: r.last_branch_id,
+    }))
+    .sort((a, b) => b.lastVisitAt.getTime() - a.lastVisitAt.getTime());
+}
