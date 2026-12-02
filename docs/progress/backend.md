@@ -1334,3 +1334,46 @@ M6 plan:
 3. **Over the cap:** client events are sampled 1 in 10, stable per event.
 4. **Shoppers in store:** a session active in the last 30 minutes.
 5. **Migration numbering:** this PR's migration is 0011, after #59's 0010 (merged into this branch).
+
+### SKP-33 store and platform reports, loss programme (13.3, 13.4, AN-08–10, SD-07, CT-08, D-21)
+
+- **`getStoreReport`** (8 reports: traffic, funnel, sales, products, exit_loss, payments, shoppers,
+  support):
+  - SQL over our own tables (AN-10), bucketed by hour, day or week in WAT. Weeks start on Monday.
+  - Default range: the last 7 days by day. Ranges are capped at 7 days by hour, 92 by day and 366
+    by week.
+  - Each key's series is zero-filled over every bucket. Totals are additive sums plus rates worked
+    out from the totals, never averaged over buckets:
+    - average basket;
+    - mismatch rate;
+    - payment success rate;
+    - conversion rate;
+    - average seconds to confirm a payment;
+    - median minutes to the first ticket reply.
+  - Products adds the top 10 by units.
+  - Each report returns the metric-dictionary definitions it used (AN-08).
+  - Branch-scoped: a manager asking for another branch gets 403.
+  - Visits are sessions; visitors are distinct devices (AN-09).
+- **`getPlatformReport`** (8 reports: growth, engagement, conversion, revenue, product_health,
+  store_comparison (one series per store), skipa_home, loss): by day, `admin.read`.
+- **Loss programme (pilot stores only, CS-07):**
+  - **`recordBaseline`:** a category's loss before Skipa; margin 300 bps (3%) by default.
+  - **`recordLossCount`:** the week's stock-count loss (the week starts on a Monday). Skipa's sales
+    of that category that week are taken from the receipts. A second count for the same week is 409.
+  - **`getLossReport`:** each branch and category's loss rate for a week (default: last full week)
+    against the baseline + margin (`within`, `over`, `no_baseline`, `no_count`, `no_sales`), with
+    8 weeks as series.
+  - **`reports.weekly_loss`** (Mondays 08:00 WAT): last week to head office (`weekly_loss` email,
+    preference-aware).
+  - Paid-plan stores get 403 from all three.
+- New module `modules/reports`; domain `packages/domain/reports.ts`.
+- Tests: 6 integration tests and 5 domain tests. 377 integration tests pass. No contract change.
+
+#### Choices made (tell me if any should change)
+
+1. **Plan gating:** the loss report and counts are pilot-only like baselines (CS-07 lists the loss
+   report as plan-gated). Paid stores get 403 rather than an empty report.
+2. **Loss count vs sales:** a week's loss is divided by Skipa's sales of the category (the PRD 2.4
+   comparison), not by the store's whole till.
+3. **Margin:** the allowed rate is the baseline rate + the agreed margin (300 bps unless set).
+4. **Platform reports:** by day only; the contract has no granularity parameter for them.

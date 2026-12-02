@@ -45,6 +45,12 @@ export const JOBS = {
     deleteAfterSeconds: 3_600,
   },
   // AD §9.2, AN-11: partitions three months ahead, dropped after 24; PostHog copy every 5 min.
+  'reports.weekly_loss': {
+    retryLimit: 3,
+    expireInSeconds: 600,
+    retryDelay: 60,
+    deleteAfterSeconds: 604_800,
+  },
   'analytics.partitions_maintain': {
     retryLimit: 3,
     expireInSeconds: 120,
@@ -138,6 +144,8 @@ export const JOBS = {
 export const SCHEDULES: Partial<Record<JobName, string>> = {
   'invites.expire': '0 * * * *',
   'analytics.partitions_maintain': '0 1 * * *',
+  // SD-07, D-21: Mondays 08:00 WAT, pilot stores only.
+  'reports.weekly_loss': '0 8 * * 1',
   'analytics.forward_posthog': '*/5 * * * *',
   'alerts.renotify': '*/5 * * * *',
   'notifications.daily_summary': '30 21 * * *',
@@ -166,6 +174,8 @@ export interface JobPayloads {
   'notifications.send_sms': { notificationId: string; sealed: string };
   'notifications.send_email': { notificationId: string; sealed: string };
   'notifications.sms_delivery_check': { notificationId: string; sealed: string };
+  /** Without an organisation (the Monday run): one job per pilot store. */
+  'reports.weekly_loss': { organisationId?: string };
   'analytics.partitions_maintain': Record<string, never>;
   'analytics.forward_posthog': Record<string, never>;
   'notifications.send_telegram': { alertId: string };

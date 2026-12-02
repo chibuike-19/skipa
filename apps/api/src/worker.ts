@@ -83,6 +83,10 @@ const handlers: JobHandlers = {
         : undefined,
     monthlyCap: config.POSTHOG_MONTHLY_CAP,
   }),
+  'reports.weekly_loss': async (job) => {
+    if (job.data.organisationId === undefined) await modules.reporting.scheduleWeeklyLoss();
+    else await modules.reporting.sendWeeklyLoss(job.data.organisationId);
+  },
   'notifications.daily_summary': async (job) => {
     const { organisationId, date } = job.data;
     if (organisationId === undefined || date === undefined) await modules.summary.schedule();
