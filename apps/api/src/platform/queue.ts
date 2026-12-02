@@ -45,6 +45,13 @@ export const JOBS = {
     deleteAfterSeconds: 3_600,
   },
   // AD §9.2, AN-11: partitions three months ahead, dropped after 24; PostHog copy every 5 min.
+  // SD-05: built on request; a failure is recorded on the export for the requester to see.
+  'exports.build': {
+    retryLimit: 2,
+    expireInSeconds: 900,
+    retryDelay: 30,
+    deleteAfterSeconds: 604_800,
+  },
   'reports.weekly_loss': {
     retryLimit: 3,
     expireInSeconds: 600,
@@ -174,6 +181,7 @@ export interface JobPayloads {
   'notifications.send_sms': { notificationId: string; sealed: string };
   'notifications.send_email': { notificationId: string; sealed: string };
   'notifications.sms_delivery_check': { notificationId: string; sealed: string };
+  'exports.build': { exportId: string };
   /** Without an organisation (the Monday run): one job per pilot store. */
   'reports.weekly_loss': { organisationId?: string };
   'analytics.partitions_maintain': Record<string, never>;

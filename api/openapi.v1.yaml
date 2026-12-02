@@ -5512,6 +5512,88 @@ paths:
           "$ref": "#/components/responses/E429"
         "500":
           "$ref": "#/components/responses/E500"
+  "/v1/admin/exports/{exportId}":
+    get:
+      operationId: getAdminExport
+      tags:
+      - Admin
+      summary: Export status and download link (super admin)
+      description: "PRD: SA-07. Auth: super_admin (support_agent read-only where GET)."
+      x-prd:
+      - SA-07
+      security:
+      - bearer: []
+      - cookie: []
+      parameters:
+      - "$ref": "#/components/parameters/RequestId"
+      - name: exportId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Request-Id:
+              "$ref": "#/components/headers/RequestId"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Export"
+        "401":
+          "$ref": "#/components/responses/E401"
+        "403":
+          "$ref": "#/components/responses/E403"
+        "404":
+          "$ref": "#/components/responses/E404"
+        "429":
+          "$ref": "#/components/responses/E429"
+        "500":
+          "$ref": "#/components/responses/E500"
+  "/v1/exports/{exportId}/download":
+    get:
+      operationId: downloadExport
+      tags:
+      - "Store · Data"
+      summary: Download a finished export (link valid 24 hours)
+      description: "PRD: SD-05, SA-07. The file itself, as an attachment; `Export.downloadUrl` points here. Auth: the store staff of its store (head office, or managers for exports they asked for), or the Skipa team for platform exports."
+      x-prd:
+      - SD-05
+      - SA-07
+      security:
+      - bearer: []
+      - cookie: []
+      parameters:
+      - "$ref": "#/components/parameters/RequestId"
+      - name: exportId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Request-Id:
+              "$ref": "#/components/headers/RequestId"
+          content:
+            "text/csv":
+              schema:
+                type: string
+                contentEncoding: binary
+        "401":
+          "$ref": "#/components/responses/E401"
+        "403":
+          "$ref": "#/components/responses/E403"
+        "404":
+          "$ref": "#/components/responses/E404"
+        "429":
+          "$ref": "#/components/responses/E429"
+        "500":
+          "$ref": "#/components/responses/E500"
   "/v1/store/audit-log":
     get:
       operationId: getStoreAuditLog

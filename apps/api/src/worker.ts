@@ -83,6 +83,9 @@ const handlers: JobHandlers = {
         : undefined,
     monthlyCap: config.POSTHOG_MONTHLY_CAP,
   }),
+  'exports.build': async (job) => {
+    await modules.exports.build(job.data.exportId);
+  },
   'reports.weekly_loss': async (job) => {
     if (job.data.organisationId === undefined) await modules.reporting.scheduleWeeklyLoss();
     else await modules.reporting.sendWeeklyLoss(job.data.organisationId);
