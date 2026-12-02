@@ -72,6 +72,8 @@ const envSchema = dbEnvSchema
     // codes to the shopper app (/q/<code>).
     SHOPPER_APP_URL: z.url(),
     STORE_APP_URL: z.url(),
+    // Links in Telegram alerts (AD §6.9).
+    ADMIN_APP_URL: z.url().default('https://admin.skipa.ng'),
     EXIT_APP_URL: z.url(),
     RELEASE: z.string().min(1),
     LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']),

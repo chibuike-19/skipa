@@ -8,10 +8,13 @@ import { AfricasTalkingSms } from './sms/africastalking.ts';
 import { ConsoleSms } from './sms/console.ts';
 import { TermiiSms } from './sms/termii.ts';
 import type { SmsProvider } from './sms/types.ts';
+import { ConsoleTelegram, TelegramBot, type TelegramClient } from './telegram.ts';
 
 export interface Messaging {
   sms: { primary: SmsProvider; failover?: SmsProvider | undefined };
   email: EmailProvider;
+  /** Undefined when no bot is configured outside local and tests: alerts fall back to email. */
+  telegram?: TelegramClient | undefined;
   /** Set when a console transport is in use (local and tests). */
   outbox?: ConsoleOutbox;
 }
@@ -28,6 +31,8 @@ type MessagingConfig = Pick<
   | 'EMAIL_TRANSPORT'
   | 'RESEND_API_KEY'
   | 'EMAIL_FROM'
+  | 'TELEGRAM_BOT_TOKEN'
+  | 'TELEGRAM_ALERT_CHAT_ID'
 >;
 
 function required(value: string | undefined, name: string): string {
@@ -65,5 +70,12 @@ export function createMessaging(config: MessagingConfig): Messaging {
           from: config.EMAIL_FROM,
         });
 
-  return { sms, email, ...(outbox && { outbox }) };
+  const telegram =
+    config.TELEGRAM_BOT_TOKEN !== undefined && config.TELEGRAM_ALERT_CHAT_ID !== undefined
+      ? new TelegramBot({ token: config.TELEGRAM_BOT_TOKEN, chatId: config.TELEGRAM_ALERT_CHAT_ID })
+      : outbox
+        ? new ConsoleTelegram(outbox)
+        : undefined;
+
+  return { sms, email, telegram, ...(outbox && { outbox }) };
 }

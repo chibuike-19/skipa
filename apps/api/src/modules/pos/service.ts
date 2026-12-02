@@ -416,7 +416,7 @@ export class PosService {
     if (!raised) return;
     const link = `${this.deps.storeAppUrl.replace(/\/$/, '')}/reconciliation`;
     for (const admin of await this.deps.identity.headOfficeAdminsIn(tx, org))
-      await this.deps.notifications.sendEmail(tx, {
+      await this.deps.notifications.sendAlertEmail(tx, {
         to: admin.email,
         destinationMasked: maskEmail(admin.email),
         templateKey: 'pos_posting_failing',

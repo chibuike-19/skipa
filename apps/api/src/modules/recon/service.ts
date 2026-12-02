@@ -476,7 +476,7 @@ export class ReconService {
     if (!raised) return;
     const link = `${this.deps.storeAppUrl.replace(/\/$/, '')}/reconciliation?date=${date}`;
     for (const admin of await this.deps.identity.headOfficeAdminsIn(tx, organisationId))
-      await this.deps.notifications.sendEmail(tx, {
+      await this.deps.notifications.sendAlertEmail(tx, {
         to: admin.email,
         destinationMasked: maskEmail(admin.email),
         templateKey: 'recon_items',

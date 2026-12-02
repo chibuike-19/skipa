@@ -2,7 +2,7 @@
 // Messages are kept in memory for tests; locally they are also printed to stderr so a developer
 // can read the code or invite link. They never go through the logger, which would redact them.
 export interface ConsoleMessage {
-  channel: 'sms' | 'email';
+  channel: 'sms' | 'email' | 'telegram';
   to: string;
   subject?: string;
   text: string;

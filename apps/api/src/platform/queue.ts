@@ -44,6 +44,22 @@ export const JOBS = {
     retryDelay: 2,
     deleteAfterSeconds: 3_600,
   },
+  // AD-05: Telegram for the Skipa team; after the last retry the alert is emailed instead.
+  'notifications.send_telegram': {
+    retryLimit: 3,
+    expireInSeconds: 20,
+    retryDelay: 5,
+    deleteAfterSeconds: 86_400,
+  },
+  // AD §6.9: critical alerts re-sent every 30 min while open; medium/low as an 08:00 digest.
+  'notifications.daily_summary': {
+    retryLimit: 3,
+    expireInSeconds: 600,
+    retryDelay: 60,
+    deleteAfterSeconds: 604_800,
+  },
+  'alerts.renotify': { retryLimit: 1, expireInSeconds: 60, deleteAfterSeconds: 3_600 },
+  'alerts.digest': { retryLimit: 3, expireInSeconds: 120, deleteAfterSeconds: 604_800 },
   'invites.expire': { retryLimit: 3, expireInSeconds: 60, deleteAfterSeconds: 86_400 },
   'catalogue.rebuild_snapshot': { retryLimit: 5, expireInSeconds: 60, deleteAfterSeconds: 86_400 },
   'catalogue.stale_price_check': { retryLimit: 3, expireInSeconds: 60, deleteAfterSeconds: 86_400 },
@@ -114,6 +130,9 @@ export const JOBS = {
 /** Cron jobs (brief §8), evaluated in WAT. The worker registers them at start. */
 export const SCHEDULES: Partial<Record<JobName, string>> = {
   'invites.expire': '0 * * * *',
+  'alerts.renotify': '*/5 * * * *',
+  'notifications.daily_summary': '30 21 * * *',
+  'alerts.digest': '0 8 * * *',
   'catalogue.stale_price_check': '*/15 * * * *',
   'pos.pull_catalogue': '*/5 * * * *',
   'pos.post': '* * * * *',
@@ -138,6 +157,11 @@ export interface JobPayloads {
   'notifications.send_sms': { notificationId: string; sealed: string };
   'notifications.send_email': { notificationId: string; sealed: string };
   'notifications.sms_delivery_check': { notificationId: string; sealed: string };
+  'notifications.send_telegram': { alertId: string };
+  'alerts.renotify': Record<string, never>;
+  /** Without an organisation (the 21:30 run): one job per store for today's WAT date. */
+  'notifications.daily_summary': { organisationId?: string; date?: string };
+  'alerts.digest': Record<string, never>;
   'invites.expire': Record<string, never>;
   'catalogue.rebuild_snapshot': { branchId: string };
   'catalogue.stale_price_check': Record<string, never>;
