@@ -302,7 +302,7 @@ export async function insertAudit(
     exportId: string;
     after: unknown;
     requestId: string | null;
-    ipHash: Buffer;
+    ipHash: Buffer | null;
   },
 ) {
   await tx.insert(auditLogInAudit).values({

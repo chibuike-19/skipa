@@ -3083,8 +3083,24 @@ export const dataRequestsInPii = pii.table(
     completedAt: timestamp('completed_at', { withTimezone: true, mode: 'date' }),
     fileKey: text('file_key'),
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+    // 0014: the stores the shopper had visited when they asked (NF-16), and when work started.
+    organisationIds: uuid('organisation_ids')
+      .array()
+      .default(sql`'{}'`)
+      .notNull(),
+    startedAt: timestamp('started_at', { withTimezone: true, mode: 'date' }),
   },
   (table) => [
+    index('data_requests_organisation_ids_idx').using(
+      'gin',
+      table.organisationIds.asc().nullsLast(),
+    ),
+    index('data_requests_shopper_idx')
+      .using('btree', table.shopperId.asc().nullsLast(), table.createdAt.desc().nullsFirst())
+      .where(sql`(shopper_id IS NOT NULL)`),
+    uniqueIndex('one_offboarding_per_organisation')
+      .using('btree', table.organisationId.asc().nullsLast())
+      .where(sql`(type = 'store_offboarding'::text)`),
     foreignKey({
       columns: [table.organisationId],
       foreignColumns: [organisations.id],

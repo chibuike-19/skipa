@@ -86,6 +86,17 @@ const handlers: JobHandlers = {
   'exports.build': async (job) => {
     await modules.exports.build(job.data.exportId);
   },
+  'privacy.process_requests': async () => {
+    await modules.privacy.processRequests();
+  },
+  'privacy.retention_purge': async () => {
+    await modules.privacy.retentionPurge();
+  },
+  'privacy.store_offboarding': async (job) => {
+    const { organisationId, requestedBy } = job.data;
+    if (organisationId === undefined) await modules.privacy.runOffboardings();
+    else await modules.privacy.startOffboarding(organisationId, requestedBy);
+  },
   'reports.weekly_loss': async (job) => {
     if (job.data.organisationId === undefined) await modules.reporting.scheduleWeeklyLoss();
     else await modules.reporting.sendWeeklyLoss(job.data.organisationId);

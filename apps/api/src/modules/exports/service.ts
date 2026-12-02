@@ -10,7 +10,7 @@ import type { StaffIdentity } from '../../platform/auth.ts';
 import { currentRequestId } from '../../platform/context.ts';
 import { writeCsv } from '../../platform/csv.ts';
 import type { PiiCrypto } from '../../platform/crypto.ts';
-import type { Database } from '../../platform/db.ts';
+import type { Database, Tx } from '../../platform/db.ts';
 import { AppError } from '../../platform/errors.ts';
 import type { Logger } from '../../platform/logger.ts';
 import type { Enqueuer } from '../../platform/queue.ts';
@@ -22,6 +22,17 @@ const MAX_ROWS = 100_000;
 const PLATFORM_ONLY = new Set(['transactions', 'stores']);
 /** Datasets a store's head office may export, but not its managers. */
 const HEAD_OFFICE_ONLY = new Set(['audit_log', 'shoppers']);
+/** Every dataset about one store, handed over when it leaves Skipa (NF-17). */
+const STORE_DATASETS = [
+  'receipts',
+  'exit_checks',
+  'refunds',
+  'disputes',
+  'support_tickets',
+  'reconciliation',
+  'audit_log',
+  'shoppers',
+] as const;
 
 export interface ExportsDeps {
   db: Database;
@@ -131,6 +142,39 @@ export class ExportsService {
       });
       return this.out({ ...row, requesterOrganisationId: context.actor.organisationId });
     });
+  }
+
+  /**
+   * Store offboarding (NF-17): every store dataset of one organisation, all dates, as platform
+   * exports asked for by the super admin who ended the store, so the Skipa team can hand them
+   * over. Runs in the caller's transaction; returns the export ids.
+   */
+  async queueOffboardingIn(tx: Tx, organisationId: string, requestedBy: string) {
+    const now = this.now();
+    const ids: string[] = [];
+    for (const dataset of STORE_DATASETS) {
+      const filters = { organisationId };
+      const row = await repo.insertExport(tx, {
+        organisationId,
+        requestedBy,
+        dataset,
+        filters,
+        format: 'csv',
+        now,
+      });
+      await this.deps.queue.enqueue(tx, 'exports.build', { exportId: row.id });
+      await repo.insertAudit(tx, {
+        actorId: requestedBy,
+        actorRole: 'super_admin',
+        organisationId,
+        exportId: row.id,
+        after: { dataset, filters, reason: 'store_offboarding' },
+        requestId: currentRequestId() ?? null,
+        ipHash: null,
+      });
+      ids.push(row.id);
+    }
+    return ids;
   }
 
   /** POST /v1/store/exports (SD-05): the store's own data, a manager's branches only. */
