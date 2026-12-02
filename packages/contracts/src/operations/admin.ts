@@ -37,6 +37,7 @@ import {
   PlanChangeSchema,
   PlatformSettingsSchema,
   PlatformSwitchSchema,
+  PosConnectionInputSchema,
   PosHealthSchema,
   ReceiptTraceSchema,
   ReceivableSchema,
@@ -848,6 +849,14 @@ export const adminOperations = [
         schema: z.uuid(),
       },
     ],
+    requestBody: {
+      required: true,
+      content: {
+        'application/json': {
+          schema: PosConnectionInputSchema,
+        },
+      },
+    },
     responses: {
       '200': {
         description: 'OK',

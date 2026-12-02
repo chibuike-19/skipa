@@ -1377,3 +1377,57 @@ M6 plan:
    comparison), not by the store's whole till.
 3. **Margin:** the allowed rate is the baseline rate + the agreed margin (300 bps unless set).
 4. **Platform reports:** by day only; the contract has no granularity parameter for them.
+
+### SKP-34 super admin: stores and platform configuration (11.1, 7.2, SA-04, SA-09, CS-06, CS-07, PY-12, 12.1) (contract-change)
+
+- **Stores** (`tenancy/admin.ts`):
+  - **List and read:** search by name, filter by status. Includes branches, POS status and
+    30-day sales.
+  - **Create:** the store starts in `onboarding`, and its first head office admin is invited by
+    email in the same transaction. If that email already has an account, the request is 409 and
+    nothing is created. A pilot needs an end date.
+  - **Update:** name, status or fee, with a reason (at least 5 characters). The reason is audited,
+    and an ended store can no longer change.
+  - **Plan change (SA-09):** pilot ↔ paid, with a reason. Asking for the plan the store already
+    has is 409.
+  - **Paystack subaccount (PY-12):** created once (409 after that), with Skipa's percentage at 0
+    because the fee is charged per order. Only the account's last 4 digits are kept. A refusal
+    from Paystack is a 400 asking to check the bank details. The Paystack client, the fake and
+    the monitored wrapper gain `createSubaccount`.
+  - **Branch:** created in onboarding with Skipa off; the code is unique per store (409).
+  - **POS connection:** the connector must exist and match the mode. Credentials are encrypted
+    (NF-08), never returned and never audited.
+- **Onboarding checklist:** migration 0012 adds `onboarding_steps`, which the app role cannot
+  reach. Rules are in `packages/domain/onboarding.ts`.
+  - Steps Skipa can see are derived: subaccount, POS live, products, weights, staff, QR signs
+    printed, baselines (pilot only; not applicable for paid stores).
+  - The super admin ticks the rest, adds notes, or marks a step not applicable. The first open
+    step is "now".
+  - Go-live can only be approved once every other step is done (409 otherwise). Ticking the
+    agreement records its date.
+- **Feature flags (SA-04):** on/off and rollout (store ids, branch ids, percent 0–100), with a
+  reason, audited.
+- **Platform settings (CS-06):** `defaults`, `timeouts`, `emailDailyReserve` (0–100) and
+  `chargebackReserveLowWaterKobo` (already read by disputes). Only the keys sent change; audited.
+- **Standard categories (7.2):** list, and create with a unique key (409).
+- **Users (11.1):** every staff account, with its store, status, last sign-in and active
+  sessions; search and role filter.
+- **Permissions:** GETs need `admin.read`, so support agents can read them. Changes need
+  `admin.stores` (stores, onboarding, branches, POS), `admin.billing` (plan, subaccount),
+  `admin.flags` (flags) or `admin.config` (settings, standard categories).
+- **Contract change:** `configurePos` had no request body. It now takes `PosConnectionInput`
+  (`connectorKey`, `mode`, `config`, `skipaTillId`, `status`). The contract is now 179 operations
+  and 149 schemas.
+- Tests: 9 integration tests and 2 domain tests. 386 integration tests pass.
+
+#### Choices made (tell me if any should change)
+
+1. **Default fee:** a new store's fee is 200 bps unless given. A pilot store pays 0 anyway, because
+   the fee is only charged on the paid plan.
+2. **Email reserve:** `emailDailyReserve` is stored but the worker still reads `EMAIL_DAILY_RESERVE`
+   from config. Using the setting is a small follow-up if you want it live-editable.
+3. **Contract quirk:** `createStandardCategory`'s request uses the full `StandardCategory` schema,
+   so clients must send an `id`, which the server ignores. A small contract fix
+   (`StandardCategoryInput`) could come with the next contract PR.
+4. **Paystack errors:** a refusal from Paystack is a 400 telling the admin to check the bank
+   details. Retryable Paystack errors surface as 500 so the admin can try again.

@@ -4226,6 +4226,15 @@ export type components = {
             enabled: boolean;
             reason: string;
         };
+        PosConnectionInput: {
+            config?: Record<string, never>;
+            connectorKey: string;
+            /** @enum {string} */
+            mode: "api" | "file";
+            skipaTillId?: string;
+            /** @enum {string} */
+            status?: "testing" | "live" | "disabled";
+        };
         PosFile: {
             businessDate?: string | null;
             /** Format: date-time */
@@ -6240,7 +6249,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PosConnectionInput"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {

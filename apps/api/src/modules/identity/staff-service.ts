@@ -352,6 +352,97 @@ export class StaffService {
     });
   }
 
+  /**
+   * The first head office admin of a new store, invited by a super admin as the organisation is
+   * created (PRD 11.1), inside that transaction. The email must not already have a Skipa account.
+   */
+  async inviteFirstHeadOfficeIn(
+    tx: Tx,
+    context: ActorContext,
+    input: { organisationId: string; organisationName: string; name: string; email: string },
+  ): Promise<string> {
+    const email = input.email.trim().toLowerCase();
+    if (await repo.findUserByEmail(tx, email))
+      throw new AppError('SYS-409', {
+        message: 'this email already has a Skipa account',
+        details: { field: 'headOfficeEmail' },
+      });
+    const now = this.now();
+    const token = randomBytes(32).toString('base64url');
+    const expiresAt = new Date(now.getTime() + INVITE_TTL_MS);
+    const userId = await repo.insertStaffUser(tx, {
+      organisationId: input.organisationId,
+      email,
+      name: input.name,
+      role: 'head_office_admin',
+      invitedBy: context.actor.id,
+      invitedAt: now,
+    });
+    const inviteId = await repo.insertInvite(tx, {
+      organisationId: input.organisationId,
+      userId,
+      email,
+      tokenHash: hashToken(token),
+      expiresAt,
+      invitedBy: context.actor.id,
+    });
+    await this.sendInvite(tx, {
+      userId,
+      inviteId,
+      email,
+      name: input.name,
+      role: 'head_office_admin',
+      organisationId: input.organisationId,
+      organisationName: input.organisationName,
+      inviterName: 'Skipa',
+      token,
+      expiresAt,
+    });
+    await this.audit(
+      tx,
+      context,
+      input.organisationId,
+      'staff.invite',
+      userId,
+      null,
+      { role: 'head_office_admin', firstHeadOffice: true },
+      null,
+    );
+    return userId;
+  }
+
+  /** GET /v1/admin/users (11.1): everyone with a Skipa staff account, newest first. */
+  async adminList(query: { q?: string; role?: string; cursor?: string }) {
+    const before = query.cursor ? Buffer.from(query.cursor, 'base64url').toString('utf8') : null;
+    if (before !== null && !/^[0-9a-f-]{36}$/.test(before))
+      throw new AppError('SYS-400', { message: 'bad cursor', details: { field: 'cursor' } });
+    const rows = await this.deps.db.withPlatformTx((tx) =>
+      repo.adminUsers(tx, {
+        q: query.q?.trim() || null,
+        role: query.role?.trim() || null,
+        before,
+        limit: 51,
+        now: this.now(),
+      }),
+    );
+    const data = rows.slice(0, 50);
+    const last = data.at(-1);
+    return {
+      data: data.map((u) => ({
+        id: u.id,
+        name: u.name,
+        email: u.email,
+        role: u.role as
+          'exit_checker' | 'store_manager' | 'head_office_admin' | 'super_admin' | 'support_agent',
+        organisationName: u.organisationName,
+        status: u.status,
+        lastSignInAt: u.lastSignInAt?.toISOString() ?? null,
+        activeSessions: u.activeSessions,
+      })),
+      nextCursor: rows.length > 50 && last ? Buffer.from(last.id).toString('base64url') : null,
+    };
+  }
+
   /** A new link (the old one stops working) and a fresh 7 days. */
   async resendInvite(context: ActorContext, userId: string): Promise<void> {
     const { actor } = context;

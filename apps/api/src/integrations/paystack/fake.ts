@@ -294,4 +294,27 @@ export class FakePaystack implements PaystackApi {
       pageCount: Math.max(1, Math.ceil(lines.length / 50)),
     });
   }
+
+  // ---- subaccounts ------------------------------------------------------------------------------
+
+  readonly subaccounts: { code: string; businessName: string; bankCode: string; last4: string }[] =
+    [];
+
+  createSubaccount(request: {
+    businessName: string;
+    bankCode: string;
+    accountNumber: string;
+    percentageCharge: number;
+  }) {
+    if (request.bankCode === '000')
+      return Promise.reject(new ProviderError('paystack', 'HTTP 400', false, 400));
+    const code = `ACCT_fake${randomBytes(5).toString('hex')}`;
+    this.subaccounts.push({
+      code,
+      businessName: request.businessName,
+      bankCode: request.bankCode,
+      last4: request.accountNumber.slice(-4),
+    });
+    return Promise.resolve({ subaccountCode: code, bankName: 'Test Bank' });
+  }
 }

@@ -128,7 +128,18 @@ export interface PaystackSettlements {
   ): Promise<{ lines: PaystackSettlementLine[]; pageCount: number }>;
 }
 
-export interface PaystackApi extends PaystackDisputes, PaystackSettlements {
+/** A store's subaccount (POST /subaccount, PY-12): its payouts go to the store's own bank. */
+export interface PaystackSubaccounts {
+  createSubaccount(request: {
+    businessName: string;
+    bankCode: string;
+    accountNumber: string;
+    /** Skipa's percentage of each sale; 0 (the fee is a per-order transaction_charge, AD §6.6). */
+    percentageCharge: number;
+  }): Promise<{ subaccountCode: string; bankName: string | null }>;
+}
+
+export interface PaystackApi extends PaystackDisputes, PaystackSettlements, PaystackSubaccounts {
   readonly publicKey: string;
   /** Paystack signs webhooks with the secret key (HMAC-SHA512, AD §11.4). */
   readonly webhookSecret: string;

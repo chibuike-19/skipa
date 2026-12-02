@@ -1,5 +1,6 @@
-// Only this file touches the tenancy tables (branches, branch_settings, qr_codes, feature_flags,
-// and the published branding a branch shows).
+// Only this file touches the tenancy tables (organisations, branches, branch_settings, qr_codes,
+// feature_flags, platform_settings, onboarding_steps, and the published branding a branch shows).
+// The super admin's store list and checklist also read (never write) other modules' tables.
 import { and, asc, count, desc, eq, ilike, inArray, like, or, sql } from 'drizzle-orm';
 
 import {
@@ -10,6 +11,7 @@ import {
   featureFlags,
   organisations,
   platformSettings,
+  onboardingSteps,
   qrCodes,
 } from '../../db/schema.ts';
 import type { Tx } from '../../platform/db.ts';
@@ -433,4 +435,317 @@ export async function qrByCode(tx: Tx, code: string) {
     .from(qrCodes)
     .where(eq(qrCodes.code, code));
   return row;
+}
+
+// ---- super admin: stores (PRD 11.1, SA-09, PY-12) -------------------------------------------------
+
+export interface OrganisationRow {
+  id: string;
+  name: string;
+  legalName: string;
+  status: 'onboarding' | 'pilot' | 'live' | 'paused' | 'ended';
+  plan: 'pilot' | 'paid';
+  pilotEndsOn: string | null;
+  platformFeeBps: number;
+  paystackSubaccountCode: string | null;
+  posMode: 'api' | 'file' | null;
+  posConnector: string | null;
+  branches: number;
+  syncHealth: string | null;
+  sales30dKobo: number;
+  headOfficeEmail: string | null;
+  agreementSignedOn: string | null;
+}
+
+type RawOrganisation = {
+  id: string;
+  name: string;
+  legal_name: string;
+  status: OrganisationRow['status'];
+  plan: OrganisationRow['plan'];
+  pilot_ends_on: string | null;
+  platform_fee_bps: number;
+  paystack_subaccount_code: string | null;
+  pos_mode: OrganisationRow['posMode'];
+  pos_connector_key: string | null;
+  branches: number;
+  sync_health: string | null;
+  sales_30d: string;
+  head_office_email: string | null;
+  agreement_signed_on: string | null;
+};
+
+const organisationSelect = (since: Date) => sql`
+  SELECT o.id, o.name, o.legal_name, o.status, o.plan, o.pilot_ends_on::text AS pilot_ends_on,
+         o.platform_fee_bps, o.paystack_subaccount_code, o.pos_mode, o.pos_connector_key,
+         o.head_office_email::text AS head_office_email,
+         o.agreement_signed_on::text AS agreement_signed_on,
+         (SELECT count(*)::int FROM branches b WHERE b.organisation_id = o.id) AS branches,
+         (SELECT c.status FROM pos_connections c WHERE c.organisation_id = o.id) AS sync_health,
+         (SELECT coalesce(sum(x.total_kobo), 0) FROM orders x
+           WHERE x.organisation_id = o.id AND x.paid_at >= ${since.toISOString()}::timestamptz
+             AND x.status NOT IN ('created', 'pending', 'failed')) AS sales_30d
+    FROM organisations o`;
+
+const organisationOut = (r: RawOrganisation): OrganisationRow => ({
+  id: r.id,
+  name: r.name,
+  legalName: r.legal_name,
+  status: r.status,
+  plan: r.plan,
+  pilotEndsOn: r.pilot_ends_on,
+  platformFeeBps: r.platform_fee_bps,
+  paystackSubaccountCode: r.paystack_subaccount_code,
+  posMode: r.pos_mode,
+  posConnector: r.pos_connector_key,
+  branches: r.branches,
+  syncHealth: r.sync_health,
+  sales30dKobo: Number(r.sales_30d),
+  headOfficeEmail: r.head_office_email,
+  agreementSignedOn: r.agreement_signed_on,
+});
+
+export async function listOrganisations(
+  tx: Tx,
+  filter: {
+    q: string | null;
+    status: string | null;
+    before: string | null;
+    limit: number;
+    since: Date;
+  },
+) {
+  const like = filter.q === null ? null : `%${filter.q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+  const result = await tx.execute<RawOrganisation>(sql`
+    ${organisationSelect(filter.since)}
+     WHERE (${like}::text IS NULL OR o.name ILIKE ${like} OR o.legal_name ILIKE ${like})
+       AND (${filter.status}::text IS NULL OR o.status = ${filter.status})
+       AND (${filter.before}::uuid IS NULL OR o.id < ${filter.before}::uuid)
+     ORDER BY o.id DESC
+     LIMIT ${filter.limit}`);
+  return result.rows.map(organisationOut);
+}
+
+export async function organisationById(tx: Tx, id: string, since: Date, lock = false) {
+  if (lock) await tx.execute(sql`SELECT 1 FROM organisations WHERE id = ${id} FOR UPDATE`);
+  const result = await tx.execute<RawOrganisation>(
+    sql`${organisationSelect(since)} WHERE o.id = ${id}`,
+  );
+  const r = result.rows[0];
+  return r ? organisationOut(r) : undefined;
+}
+
+export async function insertOrganisation(
+  tx: Tx,
+  row: {
+    name: string;
+    legalName: string;
+    plan: 'pilot' | 'paid';
+    pilotEndsOn: string | null;
+    platformFeeBps: number;
+    headOfficeEmail: string;
+  },
+) {
+  const [created] = await tx
+    .insert(organisations)
+    .values({ ...row, status: 'onboarding' })
+    .returning({ id: organisations.id });
+  if (!created) throw new Error('organisation insert returned no row');
+  return created.id;
+}
+
+export async function updateOrganisation(
+  tx: Tx,
+  id: string,
+  set: Partial<{
+    name: string;
+    status: string;
+    plan: 'pilot' | 'paid';
+    pilotEndsOn: string | null;
+    platformFeeBps: number;
+    paystackSubaccountCode: string;
+    paystackSubaccountStatus: 'active';
+    settlementBankName: string | null;
+    settlementAccountLast4: string;
+    posMode: 'api' | 'file';
+    posConnectorKey: string;
+    agreementSignedOn: string;
+    endedAt: Date;
+  }>,
+) {
+  await tx.update(organisations).set(set).where(eq(organisations.id, id));
+}
+
+/** What Skipa can see for itself about an organisation's onboarding. */
+export async function onboardingFacts(tx: Tx, organisationId: string) {
+  const result = await tx.execute<{
+    plan: string;
+    agreement_signed_on: string | null;
+    subaccount: string;
+    pos_status: string | null;
+    products: number;
+    missing_weights: number;
+    staff: number;
+    qr_printed: number;
+    baselines: number;
+  }>(sql`
+    SELECT o.plan, o.agreement_signed_on::text AS agreement_signed_on,
+           o.paystack_subaccount_status AS subaccount,
+           (SELECT status FROM pos_connections WHERE organisation_id = o.id) AS pos_status,
+           (SELECT count(*)::int FROM products WHERE organisation_id = o.id) AS products,
+           (SELECT count(*)::int FROM products WHERE organisation_id = o.id AND weight_grams IS NULL)
+             AS missing_weights,
+           (SELECT count(*)::int FROM users WHERE organisation_id = o.id
+              AND role IN ('store_manager', 'exit_checker') AND status IN ('pending', 'active')) AS staff,
+           (SELECT count(*)::int FROM qr_codes WHERE organisation_id = o.id
+              AND signs_printed > 0) AS qr_printed,
+           (SELECT count(*)::int FROM loss_baselines WHERE organisation_id = o.id) AS baselines
+      FROM organisations o WHERE o.id = ${organisationId}`);
+  const r = result.rows[0];
+  return r
+    ? {
+        plan: r.plan,
+        agreementSigned: r.agreement_signed_on !== null,
+        subaccountActive: r.subaccount === 'active',
+        posLive: r.pos_status === 'live',
+        catalogueImported: r.products > 0,
+        weightsComplete: r.products > 0 && r.missing_weights === 0,
+        staffInvited: r.staff > 0,
+        qrPrinted: r.qr_printed > 0,
+        baselinesCollected: r.baselines > 0,
+      }
+    : undefined;
+}
+
+export async function onboardingRows(tx: Tx, organisationId: string) {
+  return tx
+    .select({
+      stepKey: onboardingSteps.stepKey,
+      status: onboardingSteps.status,
+      note: onboardingSteps.note,
+      completedAt: onboardingSteps.completedAt,
+    })
+    .from(onboardingSteps)
+    .where(eq(onboardingSteps.organisationId, organisationId));
+}
+
+export async function saveOnboardingStep(
+  tx: Tx,
+  row: {
+    organisationId: string;
+    stepKey: string;
+    status: 'done' | 'todo' | 'not_applicable';
+    note: string | null;
+    by: string;
+    now: Date;
+  },
+) {
+  const values = {
+    organisationId: row.organisationId,
+    stepKey: row.stepKey,
+    status: row.status,
+    note: row.note,
+    completedAt: row.status === 'done' ? row.now : null,
+    updatedBy: row.by,
+    updatedAt: row.now,
+  };
+  await tx
+    .insert(onboardingSteps)
+    .values(values)
+    .onConflictDoUpdate({
+      target: [onboardingSteps.organisationId, onboardingSteps.stepKey],
+      set: values,
+    });
+}
+
+export async function insertBranch(
+  tx: Tx,
+  row: {
+    organisationId: string;
+    code: string;
+    name: string;
+    addressLine: string;
+    area: string;
+    city: string;
+    latitude: string | null;
+    longitude: string | null;
+    phone: string | null;
+    openingHours: unknown;
+  },
+) {
+  const [created] = await tx
+    .insert(branches)
+    .values(row)
+    .onConflictDoNothing()
+    .returning({ id: branches.id });
+  return created?.id ?? null;
+}
+
+// ---- super admin: flags and settings (SA-04, CS-06) -----------------------------------------------
+
+export async function listFeatureFlags(tx: Tx) {
+  return tx
+    .select({
+      key: featureFlags.key,
+      description: featureFlags.description,
+      enabled: featureFlags.enabled,
+      rollout: featureFlags.rollout,
+      updatedAt: featureFlags.updatedAt,
+    })
+    .from(featureFlags)
+    .orderBy(asc(featureFlags.key));
+}
+
+export async function lockFeatureFlag(tx: Tx, key: string) {
+  const [row] = await tx
+    .select({
+      key: featureFlags.key,
+      description: featureFlags.description,
+      enabled: featureFlags.enabled,
+      rollout: featureFlags.rollout,
+      updatedAt: featureFlags.updatedAt,
+    })
+    .from(featureFlags)
+    .where(eq(featureFlags.key, key))
+    .for('update');
+  return row;
+}
+
+export async function updateFeatureFlag(
+  tx: Tx,
+  key: string,
+  set: { enabled: boolean; rollout: unknown; by: string; now: Date },
+) {
+  await tx
+    .update(featureFlags)
+    .set({ enabled: set.enabled, rollout: set.rollout, updatedBy: set.by, updatedAt: set.now })
+    .where(eq(featureFlags.key, key));
+}
+
+export async function platformSettingsFor(tx: Tx, keys: readonly string[]) {
+  return tx
+    .select({ key: platformSettings.key, value: platformSettings.value })
+    .from(platformSettings)
+    .where(inArray(platformSettings.key, [...keys]));
+}
+
+/** An audit entry with no organisation or branch (platform changes). */
+export async function insertPlatformAudit(
+  tx: Tx,
+  row: {
+    actorId: string;
+    actorRole: string;
+    organisationId: string | null;
+    action: string;
+    targetType: string;
+    targetId: string | null;
+    before: unknown;
+    after: unknown;
+    reason: string | null;
+    requestId: string | null;
+  },
+) {
+  await tx
+    .insert(auditLogInAudit)
+    .values({ actorType: 'user', branchId: null, ipHash: null, ...row });
 }

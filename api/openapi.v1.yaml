@@ -6206,6 +6206,12 @@ paths:
         schema:
           type: string
           format: uuid
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$ref": "#/components/schemas/PosConnectionInput"
       responses:
         "200":
           description: OK
@@ -11235,6 +11241,32 @@ components:
       - status
       - lastSyncAt
       - failures24h
+    PosConnectionInput:
+      type: object
+      additionalProperties: false
+      properties:
+        connectorKey:
+          type: string
+          pattern: "^[a-z0-9_]{2,40}$"
+        mode:
+          type: string
+          enum:
+          - api
+          - file
+        config:
+          type: object
+        skipaTillId:
+          type: string
+          maxLength: 64
+        status:
+          type: string
+          enum:
+          - testing
+          - live
+          - disabled
+      required:
+      - connectorKey
+      - mode
     PosFile:
       type: object
       additionalProperties: false

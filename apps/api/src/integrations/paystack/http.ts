@@ -94,6 +94,11 @@ const evidenceSchema = z.object({
 
 const okSchema = z.object({ status: z.literal(true) });
 
+const subaccountSchema = z.object({
+  status: z.literal(true),
+  data: z.object({ subaccount_code: z.string(), settlement_bank: z.string().nullish() }).loose(),
+});
+
 const pageMeta = z.object({ pageCount: z.number().int().nullish() }).loose().nullish();
 
 const settlementsSchema = z.object({
@@ -259,6 +264,29 @@ export class PaystackHttp implements PaystackApi {
             brand: d.authorization.brand ?? null,
           }
         : null,
+    };
+  }
+
+  // ---- subaccounts (PY-12) ------------------------------------------------------------------------
+
+  async createSubaccount(request: {
+    businessName: string;
+    bankCode: string;
+    accountNumber: string;
+    percentageCharge: number;
+  }) {
+    const raw = await this.call('POST', '/subaccount', request.bankCode, 15_000, {
+      business_name: request.businessName,
+      settlement_bank: request.bankCode,
+      account_number: request.accountNumber,
+      percentage_charge: request.percentageCharge,
+    });
+    const parsed = subaccountSchema.safeParse(raw);
+    if (!parsed.success)
+      throw new ProviderError('paystack', 'unexpected subaccount response', false);
+    return {
+      subaccountCode: parsed.data.data.subaccount_code,
+      bankName: parsed.data.data.settlement_bank ?? null,
     };
   }
 

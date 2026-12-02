@@ -1393,6 +1393,18 @@ export const PosHealthSchema = named(
   }),
 );
 
+export const PosConnectionInputSchema = named(
+  'PosConnectionInput',
+  z.strictObject({
+    connectorKey: z.string().regex(new RegExp('^[a-z0-9_]{2,40}$')),
+    mode: z.enum(['api', 'file']),
+    /** Connector credentials and options; stored encrypted (NF-08), never returned. */
+    config: z.looseObject({}).optional(),
+    skipaTillId: z.string().max(64).optional(),
+    status: z.enum(['testing', 'live', 'disabled']).optional(),
+  }),
+);
+
 export const PosFileSchema = named(
   'PosFile',
   z.strictObject({
