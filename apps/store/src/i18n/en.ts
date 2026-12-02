@@ -1024,6 +1024,198 @@ export const en = {
       },
     },
   },
+  // Settings (SD-Settings, SD-03, 6.2, 5.3, PY-08, PY-11, NT-04, SD-08, CS-06).
+  settings: {
+    title: 'Settings',
+    sub: (where: string) =>
+      `${where} · values are settings, not code, so they can change any day (CS-06)`,
+    tabsLabel: 'Settings sections',
+    tabs: {
+      'switch-off': 'Switch-off',
+      flagging: 'Flagging rules',
+      limits: 'Limits and payments',
+      notifications: 'Notifications',
+      qr: 'QR codes and signs',
+    },
+    loading: 'Loading settings',
+    branch: 'Branch',
+    readOnly: 'Head office changes these settings. Ask them if something needs to change.',
+    switchOff: {
+      on: (inStore: number, confirming: number) =>
+        `Skipa is on. ${inStore} ${inStore === 1 ? 'shopper' : 'shoppers'} in store, ${confirming} ${confirming === 1 ? 'payment' : 'payments'} confirming.`,
+      onPlain: 'Skipa is on.',
+      off: (by: string, time: string, reason: string) =>
+        `Switched off by ${by} at ${time} (${reason}).`,
+      offPlain: 'Skipa is off. Shoppers are told to pay at the tills.',
+      switchOff: 'Switch off Skipa here',
+      switchOn: 'Switch Skipa back on',
+      noPermission: 'Only head office or this branch’s manager can switch it off.',
+      whatTitle: 'What switching off does',
+      what: [
+        'New QR scans show “Skipa is off at this branch. Please pay at the tills.”',
+        'Shoppers mid-session see the same message; their cart is kept for when it’s back.',
+        'Payments already started can finish, and their receipts work at the exit.',
+        'Store managers can switch off their own branch; head office can switch off any branch. Skipa can switch off any branch in an emergency.',
+      ],
+    },
+    flagging: {
+      intro: (branch: string) =>
+        `A basket is flagged at the exit if any rule is true. These rules apply to ${branch}. Changes are logged with before and after values and your reason (RB-04).`,
+      rulesLabel: 'Flagging rules',
+      rules: {
+        ruleExtraChecksEnabled: {
+          title: 'Item in an extra-checks category',
+          body: 'Alcoholic drinks, baby care, electronics, custom categories and products marked for extra checks',
+          action: 'Checker confirms each flagged item',
+        },
+        rulePriceThresholdEnabled: {
+          title: 'Item at or above the price threshold',
+          body: 'Any single product at or above this price',
+          action: 'Checker confirms each flagged item',
+        },
+        ruleItemCountEnabled: {
+          title: 'Basket has more than this many items',
+          body: 'Counted by quantity',
+          action: 'Weigh the basket; confirm items',
+        },
+        ruleBasketValueEnabled: {
+          title: 'Basket value above',
+          body: 'Total paid',
+          action: 'Weigh the basket; confirm items',
+        },
+        rulePreviousMismatchEnabled: {
+          title: 'Mismatch in the last 90 days',
+          body: 'Same phone or device',
+          action: 'Full item-by-item check',
+        },
+      },
+      values: {
+        priceThresholdKobo: 'Price threshold (₦)',
+        largeBasketItems: 'Items',
+        basketValueThresholdKobo: 'Basket value (₦)',
+      },
+      randomTitle: 'Random full checks',
+      randomBody:
+        'How often a basket that isn’t flagged gets an item-by-item check anyway. Skipa’s server picks the baskets, so staff can’t predict or skip them (EX-07).',
+      randomLabel: (branch: string) => `Random check rate at ${branch}`,
+      rate: (pct: number) => (pct === 5 ? '5% · default' : `${pct}%`),
+      rateHint: (pct: number) => `About 1 in ${Math.round(100 / pct)} baskets`,
+      randomNote:
+        'The lowest rate is 1%: random checks keep the other rules honest, and the pilot agreement relies on them. Higher rates catch more loss but slow the exit at busy times. Changes apply from the next basket and are logged.',
+      tolerance: 'Weight tolerance (%)',
+      toleranceHint:
+        'How far a basket’s weight may be from what it should weigh before it’s a mismatch.',
+    },
+    limits: {
+      title: 'Limits',
+      fields: {
+        cartMaxValueKobo: ['Maximum cart value (₦)', 'Larger baskets go to the till'],
+        cartMaxItems: ['Maximum items per cart', 'Counted by quantity'],
+        refundHeadOfficeThresholdKobo: [
+          'Refunds a manager can approve alone (₦)',
+          'Above this, head office approves (PY-08)',
+        ],
+        supportFirstReplyMinutes: [
+          'First reply target for support (minutes)',
+          'During opening hours',
+        ],
+        exitSessionIdleHours: [
+          'Exit checker session (hours)',
+          'Signs out after this much idle time (RB-06)',
+        ],
+        exitWindowMinutes: [
+          'Time to leave after paying (minutes)',
+          'The exit QR stops working after this',
+        ],
+        sessionTimeoutMinutes: [
+          'Shopping session (minutes)',
+          'A cart left this long is saved and the session ends',
+        ],
+        stalePriceHours: [
+          'Price update window (hours)',
+          'A price older than this shows “Price updating” and can’t be bought',
+        ],
+      },
+      channelsTitle: 'Payment channels',
+      channels: {
+        channelCardEnabled: ['Card', 'Debit and credit cards'],
+        channelTransferEnabled: ['Bank transfer', 'Pay with transfer'],
+        channelUssdEnabled: ['USSD', 'Sessions expire after 2 minutes'],
+      },
+      channelsNote:
+        'Through Paystack (PY-11). Turning a channel off hides it from shoppers straight away; payments already started finish.',
+    },
+    form: {
+      discard: 'Discard',
+      save: 'Save changes…',
+      unsaved: (n: number) => `${n} unsaved ${n === 1 ? 'change' : 'changes'}`,
+      range: (min: string, max: string) => `Between ${min} and ${max}.`,
+      whole: 'Enter a whole number.',
+      amount: 'Enter an amount in naira, like 25,000.',
+      percent: 'Enter a percentage, like 3 or 2.5.',
+      noChannel: 'Keep at least one way to pay switched on.',
+      on: 'On',
+      off: 'Off',
+      dialogTitle: 'Save these changes?',
+      dialogBody: (branch: string) =>
+        `They apply at ${branch} from the next basket and are logged with your name.`,
+      change: (label: string, from: string, to: string) => `${label}: ${from} → ${to}`,
+      reason: 'Reason for the change',
+      reasonError: 'Say why (at least 3 characters).',
+      cancel: 'Cancel',
+      confirm: 'Save',
+      done: (branch: string) => `Settings saved for ${branch}.`,
+    },
+    notifications: {
+      intro:
+        'Choose how you hear about each kind of alert. Settings here are yours; each person chooses their own.',
+      caption: 'Alerts and how you get them',
+      columns: { alert: 'Alert', inApp: 'Dashboard', email: 'Email' },
+      critical: 'Critical · always on',
+      channelFor: (channel: string, alert: string) => `${alert} by ${channel.toLowerCase()}`,
+      note: 'Critical alerts can’t be switched off (NT-04).',
+      alerts: {
+        refund_requested: ['Refund request', 'Waiting for approval'],
+        refund_head_office: ['Refund for head office', 'Above the amount a manager can approve'],
+        refund_record_reminder: ['Refund to record', 'Approved but not yet marked as paid'],
+        exit_mismatch: ['Mismatch at the exit', 'Shopper sent to a till'],
+        exit_offline: ['Exit phone offline', 'An exit phone stopped checking in'],
+        checker_signal: ['Checker pattern', 'A checker’s results stand out from the branch'],
+        pos_failing: ['POS sync failing', 'After 5 failed postings (PO-05)'],
+        payout_mismatch: ['Payout mismatch', 'A settlement doesn’t match the receipts'],
+        chargeback_raised: ['Chargeback raised', 'A shopper’s bank disputed a payment'],
+        ticket_late: ['Support ticket past target', 'No first reply in time'],
+        daily_summary: ['Daily summary', 'Every evening at 21:30 (SD-06)'],
+        weekly_loss: ['Weekly loss report', 'Mondays at 08:00 (SD-07)'],
+      } as Partial<Record<string, readonly [string, string]>>,
+      save: 'Save my alerts',
+      done: 'Your alert settings are saved.',
+    },
+    qr: {
+      intro: (branch: string) =>
+        `Entrance QR codes at ${branch}. Each sign is an A4 PDF with your branding (BR-01); the QR code keeps Skipa’s standard design.`,
+      caption: 'Entrance QR codes',
+      columns: {
+        location: 'Location',
+        code: 'Code',
+        scans: 'Scans, 7 days',
+        printed: 'Printed',
+        actions: 'Actions',
+      },
+      printed: (day: string, n: number) => `${day} · ${n} ${n === 1 ? 'sign' : 'signs'}`,
+      notPrinted: 'Not printed yet',
+      download: 'Download sign',
+      downloadFor: (location: string) => `Download sign for ${location}`,
+      downloaded: (location: string) => `Sign for ${location} downloaded. Print it on A4.`,
+      add: 'Add a QR location',
+      location: 'Where will the sign go?',
+      locationHint: 'For example “Car park entrance”. 2 to 60 characters.',
+      locationError: 'Use 2 to 60 characters.',
+      addButton: 'Add',
+      added: (code: string) => `${code} added. Download its sign to print it.`,
+      empty: { title: 'No QR codes yet', body: 'Add a location to make a sign for it.' },
+    },
+  },
   shell: {
     placeholder: 'This section is being built.',
   },

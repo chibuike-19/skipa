@@ -124,7 +124,7 @@ function Frame({ staff }: { staff: StaffMe }) {
                 label: en.topBar.notifications,
                 glyph: 'settings',
                 onSelect: () => {
-                  void navigate({ to: '/$', params: { _splat: 'settings/notifications' } });
+                  void navigate({ to: '/settings', search: { tab: 'notifications' } });
                 },
               },
               {

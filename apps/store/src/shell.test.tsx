@@ -164,7 +164,8 @@ describe('frame (DashNav)', () => {
     openMenu(screen.getByRole('button', { name: /account menu/ }));
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Notification settings' }));
     await waitFor(() => {
-      expect(router.state.location.pathname).toBe('/settings/notifications');
+      expect(router.state.location.pathname).toBe('/settings');
+      expect(router.state.location.search).toEqual({ tab: 'notifications' });
     });
     openMenu(screen.getByRole('button', { name: /account menu/ }));
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Sign out' }));

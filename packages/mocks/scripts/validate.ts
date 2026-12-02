@@ -117,6 +117,15 @@ export async function runValidation(): Promise<ValidationReport> {
           }
           if (res.headers.get('X-Request-Id') === null)
             failures.push(`${label} [${scenario}]: no X-Request-Id header`);
+          // A documented non-JSON body (a PDF sign, a CSV export): check its type, not its content.
+          const type = res.headers.get('Content-Type')?.split(';')[0]?.trim() ?? '';
+          if (type !== '' && type !== 'application/json') {
+            await res.arrayBuffer();
+            checked += 1;
+            if (!v.responseContentTypes(m.operationId, res.status).includes(type))
+              failures.push(`${label} [${scenario}] ${res.status}: ${type} is not documented`);
+            continue;
+          }
           const text = await res.text();
           const body: unknown = text === '' ? undefined : JSON.parse(text);
           const errors = v.response(m.operationId, res.status, body);

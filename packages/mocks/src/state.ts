@@ -6,6 +6,7 @@ import { canInvite } from '@skipa/domain/rbac';
 
 import { resetCatalogue } from './catalogue.ts';
 import { resetIdempotency } from './http.ts';
+import { resetSettings } from './settings.ts';
 import { getScenario } from './scenarios.ts';
 import {
   branchById,
@@ -217,6 +218,7 @@ export function resetState(): void {
   state.staff = new Map(seedStoreStaff().map((m) => [m.id, { ...m, branchIds: [...m.branchIds] }]));
   ticketSeq = 1042;
   resetCatalogue();
+  resetSettings();
   resetIdempotency();
 }
 resetState();

@@ -2,6 +2,45 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-12-03 (F5 part 9)
+
+### Done — F5 part 9: Settings (PR to `main`)
+
+| Area             | What                                                                                                                                                                         | PRD               |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
+| Switch-off       | A card for each branch in view (head office: every branch): on or off, shoppers in store and payments confirming, the Live view's press-and-hold dialog; what switching does | SD-03             |
+| Flagging rules   | The five rules with their values (price threshold, items, basket value), random full checks at 1–20%, weight tolerance; head office changes, managers read                   | 6.2, EX-07, EX-11 |
+| Limits           | Cart value and items, refunds a manager approves alone, support first reply, exit checker session, time to leave, shopping session, price update window                      | 5.3, PY-08, RB-06 |
+| Payment channels | Card, bank transfer and USSD; at least one stays on                                                                                                                          | PY-11             |
+| Saving           | Checked first with the API's ranges (`@skipa/domain/settings`); a confirmation lists each change before → after and asks for the reason; only changed values are sent        | CS-06, RB-04      |
+| Notifications    | The person's own alerts by dashboard and email; critical ones locked on; the name menu's "Notification settings" opens this tab                                              | NT-04             |
+| QR codes         | Each entrance code with scans in 7 days and signs printed; download the A4 sign (PDF); add a location (its code follows the API's prefix rule)                               | SD-08, BR-01      |
+
+Head office viewing all branches picks the branch for the per-branch tabs. Mocks:
+`getBranchSettings`, `updateBranchSettings`, `listQrCodes`, `createQrCode`, `qrSignPdf`,
+`getNotificationPrefs` and `setNotificationPrefs`, following `tenancy/service.ts` and
+`notifications/service.ts` (database defaults, Ikeja at 10% random checks). `mocks:validate` now
+accepts a documented non-JSON body (the PDF sign) by its content type. Tests: store 168 (settings
+7; the shell test follows the menu's new link), shopper 187, exit 127, admin 92, mocks 43.
+`mocks:validate`: 5,417 checks, 0 failures; 89 of 182 operations mocked. Budgets: store entry
+76.1 KB gz, route chunks 167.1 KB gz.
+
+### Not built, for want of contract fields (to raise with the backend agent)
+
+Gap 1 (no read of a branch's Skipa status) also limits the switch-off cards: a branch switched off
+elsewhere shows as on until it is switched here.
+
+33. **No switch history**: the canvas's "Last switched off 14 Nov, 18:02 by Bisi K. (POS down) ·
+    back on 18:40". Proposal: `lastSwitch { offAt, onAt, byName, reason }` per branch.
+34. **No random check figures**: "Last 7 days at Lekki: 37 of 729 (5.1%)". Proposal:
+    `randomChecks7d { checked, baskets }` on `BranchSettings` or the live snapshot.
+35. **No payment channel figures**: each channel's success rate and share of payments. Proposal:
+    `GET /v1/store/branches/{branchId}/payment-channels` with `successPct` and `sharePct`.
+36. **No SMS on `NotificationPreference`**: the canvas has an SMS column; the contract has
+    `inApp` and `email` only.
+37. **No sign preview**: the canvas shows the sign on screen; only the PDF exists. Proposal: a PNG
+    rendition (`sign.png`), or the sign's text and colours, to draw it here.
+
 ## 2026-12-03 (F5 part 8)
 
 ### Done — F5 part 8: Catalogue (PR to `main`)
