@@ -1431,3 +1431,58 @@ M6 plan:
    (`StandardCategoryInput`) could come with the next contract PR.
 4. **Paystack errors:** a refusal from Paystack is a 400 telling the admin to check the bank
    details. Retryable Paystack errors surface as 500 so the admin can try again.
+
+### SKP-35 super admin: shoppers, reason gate, view-as, switches, audit logs (RB-04/05/07, SA-03, SA-05, SA-07, SD-20, 11.1)
+
+SKP-35 is split: this PR covers people and access. SKP-36 will cover transactions, receipt lists
+and traces, store shoppers, visited stores and the platform reconciliation list.
+
+- **Reason gate (RB-05):** `requestPersonalDataAccess` gives a 30-minute grant for a shopper, a
+  store's shoppers or an order.
+  - A reason of at least 10 characters is required. The grant is logged in
+    `audit.personal_data_access` and only works for the admin who asked.
+  - Requests that send it as `X-Skipa-Access-Grant` see that shopper unmasked: name, phone and
+    email.
+  - Without a grant, lists show the first initial and the masked phone.
+- **Shoppers:**
+  - `searchShoppers`: search by phone (matched on its lookup key, never stored in clear) or by a
+    receipt they paid.
+  - `getShopper`: includes receipts, stars and stores visited.
+  - `suspendShopper`: needs a reason. All the shopper's sessions are revoked and the suspension
+    is audited. Suspending twice is 409.
+- **View as store (SA-03):** migration 0013 adds `sessions.view_as_organisation_id`.
+  - `startViewAs` (with a reason) returns a store-surface token that acts as that store's head
+    office, for all branches or one, idle 30 min, at most 1 h.
+  - Every write in that session is 403 AUTH-008 (checked in the auth hook, before any route). It
+    only works for super admins and support agents.
+  - The view is written to the store's own audit log.
+- **Store visibility (RB-07):** `getAdminAccessLog` shows the store's head office the grants for
+  its shoppers and every view-as of the store, with who and why.
+- **Audit logs:** `getAuditLog` (admin: by store, action prefix and WAT dates) and
+  `getStoreAuditLog` (head office: `audit.read`). Actors are shown by name.
+- **Switches (SA-05):**
+  - `adminSwitchBranch` switches one branch on or off for any store.
+  - `platformSwitch` switches Skipa off everywhere; every branch then shows `off` and check-ins
+    stop, until it is switched back on. Discovery, the store page and the check-in guard all read
+    it.
+  - Switching off needs a reason and the typed confirmation `SWITCH OFF SKIPA`. Asking for the
+    state it is already in is 409. Audited.
+- **Permissions:**
+  - `admin.read`: lists and logs (support agents too);
+  - `admin.view_as`: grants and view-as;
+  - `admin.users`: suspending shoppers;
+  - `admin.platform_switch`: the switches.
+- Tests: 5 integration tests (masked, then grant, expiry and owner; suspension; view-as with
+  AUTH-008 and both store logs; branch and platform switches). 391 integration tests pass. No
+  contract change.
+
+#### Choices made (tell me if any should change)
+
+1. **Grant scope:** a `shopper` grant unmasks that shopper on its own record and in search
+   results. Store and order grants are logged (so the store sees them), but only shopper records
+   unmask today.
+2. **Masked names:** a masked name shows only the first initial ("C.").
+3. **View-as limits:** a view-as session lasts at most an hour and cannot be extended. It uses the
+   store surface, so the store dashboard works unchanged.
+4. **Platform switch vs payments:** the platform switch is separate from the payments breaker
+   ("pay at the till"). Off means Skipa is off.

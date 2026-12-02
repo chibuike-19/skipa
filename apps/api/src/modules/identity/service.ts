@@ -663,6 +663,30 @@ export class IdentityService {
         return { error: user?.status === 'suspended' ? 'AUTH-006' : 'AUTH-001' };
       }
       const role = user.role as Role;
+      // SA-03: a Skipa team member viewing a store acts as its head office, read-only.
+      if (s.viewAsOrganisationId !== null) {
+        if (role !== 'super_admin' && role !== 'support_agent') {
+          await repo.revokeSession(tx, s.id, 'view_as_not_admin', now);
+          return { error: 'AUTH-001' };
+        }
+        await repo.touchSession(tx, s.id, now);
+        return {
+          session,
+          user: {
+            id: user.id,
+            name: user.name,
+            email: user.email,
+            role: 'head_office_admin',
+            organisationId: s.viewAsOrganisationId,
+            branchIds:
+              s.branchId !== null
+                ? [s.branchId]
+                : await repo.organisationBranchIds(tx, s.viewAsOrganisationId),
+            permissions: permissionsFor('head_office_admin'),
+          },
+          viewAs: true,
+        };
+      }
       const staff: StaffIdentity = {
         id: user.id,
         name: user.name,

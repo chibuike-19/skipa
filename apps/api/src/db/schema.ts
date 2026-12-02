@@ -351,6 +351,7 @@ export const sessions = pgTable(
     userAgent: text('user_agent'),
     revokedAt: timestamp('revoked_at', { withTimezone: true, mode: 'date' }),
     revokedReason: text('revoked_reason'),
+    viewAsOrganisationId: uuid('view_as_organisation_id'),
   },
   (table) => [
     index('sessions_subject_idx')

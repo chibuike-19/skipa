@@ -326,7 +326,11 @@ export class TenancyService {
     const row = await repo.branchPublic(tx, branchId);
     if (!row) throw new AppError('SYS-404', { message: 'no such branch' });
     const brand = await this.brandFor(tx, row.organisationId);
-    const on = row.skipaEnabled && row.status === 'live' && row.organisationStatus !== 'ended';
+    const on =
+      row.skipaEnabled &&
+      row.status === 'live' &&
+      row.organisationStatus !== 'ended' &&
+      (await this.platformOnIn(tx));
     const payments = await this.paymentsAvailableIn(tx);
     return {
       branchId: row.branchId,
@@ -366,6 +370,7 @@ export class TenancyService {
     const now = this.now();
     return this.deps.db.withPlatformTx(async (tx) => {
       const rows = await repo.searchBranches(tx, q, take);
+      const platformOn = await this.platformOnIn(tx);
       const out = [];
       for (const row of rows) {
         const brand = await this.brandFor(tx, row.organisationId);
@@ -383,7 +388,9 @@ export class TenancyService {
           // The search result's contract has only on/off; "pay at the till" (NF-05) shows on the
           // store page and at check-in.
           skipaStatus:
-            row.skipaEnabled && row.status === 'live' ? ('on' as const) : ('off' as const),
+            platformOn && row.skipaEnabled && row.status === 'live'
+              ? ('on' as const)
+              : ('off' as const),
           logoUrl: brand.logoSquareUrl ?? null,
         });
       }
@@ -403,13 +410,16 @@ export class TenancyService {
 
   /** Whether shoppers can use Skipa at the branch right now (cheap: no branding). */
   async skipaOn(branchId: string): Promise<boolean> {
-    const row = await this.deps.db.withPlatformTx((tx) => repo.branchPublic(tx, branchId));
-    return (
-      row !== undefined &&
-      row.skipaEnabled &&
-      row.status === 'live' &&
-      row.organisationStatus !== 'ended'
-    );
+    return this.deps.db.withPlatformTx(async (tx) => {
+      const row = await repo.branchPublic(tx, branchId);
+      return (
+        row !== undefined &&
+        row.skipaEnabled &&
+        row.status === 'live' &&
+        row.organisationStatus !== 'ended' &&
+        (await this.platformOnIn(tx))
+      );
+    });
   }
 
   /** The entrance QR behind a check-in; undefined when no such code exists. */
@@ -466,6 +476,18 @@ export class TenancyService {
 
   /** The Paystack availability breaker's state is a platform setting; payments owns its logic. */
   static readonly PAYMENTS_BREAKER = 'paymentsBreaker';
+  /** SA-05: the super admin can switch Skipa off everywhere; off until switched on again. */
+  static readonly PLATFORM_SWITCH = 'platformSwitch';
+
+  /** False when the super admin switched the whole platform off (SA-05). */
+  async platformOnIn(tx: Tx): Promise<boolean> {
+    const value = await repo.platformSetting(tx, TenancyService.PLATFORM_SWITCH);
+    return !(
+      value !== null &&
+      typeof value === 'object' &&
+      (value as { enabled?: unknown }).enabled === false
+    );
+  }
 
   async platformSettingIn(tx: Tx, key: string, lock = false): Promise<unknown> {
     return repo.platformSetting(tx, key, lock);
