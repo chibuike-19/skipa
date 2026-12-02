@@ -3681,10 +3681,28 @@ export const events = analytics.table(
       table.eventName.asc().nullsLast(),
       table.occurredAt.asc().nullsLast(),
     ),
+    uniqueIndex('events_client_event_key').using(
+      'btree',
+      table.clientEventId.asc().nullsLast(),
+      table.occurredAt.asc().nullsLast(),
+    ),
     primaryKey({ columns: [table.id, table.occurredAt], name: 'events_pkey' }),
     check('events_event_name_check', sql`event_name ~ '^[a-z]+(_[a-z]+)+$'::text`),
     check('events_source_check', sql`source = ANY (ARRAY['client'::text, 'server'::text])`),
   ],
+);
+
+// db/migrations/0011_analytics_ingest.sql: the PostHog forwarder's cursor and monthly count.
+export const forwardState = analytics.table(
+  'forward_state',
+  {
+    target: text().primaryKey().notNull(),
+    lastReceivedAt: timestamp('last_received_at', { withTimezone: true, mode: 'date' }).notNull(),
+    lastId: uuid('last_id').notNull(),
+    month: date().notNull(),
+    monthCount: integer('month_count').default(0).notNull(),
+  },
+  () => [check('forward_state_target_check', sql`target = ANY (ARRAY['posthog'::text])`)],
 );
 
 // db/migrations/0002_rate_limit_counters.sql (UNLOGGED; see ADR-34).

@@ -44,6 +44,13 @@ export const JOBS = {
     retryDelay: 2,
     deleteAfterSeconds: 3_600,
   },
+  // AD §9.2, AN-11: partitions three months ahead, dropped after 24; PostHog copy every 5 min.
+  'analytics.partitions_maintain': {
+    retryLimit: 3,
+    expireInSeconds: 120,
+    deleteAfterSeconds: 604_800,
+  },
+  'analytics.forward_posthog': { retryLimit: 0, expireInSeconds: 240, deleteAfterSeconds: 86_400 },
   'invites.expire': { retryLimit: 3, expireInSeconds: 60, deleteAfterSeconds: 86_400 },
   'catalogue.rebuild_snapshot': { retryLimit: 5, expireInSeconds: 60, deleteAfterSeconds: 86_400 },
   'catalogue.stale_price_check': { retryLimit: 3, expireInSeconds: 60, deleteAfterSeconds: 86_400 },
@@ -114,6 +121,8 @@ export const JOBS = {
 /** Cron jobs (brief §8), evaluated in WAT. The worker registers them at start. */
 export const SCHEDULES: Partial<Record<JobName, string>> = {
   'invites.expire': '0 * * * *',
+  'analytics.partitions_maintain': '0 1 * * *',
+  'analytics.forward_posthog': '*/5 * * * *',
   'catalogue.stale_price_check': '*/15 * * * *',
   'pos.pull_catalogue': '*/5 * * * *',
   'pos.post': '* * * * *',
@@ -138,6 +147,8 @@ export interface JobPayloads {
   'notifications.send_sms': { notificationId: string; sealed: string };
   'notifications.send_email': { notificationId: string; sealed: string };
   'notifications.sms_delivery_check': { notificationId: string; sealed: string };
+  'analytics.partitions_maintain': Record<string, never>;
+  'analytics.forward_posthog': Record<string, never>;
   'invites.expire': Record<string, never>;
   'catalogue.rebuild_snapshot': { branchId: string };
   'catalogue.stale_price_check': Record<string, never>;

@@ -1,10 +1,23 @@
+// Analytics (AD §9, brief §17): the API's own events (ServerAnalytics) and the apps' events, the
+// store live view and the admin overview (AnalyticsService).
+//
 // Server-side analytics events (AD §9.1, brief §17). Standard properties come from the request
 // context; never names, phone numbers or emails (AN-06). An analytics failure never breaks the
 // business flow: each insert runs in a savepoint and errors are logged, not thrown.
-import type { ServerEventName, ServerEventProperty } from '@skipa/contracts/events';
+import {
+  CLIENT_EVENTS,
+  isClientEvent,
+  type App,
+  type ServerEventName,
+  type ServerEventProperty,
+} from '@skipa/contracts/events';
+import { cleanProperties, occurredAtProblem, userAgentClass } from '@skipa/domain/analytics';
+import { watDate, watDayRange } from '@skipa/domain/time';
 
+import type { StaffIdentity } from '../../platform/auth.ts';
 import { currentRequestId } from '../../platform/context.ts';
-import type { Tx } from '../../platform/db.ts';
+import type { Database, Tx } from '../../platform/db.ts';
+import { AppError } from '../../platform/errors.ts';
 import type { Logger } from '../../platform/logger.ts';
 import * as repo from './repo.ts';
 
@@ -65,5 +78,193 @@ export class ServerAnalytics {
         'analytics event not stored',
       );
     }
+  }
+}
+
+// ---- ingest, live view and overview (AD §9.2, AN-01–03, SD-01, SD-04, SA-02) ----------------------
+
+export interface IngestCaller {
+  app: App;
+  appVersion: string;
+  deviceId: string | null;
+  shopperId: string | null;
+  user: StaffIdentity | null;
+  userAgent: string | undefined;
+}
+
+export interface IngestEvent {
+  clientEventId: string;
+  name: string;
+  occurredAt: string;
+  sessionId?: string | null | undefined;
+  branchId?: string | null | undefined;
+  screen?: string | undefined;
+  networkType?: string | undefined;
+  properties: Record<string, unknown>;
+}
+
+export class AnalyticsService {
+  private readonly deps: { db: Database; logger: Logger; now?: (() => Date) | undefined };
+
+  constructor(deps: AnalyticsService['deps']) {
+    this.deps = deps;
+  }
+
+  private now() {
+    return this.deps.now?.() ?? new Date();
+  }
+
+  /**
+   * POST /v1/events: the apps' events, checked against the tracking plan (unknown names, the
+   * wrong app, bad times and unlisted properties are dropped and logged, never stored), with the
+   * standard properties added from the caller (AN-02). Organisation and branch come from the
+   * shopping session (shoppers) or the staff member's own branches, never taken on trust.
+   */
+  async ingest(caller: IngestCaller, batch: IngestEvent[]) {
+    const receivedAt = this.now();
+    const { device, browser } = userAgentClass(caller.userAgent);
+    const requestId = currentRequestId() ?? null;
+    let rejected = 0;
+    const reasons = new Map<string, number>();
+    const reject = (reason: string) => {
+      rejected += 1;
+      reasons.set(reason, (reasons.get(reason) ?? 0) + 1);
+    };
+    return this.deps.db.withPlatformTx(async (tx) => {
+      const scopes = new Map<string, { organisationId: string; branchId: string } | undefined>();
+      const rows: repo.NewEvent[] = [];
+      for (const e of batch) {
+        if (!isClientEvent(e.name)) {
+          reject('unknown_event');
+          continue;
+        }
+        const spec = CLIENT_EVENTS[e.name];
+        if (!(spec.apps as readonly string[]).includes(caller.app)) {
+          reject('wrong_app');
+          continue;
+        }
+        const occurredAt = new Date(e.occurredAt);
+        if (occurredAtProblem(occurredAt, receivedAt) !== null) {
+          reject('bad_time');
+          continue;
+        }
+        const { kept, dropped } = cleanProperties(e.properties, spec.properties);
+        if (dropped.length > 0)
+          reasons.set('property_dropped', (reasons.get('property_dropped') ?? 0) + 1);
+
+        let organisationId: string | null = null;
+        let branchId: string | null = null;
+        let sessionId: string | null = null;
+        if (caller.app === 'shopper') {
+          if (e.sessionId) {
+            if (!scopes.has(e.sessionId))
+              scopes.set(
+                e.sessionId,
+                await repo.shoppingScope(tx, e.sessionId, {
+                  deviceId: caller.deviceId,
+                  shopperId: caller.shopperId,
+                }),
+              );
+            const scope = scopes.get(e.sessionId);
+            if (scope) {
+              sessionId = e.sessionId;
+              organisationId = scope.organisationId;
+              branchId = scope.branchId;
+            }
+          }
+        } else if (caller.user) {
+          organisationId = caller.user.organisationId;
+          const wanted = e.branchId ?? null;
+          branchId =
+            wanted !== null &&
+            (caller.user.role === 'head_office_admin' || caller.user.branchIds.includes(wanted))
+              ? wanted
+              : null;
+        }
+        rows.push({
+          eventName: e.name,
+          occurredAt,
+          receivedAt,
+          source: 'client',
+          app: caller.app,
+          appVersion: caller.appVersion,
+          platform: 'web',
+          device,
+          browser,
+          networkType: e.networkType?.slice(0, 20) ?? null,
+          screen: e.screen?.slice(0, 80) ?? null,
+          deviceId: caller.app === 'shopper' ? caller.deviceId : null,
+          shopperId: caller.shopperId,
+          userId: caller.user?.id ?? null,
+          sessionId,
+          organisationId,
+          branchId,
+          requestId,
+          properties: kept,
+          clientEventId: e.clientEventId,
+        });
+      }
+      const stored = await repo.insertClientEvents(tx, rows);
+      if (reasons.size > 0)
+        this.deps.logger.info(
+          {
+            event: 'analytics.ingest_filtered',
+            app: caller.app,
+            rejected,
+            reasons: Object.fromEntries(reasons),
+          },
+          'analytics events dropped or trimmed',
+        );
+      return { stored, duplicates: rows.length - stored, rejected };
+    });
+  }
+
+  /** GET /v1/store/live (SD-01, SD-04): one branch, or all the person may see. */
+  async live(actor: StaffIdentity, branchId: string | undefined) {
+    const organisationId = actor.organisationId;
+    if (organisationId === null) throw new AppError('AUTH-005');
+    let branchIds: readonly string[] | null =
+      actor.role === 'head_office_admin' ? null : actor.branchIds;
+    if (branchId !== undefined && branchId !== '') {
+      if (actor.role !== 'head_office_admin' && !actor.branchIds.includes(branchId))
+        throw new AppError('AUTH-005', { message: 'not your branch' });
+      branchIds = [branchId];
+    }
+    const now = this.now();
+    const day = watDate(now);
+    return this.deps.db.withScopedTx({ organisationIds: [organisationId] }, async (tx) =>
+      this.snapshotIn(tx, { organisationId, branchIds }, watDayRange(day, day), now),
+    );
+  }
+
+  /** GET /v1/admin/overview (SA-02, SA-06): today across every store, offline exit phones, alerts. */
+  async overview() {
+    const now = this.now();
+    const day = watDate(now);
+    return this.deps.db.withPlatformTx((tx) =>
+      this.snapshotIn(tx, { organisationId: null, branchIds: null }, watDayRange(day, day), now),
+    );
+  }
+
+  private async snapshotIn(
+    tx: Tx,
+    scope: { organisationId: string | null; branchIds: readonly string[] | null },
+    day: { start: Date; endExclusive: Date },
+    now: Date,
+  ) {
+    const t = await repo.today(tx, scope, day, now);
+    return {
+      needsAction: await repo.needsAction(tx, scope),
+      today: {
+        salesKobo: t.salesKobo,
+        receipts: t.receipts,
+        shoppers: t.shoppers,
+        exitChecks: t.exitChecks,
+        mismatches: t.mismatches,
+      },
+      shoppersInStore: t.shoppersInStore,
+      paymentsConfirming: t.paymentsConfirming,
+      exitDevices: await repo.exitDevices(tx, scope, now),
+    };
   }
 }

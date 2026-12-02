@@ -3,6 +3,8 @@
 import { PgBoss } from 'pg-boss';
 
 import { createMessaging } from './integrations/messaging.ts';
+import { PosthogHttp } from './integrations/posthog.ts';
+import { createAnalyticsJobs } from './modules/analytics/jobs.ts';
 import { createNotificationJobs } from './modules/notifications/jobs.ts';
 import { ConfigError, loadConfig } from './platform/config.ts';
 import { PiiCrypto } from './platform/crypto.ts';
@@ -68,6 +70,15 @@ const handlers: JobHandlers = {
       dailyReserve: config.EMAIL_DAILY_RESERVE,
     },
     smsAllowlist: config.APP_ENV === 'staging' ? config.SMS_ALLOWLIST : [],
+  }),
+  ...createAnalyticsJobs({
+    db,
+    logger,
+    posthog:
+      config.POSTHOG_API_KEY !== undefined && config.POSTHOG_HOST !== undefined
+        ? new PosthogHttp({ apiKey: config.POSTHOG_API_KEY, host: config.POSTHOG_HOST })
+        : undefined,
+    monthlyCap: config.POSTHOG_MONTHLY_CAP,
   }),
   'invites.expire': async () => {
     await modules.staff.expireInvites();

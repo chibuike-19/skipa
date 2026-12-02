@@ -1219,3 +1219,55 @@ Not done:
 - The vendor API connector itself waits for the pilot POS to be known.
 - The Paystack settlement rows (P16a–c) wait for staging.
 - `listPlatformRecon` is in M6; its contract has no store id.
+
+### SKP-32 analytics ingest, PostHog, live view and overview (AN-01–11, SD-01, SD-04, SA-02, 13.6)
+
+- **`POST /v1/events`** (`ingestEvents`):
+  - Who may send: the shopper app with its device token or a shopper session; the exit, store
+    and admin apps with their own staff session. Rate limit 60 batches/min per person or device.
+  - Each event is checked against the tracking plan (`@skipa/contracts/events`). Dropped and
+    logged, never stored:
+    - unknown names;
+    - events from an app the plan doesn't list for them;
+    - times more than 5 min ahead or 7 days old;
+    - properties the plan doesn't list, and non-plain values.
+  - Standard properties are added: app, version, platform, device class and browser from the
+    User-Agent (no model strings), network type, screen, device/shopper/user and request ID.
+  - Organisation and branch come from the shopping session if it belongs to the caller
+    (shoppers), or from the staff member's own branches. They are never taken from the event.
+  - A retry is stored once: migration 0011 adds a unique index on
+    `(client_event_id, occurred_at)`.
+- **Partitions (AN-11):** `analytics.partitions_maintain` (01:00 WAT) keeps 3 months ahead and
+  drops partitions older than 24 months. It works through two `SECURITY DEFINER` functions,
+  because the worker role cannot create tables. Before this, partitions stopped at December 2026,
+  so events from 1 January would have failed.
+- **PostHog (AD §9.2, AN-07):** `analytics.forward_posthog` runs every 5 min.
+  - Batches go to `/batch/` with person profiles off. `distinct_id` is the shopper, else the
+    device, else the staff member. Properties are the plan's and the standard ones, so no
+    personal data.
+  - The cursor (`analytics.forward_state`) only moves after PostHog accepts a batch, and
+    `$insert_id` lets PostHog drop repeats. It starts at its first run: history is not
+    back-filled.
+  - Over `POSTHOG_MONTHLY_CAP`, client events are sampled 1 in 10 (stable per event) and server
+    events always go. Without `POSTHOG_API_KEY` nothing is forwarded.
+- **`getLive`** (store): today's sales, receipts, unique devices, exit checks and mismatches;
+  shoppers in store (active in the last 30 min); payments confirming; exit phones (online when the
+  last heartbeat was under 45 s ago); open alerts as "needs action". All from our own tables
+  (AN-10). Branch-scoped: a manager asking for another branch gets 403.
+- **`getOverview`** (admin): the same across every store, with offline exit phones and open
+  critical and high platform alerts.
+- Tests:
+  - 6 integration tests. **ac-13.6-1** sends every client event in the plan from its app and
+    checks the standard properties.
+  - Also covered: dropping and trimming, ownership of sessions and branches, the live view and
+    overview, the partitions, and PostHog forwarding (retry on failure, no personal data).
+  - Domain tests. 363 integration tests pass. No contract change.
+
+#### Choices made (tell me if any should change)
+
+1. **Unique visitors (AN-09):** counted as distinct devices, never mixed with shoppers.
+2. **PostHog history:** forwarding starts from the forwarder's first run.
+3. **Over the cap:** client events are sampled 1 in 10, stable per event.
+4. **Shoppers in store:** a session active in the last 30 minutes.
+5. **Merge order with #59:** this PR's migration is 0011 (journal idx 11) because #59 adds 0010.
+   If #59 merges first nothing changes; otherwise the journal needs a one-line rebase.

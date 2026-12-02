@@ -2,7 +2,8 @@
 // it with a test config, so both run the same object graph.
 import type { FastifyInstance } from 'fastify';
 
-import { ServerAnalytics } from './modules/analytics/service.ts';
+import { analyticsRoutes } from './modules/analytics/routes.ts';
+import { AnalyticsService, ServerAnalytics } from './modules/analytics/service.ts';
 import { identityRoutes } from './modules/identity/routes.ts';
 import { staffRoutes } from './modules/identity/staff-routes.ts';
 import { StaffService } from './modules/identity/staff-service.ts';
@@ -86,6 +87,7 @@ export interface Modules {
   catalogue: CatalogueService;
   pos: PosService;
   recon: ReconService;
+  insights: AnalyticsService;
   shopping: ShoppingService;
   payments: PaymentsService;
   receipts: ReceiptsService;
@@ -298,6 +300,7 @@ export function composeModules(deps: {
     storeAppUrl: config.STORE_APP_URL,
     ...(deps.now && { now: deps.now }),
   });
+  const insights = new AnalyticsService({ db, logger, now: deps.now });
   const tours = new ToursService({ db, ...(deps.now && { now: deps.now }) });
   const reports = new DeliveryReports({
     db,
@@ -316,6 +319,7 @@ export function composeModules(deps: {
     catalogue,
     pos,
     recon,
+    insights,
     shopping,
     payments,
     receipts,
@@ -333,6 +337,7 @@ export function composeModules(deps: {
       await app.register(catalogueRoutes(catalogue));
       await app.register(posRoutes(pos));
       await app.register(reconRoutes(recon));
+      await app.register(analyticsRoutes(insights));
       await app.register(shoppingRoutes(shopping));
       await app.register(paymentsRoutes(payments, config.SHOPPER_APP_URL));
       await app.register(paystackWebhookRoutes(payments));
