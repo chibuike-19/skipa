@@ -7,4 +7,6 @@ it('every mock response in every built scenario matches api/openapi.v1.yaml (moc
   const report = await runValidation();
   expect(report.failures).toEqual([]);
   expect(report.mocked).toBeGreaterThanOrEqual(21);
-}, 30_000);
+  // ~4,200 sequential requests: 4 s on a laptop, 20–30 s on a shared CI runner while turbo runs
+  // the other packages' tests (30 s was hit on main on 2 Dec 2026).
+}, 120_000);
