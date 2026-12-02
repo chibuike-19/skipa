@@ -264,6 +264,10 @@ export class MonitoredPaystack implements PaystackApi {
   }
 
   // Settlement and dispute calls are not part of the payments breaker (they never block a shopper).
+  createSubaccount(request: Parameters<PaystackApi['createSubaccount']>[0]) {
+    return this.inner.createSubaccount(request);
+  }
+
   listSettlements(request: Parameters<PaystackApi['listSettlements']>[0]) {
     return this.inner.listSettlements(request);
   }

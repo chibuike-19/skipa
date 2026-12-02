@@ -814,3 +814,49 @@ export async function summaryRecipients(tx: Tx, organisationId: string) {
     branchIds: r.branch_ids ?? [],
   }));
 }
+
+/** The super admin's list of every staff account (11.1): search by name or email, filter by role. */
+export async function adminUsers(
+  tx: Tx,
+  filter: {
+    q: string | null;
+    role: string | null;
+    before: string | null;
+    limit: number;
+    now: Date;
+  },
+) {
+  const like = filter.q === null ? null : `%${filter.q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+  const result = await tx.execute<{
+    id: string;
+    name: string;
+    email: string;
+    role: string;
+    status: string;
+    organisation_name: string | null;
+    last_sign_in_at: Date | string | null;
+    active_sessions: string;
+  }>(sql`
+    SELECT u.id, u.name, u.email::text AS email, u.role, u.status, o.name AS organisation_name,
+           u.last_sign_in_at,
+           (SELECT count(*) FROM sessions s
+             WHERE s.subject_type = 'user' AND s.subject_id = u.id AND s.revoked_at IS NULL
+               AND s.absolute_expires_at > ${filter.now.toISOString()}::timestamptz) AS active_sessions
+      FROM users u LEFT JOIN organisations o ON o.id = u.organisation_id
+     WHERE u.status <> 'removed'
+       AND (${like}::text IS NULL OR u.name ILIKE ${like} OR u.email::text ILIKE ${like})
+       AND (${filter.role}::text IS NULL OR u.role = ${filter.role})
+       AND (${filter.before}::uuid IS NULL OR u.id < ${filter.before}::uuid)
+     ORDER BY u.id DESC
+     LIMIT ${filter.limit}`);
+  return result.rows.map((r) => ({
+    id: r.id,
+    name: r.name,
+    email: r.email,
+    role: r.role,
+    status: r.status,
+    organisationName: r.organisation_name,
+    lastSignInAt: r.last_sign_in_at === null ? null : new Date(r.last_sign_in_at),
+    activeSessions: Number(r.active_sessions),
+  }));
+}

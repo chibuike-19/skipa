@@ -3693,6 +3693,28 @@ export const events = analytics.table(
   ],
 );
 
+// db/migrations/0012_onboarding_steps.sql: manual onboarding checklist entries (super admin only).
+export const onboardingSteps = pgTable(
+  'onboarding_steps',
+  {
+    organisationId: uuid('organisation_id').notNull(),
+    stepKey: text('step_key').notNull(),
+    status: text().notNull(),
+    note: text(),
+    completedAt: timestamp('completed_at', { withTimezone: true, mode: 'date' }),
+    updatedBy: uuid('updated_by'),
+    updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.organisationId, table.stepKey], name: 'onboarding_steps_pkey' }),
+    foreignKey({
+      columns: [table.organisationId],
+      foreignColumns: [organisations.id],
+      name: 'onboarding_steps_organisation_id_fkey',
+    }),
+  ],
+);
+
 // db/migrations/0011_analytics_ingest.sql: the PostHog forwarder's cursor and monthly count.
 export const forwardState = analytics.table(
   'forward_state',

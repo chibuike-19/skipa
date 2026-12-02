@@ -990,4 +990,44 @@ export class CatalogueService {
       return branchIds.length;
     });
   }
+
+  // ---- standard categories (7.2): the super admin's list every store starts from -----------------
+
+  /** GET /v1/admin/standard-categories. */
+  async standardCategories() {
+    return this.deps.db.withPlatformTx((tx) => repo.listStandardCategories(tx));
+  }
+
+  /** POST /v1/admin/standard-categories: a new one (the key is unique, 409). */
+  async createStandardCategory(input: {
+    key: string;
+    name: string;
+    description?: string | undefined;
+    defaultCheckLevel: 'standard' | 'extra';
+    active: boolean;
+  }) {
+    const key = input.key.trim().toLowerCase();
+    if (!/^[a-z][a-z0-9_]{1,39}$/.test(key))
+      throw new AppError('SYS-400', {
+        message: 'key is 2–40 lower-case letters, digits or _',
+        details: { field: 'key' },
+      });
+    const name = input.name.trim();
+    if (name.length < 2 || name.length > 60)
+      throw new AppError('SYS-400', {
+        message: 'name is 2–60 characters',
+        details: { field: 'name' },
+      });
+    const created = await this.deps.db.withPlatformTx((tx) =>
+      repo.insertStandardCategory(tx, {
+        key,
+        name,
+        description: input.description?.trim() ?? '',
+        defaultCheckLevel: input.defaultCheckLevel,
+        active: input.active,
+      }),
+    );
+    if (!created) throw new AppError('SYS-409', { message: `a category with key ${key} exists` });
+    return created;
+  }
 }

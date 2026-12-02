@@ -580,3 +580,32 @@ export async function resetPosting(tx: Tx, idempotencyKey: string, now: Date) {
     .where(eq(posPostings.id, row.id));
   return row;
 }
+
+/** The super admin sets the store's POS (12.1, 12.6): one connection per organisation. */
+export async function upsertConnection(
+  tx: Tx,
+  row: {
+    organisationId: string;
+    connectorKey: string;
+    mode: 'api' | 'file';
+    configEnc: Buffer | null;
+    skipaTillId: string | null;
+    status: 'testing' | 'live' | 'disabled';
+  },
+) {
+  const set = {
+    connectorKey: row.connectorKey,
+    mode: row.mode,
+    skipaTillId: row.skipaTillId,
+    status: row.status,
+    ...(row.configEnc !== null && { configEnc: row.configEnc }),
+  };
+  await tx
+    .insert(posConnections)
+    .values({ organisationId: row.organisationId, ...set, configEnc: row.configEnc })
+    .onConflictDoUpdate({ target: posConnections.organisationId, set });
+  await tx
+    .update(organisations)
+    .set({ posMode: row.mode, posConnectorKey: row.connectorKey })
+    .where(eq(organisations.id, row.organisationId));
+}

@@ -18,6 +18,7 @@ import {
 import {
   auditLogInAudit,
   branchCategories,
+  standardCategories,
   branchProducts,
   branches,
   branchSettings,
@@ -803,4 +804,41 @@ export async function insertPriceHistory(
       })),
     );
   }
+}
+
+// ---- standard categories (7.2, super admin) -----------------------------------------------------
+
+const standardColumns = {
+  id: standardCategories.id,
+  key: standardCategories.key,
+  name: standardCategories.name,
+  description: standardCategories.description,
+  defaultCheckLevel: standardCategories.defaultCheckLevel,
+  active: standardCategories.active,
+};
+
+export async function listStandardCategories(tx: Tx) {
+  return tx
+    .select(standardColumns)
+    .from(standardCategories)
+    .orderBy(asc(standardCategories.sortOrder), asc(standardCategories.name));
+}
+
+/** Null when the key is taken. */
+export async function insertStandardCategory(
+  tx: Tx,
+  row: {
+    key: string;
+    name: string;
+    description: string;
+    defaultCheckLevel: 'standard' | 'extra';
+    active: boolean;
+  },
+) {
+  const [created] = await tx
+    .insert(standardCategories)
+    .values(row)
+    .onConflictDoNothing()
+    .returning(standardColumns);
+  return created ?? null;
 }

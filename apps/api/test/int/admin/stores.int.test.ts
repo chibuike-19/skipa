@@ -1,0 +1,304 @@
+// The super admin's stores (PRD 11.1, 7.2, SA-04, SA-09, CS-06, CS-07, PY-12, 12.1): create a store
+// and invite its head office; change it with a reason; plan changes; the Paystack subaccount; a
+// branch; the POS connection; the onboarding checklist with its go-live guard; feature flags;
+// platform settings; standard categories; and the list of every staff account. Support agents read.
+import { randomBytes } from 'node:crypto';
+
+import { beforeAll, describe, expect, it } from 'vitest';
+
+import { identityHarness, staffSession, type IdentityHarness } from '../identity/harness.ts';
+
+let h: IdentityHarness;
+const tag = randomBytes(3).toString('hex');
+let admin: Record<string, string>;
+let agent: Record<string, string>;
+let adminId = '';
+let orgId = '';
+const hoEmail = `ho.${tag}@store.test`;
+
+async function one<T>(sql: string, params: unknown[] = []): Promise<T> {
+  const { rows } = await h.sql.query(sql, params);
+  return rows[0] as T;
+}
+
+const user = async (role: string) =>
+  (
+    await one<{ id: string }>(
+      `INSERT INTO users (organisation_id, email, name, role, status)
+       VALUES (NULL, $1, $2, $3, 'active') RETURNING id`,
+      [`${role}.${tag}.${randomBytes(2).toString('hex')}@skipa.test`, `Test ${role}`, role],
+    )
+  ).id;
+
+const patch = (url: string, body: unknown, headers = admin) =>
+  h.app.inject({
+    method: 'PATCH',
+    url,
+    payload: body as object,
+    headers: { 'x-skipa-client': 'admin/1.0.0', ...headers },
+  });
+
+beforeAll(async () => {
+  h = await identityHarness();
+  adminId = await user('super_admin');
+  admin = (await staffSession(h.sql, adminId, 'admin')).headers;
+  agent = (await staffSession(h.sql, await user('support_agent'), 'admin')).headers;
+});
+
+describe('stores (11.1)', () => {
+  it('creates a store in onboarding and invites its first head office', async () => {
+    const body = {
+      name: `Harbour Grocers ${tag}`,
+      legalName: `Harbour Grocers Ltd ${tag}`,
+      plan: 'pilot',
+      pilotEndsOn: '2027-03-31',
+      headOfficeEmail: hoEmail,
+      headOfficeName: 'Ada Obi',
+    };
+    expect((await h.post('/v1/admin/organisations', body, agent)).statusCode).toBe(403);
+    expect(
+      (await h.post('/v1/admin/organisations', { ...body, pilotEndsOn: undefined }, admin))
+        .statusCode,
+    ).toBe(400);
+    const res = await h.post('/v1/admin/organisations', body, admin);
+    expect(res.statusCode).toBe(201);
+    const created = res.json<{
+      id: string;
+      status: string;
+      plan: string;
+      platformFeeBps: number;
+    }>();
+    expect(created).toMatchObject({ status: 'onboarding', plan: 'pilot', platformFeeBps: 200 });
+    orgId = created.id;
+    const ho = await one<{ role: string; status: string; organisation_id: string }>(
+      `SELECT role, status, organisation_id FROM users WHERE email = $1`,
+      [hoEmail],
+    );
+    expect(ho).toEqual({ role: 'head_office_admin', status: 'pending', organisation_id: orgId });
+    const invite = await one<{ n: number }>(
+      `SELECT count(*)::int AS n FROM notifications WHERE template_key = 'staff_invite'
+         AND organisation_id = $1`,
+      [orgId],
+    );
+    expect(invite.n).toBe(1);
+    // The same head office email again: 409, and nothing is created.
+    expect(
+      (await h.post('/v1/admin/organisations', { ...body, name: `Other ${tag}` }, admin))
+        .statusCode,
+    ).toBe(409);
+    expect(
+      (
+        await one<{ n: number }>(`SELECT count(*)::int AS n FROM organisations WHERE name = $1`, [
+          `Other ${tag}`,
+        ])
+      ).n,
+    ).toBe(0);
+  });
+
+  it('lists and reads stores; changes need a reason and are audited', async () => {
+    const list = await h.get(
+      `/v1/admin/organisations?q=${encodeURIComponent(`Grocers ${tag}`)}`,
+      agent,
+    );
+    expect(list.statusCode).toBe(200);
+    expect(list.json<{ data: { id: string }[] }>().data.map((o) => o.id)).toEqual([orgId]);
+    expect((await h.get(`/v1/admin/organisations/${orgId}`, agent)).json()).toMatchObject({
+      id: orgId,
+      branches: 0,
+      sales30dKobo: 0,
+    });
+
+    expect(
+      (await patch(`/v1/admin/organisations/${orgId}`, { status: 'paused', reason: '' }))
+        .statusCode,
+    ).toBe(400);
+    const paused = await patch(`/v1/admin/organisations/${orgId}`, {
+      status: 'paused',
+      reason: 'Store asked to pause for a refit',
+    });
+    expect(paused.statusCode).toBe(200);
+    expect(paused.json()).toMatchObject({ status: 'paused' });
+    const audit = await one<{ reason: string }>(
+      `SELECT reason FROM audit.audit_log WHERE action = 'organisation.update' AND target_id = $1`,
+      [orgId],
+    );
+    expect(audit.reason).toBe('Store asked to pause for a refit');
+    await patch(`/v1/admin/organisations/${orgId}`, {
+      status: 'onboarding',
+      reason: 'Refit finished early',
+    });
+  });
+
+  it('changes the plan (SA-09) and creates the Paystack subaccount once (PY-12)', async () => {
+    const plan = (body: unknown) => h.post(`/v1/admin/organisations/${orgId}/plan`, body, admin);
+    const paid = await plan({
+      plan: 'paid',
+      platformFeeBps: 250,
+      reason: 'Pilot converted to paid',
+    });
+    expect(paid.json()).toMatchObject({ plan: 'paid', platformFeeBps: 250 });
+    expect((await plan({ plan: 'paid', reason: 'Again, by mistake' })).statusCode).toBe(409);
+
+    const sub = (body: unknown) =>
+      h.post(`/v1/admin/organisations/${orgId}/subaccount`, body, admin);
+    expect((await sub({ bankCode: '000', accountNumber: '0123456789' })).statusCode).toBe(400);
+    const created = await sub({ bankCode: '058', accountNumber: '0123456789' });
+    expect(created.statusCode).toBe(200);
+    expect(created.json<{ paystackSubaccountCode: string }>().paystackSubaccountCode).toMatch(
+      /^ACCT_fake/,
+    );
+    const stored = await one<{ status: string; last4: string }>(
+      `SELECT paystack_subaccount_status AS status, settlement_account_last4 AS last4
+         FROM organisations WHERE id = $1`,
+      [orgId],
+    );
+    expect(stored).toEqual({ status: 'active', last4: '6789' });
+    expect((await sub({ bankCode: '058', accountNumber: '0123456789' })).statusCode).toBe(409);
+  });
+
+  it('adds a branch and sets the POS connection (12.1)', async () => {
+    const branch = (body: unknown) =>
+      h.post(`/v1/admin/organisations/${orgId}/branches`, body, admin);
+    const body = { code: 'VI', name: 'Victoria Island', addressLine: '1 Adeola Odeku', area: 'VI' };
+    const res = await branch(body);
+    expect(res.statusCode).toBe(201);
+    expect(res.json()).toMatchObject({
+      organisationId: orgId,
+      branchName: 'Victoria Island',
+      skipaStatus: 'off',
+    });
+    expect((await branch(body)).statusCode).toBe(409);
+
+    const pos = (b: unknown) => h.post(`/v1/admin/organisations/${orgId}/pos-connection`, b, admin);
+    expect((await pos({ connectorKey: 'mock_pos', mode: 'file' })).statusCode).toBe(400);
+    expect((await pos({ connectorKey: 'nope_pos', mode: 'api' })).statusCode).toBe(400);
+    const set = await pos({
+      connectorKey: 'mock_pos',
+      mode: 'api',
+      config: { seedOrganisation: 'adunni' },
+      skipaTillId: 'TILL-9',
+    });
+    expect(set.statusCode).toBe(200);
+    expect(set.json()).toMatchObject({ mode: 'api', connector: 'mock_pos', status: 'testing' });
+    const conn = await one<{ config_enc: Buffer | null }>(
+      `SELECT config_enc FROM pos_connections WHERE organisation_id = $1`,
+      [orgId],
+    );
+    expect(conn.config_enc?.toString('utf8')).not.toContain('adunni');
+  });
+
+  it('keeps the onboarding checklist and approves go-live only when everything else is done', async () => {
+    const get = async () =>
+      (await h.get(`/v1/admin/organisations/${orgId}/onboarding`, agent)).json<{
+        steps: { key: string; status: string }[];
+      }>().steps;
+    const status = (steps: { key: string; status: string }[], key: string) =>
+      steps.find((s) => s.key === key)?.status;
+    const before = await get();
+    expect(status(before, 'paystack_subaccount')).toBe('done');
+    expect(status(before, 'agreement_signed')).toBe('now');
+    expect(status(before, 'baselines_collected')).toBe('not_applicable'); // paid plan
+
+    const step = (key: string, body: unknown) =>
+      h.put(`/v1/admin/organisations/${orgId}/onboarding/${key}`, body, admin);
+    expect((await step('go_live_approved', { status: 'done' })).statusCode).toBe(409);
+    expect((await step('nonsense', { status: 'done' })).statusCode).toBe(404);
+    for (const key of [
+      'agreement_signed',
+      'pos_connected',
+      'catalogue_imported',
+      'weights_complete',
+      'staff_invited',
+      'qr_printed',
+    ])
+      expect((await step(key, { status: 'done', note: 'checked on site' })).statusCode).toBe(200);
+    const live = await step('go_live_approved', { status: 'done' });
+    expect(live.statusCode).toBe(200);
+    expect(
+      status(live.json<{ steps: { key: string; status: string }[] }>().steps, 'go_live_approved'),
+    ).toBe('done');
+    const signed = await one<{ on: string | null }>(
+      `SELECT agreement_signed_on::text AS on FROM organisations WHERE id = $1`,
+      [orgId],
+    );
+    expect(signed.on).not.toBeNull();
+  });
+});
+
+describe('platform configuration (SA-04, CS-06, 7.2)', () => {
+  it('feature flags change with a reason and a valid rollout', async () => {
+    await h.sql.query(
+      `INSERT INTO feature_flags (key, description) VALUES ($1, 'Test flag') ON CONFLICT DO NOTHING`,
+      [`test_flag_${tag}`],
+    );
+    expect(
+      (await h.get('/v1/admin/feature-flags', agent))
+        .json<{ key: string }[]>()
+        .some((f) => f.key === `test_flag_${tag}`),
+    ).toBe(true);
+    const url = `/v1/admin/feature-flags/test_flag_${tag}`;
+    expect((await patch(url, { enabled: true, reason: 'x' })).statusCode).toBe(400);
+    expect(
+      (await patch(url, { rollout: { percent: 150 }, reason: 'Rolling out' })).statusCode,
+    ).toBe(400);
+    const on = await patch(url, {
+      enabled: true,
+      rollout: { organisationIds: [orgId] },
+      reason: 'Pilot first',
+    });
+    expect(on.json()).toMatchObject({ enabled: true, rollout: { organisationIds: [orgId] } });
+    expect(
+      (await patch('/v1/admin/feature-flags/missing_flag', { enabled: true, reason: 'Turning on' }))
+        .statusCode,
+    ).toBe(404);
+    expect(
+      (await patch(url, { enabled: false, reason: 'Support may not' }, agent)).statusCode,
+    ).toBe(403);
+    // Other test files compare the seeded flags exactly.
+    await h.sql.query(`DELETE FROM feature_flags WHERE key = $1`, [`test_flag_${tag}`]);
+  });
+
+  it('platform settings change key by key and feed the modules that read them', async () => {
+    expect((await patch('/v1/admin/settings', { emailDailyReserve: 500 })).statusCode).toBe(400);
+    const res = await patch('/v1/admin/settings', { chargebackReserveLowWaterKobo: 25_000_000 });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ chargebackReserveLowWaterKobo: 25_000_000 });
+    expect((await h.get('/v1/admin/settings', agent)).json()).toMatchObject({
+      chargebackReserveLowWaterKobo: 25_000_000,
+    });
+    await h.sql.query(`DELETE FROM platform_settings WHERE key = 'chargebackReserveLowWaterKobo'`);
+  });
+
+  it('standard categories are added once and listed', async () => {
+    const body = {
+      id: '00000000-0000-0000-0000-000000000000',
+      key: `frozen_${tag}`,
+      name: 'Frozen food',
+      defaultCheckLevel: 'extra',
+      active: true,
+    };
+    const created = await h.post('/v1/admin/standard-categories', body, admin);
+    expect(created.statusCode).toBe(201);
+    expect(created.json()).toMatchObject({ key: `frozen_${tag}`, defaultCheckLevel: 'extra' });
+    expect((await h.post('/v1/admin/standard-categories', body, admin)).statusCode).toBe(409);
+    expect(
+      (await h.get('/v1/admin/standard-categories', agent))
+        .json<{ key: string }[]>()
+        .some((c) => c.key === `frozen_${tag}`),
+    ).toBe(true);
+    await h.sql.query(`DELETE FROM standard_categories WHERE key = $1`, [`frozen_${tag}`]);
+  });
+
+  it('lists every staff account with its store', async () => {
+    const res = await h.get(`/v1/admin/users?q=${encodeURIComponent(hoEmail)}`, agent);
+    expect(res.statusCode).toBe(200);
+    expect(res.json<{ data: unknown[] }>().data).toEqual([
+      expect.objectContaining({
+        email: hoEmail,
+        role: 'head_office_admin',
+        status: 'pending',
+        organisationName: `Harbour Grocers ${tag}`,
+      }),
+    ]);
+  });
+});

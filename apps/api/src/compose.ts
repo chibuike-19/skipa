@@ -4,6 +4,8 @@ import type { FastifyInstance } from 'fastify';
 
 import { analyticsRoutes } from './modules/analytics/routes.ts';
 import { reportRoutes } from './modules/reports/routes.ts';
+import { StoreAdmin } from './modules/tenancy/admin.ts';
+import { storeAdminRoutes } from './modules/tenancy/admin-routes.ts';
 import { ReportsService } from './modules/reports/service.ts';
 import { AnalyticsService, ServerAnalytics } from './modules/analytics/service.ts';
 import { identityRoutes } from './modules/identity/routes.ts';
@@ -93,6 +95,7 @@ export interface Modules {
   recon: ReconService;
   insights: AnalyticsService;
   reporting: ReportsService;
+  storeAdmin: StoreAdmin;
   shopping: ShoppingService;
   payments: PaymentsService;
   receipts: ReceiptsService;
@@ -311,6 +314,15 @@ export function composeModules(deps: {
     storeAppUrl: config.STORE_APP_URL,
     ...(deps.now && { now: deps.now }),
   });
+  const storeAdmin = new StoreAdmin({
+    db,
+    paystack,
+    staff,
+    pos,
+    tenancy,
+    logger,
+    now: deps.now,
+  });
   const reporting = new ReportsService({
     db,
     queue: deps.queue,
@@ -341,6 +353,7 @@ export function composeModules(deps: {
     recon,
     insights,
     reporting,
+    storeAdmin,
     shopping,
     payments,
     receipts,
@@ -369,6 +382,7 @@ export function composeModules(deps: {
       await app.register(reconRoutes(recon));
       await app.register(analyticsRoutes(insights));
       await app.register(reportRoutes(reporting));
+      await app.register(storeAdminRoutes({ admin: storeAdmin, catalogue, staff }));
       await app.register(notificationRoutes(notifications));
       await app.register(shoppingRoutes(shopping));
       await app.register(paymentsRoutes(payments, config.SHOPPER_APP_URL));

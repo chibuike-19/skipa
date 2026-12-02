@@ -1004,6 +1004,45 @@ export class PosService {
     });
   }
 
+  // ---- connection set-up (12.1, 12.6, super admin) --------------------------------------------
+
+  /**
+   * Set an organisation's POS connector inside the caller's transaction. The connector must exist
+   * and work in that mode; credentials are encrypted (NF-08) and kept when none are sent.
+   */
+  async configureIn(
+    tx: Tx,
+    organisationId: string,
+    input: {
+      connectorKey: string;
+      mode: 'api' | 'file';
+      config?: Record<string, unknown> | undefined;
+      skipaTillId?: string | undefined;
+      status?: 'testing' | 'live' | 'disabled' | undefined;
+    },
+  ) {
+    const connector = this.deps.connectors(input.connectorKey);
+    if (!connector)
+      throw invalid('connectorKey', 'unknown', `no POS connector ${input.connectorKey}`);
+    if (connector.mode !== input.mode)
+      throw invalid('mode', 'mismatch', `${connector.key} works in ${connector.mode} mode`);
+    await repo.upsertConnection(tx, {
+      organisationId,
+      connectorKey: connector.key,
+      mode: input.mode,
+      configEnc:
+        input.config === undefined
+          ? null
+          : this.deps.crypto.encrypt(
+              JSON.stringify(input.config),
+              `pos_connection:${organisationId}`,
+            ),
+      skipaTillId: input.skipaTillId?.trim() || null,
+      status: input.status ?? 'testing',
+    });
+    return this.healthIn(tx, organisationId);
+  }
+
   // ---- health (PO-09) ---------------------------------------------------------------------------
 
   async health(actor: StaffIdentity) {
