@@ -130,6 +130,19 @@ const envSchema = dbEnvSchema
 
     SENTRY_DSN: optionalText,
     SENTRY_ENVIRONMENT: z.string().min(1),
+    // The four web apps' GlitchTip DSNs: the only projects /v1/monitoring/tunnel forwards to
+    // (ER-01, ER-02). Empty = the tunnel accepts and drops envelopes.
+    SENTRY_FRONTEND_DSNS: optionalText.transform((v) =>
+      v === undefined
+        ? []
+        : v
+            .split(',')
+            .map((s) => s.trim())
+            .filter((s) => s !== ''),
+    ),
+    // GlitchTip's web address with the organisation, e.g. https://errors.skipa.ng/skipa: links from
+    // the super admin Errors screen to a code's issues (ER-11).
+    GLITCHTIP_URL: optionalText,
 
     R2_ACCOUNT_ID: optionalText,
     R2_ACCESS_KEY_ID: optionalText,

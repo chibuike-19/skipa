@@ -36,6 +36,8 @@ export interface AppDeps {
   platformPool: pg.Pool;
   pingDatabase: () => Promise<void>;
   queueStatus?: () => Promise<'ok' | 'not_installed'>;
+  /** The Paystack breaker, reported on /health/ready. */
+  paymentsAvailable?: () => Promise<boolean>;
   /** HMAC key for rate-limit keys (so no IPs or phone numbers are stored). */
   rateLimitSecret: Buffer;
   /** Device tokens and session lookup; without it requests carry no identity (platform tests). */
@@ -165,6 +167,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     release: deps.release,
     pingDatabase: deps.pingDatabase,
     ...(deps.queueStatus && { queueStatus: deps.queueStatus }),
+    ...(deps.paymentsAvailable && { paymentsAvailable: deps.paymentsAvailable }),
   });
   if (deps.routes) await deps.routes(app);
 

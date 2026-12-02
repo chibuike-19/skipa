@@ -9,6 +9,8 @@ import { auditRoutes } from './modules/audit/routes.ts';
 import { transactionRoutes } from './modules/transactions/routes.ts';
 import { exportRoutes } from './modules/exports/routes.ts';
 import { ExportsService } from './modules/exports/service.ts';
+import { monitoringRoutes } from './modules/monitoring/routes.ts';
+import { MonitoringService, type Forward } from './modules/monitoring/service.ts';
 import { privacyRoutes } from './modules/privacy/routes.ts';
 import { PrivacyService } from './modules/privacy/service.ts';
 import { TransactionsService } from './modules/transactions/service.ts';
@@ -65,6 +67,7 @@ import type { Database } from './platform/db.ts';
 import type { Logger } from './platform/logger.ts';
 import type { Enqueuer } from './platform/queue.ts';
 import { ExitTokens } from './platform/exit-tokens.ts';
+import type { ErrorIndex } from './platform/error-index.ts';
 import { Counters } from './platform/rate-limit.ts';
 import type { RealtimeHub } from './platform/realtime.ts';
 import { DeviceTokens, SignedTokens } from './platform/tokens.ts';
@@ -108,6 +111,7 @@ export interface Modules {
   storeAdmin: StoreAdmin;
   exports: ExportsService;
   privacy: PrivacyService;
+  monitoring: MonitoringService;
   shopping: ShoppingService;
   payments: PaymentsService;
   receipts: ReceiptsService;
@@ -134,6 +138,13 @@ export function composeModules(deps: {
   paystack?: PaystackApi;
   /** The API process's real-time hub; without it /v1/stream answers 500. */
   hub?: RealtimeHub;
+  /** Errors screen and Sentry tunnel settings (ER-01, ER-11); tests pass their own forward. */
+  monitoring?: {
+    frontendDsns?: readonly string[];
+    glitchtipUrl?: string | undefined;
+    errorIndex?: ErrorIndex | undefined;
+    forward?: Forward;
+  };
 }): Modules {
   const { config, db, logger } = deps;
   const crypto = new PiiCrypto(config.PII_ENCRYPTION_KEY, config.PII_HMAC_KEY);
@@ -334,6 +345,17 @@ export function composeModules(deps: {
     filesDir: config.FILES_DIR,
     now: deps.now,
   });
+  const monitoring = new MonitoringService({
+    db,
+    logger,
+    release: config.RELEASE,
+    breaker: payments.availability,
+    frontendDsns: deps.monitoring?.frontendDsns ?? [],
+    glitchtipUrl: deps.monitoring?.glitchtipUrl,
+    errorIndex: deps.monitoring?.errorIndex,
+    ...(deps.monitoring?.forward && { forward: deps.monitoring.forward }),
+    now: deps.now,
+  });
   const privacy = new PrivacyService({
     db,
     crypto,
@@ -386,6 +408,7 @@ export function composeModules(deps: {
     storeAdmin,
     exports,
     privacy,
+    monitoring,
     shopping,
     payments,
     receipts,
@@ -419,6 +442,7 @@ export function composeModules(deps: {
       await app.register(auditRoutes(new AuditService({ db })));
       await app.register(exportRoutes(exports));
       await app.register(privacyRoutes(privacy));
+      await app.register(monitoringRoutes(monitoring));
       await app.register(
         transactionRoutes(
           new TransactionsService({

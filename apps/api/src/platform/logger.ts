@@ -1,8 +1,10 @@
-// Structured JSON logs to stdout (AD §10.2) → Alloy → Loki. Every line passes through scrub().
+// Structured JSON logs to stdout (AD §10.2) → Alloy → Loki. Every line passes through scrub(), and
+// lines carrying an error code feed the error index (error-index.ts).
 import { pino, type Logger } from 'pino';
 
 import type { Config } from './config.ts';
 import { currentContext } from './context.ts';
+import { noteLoggedCode } from './error-index.ts';
 import { scrub, scrubText } from './redact.ts';
 
 export type { Logger };
@@ -37,7 +39,9 @@ export function createLogger(
       },
       hooks: {
         // Scrub the message string too (formatters.log only sees the object).
-        logMethod(args, method) {
+        logMethod(args, method, level) {
+          // A catalogue code at warn or above also goes to the Errors screen's index (ER-11).
+          noteLoggedCode(args[0], level);
           const scrubbed = args.map((a) => (typeof a === 'string' ? scrubText(a) : a));
           method.apply(this, scrubbed as Parameters<typeof method>);
         },
