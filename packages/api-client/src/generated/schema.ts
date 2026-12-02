@@ -3520,10 +3520,13 @@ export type components = {
             draft: components["schemas"]["BrandingDraft"];
             /** Format: uuid */
             id: string;
+            /** Format: uuid */
+            organisationId?: string;
             publishedAt?: string | null;
             publishedByName?: string | null;
             /** @enum {string} */
             status: "draft" | "published" | "superseded";
+            storeName?: string;
             tokens: components["schemas"]["BrandTokens"];
             version: number;
         };

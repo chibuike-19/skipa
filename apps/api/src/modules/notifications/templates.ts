@@ -236,6 +236,22 @@ export const BUILT_IN_TEMPLATES = [
       'Skipa',
     ].join('\n'),
   ),
+  // BR-09: the Skipa team reset a store's branding to the default look.
+  t(
+    'branding_reset',
+    'email',
+    'Your Skipa branding was reset',
+    [
+      'Hello {{name}},',
+      '',
+      "Skipa's team reset {{storeName}} to Skipa's default look. Reason: {{reason}}",
+      '',
+      "Shoppers now see Skipa's colours with your store's name. Your versions are kept: restore one",
+      'and publish it again from the dashboard: {{link}}',
+      '',
+      'Skipa',
+    ].join('\n'),
+  ),
   // PY-09, AD §6.9: head office hears of a chargeback; Skipa answers it automatically.
   t(
     'chargeback_raised',

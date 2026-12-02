@@ -20,7 +20,8 @@
     "./reports": "./src/reports.ts",
     "./disputes": "./src/disputes.ts",
     "./support": "./src/support.ts",
-    "./stars": "./src/stars.ts"
+    "./stars": "./src/stars.ts",
+    "./contrast": "./src/contrast.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",

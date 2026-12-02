@@ -1671,3 +1671,67 @@ With this PR the backend side of M6 is done except branding (next PR) and the PO
    Errors screen shows trends, GlitchTip the exact numbers.
 3. **The tunnel answers 200 for dropped envelopes**, so a misconfigured app does not retry forever
    and nobody learns which DSNs are accepted.
+
+### SKP-40 store branding (PRD 10.3, BR-01–11, AD §6.13) (contract-change)
+
+- **`packages/domain/contrast.ts`** (shared with the branding editor): WCAG contrast, the brand
+  slots and the contrast report. Slots follow the design canvas, which reproduces tokens.css v1.1
+  exactly for Adunni, Harbour and Skipa: hover/pressed = each sRGB channel × 0.86 / × 0.72,
+  subtle = 10% of the colour on white, text on the primary always white (SD-Branding), text on
+  the accent white or ink, brand text darkened until it reads on white, paper and the subtle tint.
+  A failing colour gets a suggested shade: same hue, darker in OKLCH until white text reaches
+  4.5:1. Report pairs: `onPrimary/primary|primaryHover|primaryPressed`,
+  `primaryText/surface|page|primarySubtle`, `onAccent/accent`. 100% line coverage.
+- **New module `branding`** (owns `branding_versions` writes and the new `brand_assets` table,
+  migration `0015`):
+  - `getBranding` (managers and head office): draft, live and history, newest first.
+  - `saveBrandingDraft` (head office, `branding.publish`): the whole draft; validates colours
+    (`#RRGGBB`), the store's own images of the right kind, text limits, social links; returns the
+    tokens and the contrast report. One draft per store, edited in place.
+  - `uploadBrandAsset` (BR-05): JPEG, PNG, WebP or SVG up to 10 MB → WebP with `sharp`, orientation
+    applied, metadata stripped, inside 512×512 (square logo), 960×320 (wide logo) or 1440×720
+    (cover), quality then size stepped down until ≤ 50 KB / ≤ 150 KB; hashed immutable keys
+    `o/<org>/<kind>.<hash>.webp`.
+  - `publishBranding` (idempotent): recomputes the report and refuses (409, report in `details`)
+    unless every pair passes (BR-04); the old live version becomes history; audited;
+    `branding_published` tracked with `fields_changed`.
+  - `restoreBranding` (BR-03): an old version is copied into the draft; shoppers see nothing new
+    until it is published.
+  - `listAllBranding` and `resetBranding` (BR-09): every store's live branding; a reset (reason
+    required) returns the store to Skipa's colours with its own name, keeps the history, is
+    audited and emails head office (`branding_reset` template).
+- **Storage:** Cloudflare R2 through its S3 API with hand-written SigV4 (no S3 SDK) when the four
+  `R2_*` keys are set; otherwise local disk under `FILES_DIR/brand-assets`, served by the API at
+  `/dev-assets/*` outside production (`.env.example`: `R2_PUBLIC_BASE_URL=http://localhost:4000/dev-assets`).
+- **Dependency:** `sharp` 0.34.5 (approved, brief §3), pinned; its build script stays off
+  (`allowBuilds`), as the prebuilt libvips binaries for macOS and Debian ship as optional
+  packages.
+- **Default look (BR-07):** a store without published branding now shows Skipa's colours with its
+  own name (was "Skipa"), as the canvas reset copy says.
+- **Seed:** Adunni Mart and Harbour Grocers have published branding; Adunni's tokens equal
+  `check-in.json`, and with `R2_PUBLIC_BASE_URL=https://assets.skipa.ng` the URLs do too.
+- **Contract change (additive):** `BrandingVersion` gains optional `organisationId` and `storeName`
+  (the admin list did not say whose branding each entry was). `packages/api-client` and the mocks'
+  operation list regenerated.
+- Tests: 8 integration tests (images within limits and served, validation, draft slots, publish
+  blocked with a suggestion, publish with store page, audit, analytics and idempotent replay,
+  history and restore, admin list and reset with email), plus the seed brand check; unit tests
+  for contrast (10), images (2) and SigV4 (4, including AWS's published signing-key example).
+  427 integration tests pass.
+
+With this PR the backend side of M6 is done except the POS push webhook.
+
+#### Choices made (tell me if any should change)
+
+1. **Slot formulas from the canvas, not the AD:** AD §6.13 says "darkened 8%/16% in OKLCH", but
+   tokens.css v1.1 (canvas, AD-01) is RGB × 0.86 / × 0.72, and only that reproduces the agreed
+   tokens and fixtures.
+2. **Suggested shade = nearest passing** (just over 4.5:1, e.g. #F2C94C → #917300). The canvas
+   mock shows a deeper #7A5B00 (5.9:1); a margin can be added if you prefer.
+3. **Images are processed in the request**, not by a `branding.process_asset` job: the upload
+   returns the final size and dimensions (the contract's `UploadedAsset`), and sharp works off the
+   event loop.
+4. **Managers can view branding but not change it**; head office edits and publishes
+   (`branding.publish`, AD §6.3). The per-branch welcome override (BR-01) has no field in the
+   contract and is not built.
+5. **Reset needs `admin.stores`**; support agents can only list.

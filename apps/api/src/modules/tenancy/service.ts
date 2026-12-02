@@ -298,13 +298,16 @@ export class TenancyService {
   }
 
   /**
-   * The store's published brand, or Skipa's colours. `storeName` (e.g. on a receipt) names the
-   * store when it has not published a brand yet.
+   * The store's published brand, or Skipa's colours with the store's name (`storeName` when the
+   * caller has it, e.g. on a receipt).
    */
   async brandFor(tx: Tx, organisationId: string, storeName?: string): Promise<BrandTokens> {
     const published = await repo.publishedBranding(tx, organisationId);
-    if (!published)
-      return { ...SKIPA_BRAND, ...(storeName !== undefined && { displayName: storeName }) };
+    if (!published) {
+      // Skipa's colours with the store's own name (BR-07; also after a reset, BR-09).
+      const name = storeName ?? (await repo.organisationNameOf(tx, organisationId));
+      return { ...SKIPA_BRAND, ...(name !== undefined && { displayName: name }) };
+    }
     const derived = published.derivedTokens as Record<string, unknown>;
     return {
       ...SKIPA_BRAND,

@@ -3,11 +3,11 @@
 // show the same entity, the seed uses the fixture's IDs and values (packages/mocks/fixtures).
 //
 // Not seeded here yet, each waiting for the module that owns it: 30 days of activity (each
-// milestone seeds its own area: lead's decision, 26 Nov 2026), branding versions (need the
-// contrast checker), notification templates and the 30 platform FAQs (no source text in the
+// milestone seeds its own area: lead's decision, 26 Nov 2026), notification templates and the 30 platform FAQs (no source text in the
 // documents yet), stars and visited stores (need visits).
 import { createHash } from 'node:crypto';
 
+import { contrastReport, deriveSlots } from '@skipa/domain/contrast';
 import type pg from 'pg';
 
 import { maskPhone, type PiiCrypto } from '../../platform/crypto.ts';
@@ -94,6 +94,55 @@ interface OrgSpec {
     hours: Record<string, string[][]>;
   }[];
 }
+
+/**
+ * Published branding (BR-01): the fixtures' brand (check-in.json, receipt-valid.json) and the
+ * mocks' Harbour brand; with R2_PUBLIC_BASE_URL=https://assets.skipa.ng the URLs match them.
+ */
+const BRANDING: Readonly<
+  Record<
+    string,
+    {
+      displayName: string;
+      primary: string;
+      accent: string;
+      keys: [string, string, string];
+      welcome: string;
+      header: string;
+      footer: string;
+      instagram: string;
+    }
+  >
+> = {
+  adunni: {
+    displayName: 'Adunni Mart',
+    primary: '#7A1F4A',
+    accent: '#F2B705',
+    keys: [
+      'o/adunni/logo-sq.3f9a.webp',
+      'o/adunni/logo-wide.8c21.webp',
+      'o/adunni/cover.1b7e.webp',
+    ],
+    welcome: 'Skip the queue at Adunni Mart Lekki. Scan, pay and walk out.',
+    header: 'Adunni Mart · Lekki Phase 1',
+    footer: 'Thank you for shopping with us. Returns at the service desk within 7 days.',
+    instagram: 'https://instagram.com/adunnimart',
+  },
+  harbour: {
+    displayName: 'Harbour Grocers',
+    primary: '#B3400F',
+    accent: '#1D6F8A',
+    keys: [
+      'o/harbour/logo-sq.51c0.webp',
+      'o/harbour/logo-wide.a7d2.webp',
+      'o/harbour/cover.0e44.webp',
+    ],
+    welcome: 'Welcome to Harbour Grocers Victoria Island. Scan as you shop and skip the queue.',
+    header: 'Harbour Grocers · Victoria Island',
+    footer: 'Thank you for shopping at Harbour Grocers.',
+    instagram: 'https://instagram.com/harbourgrocers',
+  },
+};
 
 export const ORGANISATIONS: readonly OrgSpec[] = [
   {
@@ -396,6 +445,54 @@ export async function runSeed(client: pg.ClientBase, { crypto, now = new Date() 
         WHERE id = $1 AND paystack_subaccount_code IS NULL`,
       [org.id, `ACCT_seed${org.key}`],
     );
+    const brand = BRANDING[org.key];
+    if (brand) {
+      const slots = deriveSlots(brand.primary, brand.accent);
+      counts.branding_versions =
+        (counts.branding_versions ?? 0) +
+        (await insertMany(
+          client,
+          'branding_versions',
+          [
+            'id',
+            'organisation_id',
+            'version',
+            'status',
+            'display_name',
+            'logo_square_key',
+            'logo_wide_key',
+            'cover_key',
+            'primary_color',
+            'accent_color',
+            'derived_tokens',
+            'contrast_report',
+            'welcome_message',
+            'receipt_header',
+            'receipt_footer',
+            'social_links',
+            'published_at',
+          ],
+          [
+            [
+              seedId(`branding:${org.key}:1`),
+              org.id,
+              1,
+              'published',
+              brand.displayName,
+              ...brand.keys,
+              brand.primary,
+              brand.accent,
+              JSON.stringify(slots),
+              JSON.stringify(contrastReport(slots)),
+              brand.welcome,
+              brand.header,
+              brand.footer,
+              JSON.stringify({ instagram: brand.instagram }),
+              hoursAgo(24 * 20),
+            ],
+          ],
+        ));
+    }
     for (const b of org.branches) {
       counts.branches =
         (counts.branches ?? 0) +

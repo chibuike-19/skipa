@@ -11073,6 +11073,11 @@ components:
           oneOf:
           - type: string
           - type: "null"
+        organisationId:
+          type: string
+          format: uuid
+        storeName:
+          type: string
       required:
       - id
       - version

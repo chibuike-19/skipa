@@ -99,6 +99,15 @@ export async function switchBranch(
     .where(eq(branches.id, branchId));
 }
 
+/** The store's own name, shown with Skipa's colours until it publishes branding (BR-07). */
+export async function organisationNameOf(tx: Tx, organisationId: string) {
+  const [row] = await tx
+    .select({ name: organisations.name })
+    .from(organisations)
+    .where(eq(organisations.id, organisationId));
+  return row?.name;
+}
+
 /** The store page of a branch, with the organisation's published branding (if any). */
 export async function branchPublic(tx: Tx, branchId: string) {
   const [row] = await tx

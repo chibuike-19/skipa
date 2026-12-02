@@ -3732,6 +3732,48 @@ export const onboardingSteps = pgTable(
   ],
 );
 
+// db/migrations/0015_brand_assets.sql: uploaded brand images (BR-05).
+export const brandAssets = pgTable(
+  'brand_assets',
+  {
+    id: uuid()
+      .default(sql`uuidv7()`)
+      .primaryKey()
+      .notNull(),
+    organisationId: uuid('organisation_id').notNull(),
+    kind: text().notNull(),
+    storageKey: text('storage_key').notNull(),
+    bytes: integer().notNull(),
+    width: integer().notNull(),
+    height: integer().notNull(),
+    originalBytes: integer('original_bytes').notNull(),
+    uploadedBy: uuid('uploaded_by'),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('brand_assets_org_idx').using(
+      'btree',
+      table.organisationId.asc().nullsLast(),
+      table.createdAt.desc().nullsFirst(),
+    ),
+    foreignKey({
+      columns: [table.organisationId],
+      foreignColumns: [organisations.id],
+      name: 'brand_assets_organisation_id_fkey',
+    }),
+    foreignKey({
+      columns: [table.uploadedBy],
+      foreignColumns: [users.id],
+      name: 'brand_assets_uploaded_by_fkey',
+    }),
+    unique('brand_assets_storage_key_key').on(table.storageKey),
+    check(
+      'brand_assets_kind_check',
+      sql`kind = ANY (ARRAY['logo_square'::text, 'logo_wide'::text, 'cover'::text])`,
+    ),
+  ],
+);
+
 // db/migrations/0011_analytics_ingest.sql: the PostHog forwarder's cursor and monthly count.
 export const forwardState = analytics.table(
   'forward_state',

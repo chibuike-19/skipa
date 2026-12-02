@@ -9,6 +9,10 @@ import { auditRoutes } from './modules/audit/routes.ts';
 import { transactionRoutes } from './modules/transactions/routes.ts';
 import { exportRoutes } from './modules/exports/routes.ts';
 import { ExportsService } from './modules/exports/service.ts';
+import { brandingRoutes } from './modules/branding/routes.ts';
+import { BrandingService } from './modules/branding/service.ts';
+import { LocalAssetStore } from './integrations/storage/local.ts';
+import type { AssetStore } from './integrations/storage/types.ts';
 import { monitoringRoutes } from './modules/monitoring/routes.ts';
 import { MonitoringService, type Forward } from './modules/monitoring/service.ts';
 import { privacyRoutes } from './modules/privacy/routes.ts';
@@ -112,6 +116,7 @@ export interface Modules {
   exports: ExportsService;
   privacy: PrivacyService;
   monitoring: MonitoringService;
+  branding: BrandingService;
   shopping: ShoppingService;
   payments: PaymentsService;
   receipts: ReceiptsService;
@@ -138,6 +143,8 @@ export function composeModules(deps: {
   paystack?: PaystackApi;
   /** The API process's real-time hub; without it /v1/stream answers 500. */
   hub?: RealtimeHub;
+  /** Where brand images go (BR-05): R2 in staging and production; local disk otherwise. */
+  assets?: AssetStore;
   /** Errors screen and Sentry tunnel settings (ER-01, ER-11); tests pass their own forward. */
   monitoring?: {
     frontendDsns?: readonly string[];
@@ -345,6 +352,19 @@ export function composeModules(deps: {
     filesDir: config.FILES_DIR,
     now: deps.now,
   });
+  const assets = deps.assets ?? new LocalAssetStore(config.FILES_DIR);
+  const branding = new BrandingService({
+    db,
+    crypto,
+    logger,
+    assets,
+    assetsBaseUrl: config.R2_PUBLIC_BASE_URL,
+    analytics,
+    identity,
+    notifications,
+    storeAppUrl: config.STORE_APP_URL,
+    now: deps.now,
+  });
   const monitoring = new MonitoringService({
     db,
     logger,
@@ -409,6 +429,7 @@ export function composeModules(deps: {
     exports,
     privacy,
     monitoring,
+    branding,
     shopping,
     payments,
     receipts,
@@ -443,6 +464,13 @@ export function composeModules(deps: {
       await app.register(exportRoutes(exports));
       await app.register(privacyRoutes(privacy));
       await app.register(monitoringRoutes(monitoring));
+      await app.register(
+        brandingRoutes(
+          branding,
+          // Local development serves uploaded images itself; staging and production use R2.
+          assets instanceof LocalAssetStore && config.APP_ENV !== 'production' ? assets : undefined,
+        ),
+      );
       await app.register(
         transactionRoutes(
           new TransactionsService({
