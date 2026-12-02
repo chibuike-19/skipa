@@ -19,8 +19,11 @@ import { Route as AppLiveRouteImport } from './routes/_app/live'
 import { Route as AppRefundsRouteImport } from './routes/_app/refunds'
 import { Route as AppStaffRouteImport } from './routes/_app/staff'
 import { Route as InviteTokenRouteImport } from './routes/invite.$token'
+import { Route as AppCatalogueIndexRouteImport } from './routes/_app/catalogue.index'
 import { Route as AppSupportIndexRouteImport } from './routes/_app/support.index'
 import { Route as AppSupportTicketIdRouteImport } from './routes/_app/support.$ticketId'
+import { Route as AppCatalogueCategoriesCategoryIdRouteImport } from './routes/_app/catalogue.categories.$categoryId'
+import { Route as AppCatalogueCategoriesNewRouteImport } from './routes/_app/catalogue.categories.new'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
@@ -71,6 +74,11 @@ const InviteTokenRoute = InviteTokenRouteImport.update({
   path: '/invite/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AppCatalogueIndexRoute = AppCatalogueIndexRouteImport.update({
+  id: '/catalogue/',
+  path: '/catalogue/',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppSupportIndexRoute = AppSupportIndexRouteImport.update({
   id: '/support/',
   path: '/support/',
@@ -81,6 +89,18 @@ const AppSupportTicketIdRoute = AppSupportTicketIdRouteImport.update({
   path: '/support/$ticketId',
   getParentRoute: () => AppRoute,
 } as any)
+const AppCatalogueCategoriesCategoryIdRoute =
+  AppCatalogueCategoriesCategoryIdRouteImport.update({
+    id: '/catalogue/categories/$categoryId',
+    path: '/catalogue/categories/$categoryId',
+    getParentRoute: () => AppRoute,
+  } as any)
+const AppCatalogueCategoriesNewRoute =
+  AppCatalogueCategoriesNewRouteImport.update({
+    id: '/catalogue/categories/new',
+    path: '/catalogue/categories/new',
+    getParentRoute: () => AppRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
@@ -93,7 +113,10 @@ export interface FileRoutesByFullPath {
   '/staff': typeof AppStaffRoute
   '/invite/$token': typeof InviteTokenRoute
   '/support/$ticketId': typeof AppSupportTicketIdRoute
+  '/catalogue/': typeof AppCatalogueIndexRoute
   '/support/': typeof AppSupportIndexRoute
+  '/catalogue/categories/$categoryId': typeof AppCatalogueCategoriesCategoryIdRoute
+  '/catalogue/categories/new': typeof AppCatalogueCategoriesNewRoute
 }
 export interface FileRoutesByTo {
   '/sign-in': typeof SignInRoute
@@ -106,7 +129,10 @@ export interface FileRoutesByTo {
   '/invite/$token': typeof InviteTokenRoute
   '/': typeof AppIndexRoute
   '/support/$ticketId': typeof AppSupportTicketIdRoute
+  '/catalogue': typeof AppCatalogueIndexRoute
   '/support': typeof AppSupportIndexRoute
+  '/catalogue/categories/$categoryId': typeof AppCatalogueCategoriesCategoryIdRoute
+  '/catalogue/categories/new': typeof AppCatalogueCategoriesNewRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -121,7 +147,10 @@ export interface FileRoutesById {
   '/invite/$token': typeof InviteTokenRoute
   '/_app/': typeof AppIndexRoute
   '/_app/support/$ticketId': typeof AppSupportTicketIdRoute
+  '/_app/catalogue/': typeof AppCatalogueIndexRoute
   '/_app/support/': typeof AppSupportIndexRoute
+  '/_app/catalogue/categories/$categoryId': typeof AppCatalogueCategoriesCategoryIdRoute
+  '/_app/catalogue/categories/new': typeof AppCatalogueCategoriesNewRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -136,7 +165,10 @@ export interface FileRouteTypes {
     | '/staff'
     | '/invite/$token'
     | '/support/$ticketId'
+    | '/catalogue/'
     | '/support/'
+    | '/catalogue/categories/$categoryId'
+    | '/catalogue/categories/new'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/sign-in'
@@ -149,7 +181,10 @@ export interface FileRouteTypes {
     | '/invite/$token'
     | '/'
     | '/support/$ticketId'
+    | '/catalogue'
     | '/support'
+    | '/catalogue/categories/$categoryId'
+    | '/catalogue/categories/new'
   id:
     | '__root__'
     | '/_app'
@@ -163,7 +198,10 @@ export interface FileRouteTypes {
     | '/invite/$token'
     | '/_app/'
     | '/_app/support/$ticketId'
+    | '/_app/catalogue/'
     | '/_app/support/'
+    | '/_app/catalogue/categories/$categoryId'
+    | '/_app/catalogue/categories/new'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -244,6 +282,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof InviteTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_app/catalogue/': {
+      id: '/_app/catalogue/'
+      path: '/catalogue'
+      fullPath: '/catalogue/'
+      preLoaderRoute: typeof AppCatalogueIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/support/': {
       id: '/_app/support/'
       path: '/support'
@@ -258,6 +303,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSupportTicketIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/catalogue/categories/$categoryId': {
+      id: '/_app/catalogue/categories/$categoryId'
+      path: '/catalogue/categories/$categoryId'
+      fullPath: '/catalogue/categories/$categoryId'
+      preLoaderRoute: typeof AppCatalogueCategoriesCategoryIdRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/catalogue/categories/new': {
+      id: '/_app/catalogue/categories/new'
+      path: '/catalogue/categories/new'
+      fullPath: '/catalogue/categories/new'
+      preLoaderRoute: typeof AppCatalogueCategoriesNewRouteImport
+      parentRoute: typeof AppRoute
+    }
   }
 }
 
@@ -270,7 +329,10 @@ interface AppRouteChildren {
   AppStaffRoute: typeof AppStaffRoute
   AppIndexRoute: typeof AppIndexRoute
   AppSupportTicketIdRoute: typeof AppSupportTicketIdRoute
+  AppCatalogueIndexRoute: typeof AppCatalogueIndexRoute
   AppSupportIndexRoute: typeof AppSupportIndexRoute
+  AppCatalogueCategoriesCategoryIdRoute: typeof AppCatalogueCategoriesCategoryIdRoute
+  AppCatalogueCategoriesNewRoute: typeof AppCatalogueCategoriesNewRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
@@ -282,7 +344,10 @@ const AppRouteChildren: AppRouteChildren = {
   AppStaffRoute: AppStaffRoute,
   AppIndexRoute: AppIndexRoute,
   AppSupportTicketIdRoute: AppSupportTicketIdRoute,
+  AppCatalogueIndexRoute: AppCatalogueIndexRoute,
   AppSupportIndexRoute: AppSupportIndexRoute,
+  AppCatalogueCategoriesCategoryIdRoute: AppCatalogueCategoriesCategoryIdRoute,
+  AppCatalogueCategoriesNewRoute: AppCatalogueCategoriesNewRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)

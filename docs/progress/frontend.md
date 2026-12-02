@@ -2,6 +2,56 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-12-03 (F5 part 8)
+
+### Done — F5 part 8: Catalogue (PR to `main`)
+
+| Area            | What                                                                                                                                                                      | PRD                 |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| Categories      | Each category with a switch for the branch in view (head office: every branch side by side), its check level, a ready bar and what stops the rest; "Fix n" or "Products"  | CT-01, CT-06        |
+| Switch on / off | A dialog that asks why (logged); switching on says how many products appear and that an extra-checks category is flagged at the exit; switching off is an alert dialog    | CT-01, CT-09        |
+| Pilot baseline  | Pilot stores switching on give the category's sales and loss for the 3 whole months before (in naira, sent in kobo), sent before the switch; or "Add baseline later"      | CT-08, D-21         |
+| Products to fix | Filter by status (missing weight first) and category, search; weights typed in the row; a CSV of `barcode,weight_grams` imported; barcode and price problems are POS ones | CT-05, CT-06, CT-07 |
+| Product         | Extra checks for one product, sold through Skipa or till-only, weight, category; a reason for every change; name, price, barcode and stock shown as from the POS          | CT-04, CT-07, 5.3   |
+| Custom          | Build or edit one: name, products by search or barcode (and POS departments when creating); the level follows CT-03 and shows which products set it; Standard disabled    | CT-02, CT-03        |
+
+Routes: `/catalogue` (tabs in the search: `tab`, `categoryId`, `show`),
+`/catalogue/categories/new` and `/catalogue/categories/:id`. Managers and head office both edit
+(`catalogue.update`). Mocks: `listCategories`, `createCustomCategory`, `updateCategory`,
+`toggleBranchCategory`, `listProducts`, `updateProduct`, `importWeights` and `recordBaseline`,
+following `catalogue/service.ts` and `reports/service.ts` (readiness from `@skipa/domain`,
+branch scope, floors, reasons, pilot-only baselines). Seeded from the shopper catalogue, each
+product set up to explain the status the phone shows, plus products the phone never sees and a
+custom "Weekend party pack". Changes on the dashboard don't reach the shopper app's mocked
+catalogue, which stays fixed. Tests: store 161 (catalogue 12), shopper 187, exit 127, admin 92,
+mocks 43. `mocks:validate`: 4,873 checks, 0 failures; 82 of 182 operations mocked. Budgets:
+store entry 76 KB gz, route chunks 158 KB gz.
+
+### Decisions made (default, tell me if you want otherwise)
+
+- A typed weight in Products to fix is sent with the reason "Weight typed in Products to fix",
+  since the API needs a reason for every product change and the canvas types weights in the row.
+- The builder doesn't switch the category on: after saving, it's switched on per branch from
+  Categories, where the reason and the pilot baseline are asked for. The canvas's "Branches"
+  checkboxes and "Save and switch on" would need both there too.
+- The baseline is asked as two totals (sales and loss in naira), because `Baseline` takes
+  `salesKobo` and `lossKobo` for a period, not the canvas's three monthly loss percentages.
+
+### Not built, for want of contract fields (to raise with the backend agent)
+
+28. **No price threshold on `Category`**: the canvas's "Price threshold" column (₦25,000, the
+    CT-03 rule that makes expensive products need extra checks). Proposal: `priceThresholdKobo`.
+29. **No total or full breakdown on `Category.readiness`**: variable-price, sold-by-weight and
+    category-off products aren't counted, so the canvas's product count and "out of n" can't be
+    shown. Proposal: `total`, `variablePrice` and `soldByWeight` in `readiness`.
+30. **No "all not ready" filter on `listProducts`**: `readiness` takes one value, so the canvas's
+    "All missing · 86" chip isn't offered. Proposal: accept a comma-separated list or `not_ready`.
+31. **No baseline read**: nothing says whether a category already has a baseline, so the switch-on
+    dialog always offers it. Proposal: `GET /v1/store/baselines?branchId=` or `hasBaseline` per
+    branch on `Category.branches[]`.
+32. **No result for a weights import**: `importWeights` answers 202 with a `PosFile` but there's no
+    way to read its outcome (rows applied, bad rows). Proposal: `GET /v1/store/pos-files/{id}`.
+
 ## 2026-12-02 (F5 part 7)
 
 ### Done — F5 part 7: FAQs (PR to `main`)

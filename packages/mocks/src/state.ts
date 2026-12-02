@@ -4,6 +4,7 @@
 import { addKobo, kobo, multiplyKobo } from '@skipa/domain/money';
 import { canInvite } from '@skipa/domain/rbac';
 
+import { resetCatalogue } from './catalogue.ts';
 import { resetIdempotency } from './http.ts';
 import { getScenario } from './scenarios.ts';
 import {
@@ -215,6 +216,7 @@ export function resetState(): void {
   state.faqs = new Map(seedStoreFaqs().map((f) => [f.faq.id, structuredClone(f)]));
   state.staff = new Map(seedStoreStaff().map((m) => [m.id, { ...m, branchIds: [...m.branchIds] }]));
   ticketSeq = 1042;
+  resetCatalogue();
   resetIdempotency();
 }
 resetState();
