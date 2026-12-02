@@ -3,6 +3,8 @@
 import type { FastifyInstance } from 'fastify';
 
 import { analyticsRoutes } from './modules/analytics/routes.ts';
+import { reportRoutes } from './modules/reports/routes.ts';
+import { ReportsService } from './modules/reports/service.ts';
 import { AnalyticsService, ServerAnalytics } from './modules/analytics/service.ts';
 import { identityRoutes } from './modules/identity/routes.ts';
 import { staffRoutes } from './modules/identity/staff-routes.ts';
@@ -90,6 +92,7 @@ export interface Modules {
   pos: PosService;
   recon: ReconService;
   insights: AnalyticsService;
+  reporting: ReportsService;
   shopping: ShoppingService;
   payments: PaymentsService;
   receipts: ReceiptsService;
@@ -308,6 +311,15 @@ export function composeModules(deps: {
     storeAppUrl: config.STORE_APP_URL,
     ...(deps.now && { now: deps.now }),
   });
+  const reporting = new ReportsService({
+    db,
+    queue: deps.queue,
+    notifications,
+    identity,
+    logger,
+    storeAppUrl: config.STORE_APP_URL,
+    now: deps.now,
+  });
   const insights = new AnalyticsService({ db, logger, now: deps.now });
   const tours = new ToursService({ db, ...(deps.now && { now: deps.now }) });
   const reports = new DeliveryReports({
@@ -328,6 +340,7 @@ export function composeModules(deps: {
     pos,
     recon,
     insights,
+    reporting,
     shopping,
     payments,
     receipts,
@@ -355,6 +368,7 @@ export function composeModules(deps: {
       await app.register(posRoutes(pos));
       await app.register(reconRoutes(recon));
       await app.register(analyticsRoutes(insights));
+      await app.register(reportRoutes(reporting));
       await app.register(notificationRoutes(notifications));
       await app.register(shoppingRoutes(shopping));
       await app.register(paymentsRoutes(payments, config.SHOPPER_APP_URL));

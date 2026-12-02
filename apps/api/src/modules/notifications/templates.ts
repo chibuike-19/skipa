@@ -148,6 +148,22 @@ export const BUILT_IN_TEMPLATES = [
     ].join('\n'),
   ),
   t(
+    'weekly_loss',
+    'email',
+    'Loss report · week of {{week}} · {{over}} over',
+    [
+      'Hello {{name}},',
+      '',
+      'Last week against your baselines (loss rate, allowed = baseline + margin):',
+      '',
+      '{{lines}}',
+      '',
+      'See the report: {{link}}',
+      '',
+      'Skipa',
+    ].join('\n'),
+  ),
+  t(
     'daily_summary',
     'email',
     'Skipa today · {{date}}',

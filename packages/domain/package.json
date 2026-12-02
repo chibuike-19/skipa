@@ -16,6 +16,7 @@
     "./recon": "./src/recon.ts",
     "./exit": "./src/exit.ts",
     "./refunds": "./src/refunds.ts",
+    "./reports": "./src/reports.ts",
     "./disputes": "./src/disputes.ts",
     "./support": "./src/support.ts",
     "./stars": "./src/stars.ts"
