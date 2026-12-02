@@ -804,7 +804,7 @@ export class RefundsService {
     refund: repo.RefundRow,
     params: Record<string, string>,
   ) {
-    await this.deps.notifications.sendEmail(tx, {
+    await this.deps.notifications.sendAlertEmail(tx, {
       to: to.email,
       destinationMasked: maskEmail(to.email),
       templateKey,

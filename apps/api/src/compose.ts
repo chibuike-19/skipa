@@ -31,6 +31,8 @@ import { reconRoutes } from './modules/recon/routes.ts';
 import { ReconService } from './modules/recon/service.ts';
 import { DeliveryReports } from './modules/notifications/reports.ts';
 import { NotificationsService } from './modules/notifications/service.ts';
+import { notificationRoutes } from './modules/notifications/routes.ts';
+import { DailySummary } from './modules/notifications/summary.ts';
 import { shoppingRoutes } from './modules/shopping/routes.ts';
 import { ShoppingService } from './modules/shopping/service.ts';
 import { tourRoutes } from './modules/tours/routes.ts';
@@ -98,6 +100,7 @@ export interface Modules {
   exit: ExitService;
   tours: ToursService;
   notifications: NotificationsService;
+  summary: DailySummary;
   routes: (app: FastifyInstance) => Promise<void>;
 }
 
@@ -116,7 +119,12 @@ export function composeModules(deps: {
 }): Modules {
   const { config, db, logger } = deps;
   const crypto = new PiiCrypto(config.PII_ENCRYPTION_KEY, config.PII_HMAC_KEY);
-  const notifications = new NotificationsService({ queue: deps.queue, crypto });
+  const notifications = new NotificationsService({
+    queue: deps.queue,
+    crypto,
+    db,
+    ...(deps.now && { now: deps.now }),
+  });
   const analytics = new ServerAnalytics({ logger, release: config.RELEASE });
   const deviceTokens = new DeviceTokens(config.DEVICE_TOKEN_SECRET);
   const counters = new Counters(db.platform, Buffer.from(config.PII_HMAC_KEY, 'base64'));
@@ -330,6 +338,15 @@ export function composeModules(deps: {
     exit,
     tours,
     notifications,
+    summary: new DailySummary({
+      db,
+      queue: deps.queue,
+      notifications,
+      identity,
+      logger,
+      storeAppUrl: config.STORE_APP_URL,
+      now: deps.now,
+    }),
     routes: async (app) => {
       await app.register(identityRoutes(identity));
       await app.register(staffRoutes(staff));
@@ -338,6 +355,7 @@ export function composeModules(deps: {
       await app.register(posRoutes(pos));
       await app.register(reconRoutes(recon));
       await app.register(analyticsRoutes(insights));
+      await app.register(notificationRoutes(notifications));
       await app.register(shoppingRoutes(shopping));
       await app.register(paymentsRoutes(payments, config.SHOPPER_APP_URL));
       await app.register(paystackWebhookRoutes(payments));

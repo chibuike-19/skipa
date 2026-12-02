@@ -41,6 +41,8 @@ export interface IdentityHarness {
   db: Database;
   sql: pg.Client;
   clock: Clock;
+  /** The API's job sender (tests run worker handlers with it). */
+  queue: Queue;
   modules: Modules;
   paystack: FakePaystack;
   /** The exit QR signing keys the app was given. */
@@ -56,6 +58,11 @@ export interface IdentityHarness {
     ip?: string,
   ): Promise<LightMyRequestResponse>;
   get(url: string, headers?: Record<string, string>): Promise<LightMyRequestResponse>;
+  put(
+    url: string,
+    body: unknown,
+    headers?: Record<string, string>,
+  ): Promise<LightMyRequestResponse>;
   /** The newest message queued for `to` (decrypted from the job payload). */
   lastMessage(to: string): Promise<SealedMessage | undefined>;
   lastCode(to: string): Promise<string>;
@@ -147,6 +154,7 @@ export async function identityHarness(): Promise<IdentityHarness> {
     db,
     sql,
     clock,
+    queue,
     modules,
     paystack,
     exitKeys: config.EXIT_TOKEN_SIGNING_KEYS,
@@ -174,6 +182,14 @@ export async function identityHarness(): Promise<IdentityHarness> {
       }),
     get: (url, headers = {}) =>
       app.inject({ method: 'GET', url, headers: withClient(headers), remoteAddress: randomIp() }),
+    put: (url, body, headers = {}) =>
+      app.inject({
+        method: 'PUT',
+        url,
+        headers: withClient(headers),
+        payload: body as object,
+        remoteAddress: randomIp(),
+      }),
     async lastMessage(to) {
       const { rows } = await sql.query<{ data: { notificationId: string; sealed: string } }>(
         `SELECT data FROM ${PGBOSS_SCHEMA}.job

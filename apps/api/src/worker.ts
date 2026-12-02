@@ -70,6 +70,9 @@ const handlers: JobHandlers = {
       dailyReserve: config.EMAIL_DAILY_RESERVE,
     },
     smsAllowlist: config.APP_ENV === 'staging' ? config.SMS_ALLOWLIST : [],
+    telegram: messaging.telegram,
+    platformAlertEmail: config.PLATFORM_ALERT_EMAIL,
+    adminAppUrl: config.ADMIN_APP_URL,
   }),
   ...createAnalyticsJobs({
     db,
@@ -80,6 +83,11 @@ const handlers: JobHandlers = {
         : undefined,
     monthlyCap: config.POSTHOG_MONTHLY_CAP,
   }),
+  'notifications.daily_summary': async (job) => {
+    const { organisationId, date } = job.data;
+    if (organisationId === undefined || date === undefined) await modules.summary.schedule();
+    else await modules.summary.send(organisationId, date);
+  },
   'invites.expire': async () => {
     await modules.staff.expireInvites();
   },

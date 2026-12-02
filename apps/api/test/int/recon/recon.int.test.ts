@@ -364,7 +364,7 @@ describe('reconciliation (PO-07, PO-08, 12.5)', () => {
     if (!unknown) throw new Error('no unknown line item');
     expect(
       (await resolve(unknown.id, 'Payment for a till sale, checked', manager)).statusCode,
-    ).toBe(404);
+    ).toBe(403); // resolving is head office's (recon.resolve)
     expect((await items(LATE, manager)).data.some((i) => i.id === unknown.id)).toBe(false);
     expect((await items(LATE, ho, '&status=resolved')).data.map((i) => i.id).sort()).toEqual(
       [closed?.id, feeItem.id].sort(),

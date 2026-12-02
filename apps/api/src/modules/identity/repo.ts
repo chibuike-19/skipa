@@ -790,3 +790,27 @@ export async function branchManagers(tx: Tx, branchId: string) {
      ORDER BY u.id`);
   return result.rows;
 }
+
+/** Active managers and head office of an organisation, with their branches (daily summary). */
+export async function summaryRecipients(tx: Tx, organisationId: string) {
+  const result = await tx.execute<{
+    id: string;
+    email: string;
+    name: string;
+    role: string;
+    branch_ids: string[] | null;
+  }>(sql`
+    SELECT u.id, u.email, u.name, u.role,
+           array_agg(ub.branch_id) FILTER (WHERE ub.branch_id IS NOT NULL) AS branch_ids
+      FROM users u LEFT JOIN user_branches ub ON ub.user_id = u.id
+     WHERE u.organisation_id = ${organisationId} AND u.status = 'active'
+       AND u.role IN ('store_manager', 'head_office_admin')
+     GROUP BY u.id ORDER BY u.id`);
+  return result.rows.map((r) => ({
+    id: r.id,
+    email: r.email,
+    name: r.name,
+    role: r.role as 'store_manager' | 'head_office_admin',
+    branchIds: r.branch_ids ?? [],
+  }));
+}

@@ -1220,6 +1220,70 @@ Not done:
 - The Paystack settlement rows (P16a–c) wait for staging.
 - `listPlatformRecon` is in M6; its contract has no store id.
 
+## 2026-12-02 (M6)
+
+M6 plan:
+
+- SKP-31: alerts, Telegram, preferences, templates and the daily summary.
+- SKP-32: analytics ingest, reports, PostHog and the weekly loss report.
+- SKP-33: admin stores and setup.
+- SKP-34: admin shoppers, transactions and audit.
+- SKP-35: exports and privacy.
+- SKP-36: errors and health.
+
+### SKP-31 Telegram alerts, alert centre, preferences, templates, daily summary (PRD 9, 14.4, NT-03, NT-04, AD-05, AD §6.9)
+
+- **Telegram (AD-05):**
+  - A new critical or high platform alert queues `notifications.send_telegram`. The message is
+    one line: severity marker, code, title, store, count and admin link.
+  - `alerts.renotify` (every 5 min) re-sends open critical alerts every 30 minutes.
+  - `alerts.digest` (08:00 WAT) sends the last day's medium and low alerts in one message. It
+    also raises NOTIF-004 when receipt emails were held by the budget on 3 days in a week (the
+    AD-14 switch trigger).
+  - After the last failed retry, or with no bot configured, the alert is emailed to
+    `PLATFORM_ALERT_EMAIL` (NOTIF-006, `email_fallback_sent`).
+  - Acknowledged or resolved alerts are not sent.
+  - Migration 0010 adds `alerts.telegram_sent_at`. New config `ADMIN_APP_URL` (for the links)
+    defaults to `https://admin.skipa.ng`.
+  - The Telegram client is the Bot API, or the console locally and in tests.
+- **Alert centre:**
+  - `listStoreAlerts` / `ackStoreAlert`: the organisation's alerts; a manager sees only their
+    branches and store-wide alerts.
+  - `listPlatformAlerts` / `ackPlatformAlert`.
+  - Status filter `active` (default), `open`, `acknowledged`, `resolved` or `all`; cursor pages.
+  - Acknowledging twice is fine; a resolved alert gives 409.
+- **Preferences (NT-04):**
+  - `get/setNotificationPrefs` for any staff session: 12 alert kinds (from the AD §6.9 table) on
+    the dashboard and by email.
+  - Critical kinds are locked on, and switching one off gives 409.
+  - A kind switched off hides its dashboard alerts for that person, and its staff emails are not
+    sent (`sendAlertEmail`, now used by refunds, disputes, support, exit, POS and
+    reconciliation).
+- **Templates (NT-03):**
+  - `listTemplates` lists the built-ins and every saved version.
+  - `saveTemplate` adds a new version, optionally active. It may only use the placeholders the
+    built-in fills; email needs a subject; SMS must stay within 160 characters. Audited.
+- **Daily summary (21:30 WAT):**
+  - Each manager gets their branches' day; head office gets every branch: sales, exit checks,
+    mismatches, refund requests and open alerts.
+  - Sent as bulk email (the budget guard applies), respecting the person's preference. Nobody
+    gets a summary of an empty day.
+- **Fix to #55:** the reconciliation routes now check permissions. `recon.read` covers the days
+  and items lists and retry, `recon.resolve` (head office) covers resolve, and `payouts.read`
+  covers the payout report. Before, any store staff session passed, so managers could resolve
+  items.
+- Tests: 9 integration tests (Telegram once, fallback email, renotify and digest, store and
+  platform alert centres, preferences, templates, daily summary) and domain tests. No contract
+  change.
+
+#### Choices made (tell me if any should change)
+
+1. **Critical alert kinds:** exit phone offline, POS failing, payout mismatch and chargeback raised
+   are locked on. The PRD is not in the repo, so the list follows the AD §6.9 table.
+2. **Who gets Telegram:** only the Skipa team's platform alerts go to Telegram. Store alerts stay
+   on the dashboard and in email.
+3. **Template versions:** the built-in templates are version 1, and saved ones start at 2.
+
 ### SKP-32 analytics ingest, PostHog, live view and overview (AN-01–11, SD-01, SD-04, SA-02, 13.6)
 
 - **`POST /v1/events`** (`ingestEvents`):
@@ -1269,5 +1333,4 @@ Not done:
 2. **PostHog history:** forwarding starts from the forwarder's first run.
 3. **Over the cap:** client events are sampled 1 in 10, stable per event.
 4. **Shoppers in store:** a session active in the last 30 minutes.
-5. **Merge order with #59:** this PR's migration is 0011 (journal idx 11) because #59 adds 0010.
-   If #59 merges first nothing changes; otherwise the journal needs a one-line rebase.
+5. **Migration numbering:** this PR's migration is 0011, after #59's 0010 (merged into this branch).

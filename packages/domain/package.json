@@ -11,6 +11,7 @@
     "./settings": "./src/settings.ts",
     "./analytics": "./src/analytics.ts",
     "./catalogue": "./src/catalogue.ts",
+    "./notifications": "./src/notifications.ts",
     "./pos": "./src/pos.ts",
     "./recon": "./src/recon.ts",
     "./exit": "./src/exit.ts",

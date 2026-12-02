@@ -838,6 +838,11 @@ export class IdentityService {
     return repo.headOfficeAdmins(tx, organisationId);
   }
 
+  /** Managers (with their branches) and head office of an organisation (daily summary). */
+  async summaryRecipientsIn(tx: Tx, organisationId: string) {
+    return repo.summaryRecipients(tx, organisationId);
+  }
+
   /** Staff names by id (who recorded a refund, who decided). */
   async userNamesIn(tx: Tx, ids: readonly string[]) {
     return new Map((await repo.userNames(tx, ids)).map((u) => [u.id, u.name]));

@@ -621,6 +621,7 @@ export const alerts = pgTable(
       .notNull(),
     acknowledgedBy: uuid('acknowledged_by'),
     resolvedAt: timestamp('resolved_at', { withTimezone: true, mode: 'date' }),
+    telegramSentAt: timestamp('telegram_sent_at', { withTimezone: true, mode: 'date' }),
   },
   (table) => [
     uniqueIndex('alerts_open_dedupe')

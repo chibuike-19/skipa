@@ -19,6 +19,7 @@ export function validEnv(
     SHOPPER_APP_URL: 'http://localhost:5173',
     STORE_APP_URL: 'http://localhost:5175',
     EXIT_APP_URL: 'http://localhost:5174',
+    ADMIN_APP_URL: 'http://localhost:5176',
     RELEASE: 'api@0.0.0+test',
     LOG_LEVEL: 'info',
     BUSINESS_TZ: 'Africa/Lagos',
