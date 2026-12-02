@@ -10983,6 +10983,11 @@ components:
         date:
           type: string
           format: date
+        organisationId:
+          type: string
+          format: uuid
+        storeName:
+          type: string
         receipts:
           type: integer
         salesKobo:

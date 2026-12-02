@@ -59,6 +59,13 @@ export function reconRoutes(recon: ReconService) {
       (request) => recon.listBilling((request.query as { month?: string }).month),
     );
 
+    addRoute(
+      app,
+      'listPlatformRecon',
+      { preHandler: [requireSession({ surfaces: ['admin'] }), requirePermission('admin.read')] },
+      (request) => recon.platformDays((request.query as { date?: string }).date),
+    );
+
     addRoute(app, 'getPayoutReport', { preHandler: store('payouts.read') }, (request) =>
       recon.payoutReport(actorOf(request), (request.params as { date: string }).date),
     );

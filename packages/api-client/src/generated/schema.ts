@@ -4423,6 +4423,8 @@ export type components = {
         ReconDay: {
             /** Format: date */
             date: string;
+            /** Format: uuid */
+            organisationId?: string;
             payoutKobo: number | null;
             /**
              * Format: int64
@@ -4437,6 +4439,7 @@ export type components = {
             salesKobo: number;
             /** @enum {string} */
             status: "matched" | "mismatch" | "awaiting_payout" | "resolved";
+            storeName?: string;
             unmatched: number;
         };
         ReconItem: {

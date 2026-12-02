@@ -451,6 +451,11 @@ export class DisputesService {
     });
   }
 
+  /** An order's chargebacks, newest first (traces). */
+  async disputesOfOrderIn(tx: Tx, orderId: string) {
+    return (await repo.list(tx, { orderId, limit: 20 })).slice(0, 20).map((r) => toView(r));
+  }
+
   // ---- super admin (PY-09, AD-09, 8.4) ----------------------------------------------------------
 
   /** GET /v1/admin/disputes: every store. */

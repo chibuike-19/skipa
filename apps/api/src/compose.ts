@@ -6,6 +6,8 @@ import { analyticsRoutes } from './modules/analytics/routes.ts';
 import { reportRoutes } from './modules/reports/routes.ts';
 import { StoreAdmin } from './modules/tenancy/admin.ts';
 import { auditRoutes } from './modules/audit/routes.ts';
+import { transactionRoutes } from './modules/transactions/routes.ts';
+import { TransactionsService } from './modules/transactions/service.ts';
 import { AuditService } from './modules/audit/service.ts';
 import { PeopleAdmin } from './modules/identity/admin.ts';
 import { peopleAdminRoutes } from './modules/identity/admin-routes.ts';
@@ -389,6 +391,20 @@ export function composeModules(deps: {
       await app.register(storeAdminRoutes({ admin: storeAdmin, catalogue, staff }));
       await app.register(peopleAdminRoutes(new PeopleAdmin({ db, crypto, logger, now: deps.now })));
       await app.register(auditRoutes(new AuditService({ db })));
+      await app.register(
+        transactionRoutes(
+          new TransactionsService({
+            db,
+            receipts,
+            payments,
+            exit,
+            refunds,
+            disputes,
+            identity,
+            tenancy,
+          }),
+        ),
+      );
       await app.register(notificationRoutes(notifications));
       await app.register(shoppingRoutes(shopping));
       await app.register(paymentsRoutes(payments, config.SHOPPER_APP_URL));

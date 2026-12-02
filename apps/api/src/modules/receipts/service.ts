@@ -216,58 +216,70 @@ export class ReceiptsService {
   }
 
   async getReceipt(caller: Caller, receiptId: string) {
+    return this.deps.db.withPlatformTx(async (tx) =>
+      this.viewIn(tx, await this.owned(tx, caller, receiptId), { qr: true }),
+    );
+  }
+
+  /**
+   * The receipt as staff see it (store and admin traces): never with the exit QR, so nobody but
+   * the shopper can walk out with it. Undefined when there is no such receipt.
+   */
+  async staffViewIn(tx: Tx, receiptId: string) {
+    const r = await repo.receiptDetail(tx, receiptId);
+    return r ? this.viewIn(tx, r, { qr: false }) : undefined;
+  }
+
+  private async viewIn(tx: Tx, r: repo.ReceiptDetail, options: { qr: boolean }) {
     const now = this.now();
-    return this.deps.db.withPlatformTx(async (tx) => {
-      const r = await this.owned(tx, caller, receiptId);
-      const lines = await repo.receiptLines(tx, r.order_id);
-      const store = await this.deps.tenancy.brandFor(tx, r.organisation_id, r.store_name);
-      const status = REFUNDED.has(r.order_status)
-        ? ('refunded' as const)
-        : r.exit_token_used_at !== null
-          ? ('used' as const)
-          : now > r.exit_valid_until
-            ? ('expired' as const)
-            : ('valid' as const);
-      return {
-        id: r.id,
-        receiptNumber: r.receipt_number,
-        orderId: r.order_id,
-        store,
-        branchName: r.branch_name,
-        issuedAt: r.issued_at.toISOString(),
-        items: lines.map((l) => ({
-          id: l.id,
-          name: l.name,
-          ...(l.barcode !== null && { barcode: l.barcode }),
-          quantity: l.quantity,
-          unitPriceKobo: Number(l.unit_price_kobo),
-          lineTotalKobo: Number(l.line_total_kobo),
-          categoryName: l.category_name,
-        })),
-        itemCount: r.item_count,
-        totalKobo: Number(r.total_kobo),
-        paymentMethod: METHOD_LABEL[r.channel ?? ''] ?? 'Card',
-        cardLast4: r.card_last4,
-        exit: {
-          status,
-          validUntil: r.exit_valid_until.toISOString(),
-          usedAt: r.exit_token_used_at?.toISOString() ?? null,
-          // The QR only exists while it can be used: nothing to screenshot once it is spent.
-          qrPayload:
-            status === 'valid'
-              ? this.deps.exitTokens.sign({
-                  tokenId: r.exit_token_id,
-                  branchShort: branchShort(r.branch_id),
-                  expiresAt: r.exit_valid_until,
-                })
-              : null,
-        },
-        refund: (await this.refunds?.refundForOrderIn(tx, r.order_id)) ?? null,
-        rating: r.rating,
-        // SH-24: asked once the shopper has walked out, until they answer.
-        ratingPrompt: r.order_status === 'exited' && r.rating === null,
-      };
-    });
+    const lines = await repo.receiptLines(tx, r.order_id);
+    const store = await this.deps.tenancy.brandFor(tx, r.organisation_id, r.store_name);
+    const status = REFUNDED.has(r.order_status)
+      ? ('refunded' as const)
+      : r.exit_token_used_at !== null
+        ? ('used' as const)
+        : now > r.exit_valid_until
+          ? ('expired' as const)
+          : ('valid' as const);
+    return {
+      id: r.id,
+      receiptNumber: r.receipt_number,
+      orderId: r.order_id,
+      store,
+      branchName: r.branch_name,
+      issuedAt: r.issued_at.toISOString(),
+      items: lines.map((l) => ({
+        id: l.id,
+        name: l.name,
+        ...(l.barcode !== null && { barcode: l.barcode }),
+        quantity: l.quantity,
+        unitPriceKobo: Number(l.unit_price_kobo),
+        lineTotalKobo: Number(l.line_total_kobo),
+        categoryName: l.category_name,
+      })),
+      itemCount: r.item_count,
+      totalKobo: Number(r.total_kobo),
+      paymentMethod: METHOD_LABEL[r.channel ?? ''] ?? 'Card',
+      cardLast4: r.card_last4,
+      exit: {
+        status,
+        validUntil: r.exit_valid_until.toISOString(),
+        usedAt: r.exit_token_used_at?.toISOString() ?? null,
+        // The QR only exists while it can be used: nothing to screenshot once it is spent.
+        qrPayload:
+          options.qr && status === 'valid'
+            ? this.deps.exitTokens.sign({
+                tokenId: r.exit_token_id,
+                branchShort: branchShort(r.branch_id),
+                expiresAt: r.exit_valid_until,
+              })
+            : null,
+      },
+      refund: (await this.refunds?.refundForOrderIn(tx, r.order_id)) ?? null,
+      rating: r.rating,
+      // SH-24: asked once the shopper has walked out, until they answer.
+      ratingPrompt: r.order_status === 'exited' && r.rating === null,
+    };
   }
 
   /** GET /v1/me/receipts: a signed-in shopper's receipts from every store, else this device's. */

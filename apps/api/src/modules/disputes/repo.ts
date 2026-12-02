@@ -131,6 +131,7 @@ export async function list(
   filter: {
     branchIds?: readonly string[];
     statuses?: readonly string[];
+    orderId?: string;
     before?: { createdAt: Date; id: string };
     limit: number;
   },
@@ -139,6 +140,7 @@ export async function list(
   if (filter.branchIds)
     where.push(sql`o.branch_id = ANY(${`{${filter.branchIds.join(',')}}`}::uuid[])`);
   if (filter.statuses) where.push(sql`d.status = ANY(${`{${filter.statuses.join(',')}}`}::text[])`);
+  if (filter.orderId) where.push(sql`d.order_id = ${filter.orderId}::uuid`);
   if (filter.before)
     where.push(
       sql`(d.created_at, d.id) < (${filter.before.createdAt.toISOString()}::timestamptz, ${filter.before.id}::uuid)`,

@@ -862,6 +862,22 @@ export class IdentityService {
     return repo.headOfficeAdmins(tx, organisationId);
   }
 
+  /**
+   * How a store sees its registered shoppers (ST-09): first name and last initial, nothing else
+   * personal. Deleted shoppers show as "Former shopper".
+   */
+  async shopperLabelsIn(tx: Tx, ids: readonly string[]) {
+    const rows = await repo.shopperNames(tx, ids);
+    return new Map(
+      rows.map((r) => {
+        if (r.status === 'deleted') return [r.id, 'Former shopper'] as const;
+        const [first = '', ...rest] = r.name.trim().split(/\s+/);
+        const last = rest.at(-1);
+        return [r.id, last ? `${first} ${last.slice(0, 1)}.` : first] as const;
+      }),
+    );
+  }
+
   /** Managers (with their branches) and head office of an organisation (daily summary). */
   async summaryRecipientsIn(tx: Tx, organisationId: string) {
     return repo.summaryRecipients(tx, organisationId);
