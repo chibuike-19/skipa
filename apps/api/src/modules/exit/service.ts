@@ -925,7 +925,7 @@ export class ExitService {
           now,
         );
         for (const m of await this.deps.identity.branchManagersIn(tx, d.branchId))
-          await this.deps.notifications.sendEmail(tx, {
+          await this.deps.notifications.sendAlertEmail(tx, {
             to: m.email,
             destinationMasked: m.email.replace(/^(.).*@/, '$1***@'),
             templateKey: 'exit_offline',

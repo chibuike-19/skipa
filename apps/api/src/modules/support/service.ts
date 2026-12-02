@@ -613,7 +613,7 @@ export class SupportService {
           now,
         );
         for (const h of await this.deps.identity.headOfficeAdminsIn(tx, ticket.organisationId))
-          await this.deps.notifications.sendEmail(tx, {
+          await this.deps.notifications.sendAlertEmail(tx, {
             to: h.email,
             destinationMasked: maskEmail(h.email),
             templateKey: 'ticket_late',

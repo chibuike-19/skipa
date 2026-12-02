@@ -148,6 +148,28 @@ export const BUILT_IN_TEMPLATES = [
     ].join('\n'),
   ),
   t(
+    'daily_summary',
+    'email',
+    'Skipa today · {{date}}',
+    [
+      'Hello {{name}},',
+      '',
+      'Here is today at your branches:',
+      '',
+      '{{lines}}',
+      '',
+      'Open the dashboard: {{link}}',
+      '',
+      'Skipa',
+    ].join('\n'),
+  ),
+  t(
+    'platform_alert',
+    'email',
+    'Skipa alert · {{title}}',
+    '{{text}}\n\n(Telegram could not be reached.)',
+  ),
+  t(
     'recon_items',
     'email',
     '{{title}}',

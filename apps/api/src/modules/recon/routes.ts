@@ -17,23 +17,28 @@ const itemParam = (request: FastifyRequest) => (request.params as { itemId: stri
 
 export function reconRoutes(recon: ReconService) {
   return (app: FastifyInstance): Promise<void> => {
-    const guard = [requireSession({ surfaces: ['store'] }), requireStaff()];
+    // RBAC (packages/domain/rbac.ts): managers and head office read; head office resolves.
+    const store = (permission: Parameters<typeof requirePermission>[0]) => [
+      requireSession({ surfaces: ['store'] }),
+      requireStaff(),
+      requirePermission(permission),
+    ];
 
-    addRoute(app, 'listReconDays', { preHandler: guard }, (request) =>
+    addRoute(app, 'listReconDays', { preHandler: store('recon.read') }, (request) =>
       recon.listDays(
         actorOf(request),
         request.query as { from?: string; to?: string; branchId?: string },
       ),
     );
 
-    addRoute(app, 'listReconItems', { preHandler: guard }, (request) =>
+    addRoute(app, 'listReconItems', { preHandler: store('recon.read') }, (request) =>
       recon.listItems(
         actorOf(request),
         request.query as { date?: string; status?: string; cursor?: string },
       ),
     );
 
-    addRoute(app, 'resolveReconItem', { preHandler: guard }, (request) =>
+    addRoute(app, 'resolveReconItem', { preHandler: store('recon.resolve') }, (request) =>
       recon.resolveItem(
         { actor: actorOf(request), ip: request.ip },
         itemParam(request),
@@ -41,7 +46,7 @@ export function reconRoutes(recon: ReconService) {
       ),
     );
 
-    addRoute(app, 'retryPosting', { preHandler: guard }, async (request, reply) => {
+    addRoute(app, 'retryPosting', { preHandler: store('recon.read') }, async (request, reply) => {
       await recon.retryItem(actorOf(request), itemParam(request));
       return reply.code(202).send();
     });
@@ -54,7 +59,7 @@ export function reconRoutes(recon: ReconService) {
       (request) => recon.listBilling((request.query as { month?: string }).month),
     );
 
-    addRoute(app, 'getPayoutReport', { preHandler: guard }, (request) =>
+    addRoute(app, 'getPayoutReport', { preHandler: store('payouts.read') }, (request) =>
       recon.payoutReport(actorOf(request), (request.params as { date: string }).date),
     );
     return Promise.resolve();

@@ -41,6 +41,8 @@ export interface IdentityHarness {
   db: Database;
   sql: pg.Client;
   clock: Clock;
+  /** The API's job sender (tests run worker handlers with it). */
+  queue: Queue;
   modules: Modules;
   paystack: FakePaystack;
   /** The exit QR signing keys the app was given. */
@@ -147,6 +149,7 @@ export async function identityHarness(): Promise<IdentityHarness> {
     db,
     sql,
     clock,
+    queue,
     modules,
     paystack,
     exitKeys: config.EXIT_TOKEN_SIGNING_KEYS,

@@ -633,7 +633,7 @@ export class DisputesService {
     const receipt = await this.deps.receipts.receiptOfOrderIn(tx, dispute.orderId);
     const branch = await this.deps.tenancy.branchIn(tx, branchId);
     for (const h of await this.deps.identity.headOfficeAdminsIn(tx, dispute.organisationId))
-      await this.deps.notifications.sendEmail(tx, {
+      await this.deps.notifications.sendAlertEmail(tx, {
         to: h.email,
         destinationMasked: maskEmail(h.email),
         templateKey: 'chargeback_raised',

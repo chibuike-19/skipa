@@ -4,17 +4,19 @@
 // deliveries of the same job cannot both send. If the commit fails after the provider accepted the
 // message, the retry is deduplicated by the provider idempotency key (email) or, for SMS, may send
 // a second copy of the same code, which is harmless.
+import { CRITICAL_RENOTIFY_MS, telegramLine } from '@skipa/domain/notifications';
 import { addWatDays, parseWatDate, startOfWatDay, watDate } from '@skipa/domain/time';
 
 import { ProviderError } from '../../integrations/http.ts';
 import type { EmailProvider } from '../../integrations/email/types.ts';
 import type { SmsProvider } from '../../integrations/sms/types.ts';
-import type { PiiCrypto } from '../../platform/crypto.ts';
+import type { TelegramClient } from '../../integrations/telegram.ts';
+import { maskEmail, type PiiCrypto } from '../../platform/crypto.ts';
 import type { Database, Tx } from '../../platform/db.ts';
 import type { Logger } from '../../platform/logger.ts';
 import type { Enqueuer, JobData } from '../../platform/queue.ts';
 import * as repo from './repo.ts';
-import { sealContext, type SealedMessage } from './service.ts';
+import { NotificationsService, sealContext, type SealedMessage } from './service.ts';
 
 export interface JobAttemptInfo<T> {
   data: T;
@@ -39,6 +41,12 @@ export interface NotificationJobDeps {
   emailBudget: EmailBudget;
   /** Staging only: numbers SMS may go to (brief §15). Empty means no restriction. */
   smsAllowlist: readonly string[];
+  /** The Skipa team's alert group (AD-05); without it alerts go to the fallback email. */
+  telegram?: TelegramClient | undefined;
+  /** Where platform alerts go when Telegram fails after its retries. */
+  platformAlertEmail?: string | undefined;
+  /** For links in alert messages. */
+  adminAppUrl?: string | undefined;
   now?: () => Date;
 }
 
@@ -46,6 +54,9 @@ const DONE = new Set(['sent', 'delivered', 'fallback_sent', 'failed']);
 /** How long a code SMS may go without a delivery report before the failover resends it. */
 export const SMS_DELIVERY_WAIT_MS = 60_000;
 const HOUR_MS = 3_600_000;
+const DAY_MS = 24 * HOUR_MS;
+/** Held receipt emails on this many days in a week: time to move off Resend's free plan (AD-14). */
+const HELD_DAYS_TO_UPGRADE = 3;
 
 /** 06:00 WAT after `now`: when held bulk email is released (AD §6.9). */
 export function nextBudgetRelease(now: Date): Date {
@@ -279,9 +290,146 @@ export function createNotificationJobs(deps: NotificationJobDeps) {
     });
   }
 
+  // ---- Telegram (AD-05, AD §6.9) -------------------------------------------------------------
+
+  const enqueuer = new NotificationsService({ queue: deps.queue, crypto: deps.crypto });
+
+  function link(path: string | null) {
+    const base = (deps.adminAppUrl ?? 'https://admin.skipa.ng').replace(/\/$/, '');
+    return path === null ? null : `${base}${path}`;
+  }
+
+  /** Telegram could not take it: the alert goes by email instead, if there is an address. */
+  async function emailInstead(tx: Tx, alert: repo.AlertRow, text: string, reason: string) {
+    const to = deps.platformAlertEmail;
+    log.error(
+      {
+        event: 'telegram.failed',
+        code: 'NOTIF-006',
+        alert_id: alert.id,
+        alert_code: alert.code,
+        reason,
+        email_fallback: to !== undefined,
+      },
+      'Telegram alert not delivered',
+    );
+    if (to === undefined) return;
+    await enqueuer.sendEmail(tx, {
+      to,
+      destinationMasked: maskEmail(to),
+      templateKey: 'platform_alert',
+      priority: 'critical',
+      params: { title: `${alert.code} · ${alert.title}`, text },
+      recipient: { type: 'platform_group', id: null },
+      organisationId: alert.organisationId,
+      related: { type: 'alert', id: alert.id },
+    });
+    await repo.markEmailFallback(tx, alert.id);
+  }
+
+  async function sendTelegram(job: JobAttemptInfo<JobData<'notifications.send_telegram'>>) {
+    const lastAttempt = job.retryCount >= job.retryLimit;
+    await deps.db.withPlatformTx(async (tx) => {
+      const alert = await repo.alertById(tx, job.data.alertId);
+      // Resolved or acknowledged since: nobody needs telling.
+      if (alert?.status !== 'open') return;
+      const text = telegramLine({
+        severity: alert.severity,
+        code: alert.code,
+        title: alert.title,
+        storeName: alert.storeName,
+        occurrences: alert.occurrences,
+        link: link(alert.linkPath),
+      });
+      if (!deps.telegram) {
+        await repo.markTelegram(tx, alert.id, { status: 'not_applicable', at: null });
+        await emailInstead(tx, alert, text, 'no Telegram bot configured');
+        return;
+      }
+      try {
+        await deps.telegram.send(text);
+      } catch (error) {
+        if (!lastAttempt) throw error;
+        await repo.markTelegram(tx, alert.id, { status: 'failed', at: null });
+        await emailInstead(tx, alert, text, error instanceof Error ? error.message : 'send failed');
+        return;
+      }
+      await repo.markTelegram(tx, alert.id, { status: 'sent', at: now() });
+      log.info(
+        { event: 'telegram.sent', alert_id: alert.id, alert_code: alert.code },
+        'Telegram alert sent',
+      );
+    });
+  }
+
+  /** alerts.renotify: open critical alerts go to Telegram again every 30 minutes. */
+  async function renotify() {
+    await deps.db.withPlatformTx(async (tx) => {
+      for (const alertId of await repo.criticalToRenotify(
+        tx,
+        new Date(now().getTime() - CRITICAL_RENOTIFY_MS),
+      ))
+        await deps.queue.enqueue(
+          tx,
+          'notifications.send_telegram',
+          { alertId },
+          { singletonKey: alertId, singletonSeconds: 600, priority: 10 },
+        );
+    });
+  }
+
+  /**
+   * alerts.digest (08:00 WAT): the last day's medium and low platform alerts in one Telegram
+   * message. Also checks the email budget: receipts held on 3 days in a week raise an alert to
+   * move to Resend Pro (AD-14).
+   */
+  async function digest() {
+    const at = now();
+    await deps.db.withPlatformTx(async (tx) => {
+      const held = await repo.heldReceiptDays(tx, new Date(at.getTime() - 7 * DAY_MS));
+      if (held >= HELD_DAYS_TO_UPGRADE)
+        await enqueuer.raiseAlertIn(
+          tx,
+          {
+            scope: 'platform',
+            organisationId: null,
+            branchId: null,
+            severity: 'high',
+            code: 'NOTIF-004',
+            title: `Receipt emails held by the daily limit on ${String(held)} days this week`,
+            body: 'Resend Free allows 100 emails a day. Move to Resend Pro (AD-14 switch trigger).',
+            linkPath: '/config/notifications',
+            dedupeKey: `email-budget:${watDate(at)}`,
+          },
+          at,
+        );
+
+      const alerts = await repo.digestAlerts(tx, new Date(at.getTime() - DAY_MS));
+      if (alerts.length === 0) return;
+      const text = [
+        `Daily digest · ${String(alerts.length)} alert${alerts.length === 1 ? '' : 's'}`,
+        ...alerts.map((a) =>
+          telegramLine({
+            severity: a.severity,
+            code: a.code,
+            title: a.title,
+            storeName: a.storeName,
+            occurrences: a.occurrences,
+            link: link(a.linkPath),
+          }),
+        ),
+      ].join('\n');
+      if (deps.telegram) await deps.telegram.send(text);
+      else log.warn({ event: 'telegram.digest_skipped', alerts: alerts.length }, 'no Telegram bot');
+    });
+  }
+
   return {
     'notifications.send_sms': sendSms,
     'notifications.send_email': sendEmail,
     'notifications.sms_delivery_check': smsDeliveryCheck,
+    'notifications.send_telegram': sendTelegram,
+    'alerts.renotify': renotify,
+    'alerts.digest': digest,
   } as const;
 }
