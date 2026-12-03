@@ -2,6 +2,61 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-12-04 (F6 part 3)
+
+### Done — F6 part 3: Stores, store detail and Onboarding (PR to `main`)
+
+| Area        | What                                                                                                                                                                                     | PRD          |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
+| Stores      | SA-Stores list: store (and legal name), plan and fee ("No fee until 28 Feb 2027", "2% of sales"), branches, POS and mode, sync, 30-day sales, adoption, status; failing sync tinted      | 11.1         |
+| Filters     | Search and status from the API; plan and POS here (the API has no filter for them); "No stores match" with Clear filters; empty                                                          | 11.1         |
+| Add a store | SA-Stores "create" panel: name, legal name, plan (pilot needs its end date), fee, head office admin's email and name; errors by the field; an email with an account says so (409)        | 11.1         |
+| Store       | Breadcrumb, status, plan; sales, adoption, branches, POS sync; plan and agreement (Paystack subaccount), POS connection; a missing store says so                                         | 11.1, PO-09  |
+| Changes     | Edit (name, status, fee, with a reason; ending warns), change plan (reason), set up Paystack (bank, 10-digit account; a refusal is said under it), add a branch (a used code is refused) | RB-04, SA-09 |
+| Onboarding  | SA-Onboarding: the stores onboarding with their progress ("4 of 8 done", "Ready to approve"); the checklist with who does each step, the next step highlighted                           | 11.1         |
+| Steps       | Mark a step done or not needed, with a note; approve go-live once every other step is done (dialog; the API answers 409 earlier)                                                         | 11.1         |
+| Access      | Add, edit, branches and steps need `admin.stores`; plan and Paystack `admin.billing`; support reads only                                                                                 | AD §6.3      |
+
+Mocks: stores are now state (`resetOrganisations`), following tenancy/admin.ts: `getOrganisation`,
+`createOrganisation` (409 when the email has an account), `updateOrganisation` (reason of 5+, an
+ended store stays ended), `changePlan`, `createSubaccount` (once; account `0000000000` is refused
+as Paystack would), `createBranch` (code once per store), `getOnboarding` and
+`updateOnboardingStep` (the domain's `checklist` and `readyToGoLive`). `TextField` gains a `date`
+kind. Tests: admin 130 (stores 17), mocks 45, store 213, exit 127, shopper 188, ui 679.
+`mocks:validate`: 10,521 checks, 0 failures, 131 of 182 operations mocked. Budgets: admin entry
+84.9 KB gz, route chunks 119.9 KB gz.
+
+### Decisions made (default, tell me if you want otherwise)
+
+- **Approving go-live doesn't change the store's status**: the API only ticks the step. The dialog
+  and the confirmation say to set Pilot or Live on the store's page.
+- **The add-a-store panel has no "POS integration"**: `OrganisationCreate` has no POS field; the
+  POS is set up separately (`configurePos`, a later part).
+- **Banks for Paystack are a fixed list** of 15 banks by CBN code (gap 80).
+- **A retry after the API refused the details gets a new Idempotency-Key** (SYS-400, SYS-409):
+  corrected details are a new request. Timeouts and server faults keep the key.
+- **Not built here**: "View as store" and "Switch off a branch" (the branch list, gap 77).
+
+### Not built, for want of contract fields (to raise with the backend agent)
+
+78. **Store list detail**: no city, no branches live or onboarding, no sync failures in the last
+    24 hours. Proposal: `city`, `branchesLive`, `branchesOnboarding`, `syncFailures24h` on
+    `Organisation`.
+79. **Onboarding context**: no store contacts (head office, IT contact, Skipa lead), no target
+    go-live, no staging test result for the approval dialog, and no step detail ("3,920 products ·
+    41 departments mapped"). Proposal: `contacts`, `targetGoLiveOn` and `stagingTest` on
+    `OnboardingChecklist`, and a `detail` per step.
+80. **No bank list** for the Paystack subaccount. Proposal: `GET /v1/admin/banks` (Paystack's
+    list, cached).
+
+- Store detail also lacks loss against baseline, shopper rating, the agreement date, payout bank
+  and when the store joined (`Organisation` has none of them).
+
+### Next
+
+- F6 part 4: the remaining sections (shoppers, transactions, view as store with its banner), once
+  the order is agreed.
+
 ## 2026-12-04 (F6 part 2)
 
 ### Done — F6 part 2: Overview and the emergency switch-off (PR to `main`)
@@ -33,8 +88,8 @@ time, RBAC). Tests: admin 113 (overview 10), mocks 44, store 213, exit 127, shop
   and "error rate" per store (gap 75).
 - **The confirmation is "SWITCH OFF SKIPA"**, as the contract requires; the canvas says "SWITCH OFF".
 - **The reason is "kept in the audit log"**, not "sent to every store's head office" as the canvas
-  says: the API logs it and doesn't notify stores. Tell me if head offices must be told; that is
-  backend work.
+  says: the API logs it and doesn't notify stores. Confirmed 4 Dec: head offices don't have to be
+  told.
 - **The reason needs 10 characters** (the contract's `minLength`); the API itself accepts 5.
 
 ### Not built, for want of contract fields (to raise with the backend agent)

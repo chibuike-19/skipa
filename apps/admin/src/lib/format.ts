@@ -46,3 +46,27 @@ export function useMinute(): Date {
   }, []);
   return now;
 }
+
+const dateFormatter = new Intl.DateTimeFormat('en-GB', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  timeZone: 'UTC',
+});
+
+/** "2027-01-15" (a calendar date) → "15 Jan 2027". */
+export const calendarDate = (date: string): string =>
+  dateFormatter.format(new Date(`${date}T00:00:00Z`));
+
+/** An instant's WAT calendar day: "18 Nov 2026". */
+export const watDate = (instant: string): string =>
+  new Intl.DateTimeFormat('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: BUSINESS_TZ,
+  }).format(new Date(instant));
+
+/** 200 basis points → "2"; 125 → "1.25". */
+export const percentOfBps = (bps: number): string =>
+  (bps / 100).toLocaleString('en-NG', { maximumFractionDigits: 2 });

@@ -23,23 +23,9 @@ import {
 } from '../../features/overview/overview.ts';
 import { StoresTable } from '../../features/overview/StoresTable.tsx';
 import { en } from '../../i18n/en.ts';
+import { useFlash } from '../../lib/flash.ts';
 import { useMinute, watDay, watTime } from '../../lib/format.ts';
 import { useStaff } from '../../session.ts';
-
-/** A confirmation shown for 5 s. */
-function useFlash(): [string | null, (m: string) => void] {
-  const [message, setMessage] = useState<string | null>(null);
-  useEffect(() => {
-    if (message === null) return;
-    const t = setTimeout(() => {
-      setMessage(null);
-    }, 5_000);
-    return () => {
-      clearTimeout(t);
-    };
-  }, [message]);
-  return [message, setMessage];
-}
 
 function Overview() {
   const staff = useStaff();

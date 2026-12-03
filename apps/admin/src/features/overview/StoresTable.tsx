@@ -39,7 +39,7 @@ export function StoresTable({ stores }: { stores: Organisation[] }) {
         rowKey={(o) => o.id}
         rowTone={(o) => (o.syncHealth === 'failing' ? 'mismatch' : undefined)}
         onRowClick={(o) => {
-          void navigate({ to: '/$', params: { _splat: `stores/${o.id}` } });
+          void navigate({ to: '/stores/$organisationId', params: { organisationId: o.id } });
         }}
         empty={<span className="t-d-body text-secondary">{s.empty}</span>}
         columns={[
