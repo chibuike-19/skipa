@@ -141,6 +141,11 @@ export const SCENARIOS = {
     built: true,
     about: 'The store replies to a new support ticket about 5 s after it opens',
   },
+  'paid-plan': {
+    milestone: 'F5',
+    built: true,
+    about: 'Adunni Mart is on the paid plan: no loss baselines or loss report (CS-07)',
+  },
   'empty-states': {
     milestone: 'F1',
     built: true,

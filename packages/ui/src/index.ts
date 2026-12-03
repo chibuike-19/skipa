@@ -70,6 +70,14 @@ export {
   type SkipaHeaderProps,
   type StoreHeaderProps,
 } from './Headers.tsx';
+export {
+  Chart,
+  niceMax,
+  type ChartPoint,
+  type ChartProps,
+  type ChartRow,
+  type ChartSeries,
+} from './Chart.tsx';
 export { GLYPHS, Icon, type Glyph, type IconProps } from './Icon.tsx';
 export { Kpi, type KpiProps } from './KPI.tsx';
 export { defaultLink, type LinkRenderProps, type RenderLink } from './link.tsx';

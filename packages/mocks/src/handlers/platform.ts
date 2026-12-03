@@ -1,7 +1,7 @@
 // System, Identity, Auth, Account, Analytics, Monitoring: what the four app shells call (F0).
 import { apiError, empty, json, mock, readJson, type MockDefinition } from '../http.ts';
 import { branchById, STAFF, type Surface } from '../seed.ts';
-import { auth, type OtpPurpose } from '../state.ts';
+import { auth, storePlan, type OtpPurpose } from '../state.ts';
 
 /** Which app is calling: the client sends `X-Skipa-Client: <app>/<version>` (brief §4). */
 export function surfaceOf(request: Request): Surface | undefined {
@@ -160,6 +160,7 @@ export const platformMocks: MockDefinition[] = [
       const me = surface === 'store' ? auth.storeUser() : STAFF[surface];
       return json({
         ...me,
+        ...(surface === 'store' ? { plan: storePlan(auth.storeUser()) } : {}),
         branchIds: [...me.branchIds],
         branches: me.branchIds.flatMap((id) => {
           const seed = branchById(id);

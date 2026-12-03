@@ -4,6 +4,7 @@
 import { addKobo, kobo, multiplyKobo } from '@skipa/domain/money';
 import { canInvite } from '@skipa/domain/rbac';
 
+import { resetLoss } from './analytics.ts';
 import { resetBranding, shopperBrand } from './branding.ts';
 import { resetCatalogue } from './catalogue.ts';
 import { resetIdempotency } from './http.ts';
@@ -223,6 +224,7 @@ export function resetState(): void {
   resetCatalogue();
   resetSettings();
   resetBranding();
+  resetLoss();
   resetSales();
   resetRecon();
   resetIdempotency();
@@ -259,6 +261,10 @@ export function publish(channel: string, type: string, data: Record<string, unkn
 }
 
 // ---------- sign-in ----------
+
+/** The signed-in organisation's plan; the `paid-plan` scenario puts Adunni Mart on the paid plan. */
+export const storePlan = (user: { plan: 'pilot' | 'paid' }): 'pilot' | 'paid' =>
+  getScenario() === 'paid-plan' ? 'paid' : user.plan;
 
 export const auth = {
   startChallenge(surface: Surface, destination: string, purpose: OtpPurpose): string {

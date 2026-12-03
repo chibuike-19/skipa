@@ -4,7 +4,7 @@ import { storeCatalogue, type CatalogueActor, type CatalogueFailure } from '../c
 import { apiError, empty, json, mock, readJson, type MockDefinition } from '../http.ts';
 import { getScenario } from '../scenarios.ts';
 import { BRANCHES, HEAD_OFFICE, STAFF } from '../seed.ts';
-import { auth } from '../state.ts';
+import { auth, storePlan } from '../state.ts';
 
 const AS_STORE = { 'X-Skipa-Client': 'store/0.0.0' };
 const MANAGER = { surface: 'store', email: STAFF.store.email } as const;
@@ -27,7 +27,7 @@ function actor(): (CatalogueActor & { plan: string }) | Response {
     role: user.role,
     organisationId: user.organisationId,
     branchIds: user.branchIds,
-    plan: user.plan,
+    plan: storePlan(user),
   };
 }
 
