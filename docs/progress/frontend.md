@@ -2,6 +2,40 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-12-03 (F5 part 15)
+
+### Done — F5 part 15: Shoppers and stars (PR to `main`)
+
+| Area   | What                                                                                                                                          | PRD      |
+| ------ | --------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| List   | Registered shoppers who have paid at the store, most visits first: name (first name, last initial), reference, visits, stars here, last visit | ST-09    |
+| Filter | The canvas's star ranges (1–4, 5–9, 10–19, 20–49, 50+), kept in the address                                                                   | Q12      |
+| Paging | 50 at a time, "Show more"                                                                                                                     | ST-09    |
+| Scope  | A manager sees the shoppers of their branches; head office every branch, and alone may export the list (through the API, logged)              | RB-07    |
+| Rules  | How stars are earned and lost, and that phone numbers and emails stay with Skipa                                                              | ST-01–03 |
+
+Mocks: `listStoreShoppers` following `transactions/service.ts` (64 shoppers at Lekki and Ikeja,
+`starRange`, cursor). Tests: store 208 (shoppers 4), mocks 43; `mocks:validate` 8,373 checks, 0
+failures, 113 of 182 operations mocked. Budgets: route chunks 220.1 KB gz (of 250).
+
+### Decisions made (default, tell me if you want otherwise)
+
+- **The list follows the person, not the top bar's branch**: the API has no `branchId` for this
+  list, so head office always sees every branch, and the subtitle says so.
+- **No phone or consent columns** (see gaps); the footnote says contact details stay with Skipa.
+
+### Not built, for want of contract fields (to raise with the backend agent)
+
+62. **Consent**: the canvas lists only shoppers who agreed to share their details with the store
+    (ST-09, NF-15), with the notice version and date. The API lists every registered shopper who
+    paid and sends no consent field. Proposal: list consented shoppers only, with
+    `consentVersion`, `consentedAt`, and a count of the others.
+63. **Phone**: `phoneMasked` is in `ShopperForStore` but the API never fills it.
+64. **Figures**: consented shoppers (and this week's change), repeat within 30 days, stars issued
+    this month, average visits over 90 days.
+65. **Shoppers by stars**: the canvas's bar chart needs a count per star range.
+66. **Branch and search**: no `branchId` or name search on `GET /v1/store/shoppers`.
+
 ## 2026-12-03 (F5 part 14)
 
 ### Done — F5 part 14: Exports (PR to `main`)
