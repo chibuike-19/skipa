@@ -2,6 +2,38 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-12-03 (F5 part 14)
+
+### Done — F5 part 14: Exports (PR to `main`)
+
+| Area     | What                                                                                                                                                    | PRD          |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
+| Export   | An Export button on Receipts, Exit check log, Refunds and disputes (refunds or chargebacks), Support inbox and Reconciliation, for the branch in view   | SD-05        |
+| Dialog   | What (where a page has two datasets), dates (today, last 7 or 30 days, all; the page's own period first), CSV; one Idempotency-Key per export asked for | SD-05, CS-03 |
+| Progress | The dialog follows the export every second until it is ready (rows counted), failed (try again) or expired                                              | SD-05        |
+| Download | Through the API client, saved under the API's file name; an expired or missing file is a message in the dialog, not a page of JSON                      | SD-05        |
+| Logged   | Every export is asked of the API, which writes it to the audit log (F5 criterion); the dialog says so                                                   | RB-07        |
+
+Mocks: `createExport`, `getExport` and `downloadExport` following `exports/service.ts` (manager
+scope, head-office-only datasets, CSV only, filters checked); the CSV has the API's columns and is
+built from the same mock data the pages list. Scenario `export-fails`. Tests: store 204 (exports
+4), mocks 43; `mocks:validate` 8,135 checks, 0 failures, 112 of 182 operations mocked. Budgets:
+route chunks 218.2 KB gz (of 250).
+
+### Decisions made (default, tell me if you want otherwise)
+
+- **CSV only.** The canvas lists "Excel" exports; the API refuses `xlsx` until a spreadsheet
+  library is approved. CSV opens in Excel and Google Sheets.
+- **No Export on Analytics yet**: the API has no dataset for report figures; every chart there
+  already reads as a table.
+- **Head office's audit log and shopper exports** come with `/privacy` and `/shoppers`.
+
+### Not built, for want of contract fields (to raise with the backend agent)
+
+61. **No list of a store's exports**: the canvas's Data and privacy › Exports tab (when, who,
+    what, rows, format, "Download again") needs `GET /v1/store/exports`. Until then it can only
+    come from the audit log's export entries, without the row count or a download link.
+
 ## 2026-12-03 (F5 part 13)
 
 ### Done — F5 part 13: Analytics and the weekly loss report (PR to `main`)

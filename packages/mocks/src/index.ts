@@ -5,6 +5,7 @@ import type { AnyHandler } from 'msw';
 import type { MockConfig } from './config.ts';
 import { OPERATIONS } from './generated/operations.ts';
 import { analyticsMocks } from './handlers/analytics.ts';
+import { exportMocks } from './handlers/exports.ts';
 import { brandingMocks } from './handlers/branding.ts';
 import { catalogueMocks } from './handlers/catalogue.ts';
 import { exitMocks } from './handlers/exit.ts';
@@ -32,6 +33,7 @@ export const MOCKS: readonly MockDefinition[] = [
   ...reconMocks,
   ...brandingMocks,
   ...analyticsMocks,
+  ...exportMocks,
 ];
 
 /** Operation IDs served by a mock (the stream included). */

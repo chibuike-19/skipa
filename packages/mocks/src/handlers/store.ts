@@ -945,7 +945,7 @@ async function switchBranch(request: Request, branchId: string, on: boolean): Pr
 }
 
 /** The seeded log, then the checks Chidi's phone recorded in this tab (at Lekki). */
-function exitLog(): SeedExitLogRow[] {
+export function exitLog(): SeedExitLogRow[] {
   const lekki = BRANCHES[0]?.branch.branchId ?? '';
   const recorded = exitChecks.all().map((c: MockExitCheck): SeedExitLogRow => ({
     checkerId: STAFF.exit.id,

@@ -20,6 +20,7 @@ import {
   type Ticket,
   type TicketStatus,
 } from '../../features/support/support.ts';
+import { ExportButton } from '../../features/exports/ExportButton.tsx';
 import { en } from '../../i18n/en.ts';
 import { age, watTime } from '../../lib/format.ts';
 import { useStaff } from '../../session.ts';
@@ -126,9 +127,12 @@ function Inbox() {
 
   return (
     <main className="flex flex-col gap-4 px-6 py-5 xl:gap-6 xl:px-10 xl:py-7">
-      <div className="flex min-w-0 flex-col gap-1">
-        <h1 className="t-d-h1 m-0">{t.title}</h1>
-        <span className="t-d-body text-secondary">{t.sub(where)}</span>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="flex min-w-0 flex-col gap-1">
+          <h1 className="t-d-h1 m-0">{t.title}</h1>
+          <span className="t-d-body text-secondary">{t.sub(where)}</span>
+        </div>
+        <ExportButton datasets={['support_tickets']} />
       </div>
       <Tabs
         label={t.tabsLabel}

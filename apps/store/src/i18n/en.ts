@@ -1744,6 +1744,38 @@ export const en = {
       other: 'links and sign design',
     },
   },
+  exports: {
+    button: 'Export',
+    title: (dataset: string) => `Export ${dataset.toLowerCase()}`,
+    body: (where: string) =>
+      `${where} · a CSV file, which opens in Excel and Google Sheets. Every export is in the audit log, with who took it.`,
+    what: 'What to export',
+    period: 'Dates',
+    periods: { today: 'Today', week: 'Last 7 days', month: 'Last 30 days', all: 'All dates' },
+    format: 'Format: CSV',
+    datasets: {
+      receipts: 'Receipts',
+      exit_checks: 'Exit checks',
+      refunds: 'Refunds',
+      disputes: 'Chargebacks',
+      support_tickets: 'Support tickets',
+      reconciliation: 'Reconciliation items',
+      audit_log: 'Audit log',
+      shoppers: 'Shoppers',
+    },
+    create: 'Create export',
+    cancel: 'Cancel',
+    close: 'Close',
+    preparing: 'Preparing your file…',
+    ready: (rows: number) =>
+      rows === 1 ? 'Ready: 1 row.' : `Ready: ${rows.toLocaleString('en-NG')} rows.`,
+    download: 'Download CSV',
+    linkHint: 'You can download it again for 24 hours.',
+    saved: (file: string) => `Saved as ${file}.`,
+    failed: 'We couldn’t build this file. Try again; if it fails again, contact Skipa support.',
+    expired: 'This link has expired. Create the export again.',
+    again: 'Try again',
+  },
   analytics: {
     title: 'Analytics',
     sub: (where: string, period: string, range: string) =>
