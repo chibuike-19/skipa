@@ -52,7 +52,8 @@ function toAlert(a: StoreAlert): Omit<StoreAlert, 'branchId'> {
 const secondsAgo = (s: number): string => new Date(Date.now() - s * 1000).toISOString();
 
 /** Today at each Adunni Mart branch (canvas SD-Live: Lekki ₦1,284,600 from 41 receipts). */
-const TODAY: Record<
+/** Today's figures for each branch (Live view; Overview adds them up across every store). */
+export const TODAY: Record<
   string,
   {
     salesKobo: number;
@@ -81,6 +82,15 @@ const TODAY: Record<
     confirming: 0,
     exitChecks: 17,
     mismatches: 2,
+  },
+  VI: {
+    salesKobo: 140_255_000,
+    receipts: 37,
+    shoppers: 52,
+    inStore: 18,
+    confirming: 3,
+    exitChecks: 30,
+    mismatches: 0,
   },
 };
 
