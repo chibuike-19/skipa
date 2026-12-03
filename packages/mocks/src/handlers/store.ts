@@ -4,6 +4,7 @@
 import { canDecide, paymentRecordProblem, type RefundMethod } from '@skipa/domain/refunds';
 
 import { apiError, empty, json, mock, readJson, type MockDefinition } from '../http.ts';
+import { storeSales } from '../receipts.ts';
 import { getScenario } from '../scenarios.ts';
 import {
   BRANCHES,
@@ -1017,6 +1018,14 @@ function orderForRefund(
 ): { branchId: string; receiptNumber: string; totalKobo: number } | undefined {
   const receipt = receiptsByOrder(orderId);
   if (receipt !== undefined) return receipt;
+  // A sale on the receipts screen (receipts.ts).
+  const sale = storeSales.all().find((x) => x.orderId === orderId);
+  if (sale !== undefined)
+    return {
+      branchId: sale.branchId,
+      receiptNumber: sale.receiptNumber,
+      totalKobo: sale.totalKobo,
+    };
   for (const t of storeSupport.list(BRANCHES.map((b) => b.branch.branchId))) {
     if (t.orderId !== orderId) continue;
     const order = storeSupport.get(t.id)?.meta.context.order as

@@ -1,0 +1,348 @@
+// Store · Receipts (SD-Receipts, SD-02, SD-05, CS-01), as apps/api transactions/service.ts: the
+// person's branches only (head office: the organisation), newest first; `q` matches the start of a
+// receipt number, order number or Paystack reference; status and channel are exact; amounts in
+// kobo; dates are WAT days; a cursor pages. A receipt's trace adds its order, payment, POS posting,
+// exit checks, refund, chargebacks, payout and timeline. Stores never see the shopper's phone.
+import { applyBps, kobo } from '@skipa/domain/money';
+import { addWatDays, parseWatDate, startOfWatDay, TimeError, watDate } from '@skipa/domain/time';
+
+import { apiError, json, mock, type MockDefinition } from '../http.ts';
+import { getScenario } from '../scenarios.ts';
+import { storeSales, type MockSale } from '../receipts.ts';
+import { branchById, BRANCHES, HEAD_OFFICE, STAFF } from '../seed.ts';
+import { auth, storeRefunds } from '../state.ts';
+
+const AS_STORE = { 'X-Skipa-Client': 'store/0.0.0' };
+const MANAGER = { surface: 'store', email: STAFF.store.email } as const;
+const HEAD = { surface: 'store', email: HEAD_OFFICE.email } as const;
+const IKEJA = BRANCHES[1]?.branch.branchId ?? '';
+const PAGE = 50;
+const MAX_LIMIT = 100;
+const EXIT_WINDOW_MS = 30 * 60_000;
+
+/** The API's timeline labels (transactions/service.ts STATUS_LABEL). */
+const LABEL = {
+  created: 'Order created',
+  pending: 'Payment started',
+  paid: 'Paid',
+  exited: 'Walked out',
+  refund_requested: 'Refund requested',
+  awaiting_head_office: 'Refund waiting for head office',
+  refunded: 'Refunded',
+  disputed: 'Chargeback opened',
+  chargeback_won: 'Chargeback won',
+  chargeback_lost: 'Chargeback lost',
+} as const;
+
+const CHANNEL = { card: 'Card', transfer: 'Bank transfer', ussd: 'USSD' } as const;
+
+type User = typeof STAFF.store | typeof HEAD_OFFICE;
+
+function user(): User | Response {
+  if (!auth.isSignedIn('store')) return apiError('AUTH-001');
+  return auth.storeUser();
+}
+
+const branchesOf = (u: User): string[] =>
+  BRANCHES.filter(
+    (b) =>
+      b.branch.organisationId === u.organisationId &&
+      (u.role === 'head_office_admin' ||
+        (u.branchIds as readonly string[]).includes(b.branch.branchId)),
+  ).map((b) => b.branch.branchId);
+
+/** The sale's refund and chargeback as they stand now (the refunds screen may have changed them). */
+function linked(sale: MockSale) {
+  const branches = [sale.branchId];
+  const refund = storeRefunds.list(branches).find((r) => r.receiptNumber === sale.receiptNumber);
+  const disputes = storeRefunds.disputes(branches).filter((d) => d.orderId === sale.orderId);
+  return { refund, disputes };
+}
+
+/** The order status the API would hold: chargebacks, then refunds, then the exit. */
+function statusOf(sale: MockSale): string {
+  const { refund, disputes } = linked(sale);
+  const d = disputes[0];
+  if (d !== undefined)
+    return d.status === 'won'
+      ? 'chargeback_won'
+      : d.status === 'lost' || d.status === 'accepted'
+        ? 'chargeback_lost'
+        : 'disputed';
+  if (refund !== undefined && refund.status !== 'declined')
+    return refund.status === 'paid'
+      ? 'refunded'
+      : refund.status === 'awaiting_head_office'
+        ? 'awaiting_head_office'
+        : 'refund_requested';
+  const exit = sale.exitChecks[0];
+  return exit !== undefined && (exit.result === 'clear' || exit.result === 'match')
+    ? 'exited'
+    : 'paid';
+}
+
+const flagged = (sale: MockSale) => sale.exitChecks.some((e) => e.decision === 'flagged');
+
+/** Paystack's fee in the mock: 1.5% capped at ₦2,000. */
+const feeOf = (total: number) => Math.min(applyBps(kobo(total), 150), 200_000);
+
+function listItem(sale: MockSale) {
+  return {
+    id: sale.receiptId,
+    receiptNumber: sale.receiptNumber,
+    storeName: branchById(sale.branchId)?.branch.brand.displayName ?? '',
+    branchName: sale.branchName,
+    issuedAt: sale.paidAt,
+    totalKobo: sale.totalKobo,
+    status: statusOf(sale),
+    itemCount: sale.itemCount,
+    channel: sale.channel,
+    flagged: flagged(sale),
+    phoneMasked: null,
+  };
+}
+
+function trace(sale: MockSale) {
+  const { refund, disputes } = linked(sale);
+  const status = statusOf(sale);
+  const exit = sale.exitChecks.find((e) => e.result === 'clear' || e.result === 'match');
+  const fee = feeOf(sale.totalKobo);
+  const paidDay = watDate(new Date(sale.paidAt));
+  const settled = paidDay < watDate(new Date());
+  const validUntil = new Date(Date.parse(sale.paidAt) + EXIT_WINDOW_MS).toISOString();
+  const at = (iso: string, seconds: number) =>
+    new Date(Date.parse(iso) + seconds * 1000).toISOString();
+
+  const timeline: { at: string; label: string; actor: string }[] = [
+    { at: sale.createdAt, label: LABEL.created, actor: 'Shopper' },
+    { at: at(sale.paidAt, -9), label: LABEL.pending, actor: 'Shopper' },
+    { at: sale.paidAt, label: LABEL.paid, actor: 'Paystack' },
+  ];
+  if (exit !== undefined)
+    timeline.push({
+      at: exit.completedAt ?? exit.startedAt,
+      label: LABEL.exited,
+      actor: exit.checkerName,
+    });
+  if (refund !== undefined) {
+    timeline.push({ at: refund.createdAt, label: LABEL.refund_requested, actor: 'Shopper' });
+    if (refund.needsHeadOffice)
+      timeline.push({
+        at: at(refund.createdAt, 60),
+        label: LABEL.awaiting_head_office,
+        actor: 'Store manager',
+      });
+    if (refund.status === 'paid' && refund.paidAt !== null)
+      timeline.push({
+        at: refund.paidAt,
+        label: LABEL.refunded,
+        actor: refund.recordedByName ?? 'Store manager',
+      });
+  }
+  for (const d of disputes) {
+    timeline.push({ at: at(sale.paidAt, 2 * 86_400), label: LABEL.disputed, actor: 'Card issuer' });
+    if (d.status === 'won' || d.status === 'lost' || d.status === 'accepted')
+      timeline.push({
+        at: d.dueAt,
+        label: d.status === 'won' ? LABEL.chargeback_won : LABEL.chargeback_lost,
+        actor: 'Paystack',
+      });
+  }
+  timeline.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+
+  const brand = branchById(sale.branchId)?.branch.brand;
+  return {
+    receipt: {
+      id: sale.receiptId,
+      receiptNumber: sale.receiptNumber,
+      orderId: sale.orderId,
+      store: brand ?? {},
+      branchName: sale.branchName,
+      issuedAt: sale.paidAt,
+      items: sale.items,
+      itemCount: sale.itemCount,
+      totalKobo: sale.totalKobo,
+      paymentMethod: CHANNEL[sale.channel],
+      cardLast4: sale.cardLast4,
+      exit: {
+        status:
+          status === 'refunded'
+            ? 'refunded'
+            : exit !== undefined
+              ? 'used'
+              : Date.now() > Date.parse(validUntil)
+                ? 'expired'
+                : 'valid',
+        validUntil,
+        usedAt: exit?.completedAt ?? null,
+        // The exit code is the shopper's; the dashboard never gets it.
+        qrPayload: null,
+      },
+      refund: refund ?? null,
+      rating: null,
+      ratingPrompt: false,
+    },
+    order: {
+      id: sale.orderId,
+      orderNumber: sale.orderNumber,
+      status,
+      branchId: sale.branchId,
+      items: sale.items,
+      itemCount: sale.itemCount,
+      totalKobo: sale.totalKobo,
+      createdAt: sale.createdAt,
+      paidAt: sale.paidAt,
+      exitValidUntil: validUntil,
+      receiptId: sale.receiptId,
+      pendingSince: null,
+      pendingTooLong: false,
+    },
+    timeline,
+    payment: {
+      reference: sale.reference,
+      channel: sale.channel,
+      amountKobo: sale.totalKobo,
+      paystackFeesKobo: fee,
+      // Pilot stores pay no Skipa fee (D-21).
+      skipaFeeKobo: 0,
+      cardBin: sale.cardBin,
+      cardLast4: sale.cardLast4,
+    },
+    exitChecks: sale.exitChecks,
+    posPosting: { status: 'posted', posReference: sale.posReference, postedAt: at(sale.paidAt, 2) },
+    refund: refund ?? null,
+    disputes,
+    payout: settled ? { date: addWatDays(paidDay, 1), payoutKobo: sale.totalKobo - fee } : null,
+  };
+}
+
+function bad(field: string): Response {
+  return apiError('SYS-400', `${field} is not valid`, {}, { field });
+}
+
+export const receiptsMocks: MockDefinition[] = [
+  mock(
+    'listReceipts',
+    ({ url }) => {
+      const u = user();
+      if (u instanceof Response) return u;
+      const p = (k: string) => {
+        const v = url.searchParams.get(k);
+        return v === null || v.trim() === '' ? null : v.trim();
+      };
+      let branches = branchesOf(u);
+      const branchId = p('branchId');
+      if (branchId !== null) {
+        if (!branches.includes(branchId)) return apiError('AUTH-005', 'not your branch');
+        branches = [branchId];
+      }
+      const day = (field: string, next: boolean): Date | null | 'bad' => {
+        const v = p(field);
+        if (v === null) return null;
+        try {
+          const d = parseWatDate(v);
+          return startOfWatDay(next ? addWatDays(d, 1) : d);
+        } catch (e) {
+          if (e instanceof TimeError) return 'bad';
+          throw e;
+        }
+      };
+      const amount = (field: string): number | null | 'bad' => {
+        const v = p(field);
+        if (v === null) return null;
+        const n = Number(v);
+        return Number.isSafeInteger(n) && n >= 0 ? n : 'bad';
+      };
+      const from = day('from', false);
+      const to = day('to', true);
+      const min = amount('minKobo');
+      const max = amount('maxKobo');
+      if (from === 'bad') return bad('from');
+      if (to === 'bad') return bad('to');
+      if (min === 'bad') return bad('minKobo');
+      if (max === 'bad') return bad('maxKobo');
+      const limitText = p('limit');
+      const limit = limitText === null ? PAGE : Number(limitText);
+      if (!Number.isInteger(limit) || limit < 1 || limit > MAX_LIMIT) return bad('limit');
+      const cursor = p('cursor');
+      const offset = cursor === null ? 0 : /^o\d+$/.test(cursor) ? Number(cursor.slice(1)) : -1;
+      if (offset < 0) return bad('cursor');
+      if (getScenario() === 'empty-states') return json({ data: [], nextCursor: null });
+
+      const q = p('q')?.toLowerCase() ?? null;
+      const status = p('status');
+      const channel = p('channel');
+      const rows = storeSales
+        .all()
+        .filter((s) => s.organisationId === u.organisationId && branches.includes(s.branchId))
+        .filter(
+          (s) =>
+            q === null ||
+            s.receiptNumber.toLowerCase().startsWith(q) ||
+            s.orderNumber.toLowerCase().startsWith(q) ||
+            s.reference.toLowerCase().startsWith(q),
+        )
+        .filter((s) => channel === null || s.channel === channel)
+        .filter((s) => min === null || s.totalKobo >= min)
+        .filter((s) => max === null || s.totalKobo <= max)
+        .filter((s) => from === null || Date.parse(s.paidAt) >= from.getTime())
+        .filter((s) => to === null || Date.parse(s.paidAt) < to.getTime())
+        .map(listItem)
+        .filter((r) => status === null || r.status === status);
+      const data = rows.slice(offset, offset + limit);
+      return json({
+        data,
+        nextCursor: offset + limit < rows.length ? `o${offset + limit}` : null,
+      });
+    },
+    [
+      { headers: AS_STORE, signIn: MANAGER },
+      { headers: AS_STORE, signIn: HEAD, query: { status: 'refund_requested', limit: '5' } },
+      {
+        headers: AS_STORE,
+        signIn: HEAD,
+        query: { q: 'lk-048', channel: 'card', from: '2026-01-01' },
+      },
+      { headers: AS_STORE, signIn: MANAGER, query: { branchId: IKEJA } },
+      { headers: AS_STORE, signIn: MANAGER, query: { from: 'yesterday' } },
+      {},
+    ],
+  ),
+  mock(
+    'getReceiptTrace',
+    ({ params }) => {
+      const u = user();
+      if (u instanceof Response) return u;
+      const sale = storeSales.byReceiptId(params.receiptId ?? '');
+      if (
+        sale === undefined ||
+        sale.organisationId !== u.organisationId ||
+        !branchesOf(u).includes(sale.branchId)
+      )
+        return apiError('SYS-404', 'no such receipt');
+      return json(trace(sale) as never);
+    },
+    [
+      {
+        headers: AS_STORE,
+        signIn: MANAGER,
+        params: { receiptId: '0193a1f2-7777-7000-8000-000000000001' },
+      },
+      {
+        headers: AS_STORE,
+        signIn: HEAD,
+        params: { receiptId: '0193a1f2-7777-7000-8000-000000000118' },
+      },
+      {
+        headers: AS_STORE,
+        signIn: HEAD,
+        params: { receiptId: '0193a1f2-7777-7000-8000-000000000122' },
+      },
+      {
+        headers: AS_STORE,
+        signIn: MANAGER,
+        params: { receiptId: '0193a1f2-7777-7000-8000-000000000199' },
+      },
+    ],
+  ),
+];
