@@ -16,6 +16,7 @@ import { Route as AppSplatRouteImport } from './routes/_app/$';
 import { Route as AppExitChecksRouteImport } from './routes/_app/exit-checks';
 import { Route as AppFaqsRouteImport } from './routes/_app/faqs';
 import { Route as AppLiveRouteImport } from './routes/_app/live';
+import { Route as AppReconciliationRouteImport } from './routes/_app/reconciliation';
 import { Route as AppRefundsRouteImport } from './routes/_app/refunds';
 import { Route as AppSettingsRouteImport } from './routes/_app/settings';
 import { Route as AppStaffRouteImport } from './routes/_app/staff';
@@ -60,6 +61,11 @@ const AppFaqsRoute = AppFaqsRouteImport.update({
 const AppLiveRoute = AppLiveRouteImport.update({
   id: '/live',
   path: '/live',
+  getParentRoute: () => AppRoute,
+} as any);
+const AppReconciliationRoute = AppReconciliationRouteImport.update({
+  id: '/reconciliation',
+  path: '/reconciliation',
   getParentRoute: () => AppRoute,
 } as any);
 const AppRefundsRoute = AppRefundsRouteImport.update({
@@ -125,6 +131,7 @@ export interface FileRoutesByFullPath {
   '/exit-checks': typeof AppExitChecksRoute;
   '/faqs': typeof AppFaqsRoute;
   '/live': typeof AppLiveRoute;
+  '/reconciliation': typeof AppReconciliationRoute;
   '/refunds': typeof AppRefundsRoute;
   '/settings': typeof AppSettingsRoute;
   '/staff': typeof AppStaffRoute;
@@ -143,6 +150,7 @@ export interface FileRoutesByTo {
   '/exit-checks': typeof AppExitChecksRoute;
   '/faqs': typeof AppFaqsRoute;
   '/live': typeof AppLiveRoute;
+  '/reconciliation': typeof AppReconciliationRoute;
   '/refunds': typeof AppRefundsRoute;
   '/settings': typeof AppSettingsRoute;
   '/staff': typeof AppStaffRoute;
@@ -164,6 +172,7 @@ export interface FileRoutesById {
   '/_app/exit-checks': typeof AppExitChecksRoute;
   '/_app/faqs': typeof AppFaqsRoute;
   '/_app/live': typeof AppLiveRoute;
+  '/_app/reconciliation': typeof AppReconciliationRoute;
   '/_app/refunds': typeof AppRefundsRoute;
   '/_app/settings': typeof AppSettingsRoute;
   '/_app/staff': typeof AppStaffRoute;
@@ -186,6 +195,7 @@ export interface FileRouteTypes {
     | '/exit-checks'
     | '/faqs'
     | '/live'
+    | '/reconciliation'
     | '/refunds'
     | '/settings'
     | '/staff'
@@ -204,6 +214,7 @@ export interface FileRouteTypes {
     | '/exit-checks'
     | '/faqs'
     | '/live'
+    | '/reconciliation'
     | '/refunds'
     | '/settings'
     | '/staff'
@@ -224,6 +235,7 @@ export interface FileRouteTypes {
     | '/_app/exit-checks'
     | '/_app/faqs'
     | '/_app/live'
+    | '/_app/reconciliation'
     | '/_app/refunds'
     | '/_app/settings'
     | '/_app/staff'
@@ -293,6 +305,13 @@ declare module '@tanstack/react-router' {
       path: '/live';
       fullPath: '/live';
       preLoaderRoute: typeof AppLiveRouteImport;
+      parentRoute: typeof AppRoute;
+    };
+    '/_app/reconciliation': {
+      id: '/_app/reconciliation';
+      path: '/reconciliation';
+      fullPath: '/reconciliation';
+      preLoaderRoute: typeof AppReconciliationRouteImport;
       parentRoute: typeof AppRoute;
     };
     '/_app/refunds': {
@@ -380,6 +399,7 @@ interface AppRouteChildren {
   AppExitChecksRoute: typeof AppExitChecksRoute;
   AppFaqsRoute: typeof AppFaqsRoute;
   AppLiveRoute: typeof AppLiveRoute;
+  AppReconciliationRoute: typeof AppReconciliationRoute;
   AppRefundsRoute: typeof AppRefundsRoute;
   AppSettingsRoute: typeof AppSettingsRoute;
   AppStaffRoute: typeof AppStaffRoute;
@@ -398,6 +418,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppExitChecksRoute: AppExitChecksRoute,
   AppFaqsRoute: AppFaqsRoute,
   AppLiveRoute: AppLiveRoute,
+  AppReconciliationRoute: AppReconciliationRoute,
   AppRefundsRoute: AppRefundsRoute,
   AppSettingsRoute: AppSettingsRoute,
   AppStaffRoute: AppStaffRoute,

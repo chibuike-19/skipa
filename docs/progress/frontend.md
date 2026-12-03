@@ -2,6 +2,41 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-12-03 (F5 part 11)
+
+### Done — F5 part 11: Reconciliation (PR to `main`)
+
+| Area        | What                                                                                                                                                                                        | PRD          |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
+| Daily match | The last 14 days for the branch in view: receipts, Skipa sales, posted to POS, Paystack payout (whole store only), unmatched, status; matched yesterday, days matched, open items, POS sync | PO-07, PO-09 |
+| Unmatched   | Each item with Receipt / POS / Paystack ✓ or ✕, the cause, the API's detail and who pays; by day, open or fixed; "Retry now" for POS postings                                               | 12.3, PO-05  |
+| Resolve     | Head office marks an item resolved with a reason of 10+ characters (logged); managers see "Head office marks this resolved"                                                                 | 12.4, RB-04  |
+| Payout      | One day's report: receipts paid, Paystack fees, Skipa fee (pilot: none), chargebacks, payout to the account, refunds the store paid itself; whether it ties to the bank credit              | PO-08, PY-13 |
+| Shift close | The Skipa till's day at one branch: sales, by channel, refunds, items sold; print                                                                                                           | PO-06        |
+| POS         | The connection's mode, status, failures and backlog; POS files to download, and "Mark imported" for a sales file                                                                            | PO-09, PO-03 |
+
+Every figure is the API's; the dashboard adds no money up. Mocks: `listReconDays`,
+`listReconItems`, `resolveReconItem`, `retryPosting`, `getPayoutReport`, `getShiftClose`,
+`getPosHealth`, `listPosFiles`, `downloadPosFile` and `confirmPosFile`, following
+`recon/service.ts` and `pos/service.ts` (14 days at both Adunni Mart branches; yesterday's three
+items from the canvas, one more last week and one already fixed; payout reports that tie).
+Tests: store 181 (reconciliation 5), shopper 187, exit 127, admin 92, mocks 43.
+`mocks:validate`: 6,633 checks, 0 failures; 101 of 182 operations mocked. Budgets: store entry
+76.8 KB gz, route chunks 183 KB gz.
+
+### Not built, for want of contract fields (to raise with the backend agent)
+
+43. **`getPayoutReport` has no 400 in the contract**: the API answers 400 for a date it can't
+    read; the mock answers 404 until the contract lists it.
+44. **No match rate or monthly Skipa fees**: the canvas's "Last 30 days 99.7% matched first time"
+    and "Skipa fees this month". Proposal: `GET /v1/store/reconciliation/summary`.
+45. **No branch or business date on `ReconItem`**: head office can't tell which branch an item is
+    from without the reference. Proposal: `branchId`, `businessDate`.
+46. **No time of the bank credit on `PayoutReport`**: "Ties exactly to the GTBank credit of 23 Nov,
+    10:14". Proposal: `creditedAt`, `bankName`.
+47. **No export of the match**: the canvas's Export button; to come with the exports screen if
+    `createExport` takes a reconciliation kind.
+
 ## 2026-12-03 (F5 part 10)
 
 ### Done — F5 part 10: Receipts (PR to `main`)
