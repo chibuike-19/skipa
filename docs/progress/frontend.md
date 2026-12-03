@@ -2,6 +2,30 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-12-03 (CI minutes)
+
+### Done — CI spends fewer Actions minutes (PR to `main`)
+
+GitHub warned at 90% of the plan's Actions minutes. Each merged PR cost about 44 billed minutes:
+the full CI on the PR, the full CI again on main, and a staging deploy that always failed.
+
+- **A PR runs only the jobs its changes can affect** (new `changes` job). Frontend-only PRs skip
+  `integration` and `infra`; API-only PRs skip `ui` and `apps`; `contract` runs when the API,
+  contract, mocks or API client change; `infra` when `infra/`, `scripts/` or workflows change.
+  `checks` and `security` always run. Anything outside the listed folders runs everything.
+- **Main runs `checks` alone** after a merge: it catches two green PRs that break each other and
+  keeps the pnpm store cache fresh for PRs. (Branch protection, which could require up-to-date
+  branches instead, needs GitHub Pro on a private repo.)
+- **Title edits and labels no longer re-run everything**: `pr-title.yml` runs on a title change
+  only; `contract-label.yml` re-checks the label without installing anything.
+- **Every installing job restores the pnpm store** (`.github/actions/setup-pnpm`); only `checks`
+  did before.
+- **`deploy-staging` is manual** until its API image scan passes and `STAGING_HOST` is set: it
+  deployed nothing and failed on every merge. (For the backend agent: Trivy reports high or
+  critical findings in the API image.)
+
+Expected: about 15–23 minutes per frontend PR instead of 44.
+
 ## 2026-12-03 (F5 part 15)
 
 ### Done — F5 part 15: Shoppers and stars (PR to `main`)

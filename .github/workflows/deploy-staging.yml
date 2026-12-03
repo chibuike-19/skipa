@@ -5,11 +5,14 @@
 #   secrets.STAGING_SSH_KEY      private key whose public half is in deploy_authorized_keys
 #   secrets.STAGING_KNOWN_HOSTS  the server's host key line (ssh-keyscan once, check it by hand)
 # Static app deploys to Cloudflare and the Paystack sandbox suite join this workflow later.
+#
+# Manual for now (Actions minutes): with no STAGING_HOST nothing is deployed, and the image scan
+# has failed on every merge since 2 Dec (high or critical findings in the API image), so each run
+# only spent minutes. Put the `push: branches: [main]` trigger back once the image scan passes and
+# the staging server exists.
 name: deploy-staging
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
