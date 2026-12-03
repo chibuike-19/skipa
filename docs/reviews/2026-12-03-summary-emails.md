@@ -131,8 +131,10 @@ proposal.
 
 13. **Uncounted categories.** A category not counted yet says "no count". Proposal: "not
     counted yet: enter it in the report", with the link, so the count gets done.
-14. **Who gets it.** The design's "To:" line lists the managers and head office. The code sends
-    it to head office admins only. One of them should change; the PRD (SD-07) decides which.
+14. **Who gets it: settled, no change.** The design's "To:" line lists the managers and head
+    office, but the pilot loss report is for head office only (decided 3 Dec; also AD §6.9). The
+    code already sends it to head office admins alone. The design's sample "To:" line is wrong,
+    not the code.
 
 ## Not checked
 

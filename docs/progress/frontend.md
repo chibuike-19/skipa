@@ -11,7 +11,7 @@ brief asks: `docs/reviews/2026-12-03-summary-emails.md`, for the backend agent.
 
 - **Matches:** timing, figures per branch and per category, the links (the loss link lands on the
   right week), no email on a quiet day.
-- **Findings (14):**
+- **Findings (13 open; the 14th, who gets the loss email, is settled):**
   - Both are plain text, while the design is an HTML email.
   - Neither has the footer that tells people how to switch the email off (NT-04).
   - The sender is generic rather than "Skipa for {store}".
@@ -20,6 +20,11 @@ brief asks: `docs/reviews/2026-12-03-summary-emails.md`, for the backend agent.
   - The daily one has no top products or peak hours.
   - The weekly one has no overall loss against baseline or margin, which pilot stores are judged
     on (D-21).
+
+### Decided
+
+- **The pilot loss report email is for head office only** (3 Dec), as the code sends it. The
+  design's "To:" line listing managers is a sample, not a requirement.
 
 **Name menu (SD-22):** already signed off by the lead on 1 Dec (part 2), so nothing is left to
 do. F5's dashboard screens are now all built; the open items are the contract gaps and these email
