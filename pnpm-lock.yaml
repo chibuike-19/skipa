@@ -254,6 +254,9 @@ importers:
       '@skipa/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@skipa/domain':
+        specifier: workspace:*
+        version: link:../../packages/domain
       '@skipa/tokens':
         specifier: workspace:*
         version: link:../../packages/tokens

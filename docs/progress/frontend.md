@@ -2,6 +2,62 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-12-04 (F6 part 2)
+
+### Done — F6 part 2: Overview and the emergency switch-off (PR to `main`)
+
+| Area         | What                                                                                                                                                                                                  | PRD          |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
+| Needs action | Open critical and high platform alerts in the API's order; count on the heading; tone by severity, critical ages in red; the button follows the link (Respond now, Open store, View errors, …); empty | SA-06        |
+| Figures      | Live stores (branches, onboarding), shoppers in store now, sales today (receipts), payments confirming, exit checks today (mismatches, exit phones offline), POS sync (healthy of connected, failing) | SA-02, AN-08 |
+| Stores       | Stores right now: store, plan (Pilot / Paid · 2%), branches, 30-day sales, POS sync, status chip; a failing sync is tinted; a row opens the store                                                     | SA-02        |
+| Live         | `platform` stream (refetch on any event), polling every 15 s while it is down, totals every 30 s; WAT day and time in the subtitle                                                                    | SA-02        |
+| Switch-off   | SA-Overview "emergency": the whole platform, a reason from the list (or Other, 10+ characters), "SWITCH OFF SKIPA" typed out in full; Idempotency-Key per dialog; super admins only                   | SA-05        |
+| Switched off | Banner "Skipa is off for every store since 14:58 · reason" with "Switch Skipa back on" (reason required); SYS-409 (already off elsewhere) shows the banner too                                        | SA-05        |
+| States       | Loading skeletons, empty (`empty-states`), server error with reference and Try again                                                                                                                  | ER-07, ER-08 |
+
+Mocks: `getOverview` (needs action as `repo.needsAction`; totals across every seeded branch; for the
+platform, offline exit phones only, as the API sends), `listOrganisations` (the canvas's four
+stores: Adunni Mart, Harbour Grocers, Bode's Supermarket, Eko Fresh Market; `q` and `status`) and
+`platformSwitch` (the API's rules: whole phrase, reason, SYS-409). A platform switch-off turns away
+check-ins at every store, in the shopper app too. `@skipa/domain` added to `apps/admin` (money,
+time, RBAC). Tests: admin 113 (overview 10), mocks 44, store 213, exit 127, shopper 188, ui 679.
+`mocks:validate`: 9,693 checks, 0 failures, 123 of 182 operations mocked. Budgets: admin entry
+84.1 KB gz, route chunks 99.5 KB gz.
+
+### Decisions made (default, tell me if you want otherwise)
+
+- **Exit checks take the "Error rate" tile's place**: the overview sends no error rate (gap 74);
+  exit checks with mismatches and offline exit phones are in it.
+- **Stores show branches and 30-day sales** instead of "branches live", "in store", "sales today"
+  and "error rate" per store (gap 75).
+- **The confirmation is "SWITCH OFF SKIPA"**, as the contract requires; the canvas says "SWITCH OFF".
+- **The reason is "kept in the audit log"**, not "sent to every store's head office" as the canvas
+  says: the API logs it and doesn't notify stores. Tell me if head offices must be told; that is
+  backend work.
+- **The reason needs 10 characters** (the contract's `minLength`); the API itself accepts 5.
+
+### Not built, for want of contract fields (to raise with the backend agent)
+
+74. **No error rate in `LiveSnapshot`** for the platform ("1.2% of sessions · alert above 2%").
+    Proposal: `errorRatePct` and `errorRateAlertPct` on the admin overview.
+75. **No per-store live figures**: `Organisation` has `branches` (a count) and `sales30dKobo`, not
+    branches live, shoppers in store, sales today or error rate. Proposal: an `organisations[]` row
+    list on the admin overview with those figures.
+76. **No read of the platform switch**: the page knows Skipa is off only when this tab switched it
+    off (or got SYS-409). The API doesn't publish the switch on the `platform` channel either, so
+    other super admins' pages don't update. Proposal: `platform: { on, since, reason, by }` on the
+    admin overview, and a `platform.switched` event.
+77. **No list of a store's branches for the super admin**: the canvas's "One branch" choice can't
+    be offered, and `adminSwitchBranch` can't be reached from the UI. Proposal:
+    `GET /v1/admin/organisations/{id}/branches` (the path exists for POST only). Stores (next)
+    needs it too.
+
+### Next
+
+- F6 part 3: Stores (SA-Stores list and store detail) and onboarding (SA-Onboarding), once gap 77
+  is answered for branches; until then the store page shows what `getOrganisation` gives.
+
 ## 2026-12-03 (F6 part 1)
 
 ### Done — F6 part 1: super admin sign-in, second step and frame (PR to `main`)

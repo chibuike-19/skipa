@@ -20,6 +20,7 @@ import {
 import { useEffect, useSyncExternalStore } from 'react';
 
 import { track } from '../analytics.ts';
+import { platformState } from '../features/overview/emergency.tsx';
 import { api } from '../api.ts';
 import { en } from '../i18n/en.ts';
 import { NAV } from '../nav.ts';
@@ -117,6 +118,7 @@ function Frame({ staff }: { staff: StaffMe }) {
                 label: en.topBar.signOut,
                 glyph: 'power',
                 onSelect: () => {
+                  platformState.clear();
                   void signOut();
                 },
               },

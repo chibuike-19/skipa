@@ -1,8 +1,25 @@
 // Super admin (F6): the second step (SA-01, D-23) and the platform alert centre (14.4).
-import { acknowledgePlatformAlert, adminSecondStep, platformAlerts } from '../admin.ts';
+import {
+  acknowledgePlatformAlert,
+  adminSecondStep,
+  platformAlerts,
+  platformNeedsAction,
+  seedOrganisations,
+  setPlatformSwitch,
+  SWITCH_OFF_CONFIRMATION,
+  type PlatformAlert,
+} from '../admin.ts';
 import { apiError, empty, json, mock, readJson, type MockDefinition } from '../http.ts';
-import { auth } from '../state.ts';
+import { getScenario } from '../scenarios.ts';
+import { BRANCHES, ORG } from '../seed.ts';
+import { auth, publish } from '../state.ts';
 import { surfaceOf } from './platform.ts';
+import { TODAY } from './store.ts';
+
+const toAlert = ({ ...a }: PlatformAlert) => a;
+
+/** PlatformSwitch's reason (contract minLength 10; the API trims and wants at least 5). */
+const REASON_MIN = 10;
 
 const minutesFromNow = (m: number): string => new Date(Date.now() + m * 60_000).toISOString();
 
@@ -32,6 +49,8 @@ const ADMIN = {
   headers: { 'X-Skipa-Client': 'admin/0.0.0' },
   signIn: { surface: 'admin' as const },
 };
+
+const secondsAgo = (s: number): string => new Date(Date.now() - s * 1000).toISOString();
 
 export const adminMocks: MockDefinition[] = [
   mock(
@@ -96,5 +115,123 @@ export const adminMocks: MockDefinition[] = [
         : apiError('SYS-404', 'no such alert');
     },
     [{ ...ADMIN, params: { alertId: '0193a1f2-0000-7000-8000-0000000a2e01' } }],
+  ),
+
+  mock(
+    'getOverview',
+    ({ request }) => {
+      const denied = adminGate(request);
+      if (denied !== null) return denied;
+      const none = getScenario() === 'empty-states';
+      const sum = (k: keyof (typeof TODAY)[string]) =>
+        none ? 0 : BRANCHES.reduce((n, b) => n + (TODAY[b.code]?.[k] ?? 0), 0);
+      return json({
+        needsAction: none ? [] : platformNeedsAction().map(toAlert),
+        today: {
+          salesKobo: sum('salesKobo'),
+          receipts: sum('receipts'),
+          shoppers: sum('shoppers'),
+          exitChecks: sum('exitChecks'),
+          mismatches: sum('mismatches'),
+        },
+        shoppersInStore: sum('inStore'),
+        paymentsConfirming: sum('confirming'),
+        // For the platform the API lists only exit phones that are offline (repo.exitDevices).
+        exitDevices: none
+          ? []
+          : [
+              {
+                id: '0193a1f2-0000-7000-8000-0000000ed102',
+                label: 'Exit phone · Ikeja GRA',
+                status: 'offline',
+                lastHeartbeatAt: secondsAgo(340),
+              },
+            ],
+      });
+    },
+    [ADMIN],
+  ),
+
+  mock(
+    'listOrganisations',
+    ({ request, url }) => {
+      const denied = adminGate(request);
+      if (denied !== null) return denied;
+      const q = url.searchParams.get('q')?.trim().toLowerCase() ?? '';
+      const status = url.searchParams.get('status');
+      const data =
+        getScenario() === 'empty-states'
+          ? []
+          : seedOrganisations(ORG).filter(
+              (o) =>
+                (q === '' ||
+                  o.name.toLowerCase().includes(q) ||
+                  o.legalName.toLowerCase().includes(q)) &&
+                (status === null || o.status === status),
+            );
+      return json({ data, nextCursor: null });
+    },
+    [ADMIN, { ...ADMIN, query: { status: 'onboarding' } }, { ...ADMIN, query: { q: 'harbour' } }],
+  ),
+
+  mock(
+    'platformSwitch',
+    async ({ request }) => {
+      const denied = adminGate(request);
+      if (denied !== null) return denied;
+      const body = await readJson<{ enabled?: boolean; reason?: string; confirmation?: string }>(
+        request,
+      );
+      if (
+        body === undefined ||
+        typeof body.enabled !== 'boolean' ||
+        typeof body.reason !== 'string' ||
+        typeof body.confirmation !== 'string'
+      )
+        return apiError('SYS-400', 'enabled, reason and confirmation are required');
+      const reason = body.reason.trim();
+      if (reason.length < REASON_MIN)
+        return apiError(
+          'SYS-400',
+          'give a reason (at least 10 characters)',
+          {},
+          { field: 'reason' },
+        );
+      // Switching off is typed out in full, so it is never a slip (SA-05).
+      if (!body.enabled && body.confirmation.trim() !== SWITCH_OFF_CONFIRMATION)
+        return apiError(
+          'SYS-400',
+          `type ${SWITCH_OFF_CONFIRMATION} to switch off`,
+          {},
+          {
+            field: 'confirmation',
+          },
+        );
+      if (setPlatformSwitch(body.enabled, reason) === 'same')
+        return apiError('SYS-409', `Skipa is already ${body.enabled ? 'on' : 'off'}`);
+      publish('platform', 'branch.status', { platform: body.enabled ? 'on' : 'off' });
+      return empty(200);
+    },
+    [
+      {
+        ...ADMIN,
+        headers: { ...ADMIN.headers, 'Idempotency-Key': '0193a1f2-0000-7000-8000-0000000a5e01' },
+        body: {
+          enabled: false,
+          reason: 'Paystack verification failing platform-wide',
+          confirmation: SWITCH_OFF_CONFIRMATION,
+        },
+      },
+      {
+        ...ADMIN,
+        headers: { ...ADMIN.headers, 'Idempotency-Key': '0193a1f2-0000-7000-8000-0000000a5e02' },
+        body: { enabled: false, reason: 'Paystack is down', confirmation: 'SWITCH OFF' },
+      },
+      {
+        ...ADMIN,
+        headers: { ...ADMIN.headers, 'Idempotency-Key': '0193a1f2-0000-7000-8000-0000000a5e03' },
+        body: { enabled: true, reason: 'Already on, so nothing changes', confirmation: '' },
+      },
+    ],
   ),
 ];

@@ -5,7 +5,7 @@ import { addKobo, kobo, multiplyKobo } from '@skipa/domain/money';
 import { canInvite } from '@skipa/domain/rbac';
 
 import { resetLoss } from './analytics.ts';
-import { resetAdmin } from './admin.ts';
+import { platformOn, resetAdmin } from './admin.ts';
 import { resetAudit } from './audit.ts';
 import { resetExports } from './exports.ts';
 import { resetStoreShoppers } from './shoppers.ts';
@@ -339,9 +339,12 @@ export const auth = {
 
 // ---------- store dashboard (F5) ----------
 
-/** Skipa is off at this branch: switched off from the dashboard, or the scenario (Lekki). */
+/**
+ * Skipa is off at this branch: switched off from the dashboard or by Skipa (one branch or the
+ * whole platform, SA-05), or the scenario (Lekki).
+ */
 export function branchSwitchedOff(branchId: string): boolean {
-  if (state.switchedOff.has(branchId)) return true;
+  if (!platformOn() || state.switchedOff.has(branchId)) return true;
   return getScenario() === 'branch-switched-off' && branchById(branchId)?.code === 'LK';
 }
 

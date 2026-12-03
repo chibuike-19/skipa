@@ -6,6 +6,14 @@ export const en = {
     goHome: 'Go to Overview',
     reference: 'Reference',
     signOut: 'Sign out',
+    cancel: 'Cancel',
+    age: {
+      justNow: 'Just now',
+      minutes: (m: number) => `${String(m)} min`,
+      hours: (h: number, m: number) =>
+        m === 0 ? `${String(h)} h` : `${String(h)} h ${String(m)} min`,
+      days: (d: number) => (d === 1 ? 'Yesterday' : `${String(d)} days`),
+    },
   },
   // SA-Signin (SA-01, D-23): work email, a 6-digit emailed code, then the authenticator code when
   // the API asks for it (`secondStepRequired`). Sessions end after 30 minutes without activity.
@@ -91,6 +99,114 @@ export const en = {
       n === 0 ? 'Alerts, nothing needs action' : `Alerts, ${String(n)} need action`,
     menuHint: 'account menu',
     signOut: 'Sign out',
+  },
+  // SA-Overview (SA-02, SA-06): exceptions first, then the platform's numbers and every store.
+  overview: {
+    title: 'Overview',
+    sub: (day: string, time: string) => `All stores · ${day} · ${time} WAT · updates live`,
+    loading: 'Loading the overview',
+    needsAction: 'Needs action',
+    needsActionNote: 'Most urgent first · each one opens its records',
+    nothing: 'Nothing needs action',
+    nothingBody: 'Critical and high alerts show here as soon as they are raised.',
+    cta: {
+      disputes: 'Respond now',
+      stores: 'Open store',
+      errors: 'View errors',
+      reconciliation: 'Reconcile',
+      loss: 'View loss',
+      support: 'Open ticket',
+      open: 'Open',
+    },
+    kpi: {
+      stores: 'Live stores',
+      storesDetail: (branches: number, onboarding: number) =>
+        `${String(branches)} ${branches === 1 ? 'branch' : 'branches'} · ${String(onboarding)} onboarding`,
+      storesDef:
+        'Stores on the pilot or live, not paused or ended. Branches: every branch they have.',
+      shoppers: 'Shoppers in store now',
+      shoppersDetail: (n: number) => `${String(n)} checked in today`,
+      shoppersDef:
+        'Shoppers with a basket still open who used Skipa in the last 30 minutes, at every store.',
+      sales: 'Sales today',
+      salesDetail: (n: number) =>
+        `${String(n)} ${n === 1 ? 'receipt' : 'receipts'} since midnight WAT`,
+      salesDef: 'Paid orders since midnight WAT at every store, before refunds.',
+      confirming: 'Payments confirming',
+      confirmingNone: 'None waiting',
+      confirmingDetail: 'Waiting for Paystack to confirm',
+      confirmingDef:
+        'Payments started in the last 24 hours that Paystack has not yet confirmed or failed.',
+      exits: 'Exit checks today',
+      exitsDetail: (mismatches: number, offline: number) =>
+        [
+          `${String(mismatches)} ${mismatches === 1 ? 'mismatch' : 'mismatches'}`,
+          ...(offline > 0
+            ? [`${String(offline)} exit ${offline === 1 ? 'phone' : 'phones'} offline`]
+            : []),
+        ].join(' · '),
+      exitsDef:
+        'Receipts scanned at the exit since midnight WAT. Mismatch: items not on the receipt.',
+      pos: 'POS sync',
+      posValue: (healthy: number, all: number) => `${String(healthy)} of ${String(all)} healthy`,
+      posFailing: (names: string) => `Failing: ${names}`,
+      posAllGood: 'Every connection syncing',
+      posNone: 'No POS connections yet',
+      posDef: 'Stores whose POS connection is live. Testing connections are not counted.',
+    },
+    stores: {
+      title: 'Stores right now',
+      caption: 'Every store with its plan, branches, sales and POS sync',
+      store: 'Store',
+      plan: 'Plan',
+      branches: 'Branches',
+      sales: 'Sales, 30 days',
+      sync: 'POS sync',
+      status: 'Status',
+      pilot: 'Pilot',
+      paid: (pct: string) => `Paid · ${pct}%`,
+      syncState: { live: 'OK', failing: 'Failing', testing: 'Testing', none: 'Not connected' },
+      empty: 'No stores yet',
+      emptyBody: 'Stores appear here once they are added under Stores.',
+    },
+    statusWord: { ended: 'Ended' },
+  },
+  // SA-05 (SA-Overview "emergency"): the whole platform off or on again, with a logged reason;
+  // switching off is typed out in full.
+  emergency: {
+    open: 'Emergency switch-off',
+    offTitle: 'Emergency switch-off',
+    offBody:
+      'Use when payments or receipts can’t be trusted. Shoppers are told to pay at the tills; payments already started finish.',
+    what: (stores: number, shoppers: number) =>
+      `The whole platform: all ${String(stores)} live ${stores === 1 ? 'store' : 'stores'}, ${String(shoppers)} ${shoppers === 1 ? 'shopper' : 'shoppers'} in store`,
+    whatLabel: 'What to switch off',
+    oneBranchNote: 'To switch off one branch, open its store under Stores.',
+    reasonLabel: 'Reason (kept in the audit log)',
+    reasonPlaceholder: 'Choose a reason',
+    otherLabel: 'Say what happened (at least 10 characters)',
+    other: 'Other',
+    offReasons: [
+      'Paystack verification failing platform-wide',
+      'Receipts or exit codes can’t be trusted',
+      'Security incident under investigation',
+      'Other',
+    ],
+    confirmLabel: 'Type SWITCH OFF SKIPA to confirm',
+    confirmation: 'SWITCH OFF SKIPA',
+    confirm: 'Switch off the platform',
+    banner: (time: string, reason: string) =>
+      `Skipa is off for every store since ${time} · ${reason}`,
+    bannerBody: 'Shoppers are sent to the tills. Switch it back on once the problem is fixed.',
+    onOpen: 'Switch Skipa back on',
+    onTitle: 'Switch Skipa back on for every store',
+    onBody: 'Each branch goes back to its own switch: branches a store switched off stay off.',
+    onReasons: ['Problem fixed and checked', 'Paystack is working again', 'Other'],
+    onConfirm: 'Switch back on',
+    done: {
+      off: 'Skipa is off for every store.',
+      on: 'Skipa is back on. Branches follow their own switches.',
+    },
   },
   // Sections not built yet in F6.
   shell: {

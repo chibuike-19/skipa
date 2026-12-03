@@ -203,6 +203,29 @@ describe('scenarios', () => {
     });
   });
 
+  it('the super admin’s emergency switch-off turns every store’s check-ins away (SA-05)', async () => {
+    auth.signIn('admin');
+    const asAdmin = { 'X-Skipa-Client': 'admin/0.0.0' };
+    const switchPlatform = (enabled: boolean, confirmation: string) =>
+      post(
+        '/v1/admin/platform/switch',
+        { enabled, reason: 'Paystack verification failing', confirmation },
+        { ...asAdmin, 'Idempotency-Key': crypto.randomUUID() },
+      );
+    // The whole phrase, typed out.
+    expect((await switchPlatform(false, 'SWITCH OFF')).status).toBe(400);
+    expect((await switchPlatform(false, 'SWITCH OFF SKIPA')).status).toBe(200);
+    for (const qrCode of ['QR-ADU-LKI-01', 'QR-HBR-VIC-01']) {
+      const checkIn = await post('/v1/check-ins', { qrCode });
+      expect(await getJson(checkIn)).toMatchObject({ status: 'switched_off' });
+    }
+    // Already off: SYS-409. On again: each branch follows its own switch.
+    expect((await switchPlatform(false, 'SWITCH OFF SKIPA')).status).toBe(409);
+    expect((await switchPlatform(true, '')).status).toBe(200);
+    const checkIn = await post('/v1/check-ins', { qrCode: 'QR-HBR-VIC-01' });
+    expect(await getJson(checkIn)).not.toMatchObject({ status: 'switched_off' });
+  });
+
   it('switching Skipa off in the dashboard turns check-ins at that branch away (SD-03)', async () => {
     auth.signIn('store', STAFF.store.email);
     const lekki = fixtures.checkIn.branch.branchId;

@@ -30,6 +30,7 @@ export function resetAdmin(): void {
   secondStep.secretIssued = false;
   secondStep.wrong = 0;
   alerts = seedPlatformAlerts();
+  platformSwitch = { on: true, reason: null, at: null };
 }
 
 /** The `superadmin_second_step` flag. */
@@ -172,4 +173,125 @@ export function acknowledgePlatformAlert(id: string): boolean {
   if (alert === undefined) return false;
   if (alert.status === 'open') alert.status = 'acknowledged';
   return true;
+}
+
+/** Needs action on Overview (analytics repo.needsAction): open critical and high, worst first. */
+export function platformNeedsAction(): PlatformAlert[] {
+  const rank = { critical: 0, high: 1, medium: 3, low: 4 } as const;
+  return alerts
+    .filter((a) => a.status === 'open' && (a.severity === 'critical' || a.severity === 'high'))
+    .sort(
+      (a, b) => rank[a.severity] - rank[b.severity] || b.lastSeenAt.localeCompare(a.lastSeenAt),
+    );
+}
+
+// ---------- the whole-platform switch (SA-05) ----------
+
+/** The confirmation the API wants, typed out in full (tenancy/admin.ts SWITCH_OFF). */
+export const SWITCH_OFF_CONFIRMATION = 'SWITCH OFF SKIPA';
+
+let platformSwitch: { on: boolean; reason: string | null; at: string | null } = {
+  on: true,
+  reason: null,
+  at: null,
+};
+
+/** False while the super admin has switched every store off: check-ins stop everywhere. */
+export const platformOn = (): boolean => platformSwitch.on;
+
+/** platformSwitch: SYS-409 when already in that state. */
+export function setPlatformSwitch(on: boolean, reason: string): 'ok' | 'same' {
+  if (platformSwitch.on === on) return 'same';
+  platformSwitch = { on, reason, at: new Date().toISOString() };
+  return 'ok';
+}
+
+// ---------- organisations (SA-Overview "Stores right now", SA-Stores) ----------
+
+export interface MockOrganisation {
+  id: string;
+  name: string;
+  legalName: string;
+  status: 'onboarding' | 'pilot' | 'live' | 'paused' | 'ended';
+  plan: 'pilot' | 'paid';
+  pilotEndsOn: string | null;
+  platformFeeBps: number;
+  paystackSubaccountCode: string | null;
+  posMode: 'api' | 'file' | null;
+  posConnector: string | null;
+  branches: number;
+  /** pos_connections.status: testing, live or failing; absent without a connection. */
+  syncHealth?: 'testing' | 'live' | 'failing';
+  sales30dKobo: number;
+  adoptionPct: null;
+}
+
+/** The canvas's four stores; Adunni Mart and Harbour Grocers are the seeded organisations. */
+export function seedOrganisations(ids: { adunni: string; harbour: string }): MockOrganisation[] {
+  return [
+    {
+      id: ids.adunni,
+      name: 'Adunni Mart',
+      legalName: 'Adunni Mart Limited',
+      status: 'pilot',
+      plan: 'pilot',
+      pilotEndsOn: '2027-02-28',
+      platformFeeBps: 0,
+      paystackSubaccountCode: 'ACCT_adunni01',
+      posMode: 'api',
+      posConnector: 'generic_csv',
+      branches: 2,
+      syncHealth: 'failing',
+      sales30dKobo: 4_812_650_000,
+      adoptionPct: null,
+    },
+    {
+      id: ids.harbour,
+      name: 'Harbour Grocers',
+      legalName: 'Harbour Grocers Nigeria Limited',
+      status: 'live',
+      plan: 'paid',
+      pilotEndsOn: null,
+      platformFeeBps: 200,
+      paystackSubaccountCode: 'ACCT_harbour01',
+      posMode: 'file',
+      posConnector: 'generic_csv',
+      branches: 1,
+      syncHealth: 'live',
+      sales30dKobo: 3_204_120_000,
+      adoptionPct: null,
+    },
+    {
+      id: '0193a1f2-0000-7000-8000-00000000000c',
+      name: 'Bode’s Supermarket',
+      legalName: 'Bode Stores Limited',
+      status: 'pilot',
+      plan: 'pilot',
+      pilotEndsOn: '2027-01-31',
+      platformFeeBps: 0,
+      paystackSubaccountCode: 'ACCT_bodes001',
+      posMode: 'file',
+      posConnector: 'generic_csv',
+      branches: 1,
+      syncHealth: 'live',
+      sales30dKobo: 1_966_300_000,
+      adoptionPct: null,
+    },
+    {
+      id: '0193a1f2-0000-7000-8000-00000000000d',
+      name: 'Eko Fresh Market',
+      legalName: 'Eko Fresh Market Limited',
+      status: 'onboarding',
+      plan: 'paid',
+      pilotEndsOn: null,
+      platformFeeBps: 200,
+      paystackSubaccountCode: null,
+      posMode: 'api',
+      posConnector: 'generic_csv',
+      branches: 1,
+      syncHealth: 'testing',
+      sales30dKobo: 0,
+      adoptionPct: null,
+    },
+  ];
 }
