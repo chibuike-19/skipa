@@ -6,7 +6,8 @@ import { watDate, watDateTime } from '@skipa/domain/time';
 import { exitLog } from './handlers/store.ts';
 import { storeSales } from './receipts.ts';
 import { recon } from './recon.ts';
-import { branchById } from './seed.ts';
+import { storeAudit } from './audit.ts';
+import { branchById, ORG } from './seed.ts';
 import { storeRefunds, storeSupport } from './state.ts';
 
 export const STORE_DATASETS = [
@@ -212,7 +213,23 @@ const DATASETS: Record<string, Dataset> = {
   },
   audit_log: {
     columns: ['occurred_at_wat', 'actor', 'role', 'action', 'target_type', 'target_id', 'reason'],
-    rows: () => [],
+    rows: (s) =>
+      storeAudit
+        .list(ORG.adunni, {
+          action: null,
+          from: s.from === null ? null : new Date(`${s.from}T00:00:00+01:00`).toISOString(),
+          to: null,
+        })
+        .filter((a) => s.to === null || at(a.occurredAt).slice(0, 10) <= s.to)
+        .map((a) => [
+          at(a.occurredAt),
+          a.actorName,
+          a.actorRole,
+          a.action,
+          a.targetType,
+          a.targetId ?? '',
+          a.reason ?? '',
+        ]),
   },
   shoppers: {
     columns: ['shopper_ref', 'visits', 'stars', 'last_visit_at_wat'],

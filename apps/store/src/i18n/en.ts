@@ -1809,6 +1809,153 @@ export const en = {
     expired: 'This link has expired. Create the export again.',
     again: 'Try again',
   },
+  privacyPage: {
+    title: 'Data and privacy',
+    sub: 'Shopper data requests, who looked at what, and every privileged action',
+    headOffice: {
+      title: 'For head office',
+      body: 'Shopper data requests and the audit log are for your head office admin. Ask them if you need something from here.',
+    },
+    tabsLabel: 'Data and privacy',
+    tabs: {
+      requests: 'Shopper requests',
+      access: 'Skipa access log',
+      audit: 'Audit log',
+      exports: 'Exports',
+    },
+    loading: 'Loading…',
+    loadMore: 'Show more',
+    requests: {
+      intro:
+        'Your store is the data controller for its shoppers; Skipa processes data for you under the data processing agreement (NF-13). Skipa carries out each request within the legal 30 days and tells the shopper when it’s done.',
+      caption: 'Shopper data requests',
+      columns: { received: 'Received', asked: 'Asked to', due: 'Due by', status: 'Status' },
+      types: { export: 'Download a copy of their data', delete: 'Delete their account' },
+      status: {
+        received: 'New',
+        in_progress: 'In progress',
+        completed: 'Done',
+        rejected: 'Not carried out',
+      },
+      left: (date: string, days: number) =>
+        days > 1
+          ? `${date} · ${String(days)} days left`
+          : days === 1
+            ? `${date} · 1 day left`
+            : days === 0
+              ? `${date} · due today`
+              : `${date} · ${String(-days)} ${days === -1 ? 'day' : 'days'} late`,
+      none: {
+        title: 'No requests from shoppers',
+        body: 'When a shopper who has paid at your store asks for a copy of their data, or for their account to be deleted, it shows here.',
+      },
+    },
+    access: {
+      intro:
+        'Every time Skipa’s team opens your shoppers’ personal data or your dashboard, they must give a reason. You see each one here (RB-05).',
+      caption: 'Skipa staff access',
+      columns: {
+        when: 'When',
+        who: 'Skipa staff',
+        what: 'What they opened',
+        reason: 'Reason given',
+      },
+      subjects: {
+        shopper: 'A shopper’s details',
+        receipt: 'Receipts',
+        view_as: 'Your dashboard, as your store',
+      } as Record<string, string>,
+      none: {
+        title: 'No one from Skipa has opened your data',
+        body: 'If Skipa’s team ever needs to, for a support ticket or a chargeback, it shows here with their reason.',
+      },
+    },
+    audit: {
+      intro:
+        'Read-only. Records refunds, thresholds, categories, switch-offs, exports and role changes, with before and after values (RB-04).',
+      show: 'Show',
+      all: 'Every action',
+      kinds: {
+        refunds: 'Refunds',
+        switches: 'Switch-offs',
+        categories: 'Categories',
+        settings: 'Settings',
+        catalogue: 'Catalogue',
+        staff: 'Staff and roles',
+        branding: 'Branding',
+        exports: 'Exports',
+      },
+      caption: 'Audit log',
+      columns: {
+        when: 'When',
+        who: 'Who',
+        action: 'Action',
+        before: 'Before',
+        after: 'After',
+        reason: 'Reason',
+      },
+      on: 'On',
+      off: 'Off',
+      actions: {
+        'branch.switch_off': 'Switched off Skipa',
+        'branch.switch_on': 'Switched on Skipa',
+        'branch.create': 'Added a branch',
+        'refund.create': 'Started a refund',
+        'refund.approve': 'Approved a refund',
+        'refund.decline': 'Declined a refund',
+        'refund.record_payment': 'Recorded a refund payment',
+        'dispute.resubmit_evidence': 'Sent chargeback evidence',
+        'settings.update': 'Changed settings',
+        'category.create': 'Added a category',
+        'category.update': 'Changed a category',
+        'category.switch_on': 'Switched on a category',
+        'category.switch_off': 'Switched off a category',
+        'catalogue.update': 'Changed a product',
+        'product.update': 'Changed a product',
+        'staff.invite': 'Invited staff',
+        'staff.update': 'Changed a role',
+        'staff.remove': 'Removed staff',
+        'branding.draft_save': 'Saved a branding draft',
+        'branding.publish': 'Published branding',
+        'branding.reset': 'Reset branding',
+        'branding.restore': 'Restored branding',
+        'faq.create': 'Added an FAQ',
+        'faq.update': 'Changed an FAQ',
+        'faq.delete': 'Deleted an FAQ',
+        'recon.item_resolve': 'Resolved a reconciliation item',
+        'loyalty.rules': 'Changed the star rules',
+        'ticket.escalate': 'Escalated a support ticket',
+        'ticket.status': 'Changed a support ticket',
+        'pos.configure': 'Set up the POS link',
+        'export.create': 'Exported',
+        'admin.view_as': 'Skipa viewed the dashboard',
+      } as Record<string, string>,
+      none: {
+        title: 'Nothing recorded yet',
+        body: 'Refunds, switch-offs, setting changes, exports and role changes show here as they happen.',
+      },
+      noneOfKind: {
+        title: 'Nothing of this kind',
+        body: 'Nothing of this kind has been recorded yet.',
+        clear: 'Show every action',
+      },
+    },
+    exports: {
+      intro:
+        'Every export from any table is logged here (SD-05). Shopper data exports need head office. Each file can be downloaded for 24 hours after it was made.',
+      caption: 'Exports',
+      columns: { when: 'When', who: 'Who', what: 'What', file: 'File' },
+      allBranches: 'all branches',
+      allDates: 'all dates',
+      downloadAgain: 'Download again',
+      downloadFor: (what: string) => `Download again: ${what}`,
+      saved: (file: string) => `Saved as ${file}.`,
+      none: {
+        title: 'No exports yet',
+        body: 'When anyone exports a table, such as receipts or refunds, it shows here with who took it.',
+      },
+    },
+  },
   analytics: {
     title: 'Analytics',
     sub: (where: string, period: string, range: string) =>

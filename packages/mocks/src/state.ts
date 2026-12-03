@@ -5,6 +5,7 @@ import { addKobo, kobo, multiplyKobo } from '@skipa/domain/money';
 import { canInvite } from '@skipa/domain/rbac';
 
 import { resetLoss } from './analytics.ts';
+import { resetAudit } from './audit.ts';
 import { resetExports } from './exports.ts';
 import { resetStoreShoppers } from './shoppers.ts';
 import { resetBranding, shopperBrand } from './branding.ts';
@@ -229,6 +230,7 @@ export function resetState(): void {
   resetLoss();
   resetExports();
   resetStoreShoppers();
+  resetAudit();
   resetSales();
   resetRecon();
   resetIdempotency();
