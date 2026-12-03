@@ -1,7 +1,13 @@
 // Loaded before every test file.
 // Dexie reads indexedDB when it is imported.
 import 'fake-indexeddb/auto';
+import { configure } from '@testing-library/react';
 import { vi } from 'vitest';
+
+// Screens wait on the mocks, the outbox and IndexedDB. Testing Library's 1 s default for find* and
+// waitFor was too short on busy CI runners (scan.test and tours.test failed waiting for
+// "Start scanning" and "We can’t find a camera", 3 Dec); 5 s costs nothing when a test passes.
+configure({ asyncUtilTimeout: 5_000 });
 
 // The test browser has no camera, and the barcode reader's WebAssembly would be fetched from the
 // network: the reader is stubbed, and items are typed through the same lookup.
