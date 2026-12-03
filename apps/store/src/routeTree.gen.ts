@@ -18,6 +18,7 @@ import { Route as AppExitChecksRouteImport } from './routes/_app/exit-checks'
 import { Route as AppFaqsRouteImport } from './routes/_app/faqs'
 import { Route as AppLiveRouteImport } from './routes/_app/live'
 import { Route as AppLossReportRouteImport } from './routes/_app/loss-report'
+import { Route as AppPrivacyRouteImport } from './routes/_app/privacy'
 import { Route as AppReconciliationRouteImport } from './routes/_app/reconciliation'
 import { Route as AppRefundsRouteImport } from './routes/_app/refunds'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
@@ -76,6 +77,11 @@ const AppLiveRoute = AppLiveRouteImport.update({
 const AppLossReportRoute = AppLossReportRouteImport.update({
   id: '/loss-report',
   path: '/loss-report',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppPrivacyRoute = AppPrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
   getParentRoute: () => AppRoute,
 } as any)
 const AppReconciliationRoute = AppReconciliationRouteImport.update({
@@ -165,6 +171,7 @@ export interface FileRoutesByFullPath {
   '/faqs': typeof AppFaqsRoute
   '/live': typeof AppLiveRoute
   '/loss-report': typeof AppLossReportRoute
+  '/privacy': typeof AppPrivacyRoute
   '/reconciliation': typeof AppReconciliationRoute
   '/refunds': typeof AppRefundsRoute
   '/settings': typeof AppSettingsRoute
@@ -189,6 +196,7 @@ export interface FileRoutesByTo {
   '/faqs': typeof AppFaqsRoute
   '/live': typeof AppLiveRoute
   '/loss-report': typeof AppLossReportRoute
+  '/privacy': typeof AppPrivacyRoute
   '/reconciliation': typeof AppReconciliationRoute
   '/refunds': typeof AppRefundsRoute
   '/settings': typeof AppSettingsRoute
@@ -216,6 +224,7 @@ export interface FileRoutesById {
   '/_app/faqs': typeof AppFaqsRoute
   '/_app/live': typeof AppLiveRoute
   '/_app/loss-report': typeof AppLossReportRoute
+  '/_app/privacy': typeof AppPrivacyRoute
   '/_app/reconciliation': typeof AppReconciliationRoute
   '/_app/refunds': typeof AppRefundsRoute
   '/_app/settings': typeof AppSettingsRoute
@@ -244,6 +253,7 @@ export interface FileRouteTypes {
     | '/faqs'
     | '/live'
     | '/loss-report'
+    | '/privacy'
     | '/reconciliation'
     | '/refunds'
     | '/settings'
@@ -268,6 +278,7 @@ export interface FileRouteTypes {
     | '/faqs'
     | '/live'
     | '/loss-report'
+    | '/privacy'
     | '/reconciliation'
     | '/refunds'
     | '/settings'
@@ -294,6 +305,7 @@ export interface FileRouteTypes {
     | '/_app/faqs'
     | '/_app/live'
     | '/_app/loss-report'
+    | '/_app/privacy'
     | '/_app/reconciliation'
     | '/_app/refunds'
     | '/_app/settings'
@@ -381,6 +393,13 @@ declare module '@tanstack/react-router' {
       path: '/loss-report'
       fullPath: '/loss-report'
       preLoaderRoute: typeof AppLossReportRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/privacy': {
+      id: '/_app/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof AppPrivacyRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/reconciliation': {
@@ -498,6 +517,7 @@ interface AppRouteChildren {
   AppFaqsRoute: typeof AppFaqsRoute
   AppLiveRoute: typeof AppLiveRoute
   AppLossReportRoute: typeof AppLossReportRoute
+  AppPrivacyRoute: typeof AppPrivacyRoute
   AppReconciliationRoute: typeof AppReconciliationRoute
   AppRefundsRoute: typeof AppRefundsRoute
   AppSettingsRoute: typeof AppSettingsRoute
@@ -522,6 +542,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppFaqsRoute: AppFaqsRoute,
   AppLiveRoute: AppLiveRoute,
   AppLossReportRoute: AppLossReportRoute,
+  AppPrivacyRoute: AppPrivacyRoute,
   AppReconciliationRoute: AppReconciliationRoute,
   AppRefundsRoute: AppRefundsRoute,
   AppSettingsRoute: AppSettingsRoute,

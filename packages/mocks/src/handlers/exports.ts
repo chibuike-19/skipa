@@ -8,6 +8,7 @@ import {
   storeExports,
   type MockExport,
 } from '../exports.ts';
+import { storeAudit } from '../audit.ts';
 import { apiError, json, mock, readJson, type MockDefinition } from '../http.ts';
 import { getScenario } from '../scenarios.ts';
 import { BRANCHES, HEAD_OFFICE, STAFF } from '../seed.ts';
@@ -82,6 +83,19 @@ export const exportMocks: MockDefinition[] = [
           to: filters.to ?? null,
         },
         fail: getScenario() === 'export-fails',
+      });
+      // As the API: every export is in the audit log, with who took it (SD-05).
+      storeAudit.record({
+        organisationId: u.organisationId,
+        actorName: u.name,
+        actorRole: u.role,
+        action: 'export.create',
+        targetType: 'export',
+        targetId: row.id,
+        branchId: null,
+        before: null,
+        after: { dataset, filters },
+        reason: null,
       });
       return json(storeExports.view(row), 202);
     },

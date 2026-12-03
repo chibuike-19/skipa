@@ -3,7 +3,7 @@
 // for 24 hours.
 import { idempotencyHeader, unwrap, type Schema } from '@skipa/api-client';
 import { addWatDays, watDate } from '@skipa/domain/time';
-import { queryOptions, useMutation } from '@tanstack/react-query';
+import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRef } from 'react';
 
 import { api } from '../../api.ts';
@@ -47,6 +47,7 @@ export interface ExportInput {
 /** One Idempotency-Key per export asked for, kept across retries of the same request. */
 export function useCreateExport() {
   const key = useRef(crypto.randomUUID());
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input: ExportInput) =>
       unwrap(
@@ -65,6 +66,8 @@ export function useCreateExport() {
       ),
     onSuccess: () => {
       key.current = crypto.randomUUID();
+      // Every export is in the audit log (Data and privacy · Exports).
+      void queryClient.invalidateQueries({ queryKey: ['store', 'privacy', 'audit'] });
     },
   });
 }

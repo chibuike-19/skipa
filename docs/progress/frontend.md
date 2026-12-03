@@ -2,6 +2,46 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-12-03 (F5 part 16)
+
+### Done — F5 part 16: Data and privacy (PR to `main`)
+
+| Area             | What                                                                                                                                                                                                                                                                 | PRD          |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
+| Shopper requests | Each request: received, what the shopper asked (a copy of their data or deletion), due date with days left (red at 5 days or less, or late), status; open requests counted on the tab                                                                                | NF-16        |
+| Skipa access log | Every time Skipa staff opened the store's data or viewed its dashboard: when, who, what kind, the reason they gave                                                                                                                                                   | RB-05        |
+| Audit log        | Read-only, newest first: who (and role), action and branch, before and after (money in naira, on and off), reason; filter by kind (refunds, switch-offs, categories, settings, catalogue, staff, branding, exports) kept in the address; 50 at a time; export as CSV | RB-04, RB-07 |
+| Exports          | The audit log's export entries: when, who, what (dataset, branch, dates), and "Download again" through the API                                                                                                                                                       | SD-05        |
+| Access           | Head office only (the API's `audit.read` and `data_requests.read`); a manager is told so and the API isn't asked                                                                                                                                                     | RB-07        |
+
+A new export now refreshes the audit log and Exports tab. Mocks: `getStoreAuditLog`,
+`getAdminAccessLog` and `listStoreDataRequests` following `audit/service.ts` and
+`privacy/service.ts` (seeded entries, action prefix, WAT dates, cursor; `empty-states`). A mock
+export writes its `export.create` entry, and the `audit_log` export now has rows. Tests: store 213
+(privacy 5), mocks 43; `mocks:validate` 8,713 checks, 0 failures, 116 of 182 operations mocked.
+Budgets: route chunks 224.0 KB gz (of 250). This is getting close; the next pages may need a
+shared-chunk look.
+
+### Decisions made (default, tell me if you want otherwise)
+
+- **No approve or review buttons on requests**: the canvas has "Approve deletion" and "Review
+  file", but the API carries requests out by itself (hourly job) and has no store action. The
+  intro says Skipa carries them out within 30 days.
+- **"Received" is the due date less 30 days**: the API sets the due date 30 days after a request
+  arrives (NF-16) and sends no received time.
+- **The Exports tab is the audit log's `export.` entries**: there is no list-exports endpoint.
+  "Download again" fails with the API's message once the 24-hour link has expired.
+
+### Not built, for want of contract fields (to raise with the backend agent)
+
+67. **Who asked**: `DataRequest` carries no shopper name or masked phone, and no `createdAt` or
+    `completedAt` (the canvas shows "Done 23 Oct").
+68. **Store actions on requests**: the canvas's approve deletion, review file and resend link.
+69. **What Skipa saw**: `AdminAccessEntry` has the kind of data only. The canvas shows the shopper
+    and what was opened ("Name, phone, 14 receipts").
+70. **Export rows and format**: the `export.create` entry's `after` has the dataset and filters,
+    but not the row count, format or whether the file has expired.
+
 ## 2026-12-03 (CI minutes)
 
 ### Done — CI spends fewer Actions minutes (PR to `main`)
