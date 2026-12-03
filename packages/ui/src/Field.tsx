@@ -82,7 +82,7 @@ function Frame({
   );
 }
 
-export type TextFieldKind = 'text' | 'email' | 'phone' | 'number' | 'search' | 'datetime';
+export type TextFieldKind = 'text' | 'email' | 'phone' | 'number' | 'search' | 'date' | 'datetime';
 
 export interface TextFieldProps
   extends FieldFrameProps, Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'size'> {
@@ -101,6 +101,8 @@ const KIND_INPUT: Record<
   phone: { type: 'tel', inputMode: 'numeric' },
   number: { type: 'text', inputMode: 'numeric' },
   search: { type: 'search', inputMode: 'search', lead: 'search' },
+  // A calendar date, e.g. when a pilot ends.
+  date: { type: 'date', inputMode: undefined },
   // A local date and time (the dashboards read it as WAT), e.g. when a refund was paid.
   datetime: { type: 'datetime-local', inputMode: undefined },
 };

@@ -203,6 +203,44 @@ describe('scenarios', () => {
     });
   });
 
+  it('stores follow the API: one account per email, reasons for changes, go-live last (11.1)', async () => {
+    auth.signIn('admin');
+    const asAdmin = { 'X-Skipa-Client': 'admin/0.0.0' };
+    const idem = () => ({ ...asAdmin, 'Idempotency-Key': crypto.randomUUID() });
+    const store = {
+      name: 'Ebeano Foods',
+      legalName: 'Ebeano Foods Limited',
+      plan: 'paid',
+      headOfficeEmail: 'ops@ebeano.example',
+    };
+    const created = await getJson<{ id: string; status: string; platformFeeBps: number }>(
+      await post('/v1/admin/organisations', store, idem()),
+    );
+    expect(created).toMatchObject({ status: 'onboarding', platformFeeBps: 200 });
+    expect((await post('/v1/admin/organisations', store, idem())).status).toBe(409);
+    const id = created.id;
+    const patch = (body: unknown) =>
+      fetch(`${API}/v1/admin/organisations/${id}`, {
+        method: 'PATCH',
+        headers: { ...asAdmin, 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    expect((await patch({ status: 'paused', reason: 'ok' })).status).toBe(400);
+    expect((await patch({ status: 'paused', reason: 'Head office asked' })).status).toBe(200);
+    const step = (key: string) =>
+      fetch(`${API}/v1/admin/organisations/${id}/onboarding/${key}`, {
+        method: 'PUT',
+        headers: { ...asAdmin, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: 'done' }),
+      });
+    expect((await step('go_live_approved')).status).toBe(409);
+    expect((await step('agreement_signed')).status).toBe(200);
+    const checklist = await getJson<{ steps: { key: string; status: string }[] }>(
+      await fetch(`${API}/v1/admin/organisations/${id}/onboarding`, { headers: asAdmin }),
+    );
+    expect(checklist.steps.slice(0, 2).map((s) => s.status)).toEqual(['done', 'now']);
+  });
+
   it('the super admin’s emergency switch-off turns every store’s check-ins away (SA-05)', async () => {
     auth.signIn('admin');
     const asAdmin = { 'X-Skipa-Client': 'admin/0.0.0' };

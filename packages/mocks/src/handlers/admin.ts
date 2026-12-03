@@ -1,17 +1,27 @@
-// Super admin (F6): the second step (SA-01, D-23) and the platform alert centre (14.4).
+// Super admin (F6): the second step (SA-01, D-23), the platform alert centre (14.4), the overview
+// and switch (SA-02, SA-05), and stores with their onboarding (11.1, SA-09, PY-12).
 import {
   acknowledgePlatformAlert,
   adminSecondStep,
   platformAlerts,
   platformNeedsAction,
-  seedOrganisations,
+  changePlan,
+  createBranch,
+  createOrganisation,
+  createSubaccount,
+  getOrganisation,
+  listOrganisations,
+  onboardingChecklist,
   setPlatformSwitch,
+  updateOnboardingStep,
+  updateOrganisation,
+  type OrgResult,
   SWITCH_OFF_CONFIRMATION,
   type PlatformAlert,
 } from '../admin.ts';
 import { apiError, empty, json, mock, readJson, type MockDefinition } from '../http.ts';
 import { getScenario } from '../scenarios.ts';
-import { BRANCHES, ORG } from '../seed.ts';
+import { BRANCHES, fixtures, HEAD_OFFICE, ORG, SKIPA_DEFAULT_BRAND, STAFF } from '../seed.ts';
 import { auth, publish } from '../state.ts';
 import { surfaceOf } from './platform.ts';
 import { TODAY } from './store.ts';
@@ -51,6 +61,38 @@ const ADMIN = {
 };
 
 const secondsAgo = (s: number): string => new Date(Date.now() - s * 1000).toISOString();
+
+/** An OrgResult's failure as the API answers it; null when it succeeded. */
+function failed<T extends object>(result: OrgResult<T>): Response | null {
+  if (!('error' in result)) return null;
+  if (result.error === 'not-found') return apiError('SYS-404', result.message);
+  if (result.error === 'conflict') return apiError('SYS-409', result.message);
+  return apiError(
+    'SYS-400',
+    result.message,
+    {},
+    {
+      field: result.field ?? '',
+      reason: result.message,
+    },
+  );
+}
+
+/** Accounts that exist already: a new store's head office admin can't reuse one (409). */
+const TAKEN_EMAILS = [STAFF.exit.email, STAFF.store.email, STAFF.admin.email, HEAD_OFFICE.email];
+
+const ORG_IDS = {
+  eko: '0193a1f2-0000-7000-8000-00000000000d',
+  missing: '0193a1f2-0000-7000-8000-0000000fffff',
+} as const;
+
+const idem = (n: number) => ({
+  ...ADMIN,
+  headers: {
+    ...ADMIN.headers,
+    'Idempotency-Key': `0193a1f2-0000-7000-8000-0000000a60${String(n).padStart(2, '0')}`,
+  },
+});
 
 export const adminMocks: MockDefinition[] = [
   mock(
@@ -159,16 +201,7 @@ export const adminMocks: MockDefinition[] = [
       if (denied !== null) return denied;
       const q = url.searchParams.get('q')?.trim().toLowerCase() ?? '';
       const status = url.searchParams.get('status');
-      const data =
-        getScenario() === 'empty-states'
-          ? []
-          : seedOrganisations(ORG).filter(
-              (o) =>
-                (q === '' ||
-                  o.name.toLowerCase().includes(q) ||
-                  o.legalName.toLowerCase().includes(q)) &&
-                (status === null || o.status === status),
-            );
+      const data = getScenario() === 'empty-states' ? [] : listOrganisations(q, status);
       return json({ data, nextCursor: null });
     },
     [ADMIN, { ...ADMIN, query: { status: 'onboarding' } }, { ...ADMIN, query: { q: 'harbour' } }],
@@ -231,6 +264,244 @@ export const adminMocks: MockDefinition[] = [
         ...ADMIN,
         headers: { ...ADMIN.headers, 'Idempotency-Key': '0193a1f2-0000-7000-8000-0000000a5e03' },
         body: { enabled: true, reason: 'Already on, so nothing changes', confirmation: '' },
+      },
+    ],
+  ),
+  mock(
+    'getOrganisation',
+    ({ request, params }) => {
+      const denied = adminGate(request);
+      if (denied !== null) return denied;
+      const org = getOrganisation(params.organisationId ?? '');
+      return org === undefined ? apiError('SYS-404', 'no such store') : json(org);
+    },
+    [
+      { ...ADMIN, params: { organisationId: ORG.harbour } },
+      { ...ADMIN, params: { organisationId: ORG_IDS.missing } },
+    ],
+  ),
+
+  mock(
+    'createOrganisation',
+    async ({ request }) => {
+      const denied = adminGate(request);
+      if (denied !== null) return denied;
+      const body = (await readJson<Record<string, unknown>>(request)) ?? {};
+      const result = createOrganisation(body, TAKEN_EMAILS);
+      return failed(result) ?? json(result, 201);
+    },
+    [
+      {
+        ...idem(1),
+        body: {
+          name: 'Ebeano Foods',
+          legalName: 'Ebeano Foods Limited',
+          plan: 'paid',
+          platformFeeBps: 200,
+          headOfficeEmail: 'ops@ebeano.example',
+        },
+      },
+      {
+        ...idem(2),
+        body: {
+          name: 'Ebeano Foods',
+          legalName: 'Ebeano Foods Limited',
+          plan: 'pilot',
+          headOfficeEmail: 'ops2@ebeano.example',
+        },
+      },
+      {
+        ...idem(3),
+        body: {
+          name: 'Ebeano Foods',
+          legalName: 'Ebeano Foods Limited',
+          plan: 'paid',
+          headOfficeEmail: STAFF.store.email,
+        },
+      },
+    ],
+  ),
+
+  mock(
+    'updateOrganisation',
+    async ({ request, params }) => {
+      const denied = adminGate(request);
+      if (denied !== null) return denied;
+      const body = (await readJson<Record<string, unknown>>(request)) ?? {};
+      const result = updateOrganisation(params.organisationId ?? '', body);
+      return failed(result) ?? json(result);
+    },
+    [
+      {
+        ...ADMIN,
+        params: { organisationId: ORG_IDS.eko },
+        body: { status: 'paused', reason: 'Head office asked to pause' },
+      },
+      { ...ADMIN, params: { organisationId: ORG_IDS.eko }, body: { status: 'live', reason: 'ok' } },
+      {
+        ...ADMIN,
+        params: { organisationId: ORG_IDS.missing },
+        body: { name: 'Nobody', reason: 'Testing a missing store' },
+      },
+    ],
+  ),
+
+  mock(
+    'changePlan',
+    async ({ request, params }) => {
+      const denied = adminGate(request);
+      if (denied !== null) return denied;
+      const body = (await readJson<Record<string, unknown>>(request)) ?? {};
+      const result = changePlan(params.organisationId ?? '', body);
+      return failed(result) ?? json(result);
+    },
+    [
+      {
+        ...ADMIN,
+        params: { organisationId: ORG.adunni },
+        body: { plan: 'paid', platformFeeBps: 200, reason: 'Pilot ended; agreement signed' },
+      },
+      {
+        ...ADMIN,
+        params: { organisationId: ORG.harbour },
+        body: { plan: 'paid', reason: 'Nothing changes here' },
+      },
+      {
+        ...ADMIN,
+        params: { organisationId: ORG.harbour },
+        body: { plan: 'pilot', reason: 'Back to a pilot' },
+      },
+    ],
+  ),
+
+  mock(
+    'createSubaccount',
+    async ({ request, params }) => {
+      const denied = adminGate(request);
+      if (denied !== null) return denied;
+      const body = (await readJson<Record<string, unknown>>(request)) ?? {};
+      const result = createSubaccount(params.organisationId ?? '', body);
+      return failed(result) ?? json(result);
+    },
+    [
+      {
+        ...idem(4),
+        params: { organisationId: ORG_IDS.eko },
+        body: { bankCode: '058', accountNumber: '0123456789' },
+      },
+      {
+        ...idem(5),
+        params: { organisationId: ORG.harbour },
+        body: { bankCode: '058', accountNumber: '0123456789' },
+      },
+      {
+        ...idem(6),
+        params: { organisationId: ORG_IDS.eko },
+        body: { bankCode: '058', accountNumber: '0000000000' },
+      },
+    ],
+  ),
+
+  mock(
+    'createBranch',
+    async ({ request, params }) => {
+      const denied = adminGate(request);
+      if (denied !== null) return denied;
+      const body = (await readJson<Record<string, unknown>>(request)) ?? {};
+      const result = createBranch(params.organisationId ?? '', body);
+      const failure = failed(result);
+      if (failure !== null || 'error' in result) return failure ?? apiError('SYS-500');
+      return json(
+        {
+          branchId: result.branchId,
+          organisationId: result.org.id,
+          storeName: result.org.name,
+          branchName: result.name,
+          area: result.area,
+          address: result.address,
+          latitude: null,
+          longitude: null,
+          openingHours: {},
+          // New branches start switched off until the store turns them on.
+          skipaStatus: 'off',
+          brand: {
+            ...fixtures.checkIn.branch.brand,
+            displayName: result.org.name,
+            primary: SKIPA_DEFAULT_BRAND.primary,
+            primaryText: SKIPA_DEFAULT_BRAND.primary,
+            accent: SKIPA_DEFAULT_BRAND.accent,
+          },
+        },
+        201,
+      );
+    },
+    [
+      {
+        ...ADMIN,
+        params: { organisationId: ORG.adunni },
+        body: {
+          code: 'VI',
+          name: 'Victoria Island',
+          addressLine: '14 Akin Adesola Street',
+          area: 'Victoria Island',
+        },
+      },
+      {
+        ...ADMIN,
+        params: { organisationId: ORG.adunni },
+        body: { code: 'LK', name: 'Lekki again', addressLine: '1 Admiralty Way', area: 'Lekki' },
+      },
+      {
+        ...ADMIN,
+        params: { organisationId: ORG.adunni },
+        body: { code: 'MM', name: 'X', addressLine: 'Y', area: 'Z' },
+      },
+    ],
+  ),
+
+  mock(
+    'getOnboarding',
+    ({ request, params }) => {
+      const denied = adminGate(request);
+      if (denied !== null) return denied;
+      const id = params.organisationId ?? '';
+      const steps = onboardingChecklist(id);
+      return steps === undefined
+        ? apiError('SYS-404', 'no such store')
+        : json({ organisationId: id, steps });
+    },
+    [
+      { ...ADMIN, params: { organisationId: ORG_IDS.eko } },
+      { ...ADMIN, params: { organisationId: ORG.adunni } },
+      { ...ADMIN, params: { organisationId: ORG_IDS.missing } },
+    ],
+  ),
+
+  mock(
+    'updateOnboardingStep',
+    async ({ request, params }) => {
+      const denied = adminGate(request);
+      if (denied !== null) return denied;
+      const id = params.organisationId ?? '';
+      const body = (await readJson<Record<string, unknown>>(request)) ?? {};
+      const result = updateOnboardingStep(id, params.stepKey ?? '', body);
+      return failed(result) ?? json({ organisationId: id, steps: result });
+    },
+    [
+      {
+        ...ADMIN,
+        params: { organisationId: ORG_IDS.eko, stepKey: 'qr_printed' },
+        body: { status: 'done', note: '6 signs at 3 locations' },
+      },
+      {
+        ...ADMIN,
+        params: { organisationId: ORG_IDS.eko, stepKey: 'go_live_approved' },
+        body: { status: 'done' },
+      },
+      {
+        ...ADMIN,
+        params: { organisationId: ORG_IDS.eko, stepKey: 'make_tea' },
+        body: { status: 'done' },
       },
     ],
   ),
