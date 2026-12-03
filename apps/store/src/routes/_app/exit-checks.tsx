@@ -27,6 +27,7 @@ import { ExitLogTable, resultOf } from '../../features/exit-log/ExitLogTable.tsx
 import { storeChannel, useLiveUpdates } from '../../features/live/live.ts';
 import { useBranchScope } from '../../features/shell/branch.tsx';
 import { useMinute } from '../../features/shell/clock.ts';
+import { ExportButton } from '../../features/exports/ExportButton.tsx';
 import { en } from '../../i18n/en.ts';
 import { useStaff } from '../../session.ts';
 
@@ -135,9 +136,12 @@ function ExitChecks() {
 
   return (
     <main className="flex flex-col gap-4 px-6 py-5 xl:gap-6 xl:px-10 xl:py-7">
-      <div className="flex min-w-0 flex-col gap-1">
-        <h1 className="t-d-h1 m-0">{x.title}</h1>
-        <span className="t-d-body text-secondary">{x.sub(where)}</span>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="flex min-w-0 flex-col gap-1">
+          <h1 className="t-d-h1 m-0">{x.title}</h1>
+          <span className="t-d-body text-secondary">{x.sub(where)}</span>
+        </div>
+        <ExportButton datasets={['exit_checks']} period={period} />
       </div>
 
       {log.isSuccess && <Stats stats={exitStats(checks)} period={period} />}

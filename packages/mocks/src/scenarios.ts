@@ -141,6 +141,11 @@ export const SCENARIOS = {
     built: true,
     about: 'The store replies to a new support ticket about 5 s after it opens',
   },
+  'export-fails': {
+    milestone: 'F5',
+    built: true,
+    about: 'Every store export fails while it is built (the dialog offers to try again)',
+  },
   'paid-plan': {
     milestone: 'F5',
     built: true,
