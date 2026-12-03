@@ -1,4 +1,4 @@
-// Receipt with the exit QR (SH-F05 05.1, 05.3; SH-20, SH-23, NF-10): opens from the phone's copy
+// Receipt with the exit QR (SH-F05 05.1, 05.3; SH-20, SH-23, NF-10; BR-02 receipt text): opens from the phone's copy
 // with no signal at the exit. The time left is counted on the phone; "used" comes from the API on
 // the next check. Expired or used codes are crossed out with what to do instead.
 import { formatWatDate, formatWatTime } from '@skipa/domain/time';
@@ -30,6 +30,9 @@ export function receiptState(r: Receipt, now: number): ReceiptState {
 }
 
 const watTime = (iso: string): string => formatWatTime(new Date(iso));
+
+const nonEmpty = (text: string | undefined): text is string =>
+  text !== undefined && text.trim() !== '';
 
 function Card({ r, now }: { r: Receipt; now: number }) {
   const state = receiptState(r, now);
@@ -209,7 +212,14 @@ function ReceiptScreen() {
                 {en.receipt.offline(watTime(savedAt))}
               </p>
             )}
+            {/* The store's own receipt text (BR-02), set in the dashboard's Branding. */}
+            {nonEmpty(r.store.receiptHeader) && (
+              <p className="t-body m-0 text-center font-semibold">{r.store.receiptHeader}</p>
+            )}
             <Card r={r} now={now} />
+            {nonEmpty(r.store.receiptFooter) && (
+              <p className="t-caption m-0 text-center text-secondary">{r.store.receiptFooter}</p>
+            )}
             {(state === 'valid' || state === 'expiring') && (
               <p className="t-caption m-0 text-center text-muted">{en.receipt.brightness}</p>
             )}

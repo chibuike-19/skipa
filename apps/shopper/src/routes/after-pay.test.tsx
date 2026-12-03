@@ -52,6 +52,19 @@ async function paidReceipt(scenario: Scenario = 'default') {
   return { path, receiptId: path.split('/')[2] ?? '', router: app.router };
 }
 
+describe('the store’s receipt text (BR-02)', () => {
+  it('shows the header above the receipt and the footer below it', async () => {
+    await paidReceipt();
+    const header = screen.getByText('Adunni Mart · Lekki Phase 1');
+    const footer = screen.getByText(
+      'Thank you for shopping with us. Returns at the service desk within 7 days.',
+    );
+    const card = screen.getByText('Paid · valid for exit');
+    expect(header.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(card.compareDocumentPosition(footer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  }, 20_000);
+});
+
 describe('email the receipt (SH-21, AD-02)', () => {
   it('sends by email only, with a key, and says where it went', async () => {
     const { receiptId } = await paidReceipt();

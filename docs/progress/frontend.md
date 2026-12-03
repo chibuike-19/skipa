@@ -2,6 +2,19 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-12-03 (F5 part 12, follow-ups)
+
+### Done — branding follow-ups (two PRs to `main`)
+
+- **Receipt text on the shopper receipt (BR-02):** the store's `receiptHeader` shows above the
+  receipt and `receiptFooter` below it, as in the dashboard's preview. The mocks issue receipts
+  with the brand live at the time, so a publish in the dashboard shows on later receipts. Tests:
+  shopper 188 (after-pay 1 new).
+- **Shopper tests no longer time out on busy CI runners:** Testing Library's `find*`/`waitFor` wait
+  up to 5 s in the shopper suite (was 1 s), with a 20 s test timeout. `scan.test` and `tours.test`
+  had failed on `main` and on #75 waiting for "Start scanning" and "We can’t find a camera"; the
+  suite passed twice run alongside the store, ui and exit suites.
+
 ## 2026-12-03 (F5 part 12)
 
 ### Done — F5 part 12: Branding (PR to `main`)
@@ -34,11 +47,6 @@ shopper screens drawn in the preview).
   the bar has Save draft and Discard changes, and Publish says why it is off ("Save the draft to
   publish it", "Fix the colours that are hard to read before publishing").
 - **No SMS in the display name's hint** (AD-03): "Shown in the header, on receipts and in emails".
-
-### Next
-
-- The shopper receipt screen doesn't show the brand's `receiptHeader` and `receiptFooter` yet,
-  though `BranchPublic.brand` carries them: a small shopper follow-up.
 
 ### Not built, for want of contract fields (to raise with the backend agent)
 

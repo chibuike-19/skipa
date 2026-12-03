@@ -4,7 +4,7 @@
 import { addKobo, kobo, multiplyKobo } from '@skipa/domain/money';
 import { canInvite } from '@skipa/domain/rbac';
 
-import { resetBranding } from './branding.ts';
+import { resetBranding, shopperBrand } from './branding.ts';
 import { resetCatalogue } from './catalogue.ts';
 import { resetIdempotency } from './http.ts';
 import { resetSales } from './receipts.ts';
@@ -634,7 +634,8 @@ function issueReceipt(order: Order, at: Date): Receipt {
     id,
     receiptNumber: order.orderNumber.replace(/^SKP-/, ''),
     orderId: order.id,
-    store: branch?.branch.brand ?? fixtures.receipt.store,
+    // The brand live when it was issued: a publish in the dashboard shows on later receipts.
+    store: branch === undefined ? fixtures.receipt.store : shopperBrand(branch),
     branchName: branch?.branch.branchName ?? fixtures.receipt.branchName,
     issuedAt: at.toISOString(),
     items: order.items,
