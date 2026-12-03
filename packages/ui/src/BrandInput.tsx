@@ -16,7 +16,7 @@ export interface LogoUploadProps {
   state: UploadState;
   title: ReactNode;
   message: ReactNode;
-  /** 0–100 while uploading */
+  /** 0–100 while uploading; leave it out when the percentage isn't known (no bar). */
   progress?: number;
   /** Accessible name of the upload progress bar. */
   progressLabel?: string;
@@ -27,6 +27,8 @@ export interface LogoUploadProps {
   onFile: (file: File) => void;
   /** Cancel while uploading. */
   onCancel?: () => void;
+  /** Read only (e.g. a role that can't change branding): no button, no drop. */
+  disabled?: boolean;
   className?: string;
 }
 
@@ -35,7 +37,7 @@ export function LogoUpload({
   state,
   title,
   message,
-  progress = 0,
+  progress,
   progressLabel = 'Upload progress',
   previewUrl,
   previewAlt = '',
@@ -43,6 +45,7 @@ export function LogoUpload({
   accept = 'image/png,image/svg+xml',
   onFile,
   onCancel,
+  disabled = false,
   className,
 }: LogoUploadProps) {
   const input = useRef<HTMLInputElement>(null);
@@ -62,6 +65,7 @@ export function LogoUpload({
         }}
         onDrop={(e) => {
           e.preventDefault();
+          if (disabled) return;
           const file = e.dataTransfer.files[0];
           if (file !== undefined) onFile(file);
         }}
@@ -91,7 +95,7 @@ export function LogoUpload({
           >
             {message}
           </span>
-          {state === 'uploading' && (
+          {state === 'uploading' && progress !== undefined && (
             <span
               role="progressbar"
               aria-label={progressLabel}
@@ -120,15 +124,17 @@ export function LogoUpload({
             e.target.value = '';
           }}
         />
-        <Button
-          variant="secondary"
-          size="sm"
-          label={buttonLabel}
-          onClick={() => {
-            if (state === 'uploading') onCancel?.();
-            else input.current?.click();
-          }}
-        />
+        {!disabled && (
+          <Button
+            variant="secondary"
+            size="sm"
+            label={buttonLabel}
+            onClick={() => {
+              if (state === 'uploading') onCancel?.();
+              else input.current?.click();
+            }}
+          />
+        )}
       </div>
     </div>
   );
@@ -166,6 +172,9 @@ export interface ColourFieldProps {
   contrast: ContrastResult;
   copy: ColourFieldCopy;
   onUseSuggestion?: (hex: string) => void;
+  /** The typed text isn't a colour yet: shown in place of the contrast result. */
+  error?: string;
+  disabled?: boolean;
   className?: string;
 }
 
@@ -184,9 +193,12 @@ export function ColourField({
   contrast,
   copy,
   onUseSuggestion,
+  error,
+  disabled,
   className,
 }: ColourFieldProps) {
   const id = useId();
+  const msgId = useId();
   const passButton = contrast.buttonRatio >= MIN_CONTRAST;
   const passText = contrast.textRatio >= MIN_CONTRAST;
   const verdict = passButton && passText ? 'pass' : passButton ? 'buttonOnly' : 'fail';
@@ -214,6 +226,9 @@ export function ColourField({
               onHexChange(e.target.value.toUpperCase());
             }}
             spellCheck={false}
+            disabled={disabled}
+            aria-invalid={error !== undefined}
+            aria-describedby={msgId}
             className="h-[48px] min-w-0 flex-1 rounded-sm border-[1.5px] border-strong px-3 font-ui text-[15px]/[22px] font-semibold tracking-[0.04em] outline-none focus:shadow-focus"
           />
           <span
@@ -224,34 +239,51 @@ export function ColourField({
             {copy.previewButton}
           </span>
         </div>
-        <div role="status" className={cx('flex items-start gap-[10px] rounded-sm p-3', tone)}>
+        <div
+          id={msgId}
+          role="status"
+          className={cx(
+            'flex items-start gap-[10px] rounded-sm p-3',
+            error === undefined ? tone : 'bg-status-error-bg text-status-error-text',
+          )}
+        >
           <Icon
             glyph={
-              verdict === 'pass' ? 'check-circle' : verdict === 'buttonOnly' ? 'alert' : 'x-circle'
+              error !== undefined
+                ? 'x-circle'
+                : verdict === 'pass'
+                  ? 'check-circle'
+                  : verdict === 'buttonOnly'
+                    ? 'alert'
+                    : 'x-circle'
             }
             size={20}
           />
-          <div className="flex flex-col gap-1">
-            <span className="t-d-body font-semibold">{copy[verdict]}</span>
-            <span className="t-d-caption">
-              {copy.ratios({
-                button: ratio.format(contrast.buttonRatio),
-                text: ratio.format(contrast.textRatio),
-              })}
-            </span>
-          </div>
+          {error === undefined ? (
+            <div className="flex flex-col gap-1">
+              <span className="t-d-body font-semibold">{copy[verdict]}</span>
+              <span className="t-d-caption">
+                {copy.ratios({
+                  button: ratio.format(contrast.buttonRatio),
+                  text: ratio.format(contrast.textRatio),
+                })}
+              </span>
+            </div>
+          ) : (
+            <span className="t-d-body font-semibold">{error}</span>
+          )}
         </div>
-        {verdict !== 'pass' && contrast.suggestion !== undefined && (
-          <div className="flex items-center gap-3">
+        {error === undefined && verdict !== 'pass' && contrast.suggestion !== undefined && (
+          <div className="flex flex-wrap items-center gap-3">
             <span
               aria-hidden
-              className="size-[32px] rounded-sm"
+              className="size-[32px] flex-none rounded-sm"
               style={{ background: contrast.suggestion.hex }}
             />
-            <span className="t-d-body flex-1">
+            <span className="t-d-body min-w-[160px] flex-1">
               {copy.suggestion(contrast.suggestion.hex, ratio.format(contrast.suggestion.ratio))}
             </span>
-            {onUseSuggestion !== undefined && (
+            {onUseSuggestion !== undefined && disabled !== true && (
               <Button
                 variant="secondary"
                 size="sm"

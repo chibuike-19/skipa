@@ -9,6 +9,7 @@ import {
   fixtures,
   productById,
 } from '../seed.ts';
+import { shopperBrand } from '../branding.ts';
 import * as db from '../state.ts';
 
 const LK = fixtures.checkIn.branch.branchId;
@@ -99,7 +100,9 @@ export const shoppingMocks: MockDefinition[] = [
     'getBranchPublic',
     ({ params }) => {
       const seed = branchById(params.branchId ?? '');
-      return seed === undefined ? apiError('SYS-404', 'unknown branch') : json(seed.branch);
+      return seed === undefined
+        ? apiError('SYS-404', 'unknown branch')
+        : json({ ...seed.branch, brand: shopperBrand(seed) });
     },
     [{ params: { branchId: LK } }],
   ),
@@ -130,7 +133,7 @@ export const shoppingMocks: MockDefinition[] = [
         {
           ...fixtures.checkIn,
           sessionId,
-          branch: { ...seed.branch, skipaStatus },
+          branch: { ...seed.branch, brand: shopperBrand(seed), skipaStatus },
           status,
           limits: cartLimits(),
         },

@@ -4,6 +4,7 @@
 import { addKobo, kobo, multiplyKobo } from '@skipa/domain/money';
 import { canInvite } from '@skipa/domain/rbac';
 
+import { resetBranding } from './branding.ts';
 import { resetCatalogue } from './catalogue.ts';
 import { resetIdempotency } from './http.ts';
 import { resetSales } from './receipts.ts';
@@ -221,6 +222,7 @@ export function resetState(): void {
   ticketSeq = 1042;
   resetCatalogue();
   resetSettings();
+  resetBranding();
   resetSales();
   resetRecon();
   resetIdempotency();

@@ -15,6 +15,7 @@ import {
 } from '../seed.ts';
 import { auth, branchSwitchedOff, getOrder, issuedReceipts, ticketsOpened } from '../state.ts';
 import { storeFaqs } from './support.ts';
+import { shopperBrand } from '../branding.ts';
 
 const empty = (): boolean => getScenario() === 'empty-states';
 
@@ -36,7 +37,7 @@ function searchResult(seed: SeedBranch) {
     openNow: hours.openNow,
     openingHoursToday: hours.today,
     skipaStatus: skipaStatus(seed),
-    logoUrl: b.brand.logoSquareUrl,
+    logoUrl: shopperBrand(seed).logoSquareUrl,
   };
 }
 
