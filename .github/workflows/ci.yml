@@ -1,13 +1,17 @@
 # CI (AD §12.4): install, format, lint, typecheck, unit tests, integration tests on Postgres 18.7,
 # the contract check, security scans (Gitleaks, Semgrep, Trivy, pnpm audit, SOPS guard) and the
 # PR-title commit check. The frontend agent adds its jobs through PRs.
+#
+# Actions minutes (private repo, plan allowance): a PR runs only the jobs its changes can affect
+# (the `changes` job decides); a merge to main runs `checks` alone, to catch two green PRs that
+# break each other, and to keep the pnpm store cache fresh for PRs. The PR title and the
+# contract-change label have their own small workflows (pr-title.yml, contract-label.yml), so
+# editing a title or adding a label no longer re-runs everything.
 name: ci
 
 on:
   pull_request:
-    # labeled/unlabeled: re-run the contract job when `contract-change` is added or removed.
-    # edited: re-run the PR-title check when the title changes.
-    types: [opened, synchronize, reopened, edited, labeled, unlabeled]
+    types: [opened, synchronize, reopened]
   push:
     branches: [main]
 
@@ -19,27 +23,48 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    # What the PR touches, from the PR's merge commit against its base. Anything outside the
+    # listed folders (root config, the lockfile, workflows, shared packages) runs every job.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      web: ${{ steps.diff.outputs.web }}
+      backend: ${{ steps.diff.outputs.backend }}
+      contract: ${{ steps.diff.outputs.contract }}
+      infra: ${{ steps.diff.outputs.infra }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+      - name: Changed paths
+        id: diff
+        run: |
+          files="$(git diff --name-only HEAD^1 HEAD)"
+          printf '%s\n' "$files"
+          # any: some changed file matches. other: some changed file falls outside the pattern.
+          any() { printf '%s\n' "$files" | grep -Eq "$1" && echo true || echo false; }
+          other() { printf '%s\n' "$files" | grep -Evq "$1" && echo true || echo false; }
+          web="$(other '^(docs/|apps/api/|db/|infra/)|\.md$')"
+          backend="$(other '^(docs/|apps/(shopper|exit|store|admin)/|packages/(ui|tokens|analytics|mocks|api-client)/)|\.md$')"
+          contract="$backend"
+          [ "$(any '^packages/(mocks|api-client)/')" = true ] && contract=true
+          infra="$(any '^(infra/|scripts/|\.github/)')"
+          {
+            echo "web=$web"
+            echo "backend=$backend"
+            echo "contract=$contract"
+            echo "infra=$infra"
+          } | tee -a "$GITHUB_OUTPUT"
+
   checks:
+    # Every PR and every merge to main.
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version-file: .nvmrc
-          # pnpm comes from corepack in a later step; the store is cached by hand.
-          package-manager-cache: false
-      - name: Activate pnpm from packageManager
-        run: corepack enable && pnpm --version
-      - name: Locate pnpm store
-        id: pnpm-store
-        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@v4
-        with:
-          path: ${{ steps.pnpm-store.outputs.path }}
-          key: pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: pnpm-${{ runner.os }}-
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup-pnpm
       - run: pnpm format:check
       # Generated token files (packages/tokens/dist) are imported by app configs; lint needs their types.
       - run: pnpm tokens:build
@@ -54,19 +79,16 @@ jobs:
     # Runs in the Playwright image on x64 so screenshots render the same way every run. Missing
     # baselines are written and uploaded as the `ui-screenshots` artifact, and the job fails until
     # they are reviewed and committed to packages/ui/e2e/__screenshots__.
+    # PRs that touch the web apps or shared packages.
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     container:
       image: mcr.microsoft.com/playwright:v1.65.1-noble
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version-file: .nvmrc
-          # pnpm comes from corepack in a later step.
-          package-manager-cache: false
-      - run: corepack enable
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup-pnpm
       - run: pnpm lint:css
       - run: pnpm tokens:build
       - name: Gallery screenshots (three brand modes) and axe
@@ -104,17 +126,14 @@ jobs:
     # (size-limit: shopper shell < 120 KB gz, first load < 500 KB gz; dashboard chunks < 250 KB gz)
     # and Lighthouse CI on the shopper build (mobile, 3G 1.6 Mbps / 150 ms, 4× CPU: interactive
     # < 4 s, accessibility ≥ 0.95). Uses the runner's Chrome.
+    # PRs that touch the web apps or shared packages.
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version-file: .nvmrc
-          # pnpm comes from corepack in a later step.
-          package-manager-cache: false
-      - run: corepack enable
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup-pnpm
       - name: Build the four apps
         run: >-
           pnpm turbo run build
@@ -132,6 +151,9 @@ jobs:
   integration:
     # Real Postgres 18.7, every migration applied to an empty database, then the int suite
     # (append-only, partial unique indexes, RLS isolation, Drizzle schema drift).
+    # PRs that touch the API, the database or shared code (not frontend-only ones).
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     services:
@@ -153,13 +175,7 @@ jobs:
       DATABASE_PLATFORM_URL: postgres://skipa_platform:ci_platform_only@127.0.0.1:5432/skipa
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version-file: .nvmrc
-          # pnpm comes from corepack in a later step; the store is cached by hand.
-          package-manager-cache: false
-      - run: corepack enable
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup-pnpm
       - name: Migrate an empty database
         run: pnpm db:migrate
       - name: Seed it (M0 AC; throwaway keys generated per run)
@@ -171,19 +187,16 @@ jobs:
     # Brief §5: the committed contract must equal what packages/contracts generates, the pack
     # fixtures must validate against it, and any change in meaning versus the base branch needs
     # the `contract-change` label (and the other agent's approval).
+    # PRs that touch the API, the contract, the mocks or the API client.
+    needs: changes
+    if: needs.changes.outputs.contract == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v5
-        with:
-          node-version-file: .nvmrc
-          # pnpm comes from corepack in a later step; the store is cached by hand.
-          package-manager-cache: false
-      - run: corepack enable
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup-pnpm
       - name: Generated contract matches the committed file
         run: pnpm contract:check
       - name: Python tools for contract checks
@@ -222,6 +235,8 @@ jobs:
   security:
     # Brief §12: Gitleaks, Semgrep CE, pnpm audit and Trivy; plain secrets never committed.
     # Tool versions are pinned and match what was run locally before this job was added.
+    # Every PR (not again on main: the PR already scanned the same files).
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -253,6 +268,9 @@ jobs:
   infra:
     # infra/ only runs for real on a server, so check here that every file still parses: the deploy
     # script, the compose file, Caddy, Alloy and the Ansible playbook (syntax + ansible-lint).
+    # PRs that touch infra/, scripts/ or the workflows.
+    needs: changes
+    if: needs.changes.outputs.infra == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -301,22 +319,3 @@ jobs:
           ansible-galaxy collection install -r requirements.yml -p .collections
           ansible-playbook -i inventory/staging.yml site.yml --syntax-check
           ansible-lint --offline site.yml
-
-  pr-title:
-    # PRs are squash-merged, so the PR title becomes the commit on main (AD §5.3).
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version-file: .nvmrc
-          # pnpm comes from corepack in a later step; the store is cached by hand.
-          package-manager-cache: false
-      - run: corepack enable
-      - run: pnpm install --frozen-lockfile
-      - name: Lint PR title as a Conventional Commit
-        env:
-          PR_TITLE: ${{ github.event.pull_request.title }}
-        run: printf '%s\n' "$PR_TITLE" | pnpm commitlint

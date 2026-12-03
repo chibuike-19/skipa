@@ -1,0 +1,27 @@
+# PRs are squash-merged, so the PR title becomes the commit on main (AD §5.3). Its own workflow so a
+# title edit re-runs this check alone, not the whole of ci.yml. A description-only edit is skipped.
+name: pr-title
+
+on:
+  pull_request:
+    types: [opened, edited, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-title-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pr-title:
+    if: github.event.action != 'edited' || github.event.changes.title != null
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup-pnpm
+      - name: Lint PR title as a Conventional Commit
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: printf '%s\n' "$PR_TITLE" | pnpm commitlint
