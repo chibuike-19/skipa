@@ -2,6 +2,29 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-12-03 (F5 part 17)
+
+### Done — F5 part 17: summary email review (PR to `main`)
+
+Reviewed the rendered daily summary (SD-06) and weekly loss report (SD-07) against SD-Email, as the
+brief asks: `docs/reviews/2026-12-03-summary-emails.md`, for the backend agent.
+
+- **Matches:** timing, figures per branch and per category, the links (the loss link lands on the
+  right week), no email on a quiet day.
+- **Findings (14):**
+  - Both are plain text, while the design is an HTML email.
+  - Neither has the footer that tells people how to switch the email off (NT-04).
+  - The sender is generic rather than "Skipa for {store}".
+  - Subjects carry no store name or figure, and the loss one has an ISO date.
+  - Neither has the totals and tiles that lead the design.
+  - The daily one has no top products or peak hours.
+  - The weekly one has no overall loss against baseline or margin, which pilot stores are judged
+    on (D-21).
+
+**Name menu (SD-22):** already signed off by the lead on 1 Dec (part 2), so nothing is left to
+do. F5's dashboard screens are now all built; the open items are the contract gaps and these email
+findings, both with the backend agent.
+
 ## 2026-12-03 (F5 part 16)
 
 ### Done — F5 part 16: Data and privacy (PR to `main`)
