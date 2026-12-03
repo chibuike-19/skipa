@@ -2,6 +2,59 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-12-03 (F5 part 13)
+
+### Done — F5 part 13: Analytics and the weekly loss report (PR to `main`)
+
+| Area      | What                                                                                                                                                                                                  | PRD                 |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| Reports   | Traffic, Funnel, Sales, Products, Exit and loss, Payments, Shoppers and stars, Support for the branch in view; today by hour, last 7 or 30 days by day, last 12 weeks by week                         | 13.3, AN-10         |
+| Tiles     | Each figure with the API's definition and its change on the period before (green when it is good news, otherwise neutral); red only past a threshold (mismatch rate over 2%, first reply over 15 min) | AN-08               |
+| Charts    | Bars with the peak marked, lines with a legend, and row charts (the funnel, top products, payment methods); every bar and line chart reads as a table                                                 | AN-09               |
+| Loss      | Pilot stores, on Exit and loss: each branch and category's loss for a week against its baseline plus the margin, which are over, previous and next week; a week not counted can be counted there      | SD-07, D-21         |
+| Paid plan | No loss report, no link to it, and no baseline prompt in Catalogue (`StaffMe.plan`)                                                                                                                   | CS-07, F5 criterion |
+| Links     | `/analytics` opens Traffic; `/loss-report` and the Monday email's `/analytics/loss?weekStart=` open Exit and loss at that week                                                                        | brief §6.3          |
+
+ui: `Chart` (bar, line, rows; SVG and CSS with the token chart colours). Mocks: `getStoreReport`,
+`getLossReport` and `recordLossCount` following `reports/service.ts`; figures come from the
+reconciliation days' receipts where they exist; a `paid-plan` scenario puts Adunni Mart on the
+paid plan. Tests: store 200 (analytics 9), shopper 188, exit 127, admin 92, ui 679 (Chart 3),
+mocks 43. `mocks:validate`: 7,599 checks, 0 failures; 109 of 182 operations mocked. Budgets:
+store entry 78.0 KB gz, route chunks 217.8 KB gz (of 250).
+
+### Decisions made (default, tell me if you want otherwise)
+
+- **Charts drawn by hand, not with recharts.** The brief pins recharts 3.11.1, lazily loaded,
+  but the store's size check adds up every route chunk: recharts (~100 KB gz) would take it from
+  218 to about 318 KB of 250. The SVG and CSS charts cost about 10 KB. Say if you'd rather raise
+  the budget and use recharts.
+- **Periods:** today, last 7 days (default), last 30 days, last 12 weeks. The search key is
+  `span`, because Receipts already uses `period` with other values in the router's types.
+- **The tab is `/analytics/exit`** (the API's report is `exit_loss`).
+- **Loss counts are entered on the loss table** ("Enter count" on a "Not counted" row; head office
+  for any branch, managers for theirs). The canvas has no screen for it; the API has
+  `POST /v1/store/loss-counts`.
+- **No Export button yet** (comes with the exports work) and **no "What stands out" notes** (the
+  API sends no insights, and the dashboard doesn't write its own).
+
+### Not built, for want of contract fields (to raise with the backend agent)
+
+52. **Traffic:** check-ins by QR location (door, trolley bay, aisle).
+53. **Funnel:** why carts stopped (abandon reasons) and new against returning shoppers.
+54. **Sales:** sales by category.
+55. **Products:** products shoppers asked for that weren't found, and not-included scans.
+56. **Exit:** mismatches by checker and by reason.
+57. **Payments:** why payments failed; refunds and chargebacks over the period.
+58. **Shoppers and stars:** star ratings by range and shopper comments.
+59. **Support:** tickets by category and first-reply time by branch.
+60. **Notes:** the canvas's "What stands out" needs an `insights` list from the API.
+
+### Watch
+
+- The summed route-chunk budget is at 217.8 of 250 KB gz with exports, `/shoppers` and `/privacy`
+  still to come. If it gets close, the check could measure each chunk on its own, as the brief
+  says ("each < 250 KB gz").
+
 ## 2026-12-03 (F5 part 12, follow-ups)
 
 ### Done — branding follow-ups (two PRs to `main`)

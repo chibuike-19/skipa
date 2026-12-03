@@ -17,11 +17,14 @@ import { Route as AppBrandingRouteImport } from './routes/_app/branding'
 import { Route as AppExitChecksRouteImport } from './routes/_app/exit-checks'
 import { Route as AppFaqsRouteImport } from './routes/_app/faqs'
 import { Route as AppLiveRouteImport } from './routes/_app/live'
+import { Route as AppLossReportRouteImport } from './routes/_app/loss-report'
 import { Route as AppReconciliationRouteImport } from './routes/_app/reconciliation'
 import { Route as AppRefundsRouteImport } from './routes/_app/refunds'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
 import { Route as AppStaffRouteImport } from './routes/_app/staff'
 import { Route as InviteTokenRouteImport } from './routes/invite.$token'
+import { Route as AppAnalyticsIndexRouteImport } from './routes/_app/analytics.index'
+import { Route as AppAnalyticsReportRouteImport } from './routes/_app/analytics.$report'
 import { Route as AppCatalogueIndexRouteImport } from './routes/_app/catalogue.index'
 import { Route as AppReceiptsIndexRouteImport } from './routes/_app/receipts.index'
 import { Route as AppReceiptsReceiptIdRouteImport } from './routes/_app/receipts.$receiptId'
@@ -69,6 +72,11 @@ const AppLiveRoute = AppLiveRouteImport.update({
   path: '/live',
   getParentRoute: () => AppRoute,
 } as any)
+const AppLossReportRoute = AppLossReportRouteImport.update({
+  id: '/loss-report',
+  path: '/loss-report',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppReconciliationRoute = AppReconciliationRouteImport.update({
   id: '/reconciliation',
   path: '/reconciliation',
@@ -93,6 +101,16 @@ const InviteTokenRoute = InviteTokenRouteImport.update({
   id: '/invite/$token',
   path: '/invite/$token',
   getParentRoute: () => rootRouteImport,
+} as any)
+const AppAnalyticsIndexRoute = AppAnalyticsIndexRouteImport.update({
+  id: '/analytics/',
+  path: '/analytics/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppAnalyticsReportRoute = AppAnalyticsReportRouteImport.update({
+  id: '/analytics/$report',
+  path: '/analytics/$report',
+  getParentRoute: () => AppRoute,
 } as any)
 const AppCatalogueIndexRoute = AppCatalogueIndexRouteImport.update({
   id: '/catalogue/',
@@ -140,13 +158,16 @@ export interface FileRoutesByFullPath {
   '/exit-checks': typeof AppExitChecksRoute
   '/faqs': typeof AppFaqsRoute
   '/live': typeof AppLiveRoute
+  '/loss-report': typeof AppLossReportRoute
   '/reconciliation': typeof AppReconciliationRoute
   '/refunds': typeof AppRefundsRoute
   '/settings': typeof AppSettingsRoute
   '/staff': typeof AppStaffRoute
   '/invite/$token': typeof InviteTokenRoute
+  '/analytics/$report': typeof AppAnalyticsReportRoute
   '/receipts/$receiptId': typeof AppReceiptsReceiptIdRoute
   '/support/$ticketId': typeof AppSupportTicketIdRoute
+  '/analytics/': typeof AppAnalyticsIndexRoute
   '/catalogue/': typeof AppCatalogueIndexRoute
   '/receipts/': typeof AppReceiptsIndexRoute
   '/support/': typeof AppSupportIndexRoute
@@ -160,14 +181,17 @@ export interface FileRoutesByTo {
   '/exit-checks': typeof AppExitChecksRoute
   '/faqs': typeof AppFaqsRoute
   '/live': typeof AppLiveRoute
+  '/loss-report': typeof AppLossReportRoute
   '/reconciliation': typeof AppReconciliationRoute
   '/refunds': typeof AppRefundsRoute
   '/settings': typeof AppSettingsRoute
   '/staff': typeof AppStaffRoute
   '/invite/$token': typeof InviteTokenRoute
   '/': typeof AppIndexRoute
+  '/analytics/$report': typeof AppAnalyticsReportRoute
   '/receipts/$receiptId': typeof AppReceiptsReceiptIdRoute
   '/support/$ticketId': typeof AppSupportTicketIdRoute
+  '/analytics': typeof AppAnalyticsIndexRoute
   '/catalogue': typeof AppCatalogueIndexRoute
   '/receipts': typeof AppReceiptsIndexRoute
   '/support': typeof AppSupportIndexRoute
@@ -183,14 +207,17 @@ export interface FileRoutesById {
   '/_app/exit-checks': typeof AppExitChecksRoute
   '/_app/faqs': typeof AppFaqsRoute
   '/_app/live': typeof AppLiveRoute
+  '/_app/loss-report': typeof AppLossReportRoute
   '/_app/reconciliation': typeof AppReconciliationRoute
   '/_app/refunds': typeof AppRefundsRoute
   '/_app/settings': typeof AppSettingsRoute
   '/_app/staff': typeof AppStaffRoute
   '/invite/$token': typeof InviteTokenRoute
   '/_app/': typeof AppIndexRoute
+  '/_app/analytics/$report': typeof AppAnalyticsReportRoute
   '/_app/receipts/$receiptId': typeof AppReceiptsReceiptIdRoute
   '/_app/support/$ticketId': typeof AppSupportTicketIdRoute
+  '/_app/analytics/': typeof AppAnalyticsIndexRoute
   '/_app/catalogue/': typeof AppCatalogueIndexRoute
   '/_app/receipts/': typeof AppReceiptsIndexRoute
   '/_app/support/': typeof AppSupportIndexRoute
@@ -207,13 +234,16 @@ export interface FileRouteTypes {
     | '/exit-checks'
     | '/faqs'
     | '/live'
+    | '/loss-report'
     | '/reconciliation'
     | '/refunds'
     | '/settings'
     | '/staff'
     | '/invite/$token'
+    | '/analytics/$report'
     | '/receipts/$receiptId'
     | '/support/$ticketId'
+    | '/analytics/'
     | '/catalogue/'
     | '/receipts/'
     | '/support/'
@@ -227,14 +257,17 @@ export interface FileRouteTypes {
     | '/exit-checks'
     | '/faqs'
     | '/live'
+    | '/loss-report'
     | '/reconciliation'
     | '/refunds'
     | '/settings'
     | '/staff'
     | '/invite/$token'
     | '/'
+    | '/analytics/$report'
     | '/receipts/$receiptId'
     | '/support/$ticketId'
+    | '/analytics'
     | '/catalogue'
     | '/receipts'
     | '/support'
@@ -249,14 +282,17 @@ export interface FileRouteTypes {
     | '/_app/exit-checks'
     | '/_app/faqs'
     | '/_app/live'
+    | '/_app/loss-report'
     | '/_app/reconciliation'
     | '/_app/refunds'
     | '/_app/settings'
     | '/_app/staff'
     | '/invite/$token'
     | '/_app/'
+    | '/_app/analytics/$report'
     | '/_app/receipts/$receiptId'
     | '/_app/support/$ticketId'
+    | '/_app/analytics/'
     | '/_app/catalogue/'
     | '/_app/receipts/'
     | '/_app/support/'
@@ -328,6 +364,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppLiveRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/loss-report': {
+      id: '/_app/loss-report'
+      path: '/loss-report'
+      fullPath: '/loss-report'
+      preLoaderRoute: typeof AppLossReportRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/reconciliation': {
       id: '/_app/reconciliation'
       path: '/reconciliation'
@@ -362,6 +405,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/invite/$token'
       preLoaderRoute: typeof InviteTokenRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_app/analytics/': {
+      id: '/_app/analytics/'
+      path: '/analytics'
+      fullPath: '/analytics/'
+      preLoaderRoute: typeof AppAnalyticsIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/analytics/$report': {
+      id: '/_app/analytics/$report'
+      path: '/analytics/$report'
+      fullPath: '/analytics/$report'
+      preLoaderRoute: typeof AppAnalyticsReportRouteImport
+      parentRoute: typeof AppRoute
     }
     '/_app/catalogue/': {
       id: '/_app/catalogue/'
@@ -421,13 +478,16 @@ interface AppRouteChildren {
   AppExitChecksRoute: typeof AppExitChecksRoute
   AppFaqsRoute: typeof AppFaqsRoute
   AppLiveRoute: typeof AppLiveRoute
+  AppLossReportRoute: typeof AppLossReportRoute
   AppReconciliationRoute: typeof AppReconciliationRoute
   AppRefundsRoute: typeof AppRefundsRoute
   AppSettingsRoute: typeof AppSettingsRoute
   AppStaffRoute: typeof AppStaffRoute
   AppIndexRoute: typeof AppIndexRoute
+  AppAnalyticsReportRoute: typeof AppAnalyticsReportRoute
   AppReceiptsReceiptIdRoute: typeof AppReceiptsReceiptIdRoute
   AppSupportTicketIdRoute: typeof AppSupportTicketIdRoute
+  AppAnalyticsIndexRoute: typeof AppAnalyticsIndexRoute
   AppCatalogueIndexRoute: typeof AppCatalogueIndexRoute
   AppReceiptsIndexRoute: typeof AppReceiptsIndexRoute
   AppSupportIndexRoute: typeof AppSupportIndexRoute
@@ -441,13 +501,16 @@ const AppRouteChildren: AppRouteChildren = {
   AppExitChecksRoute: AppExitChecksRoute,
   AppFaqsRoute: AppFaqsRoute,
   AppLiveRoute: AppLiveRoute,
+  AppLossReportRoute: AppLossReportRoute,
   AppReconciliationRoute: AppReconciliationRoute,
   AppRefundsRoute: AppRefundsRoute,
   AppSettingsRoute: AppSettingsRoute,
   AppStaffRoute: AppStaffRoute,
   AppIndexRoute: AppIndexRoute,
+  AppAnalyticsReportRoute: AppAnalyticsReportRoute,
   AppReceiptsReceiptIdRoute: AppReceiptsReceiptIdRoute,
   AppSupportTicketIdRoute: AppSupportTicketIdRoute,
+  AppAnalyticsIndexRoute: AppAnalyticsIndexRoute,
   AppCatalogueIndexRoute: AppCatalogueIndexRoute,
   AppReceiptsIndexRoute: AppReceiptsIndexRoute,
   AppSupportIndexRoute: AppSupportIndexRoute,
