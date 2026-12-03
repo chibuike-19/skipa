@@ -2,6 +2,42 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-12-03 (F5 part 10)
+
+### Done — F5 part 10: Receipts (PR to `main`)
+
+| Area     | What                                                                                                                                                               | PRD          |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------ |
+| List     | Receipts for the branch in view (head office: every branch, with a Branch column), newest first; paid time, channel, items, amount, flagged at the exit, status    | SD-05, 10.1  |
+| Filters  | Search by the start of a receipt number, order number or Paystack reference; period (today, 7 days, 30 days, all time, as WAT days); channel; status; amount range | SD-05        |
+| Address  | Every filter is in the address, so a view can be shared; new receipts arrive from the stream; Load more pages by cursor                                            | SD-05        |
+| Receipt  | Items as charged with the total; payment (card, Paystack ref and fee, Skipa fee, POS posting, payout); exit check (result, why flagged, checker, weight, notes)    | SD-02, CS-01 |
+| Timeline | The order's steps with who and when (the audit trail)                                                                                                              | CS-01        |
+| Refunds  | A refund or chargeback on the order shows as a banner; a paid or exited order can be refunded in full from here (the support ticket's dialog)                      | PY-07, PY-09 |
+
+Mocks: `listReceipts` and `getReceiptTrace`, following `transactions/service.ts` (branch scope,
+prefix search, exact status and channel, kobo amounts, WAT days, cursor, limit 1–100, no phone
+for stores). Seeded sales line up with the exit log (by receipt number), refunds and chargebacks
+(by order); a sale's status is worked out from its refund and dispute as they stand, so the
+Refunds page and this one agree. `createStoreRefund` now finds these orders too. Tests: store 176
+(receipts 8), shopper 187, exit 127, admin 92, mocks 43. `mocks:validate`: 5,737 checks, 0
+failures; 91 of 182 operations mocked. Budgets: store entry 76.6 KB gz, route chunks 175.7 KB gz.
+
+### Not built, for want of contract fields (to raise with the backend agent)
+
+38. **No shopper on a receipt**: the canvas's "Shopper" column ("Ngozi A.", "Guest · 803 \*\*\*
+    4567") and "registered, consented" on the receipt. `phoneMasked` is always null for stores and
+    there is no name. Proposal: `shopperLabel` (first name and initial for consented registered
+    shoppers, otherwise "Guest").
+39. **No exit result on `ReceiptListItem`**: only `flagged`, so the list can't say Clear, Matched,
+    Mismatch or Waiting. Proposal: `exitResult`.
+40. **Search by phone or amount in one box**: `q` matches numbers and references only; amounts use
+    `minKobo`/`maxKobo`.
+41. **No totals for a period**: the canvas's "today · 41 receipts · ₦1,284,600" needs every page.
+    Proposal: `totals { count, totalKobo }` on the first page.
+42. **No check-in or device in the timeline, no payout account, no POS price time**: the canvas's
+    "Checked in · Chrome on Android", "Settles to GTBank ••2041" and "Prices from the POS at 14:35".
+
 ## 2026-12-03 (F5 part 9)
 
 ### Done — F5 part 9: Settings (PR to `main`)

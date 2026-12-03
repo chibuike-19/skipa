@@ -21,6 +21,8 @@ import { Route as AppSettingsRouteImport } from './routes/_app/settings';
 import { Route as AppStaffRouteImport } from './routes/_app/staff';
 import { Route as InviteTokenRouteImport } from './routes/invite.$token';
 import { Route as AppCatalogueIndexRouteImport } from './routes/_app/catalogue.index';
+import { Route as AppReceiptsIndexRouteImport } from './routes/_app/receipts.index';
+import { Route as AppReceiptsReceiptIdRouteImport } from './routes/_app/receipts.$receiptId';
 import { Route as AppSupportIndexRouteImport } from './routes/_app/support.index';
 import { Route as AppSupportTicketIdRouteImport } from './routes/_app/support.$ticketId';
 import { Route as AppCatalogueCategoriesCategoryIdRouteImport } from './routes/_app/catalogue.categories.$categoryId';
@@ -85,6 +87,16 @@ const AppCatalogueIndexRoute = AppCatalogueIndexRouteImport.update({
   path: '/catalogue/',
   getParentRoute: () => AppRoute,
 } as any);
+const AppReceiptsIndexRoute = AppReceiptsIndexRouteImport.update({
+  id: '/receipts/',
+  path: '/receipts/',
+  getParentRoute: () => AppRoute,
+} as any);
+const AppReceiptsReceiptIdRoute = AppReceiptsReceiptIdRouteImport.update({
+  id: '/receipts/$receiptId',
+  path: '/receipts/$receiptId',
+  getParentRoute: () => AppRoute,
+} as any);
 const AppSupportIndexRoute = AppSupportIndexRouteImport.update({
   id: '/support/',
   path: '/support/',
@@ -117,8 +129,10 @@ export interface FileRoutesByFullPath {
   '/settings': typeof AppSettingsRoute;
   '/staff': typeof AppStaffRoute;
   '/invite/$token': typeof InviteTokenRoute;
+  '/receipts/$receiptId': typeof AppReceiptsReceiptIdRoute;
   '/support/$ticketId': typeof AppSupportTicketIdRoute;
   '/catalogue/': typeof AppCatalogueIndexRoute;
+  '/receipts/': typeof AppReceiptsIndexRoute;
   '/support/': typeof AppSupportIndexRoute;
   '/catalogue/categories/$categoryId': typeof AppCatalogueCategoriesCategoryIdRoute;
   '/catalogue/categories/new': typeof AppCatalogueCategoriesNewRoute;
@@ -134,8 +148,10 @@ export interface FileRoutesByTo {
   '/staff': typeof AppStaffRoute;
   '/invite/$token': typeof InviteTokenRoute;
   '/': typeof AppIndexRoute;
+  '/receipts/$receiptId': typeof AppReceiptsReceiptIdRoute;
   '/support/$ticketId': typeof AppSupportTicketIdRoute;
   '/catalogue': typeof AppCatalogueIndexRoute;
+  '/receipts': typeof AppReceiptsIndexRoute;
   '/support': typeof AppSupportIndexRoute;
   '/catalogue/categories/$categoryId': typeof AppCatalogueCategoriesCategoryIdRoute;
   '/catalogue/categories/new': typeof AppCatalogueCategoriesNewRoute;
@@ -153,8 +169,10 @@ export interface FileRoutesById {
   '/_app/staff': typeof AppStaffRoute;
   '/invite/$token': typeof InviteTokenRoute;
   '/_app/': typeof AppIndexRoute;
+  '/_app/receipts/$receiptId': typeof AppReceiptsReceiptIdRoute;
   '/_app/support/$ticketId': typeof AppSupportTicketIdRoute;
   '/_app/catalogue/': typeof AppCatalogueIndexRoute;
+  '/_app/receipts/': typeof AppReceiptsIndexRoute;
   '/_app/support/': typeof AppSupportIndexRoute;
   '/_app/catalogue/categories/$categoryId': typeof AppCatalogueCategoriesCategoryIdRoute;
   '/_app/catalogue/categories/new': typeof AppCatalogueCategoriesNewRoute;
@@ -172,8 +190,10 @@ export interface FileRouteTypes {
     | '/settings'
     | '/staff'
     | '/invite/$token'
+    | '/receipts/$receiptId'
     | '/support/$ticketId'
     | '/catalogue/'
+    | '/receipts/'
     | '/support/'
     | '/catalogue/categories/$categoryId'
     | '/catalogue/categories/new';
@@ -189,8 +209,10 @@ export interface FileRouteTypes {
     | '/staff'
     | '/invite/$token'
     | '/'
+    | '/receipts/$receiptId'
     | '/support/$ticketId'
     | '/catalogue'
+    | '/receipts'
     | '/support'
     | '/catalogue/categories/$categoryId'
     | '/catalogue/categories/new';
@@ -207,8 +229,10 @@ export interface FileRouteTypes {
     | '/_app/staff'
     | '/invite/$token'
     | '/_app/'
+    | '/_app/receipts/$receiptId'
     | '/_app/support/$ticketId'
     | '/_app/catalogue/'
+    | '/_app/receipts/'
     | '/_app/support/'
     | '/_app/catalogue/categories/$categoryId'
     | '/_app/catalogue/categories/new';
@@ -306,6 +330,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppCatalogueIndexRouteImport;
       parentRoute: typeof AppRoute;
     };
+    '/_app/receipts/': {
+      id: '/_app/receipts/';
+      path: '/receipts';
+      fullPath: '/receipts/';
+      preLoaderRoute: typeof AppReceiptsIndexRouteImport;
+      parentRoute: typeof AppRoute;
+    };
+    '/_app/receipts/$receiptId': {
+      id: '/_app/receipts/$receiptId';
+      path: '/receipts/$receiptId';
+      fullPath: '/receipts/$receiptId';
+      preLoaderRoute: typeof AppReceiptsReceiptIdRouteImport;
+      parentRoute: typeof AppRoute;
+    };
     '/_app/support/': {
       id: '/_app/support/';
       path: '/support';
@@ -346,8 +384,10 @@ interface AppRouteChildren {
   AppSettingsRoute: typeof AppSettingsRoute;
   AppStaffRoute: typeof AppStaffRoute;
   AppIndexRoute: typeof AppIndexRoute;
+  AppReceiptsReceiptIdRoute: typeof AppReceiptsReceiptIdRoute;
   AppSupportTicketIdRoute: typeof AppSupportTicketIdRoute;
   AppCatalogueIndexRoute: typeof AppCatalogueIndexRoute;
+  AppReceiptsIndexRoute: typeof AppReceiptsIndexRoute;
   AppSupportIndexRoute: typeof AppSupportIndexRoute;
   AppCatalogueCategoriesCategoryIdRoute: typeof AppCatalogueCategoriesCategoryIdRoute;
   AppCatalogueCategoriesNewRoute: typeof AppCatalogueCategoriesNewRoute;
@@ -362,8 +402,10 @@ const AppRouteChildren: AppRouteChildren = {
   AppSettingsRoute: AppSettingsRoute,
   AppStaffRoute: AppStaffRoute,
   AppIndexRoute: AppIndexRoute,
+  AppReceiptsReceiptIdRoute: AppReceiptsReceiptIdRoute,
   AppSupportTicketIdRoute: AppSupportTicketIdRoute,
   AppCatalogueIndexRoute: AppCatalogueIndexRoute,
+  AppReceiptsIndexRoute: AppReceiptsIndexRoute,
   AppSupportIndexRoute: AppSupportIndexRoute,
   AppCatalogueCategoriesCategoryIdRoute: AppCatalogueCategoriesCategoryIdRoute,
   AppCatalogueCategoriesNewRoute: AppCatalogueCategoriesNewRoute,
