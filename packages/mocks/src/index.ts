@@ -6,6 +6,7 @@ import type { MockConfig } from './config.ts';
 import { OPERATIONS } from './generated/operations.ts';
 import { catalogueMocks } from './handlers/catalogue.ts';
 import { exitMocks } from './handlers/exit.ts';
+import { reconMocks } from './handlers/recon.ts';
 import { receiptsMocks } from './handlers/receipts.ts';
 import { settingsMocks } from './handlers/settings.ts';
 import { homeMocks } from './handlers/home.ts';
@@ -26,6 +27,7 @@ export const MOCKS: readonly MockDefinition[] = [
   ...catalogueMocks,
   ...settingsMocks,
   ...receiptsMocks,
+  ...reconMocks,
 ];
 
 /** Operation IDs served by a mock (the stream included). */
