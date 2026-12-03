@@ -20,12 +20,35 @@ export const api = createApiClient({
 /** Query key of the staff session (session.ts). Kept here so the cache can clear it. */
 export const SESSION_KEY = ['session'] as const;
 
+/**
+ * Sign-in state the session alone doesn't tell (session.ts): `secondStep` once any call answers
+ * AUTH-009 (the TOTP step is still to come: the session read itself succeeds meanwhile), and
+ * `ended` when the server ended a session this tab was using (30 minutes idle, SA-01).
+ */
+export const SIGN_IN_STATE_KEY = ['sign-in-state'] as const;
+export interface SignInState {
+  secondStep: boolean;
+  ended: boolean;
+}
+
 export function createQueryClient(): QueryClient {
   // Session ended on the server (expired, revoked, signed out elsewhere): forget it here too, and
-  // the signed-in layout sends the user to sign-in (RB-06).
+  // the signed-in layout sends the user to sign-in (RB-06). AUTH-009: the second step is pending.
   const onError = (error: unknown) => {
-    if (error instanceof ApiError && error.code === 'AUTH-001')
+    if (!(error instanceof ApiError)) return;
+    if (error.code === 'AUTH-001') {
+      const hadSession =
+        queryClient.getQueryData(SESSION_KEY) !== null &&
+        queryClient.getQueryData(SESSION_KEY) !== undefined;
       queryClient.setQueryData(SESSION_KEY, null);
+      if (hadSession)
+        queryClient.setQueryData<SignInState>(SIGN_IN_STATE_KEY, {
+          secondStep: false,
+          ended: true,
+        });
+    } else if (error.code === 'AUTH-009') {
+      queryClient.setQueryData<SignInState>(SIGN_IN_STATE_KEY, { secondStep: true, ended: false });
+    }
   };
   const queryClient: QueryClient = new QueryClient({
     queryCache: new QueryCache({ onError }),
