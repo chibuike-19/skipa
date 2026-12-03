@@ -144,7 +144,7 @@ export function Segmented({ label, items, value, onValueChange, className }: Seg
           key={s.value}
           value={s.value}
           className={cx(
-            'h-[36px] rounded-sm border-0 bg-transparent px-[14px] text-[13px]/[18px] font-medium text-primary outline-none focus-visible:shadow-focus',
+            'h-[36px] rounded-sm border-0 bg-transparent px-[14px] text-[13px]/[18px] font-medium whitespace-nowrap text-primary outline-none focus-visible:shadow-focus',
             'data-[state=checked]:bg-surface data-[state=checked]:font-bold data-[state=checked]:shadow-1',
           )}
         >

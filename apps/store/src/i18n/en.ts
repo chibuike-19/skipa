@@ -1550,6 +1550,200 @@ export const en = {
       },
     },
   },
+  // SD-Branding (Store-B10, P8; BR-01–09): head office edits one draft for every branch; the
+  // server derives the brand slots and blocks publishing until every colour reads (BR-04). The
+  // canvas says the name is used in SMS; AD-03 allows SMS for sign-in codes only.
+  branding: {
+    title: 'Branding',
+    sub: (store: string) =>
+      `How the Skipa web app looks at ${store} · screens and steps stay the same at every store`,
+    yourStore: 'your store',
+    loading: 'Loading your branding',
+    readOnly: 'Head office changes the branding. You can see what shoppers see.',
+    status: {
+      blocked: (n: number) =>
+        `Draft can’t be published: fix ${String(n)} ${n === 1 ? 'colour' : 'colours'}`,
+      draft: (n: number, date: string) =>
+        `Draft · ${String(n)} ${n === 1 ? 'change' : 'changes'} since the version published on ${date}`,
+      draftSame: (date: string) => `Draft · same as the version published on ${date}`,
+      draftFirst: 'Draft · not published yet. Shoppers see Skipa’s standard look',
+      published: (version: number, where: string, when: string) =>
+        `Published · version ${String(version)} is live at ${where} · ${when}`,
+      none: 'Not set up yet. Shoppers see Skipa’s standard look with your store’s name',
+      unsaved: 'Unsaved changes',
+    },
+    where: (branches: readonly string[]) =>
+      branches.length === 1
+        ? (branches[0] ?? '')
+        : branches.length === 2
+          ? 'both branches'
+          : `all ${String(branches.length)} branches`,
+    history: 'Version history',
+    save: 'Save draft',
+    discard: 'Discard changes',
+    publish: (branches: readonly string[]) =>
+      branches.length === 1
+        ? `Publish to ${branches[0] ?? ''}`
+        : branches.length === 2
+          ? 'Publish to both branches'
+          : `Publish to all ${String(branches.length)} branches`,
+    publishing: 'Publishing…',
+    saveFirst: 'Save the draft to publish it.',
+    nothingToPublish: 'Nothing to publish: change something and save the draft.',
+    fixFirst: 'Fix the colours that are hard to read before publishing.',
+    saved: 'Draft saved. Shoppers still see the published version until you publish.',
+    published: (version: number, where: string) =>
+      `Published. Version ${String(version)} is live at ${where}.`,
+    restored: (version: number) =>
+      `Version ${String(version)} copied into the draft. Publish it when you’re ready.`,
+    blockedByServer: 'Some colours are hard to read. Fix them before publishing.',
+    sections: {
+      name: 'Name and logos',
+      colours: 'Colours',
+      welcome: 'Welcome and cover',
+      receipts: 'Receipts',
+    },
+    displayName: 'Store display name',
+    displayNameHint: 'Shown in the header, on receipts and in emails',
+    displayNameError: 'Use 2 to 60 characters.',
+    images: {
+      logoSquare: {
+        label: 'Square logo',
+        empty: 'PNG, JPG, WebP or SVG. We make it smaller (50 KB at most).',
+        inUse: 'In use · also the receipt mark',
+        alt: 'Square logo',
+      },
+      logoWide: {
+        label: 'Wide logo',
+        empty: 'PNG, JPG, WebP or SVG, for the header. We make it smaller (50 KB at most).',
+        inUse: 'In use · in the header of every store screen',
+        alt: 'Wide logo',
+      },
+      cover: {
+        label: 'Cover image',
+        empty:
+          'A wide photo or pattern for the check-in screen. We make it smaller (150 KB at most).',
+        inUse: 'In use · at the top of the check-in screen',
+        alt: 'Cover image',
+      },
+    },
+    noImage: 'None yet',
+    upload: 'Upload',
+    replace: 'Replace',
+    cancel: 'Cancel',
+    remove: (what: string) => `Remove ${what.toLowerCase()}`,
+    uploading: 'Uploading and making it smaller…',
+    uploaded: (name: string, before: string, after: string, limit: string) =>
+      before === after
+        ? `${name} · ${after} (limit ${limit})`
+        : `${name} · ${before} → ${after} after compression (limit ${limit})`,
+    uploadFormat: 'Use a PNG, JPG, WebP or SVG image.',
+    uploadTooBig: 'This file is over 10 MB. Use a smaller one.',
+    colour: {
+      primary: 'Primary',
+      accent: 'Accent',
+      // eslint-disable-next-line no-restricted-syntax -- an example of the format, not a colour used
+      invalid: 'Type a colour like #7A1F4A.',
+      previewButton: 'Pay',
+      pass: (hex: string) => `Readable. You can publish ${hex}.`,
+      buttonOnly: 'Fine for buttons. Too light for text.',
+      primaryFail: (hex: string) =>
+        `White text on ${hex} is hard to read. You can’t publish until this is fixed.`,
+      accentFail: (hex: string) =>
+        `Neither white nor dark text reads on ${hex}. You can’t publish until this is fixed.`,
+      primaryRatios: (ratio: string) =>
+        `${ratio} : 1 with white text · buttons and the header need at least 4.5 : 1 (WCAG AA)`,
+      accentRatios: (ratio: string, dark: boolean) =>
+        `${ratio} : 1 with ${dark ? 'dark' : 'white'} text · needs at least 4.5 : 1 (WCAG AA)`,
+      suggestion: (hex: string, ratio: string) =>
+        `The nearest readable shade is ${hex} (${ratio} : 1).`,
+      useSuggestion: 'Use this shade',
+    },
+    fixedColours:
+      'Success, warning and error colours, the payment screen and the exit QR always keep Skipa’s standard look.',
+    welcomeMessage: 'Welcome message (check-in screen)',
+    count: (n: number, max: number) => `${String(n)} of ${String(max)} characters`,
+    tooLong: (max: number) => `Use ${String(max)} characters at most.`,
+    receiptHeader: 'Receipt header',
+    receiptFooter: 'Receipt footer',
+    preview: {
+      tabs: 'Preview screen',
+      checkIn: 'Check-in',
+      cart: 'Cart',
+      payment: 'Payment',
+      receipt: 'Receipt',
+      label: (screen: string) => `Live preview of the ${screen.toLowerCase()} screen`,
+      noteDraft: 'Live preview · draft, as shoppers will see it',
+      noteBlocked: 'Live preview · showing the published colours until the draft is readable',
+      noteDefault: 'Live preview · Skipa’s standard colours until yours are readable',
+      welcome: (store: string) => `Welcome to ${store}`,
+      steps: [
+        { title: 'Scan', body: 'each item as you shop.' },
+        { title: 'Pay', body: 'on your phone.' },
+        { title: 'Show', body: 'your receipt at the exit.' },
+      ],
+      startShopping: 'Start shopping',
+      poweredBy: 'Powered by',
+      cartTitle: 'Your cart',
+      items: [
+        { name: 'Evaporated milk 400 g', unitKobo: 160_000, quantity: 2 },
+        { name: 'Spaghetti 500 g', unitKobo: 95_000, quantity: 1 },
+        { name: 'Vegetable oil 1 L', unitKobo: 420_000, quantity: 1 },
+      ],
+      count: (n: number) => `${String(n)} items`,
+      pay: (total: string) => `Pay ${total}`,
+      checking: 'Checking prices…',
+      scan: 'Scan',
+      howToPay: 'How do you want to pay?',
+      payNote: 'Paystack handles your payment. Skipa never sees your card.',
+      card: { title: 'Card', description: 'Visa, Mastercard or Verve' },
+      transfer: { title: 'Bank transfer', description: 'Pay from your bank app' },
+      ussd: { title: 'USSD', description: 'Dial a code on any phone' },
+      receiptBand: 'Paid · valid for exit',
+      receiptUntil: 'Until 15:06',
+      receiptQr: 'Exit QR code',
+      receiptShow: 'Show this at the exit.',
+      total: 'Total',
+      product: {
+        each: (unit: string) => `${unit} each`,
+        removed: (name: string) => `${name} removed`,
+        undo: 'Undo',
+        remove: 'Remove',
+        quantity: (name: string) => `Quantity of ${name}`,
+        removeItem: 'Remove item',
+        oneFewer: 'One fewer',
+        oneMore: 'One more',
+      },
+    },
+    historyPanel: {
+      eyebrow: 'Branding',
+      close: 'Close',
+      draft: 'Draft',
+      notPublished: 'Not published',
+      live: (v: number) => `Version ${String(v)} · live`,
+      version: (v: number) => `Version ${String(v)}`,
+      first: 'First branding',
+      noChanges: 'No changes',
+      by: (name: string) => `Published by ${name}`,
+      restore: (v: number) => `Restore version ${String(v)}`,
+      note: 'Restoring creates a new draft; nothing changes for shoppers until you publish. Skipa’s team can also view and reset your branding.',
+      confirmTitle: (v: number) => `Copy version ${String(v)} into the draft?`,
+      confirmBody:
+        'This replaces the draft, including changes you haven’t saved. Shoppers keep seeing the published version until you publish.',
+      confirm: 'Copy into the draft',
+      cancel: 'Cancel',
+    },
+    changes: {
+      name: 'store name',
+      colours: 'colours',
+      logoSquare: 'square logo',
+      logoWide: 'wide logo',
+      cover: 'cover image',
+      welcome: 'welcome message',
+      receipt: 'receipt text',
+      other: 'links and sign design',
+    },
+  },
   shell: {
     placeholder: 'This section is being built.',
   },

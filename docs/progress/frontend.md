@@ -2,6 +2,58 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-12-03 (F5 part 12)
+
+### Done — F5 part 12: Branding (PR to `main`)
+
+| Area     | What                                                                                                                                                                        | PRD          |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
+| Draft    | Display name, square and wide logos, primary and accent colours, welcome message and cover, receipt header and footer; the API's text limits checked as you type            | BR-01, BR-02 |
+| Preview  | Check-in, cart, payment and receipt in the store's colours as you edit; the published colours stay in the preview while a colour can't be read                              | BR-06        |
+| Contrast | Each colour's ratio against its text, the reason it fails and the nearest readable shade ("Use this shade"); Publish stays off until the saved draft's server report passes | BR-04        |
+| Images   | Upload or replace (PNG, JPG, WebP, SVG; the API shrinks to 50 KB logos and a 150 KB cover), cancel an upload, remove an image                                               | BR-05        |
+| Publish  | One publish for every branch, with an idempotency key; the status bar says what's live, since when, and what the draft changes                                              | BR-07, BR-08 |
+| History  | Every version with what changed from the one before and who published it; restore copies a version into the draft (confirmed when it would replace one)                     | BR-03, BR-09 |
+| Roles    | Head office (`branding.publish`) edits; store managers see everything read only                                                                                             | BR-01        |
+
+Mocks: `listBrandingVersions`, `saveBrandingDraft`, `uploadBrandingAsset`, `publishBranding` and
+`restoreBrandingVersion`, following `branding/service.ts` (Adunni Mart versions 1 to 3 and a draft
+changing the welcome message and cover; Harbour published). Publishing in the dashboard changes
+what the shopper mocks return for that organisation's branches (check-in, branch page, search).
+`LogoUpload` and `ColourField` take `disabled`; `ColourField` takes an `error`; the upload bar
+shows only while uploading; segmented controls no longer wrap their labels.
+Tests: store 191 (branding 10), shopper 187, exit 127, admin 92, ui 661, mocks 43.
+`mocks:validate`: 6,953 checks, 0 failures; 106 of 182 operations mocked. Budgets: store entry
+76.9 KB gz, route chunks 207.6 KB gz (of 250; the branding chunk is 22 KB, most of it the
+shopper screens drawn in the preview).
+
+### Decisions made (default, tell me if you want otherwise)
+
+- **An explicit "Save draft".** The canvas has only Publish. The API saves a draft and publishes
+  the saved one, and only the server's report on the saved draft can allow a publish (BR-04), so
+  the bar has Save draft and Discard changes, and Publish says why it is off ("Save the draft to
+  publish it", "Fix the colours that are hard to read before publishing").
+- **No SMS in the display name's hint** (AD-03): "Shown in the header, on receipts and in emails".
+
+### Next
+
+- The shopper receipt screen doesn't show the brand's `receiptHeader` and `receiptFooter` yet,
+  though `BranchPublic.brand` carries them: a small shopper follow-up.
+
+### Not built, for want of contract fields (to raise with the backend agent)
+
+48. **No author or saved time on a draft**: the canvas's "Draft · edited by Femi, 10 min ago".
+    `BrandingVersion` has `publishedBy`/`publishedAt` only. Proposal: `updatedAt`,
+    `updatedByName`.
+49. **No file name or size for images already uploaded**: after a reload, the canvas's
+    "adire-cover.jpg · 142 KB" can only say "In use". Proposal: `logoSquare`/`logoWide`/`cover`
+    as `{ assetId, url, fileName, bytes }` on `BrandingVersion`.
+50. **One brand per organisation**: the canvas's per-branch receipt header ("Adunni Mart Lekki
+    Phase 1") can't be set per branch; the header names the organisation, or the branch's own
+    name is printed by the receipt itself.
+51. **No social links in the canvas or the editor**: the API takes `socialLinks`; the editor keeps
+    whatever is saved and sends it back unchanged until there is a design for them.
+
 ## 2026-12-03 (F5 part 11)
 
 ### Done — F5 part 11: Reconciliation (PR to `main`)
