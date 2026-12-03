@@ -21,6 +21,7 @@ import { Route as AppLossReportRouteImport } from './routes/_app/loss-report'
 import { Route as AppReconciliationRouteImport } from './routes/_app/reconciliation'
 import { Route as AppRefundsRouteImport } from './routes/_app/refunds'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
+import { Route as AppShoppersRouteImport } from './routes/_app/shoppers'
 import { Route as AppStaffRouteImport } from './routes/_app/staff'
 import { Route as InviteTokenRouteImport } from './routes/invite.$token'
 import { Route as AppAnalyticsIndexRouteImport } from './routes/_app/analytics.index'
@@ -90,6 +91,11 @@ const AppRefundsRoute = AppRefundsRouteImport.update({
 const AppSettingsRoute = AppSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppShoppersRoute = AppShoppersRouteImport.update({
+  id: '/shoppers',
+  path: '/shoppers',
   getParentRoute: () => AppRoute,
 } as any)
 const AppStaffRoute = AppStaffRouteImport.update({
@@ -162,6 +168,7 @@ export interface FileRoutesByFullPath {
   '/reconciliation': typeof AppReconciliationRoute
   '/refunds': typeof AppRefundsRoute
   '/settings': typeof AppSettingsRoute
+  '/shoppers': typeof AppShoppersRoute
   '/staff': typeof AppStaffRoute
   '/invite/$token': typeof InviteTokenRoute
   '/analytics/$report': typeof AppAnalyticsReportRoute
@@ -185,6 +192,7 @@ export interface FileRoutesByTo {
   '/reconciliation': typeof AppReconciliationRoute
   '/refunds': typeof AppRefundsRoute
   '/settings': typeof AppSettingsRoute
+  '/shoppers': typeof AppShoppersRoute
   '/staff': typeof AppStaffRoute
   '/invite/$token': typeof InviteTokenRoute
   '/': typeof AppIndexRoute
@@ -211,6 +219,7 @@ export interface FileRoutesById {
   '/_app/reconciliation': typeof AppReconciliationRoute
   '/_app/refunds': typeof AppRefundsRoute
   '/_app/settings': typeof AppSettingsRoute
+  '/_app/shoppers': typeof AppShoppersRoute
   '/_app/staff': typeof AppStaffRoute
   '/invite/$token': typeof InviteTokenRoute
   '/_app/': typeof AppIndexRoute
@@ -238,6 +247,7 @@ export interface FileRouteTypes {
     | '/reconciliation'
     | '/refunds'
     | '/settings'
+    | '/shoppers'
     | '/staff'
     | '/invite/$token'
     | '/analytics/$report'
@@ -261,6 +271,7 @@ export interface FileRouteTypes {
     | '/reconciliation'
     | '/refunds'
     | '/settings'
+    | '/shoppers'
     | '/staff'
     | '/invite/$token'
     | '/'
@@ -286,6 +297,7 @@ export interface FileRouteTypes {
     | '/_app/reconciliation'
     | '/_app/refunds'
     | '/_app/settings'
+    | '/_app/shoppers'
     | '/_app/staff'
     | '/invite/$token'
     | '/_app/'
@@ -392,6 +404,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/shoppers': {
+      id: '/_app/shoppers'
+      path: '/shoppers'
+      fullPath: '/shoppers'
+      preLoaderRoute: typeof AppShoppersRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/staff': {
       id: '/_app/staff'
       path: '/staff'
@@ -482,6 +501,7 @@ interface AppRouteChildren {
   AppReconciliationRoute: typeof AppReconciliationRoute
   AppRefundsRoute: typeof AppRefundsRoute
   AppSettingsRoute: typeof AppSettingsRoute
+  AppShoppersRoute: typeof AppShoppersRoute
   AppStaffRoute: typeof AppStaffRoute
   AppIndexRoute: typeof AppIndexRoute
   AppAnalyticsReportRoute: typeof AppAnalyticsReportRoute
@@ -505,6 +525,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppReconciliationRoute: AppReconciliationRoute,
   AppRefundsRoute: AppRefundsRoute,
   AppSettingsRoute: AppSettingsRoute,
+  AppShoppersRoute: AppShoppersRoute,
   AppStaffRoute: AppStaffRoute,
   AppIndexRoute: AppIndexRoute,
   AppAnalyticsReportRoute: AppAnalyticsReportRoute,

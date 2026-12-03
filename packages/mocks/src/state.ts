@@ -6,6 +6,7 @@ import { canInvite } from '@skipa/domain/rbac';
 
 import { resetLoss } from './analytics.ts';
 import { resetExports } from './exports.ts';
+import { resetStoreShoppers } from './shoppers.ts';
 import { resetBranding, shopperBrand } from './branding.ts';
 import { resetCatalogue } from './catalogue.ts';
 import { resetIdempotency } from './http.ts';
@@ -227,6 +228,7 @@ export function resetState(): void {
   resetBranding();
   resetLoss();
   resetExports();
+  resetStoreShoppers();
   resetSales();
   resetRecon();
   resetIdempotency();

@@ -1744,6 +1744,39 @@ export const en = {
       other: 'links and sign design',
     },
   },
+  shoppersPage: {
+    title: 'Shoppers and stars',
+    sub: (where: string) => `Registered shoppers who have paid at ${where}, most visits first`,
+    whole: 'every branch',
+    stars: 'Stars',
+    allStars: 'All shoppers',
+    range: (r: string) => `${r.replace('-', '–')} stars`,
+    caption: 'Registered shoppers',
+    columns: {
+      shopper: 'Shopper',
+      visits: 'Visits',
+      stars: 'Stars here',
+      last: 'Last visit',
+    },
+    shown: (n: number, more: boolean) =>
+      `${n.toLocaleString('en-NG')} ${n === 1 ? 'shopper' : 'shoppers'}${more ? ' so far' : ''}`,
+    loadMore: 'Show more',
+    today: (time: string) => `Today, ${time}`,
+    loading: 'Loading shoppers',
+    none: {
+      title: 'No registered shoppers yet',
+      body: 'Shoppers appear here after their first paid visit with a Skipa account. Guests count in the totals only.',
+    },
+    noneInRange: {
+      title: 'No shoppers in this range',
+      body: 'Try another number of stars.',
+      clear: 'Show all shoppers',
+    },
+    rules:
+      'Stars: 1 per paid and exited visit, at most 1 per store a day. Removed if an order is fully refunded. Tiers and offers come in Phase 2.',
+    privacy:
+      'Shoppers are named by first name and last initial. Phone numbers and email addresses stay with Skipa.',
+  },
   exports: {
     button: 'Export',
     title: (dataset: string) => `Export ${dataset.toLowerCase()}`,
