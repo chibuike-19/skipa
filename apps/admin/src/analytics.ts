@@ -1,0 +1,25 @@
+// The super admin's analytics (brief §14, AD §9.1): `dashboard_viewed` on every screen. Sent from
+// the staff session in batches; the admin app is online, so events wait in memory only.
+import { createTracker } from '@skipa/analytics/track';
+import type { ClientEventName, EventProperties } from '@skipa/analytics/plan';
+import type { Schema } from '@skipa/api-client';
+
+import { api } from './api.ts';
+
+export const tracker = createTracker({
+  async send(events) {
+    // The contract types `properties` as an open object; the plan has already checked them.
+    const body = { events } as unknown as Schema<'EventBatch'>;
+    const { response } = await api.POST('/v1/events', { body });
+    if (!response.ok) throw new Error(`events: ${String(response.status)}`);
+  },
+  strict: import.meta.env.DEV,
+});
+
+export function track<N extends ClientEventName>(
+  name: N,
+  properties: EventProperties<N>,
+  context?: { screen?: string; branchId?: string | null },
+): void {
+  tracker.track(name, properties, context);
+}

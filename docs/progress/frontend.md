@@ -2,6 +2,68 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-12-03 (F6 part 1)
+
+### Done — F6 part 1: super admin sign-in, second step and frame (PR to `main`)
+
+| Area        | What                                                                                                                                                                                                 | PRD          |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
+| Sign-in     | SA-Signin: ink panel ("For the Skipa team only."), email → 6-digit emailed code, wrong code under the code, expired code ("Email me a new code"), resend after the API's time, use a different email | SA-01, RB-02 |
+| Signed out  | A session the server ended (30 minutes idle) returns to sign-in with "You were signed out · 30 minutes without activity"; signing out yourself doesn't say so                                        | SA-01, RB-06 |
+| Second step | Only when the API answers `secondStepRequired` (D-23): "Enter your authenticator code", step 2 of 2; wrong code under the code; five wrong lock (AUTH-004); "Sign out and use a different email"     | SA-01, D-23  |
+| Set-up      | Someone not yet enrolled gets the QR code (`ExitQr` from `packages/ui`) and the key in groups of four, then the code; "Finish set-up and sign in"                                                    | SA-01, D-23  |
+| Reload      | A reload part-way through the second step comes back to it (any AUTH-009 sends the app to step 2), not to a dashboard whose every call fails                                                         | D-23         |
+| Frame       | DashNav sidebar-admin in the canvas order, words and icons (compact under 1200 px), plus Alerts (brief §6.4); top bar "All stores", alerts bell (open platform alerts) → Alerts, name menu: Sign out | SA-02, 14.4  |
+| Analytics   | `dashboard_viewed` on every screen with screen and role                                                                                                                                              | AN-01        |
+
+Mocks: `enrolSecondStep`, `verifySecondStep` (following `identity/service.ts`: AUTH-009 when
+already enrolled and not yet passed, AUTH-009 for a wrong code, AUTH-004 after five),
+`listPlatformAlerts` (status `active`/`open`/`acknowledged`/`resolved`/`all`, SYS-400 otherwise)
+and `ackPlatformAlert`, seeded with SA-Overview's needs-action items. While the second step is
+pending, admin calls answer AUTH-009 and the session read still works, as in the API. New
+scenarios: `admin-second-step` (Tolu is set up) and `admin-second-step-setup` (not yet).
+`verifyOtp` now sends `secondStepRequired` only for super admins, as the API does. Tests: admin 103
+(shell 18), store 213, exit 127, shopper 188, ui 679, mocks 43. `mocks:validate`: 9,441 checks, 0
+failures, 120 of 182 operations mocked. Budgets: admin entry 133.2 KB gz, route chunks 36.5 KB gz.
+
+### Question for the lead (default applies if unanswered by 5 Dec 2026)
+
+- **Who sets up a super admin's authenticator?** SA-Signin has a "blocked" state: "Two-step
+  sign-in isn't set up for … Ask another super admin to send you a set-up link." The API instead
+  lets a super admin enrol themselves at their first sign-in after the flag is on, right after the
+  emailed code (`POST /v1/auth/second-step/enrol`). That means whoever controls a super admin's
+  mailbox at that moment can enrol their own authenticator. There is no "send a set-up link"
+  endpoint. **Default:** the page does what the API allows (self set-up with the QR code); the
+  blocked state is not built. If you want the canvas's version, the backend agent needs an
+  admin-issued set-up link first.
+
+### Decisions made (default, tell me if you want otherwise)
+
+- **Onboarding** in the sidebar goes to `/onboarding` (a placeholder for now); the brief's
+  onboarding route is per store (`/stores/:id/onboarding`), so it will list stores still
+  onboarding when Stores is built.
+- **Alerts** sits after Errors and monitoring, with the `live` icon (the canvas sidebar has no
+  alert centre; the brief adds it).
+- **Counts in the sidebar:** only Overview's, from open platform alerts. The canvas's counts on
+  Onboarding, Refunds, Reconciliation and Errors need figures no endpoint gives yet.
+
+### Not built, for want of contract fields (to raise with the backend agent)
+
+71. **No second-step state in the session**: `StaffMe` doesn't say whether the second step is
+    pending, so the page learns it from an AUTH-009 on a later call (the frame shows briefly after a
+    reload part-way). It also learns whether set-up is done by asking to enrol (AUTH-009 means
+    "already enrolled"). Proposal: `StaffMe.secondStep: 'not_required' | 'pending' | 'passed'` and
+    `secondStepEnrolled: boolean`.
+72. **AUTH-009 means four things**: wrong authenticator code, step still required, not enrolled,
+    flag off. Proposal: `details.reason` (`wrong_code`, `required`, `not_enrolled`, `off`).
+73. **No tries left on a wrong code**: the canvas says "4 tries left"; neither AUTH-002 nor
+    AUTH-009 carries a count. Proposal: `details.attemptsLeft`.
+
+### Next
+
+- F6 part 2: Overview (SA-Overview: needs action, platform figures, stores right now) and the
+  emergency switch-off with typed confirmation (SA-05).
+
 ## 2026-12-03 (F5 part 17)
 
 ### Done — F5 part 17: summary email review (PR to `main`)

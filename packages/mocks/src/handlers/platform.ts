@@ -1,6 +1,7 @@
 // System, Identity, Auth, Account, Analytics, Monitoring: what the four app shells call (F0).
 import { apiError, empty, json, mock, readJson, type MockDefinition } from '../http.ts';
 import { branchById, STAFF, type Surface } from '../seed.ts';
+import { adminSecondStep } from '../admin.ts';
 import { auth, storePlan, type OtpPurpose } from '../state.ts';
 
 /** Which app is calling: the client sends `X-Skipa-Client: <app>/<version>` (brief §4). */
@@ -127,11 +128,13 @@ export const platformMocks: MockDefinition[] = [
         });
       }
       auth.signIn(challenge.surface, challenge.destination);
+      // Only super admins are asked for the second step, and only with the flag on (D-23).
+      const secondStepRequired = challenge.surface === 'admin' && adminSecondStep.begin();
       return json({
         token: `mock.${crypto.randomUUID()}`,
         expiresAt: minutesFromNow(12 * 60),
         surface: challenge.surface,
-        secondStepRequired: false,
+        ...(challenge.surface === 'admin' && { secondStepRequired }),
       });
     },
     // Unknown challenge in a fresh state: exercises the AUTH-003 path against the contract.
@@ -177,6 +180,7 @@ export const platformMocks: MockDefinition[] = [
     ({ request }) => {
       const surface = surfaceOf(request);
       if (surface !== undefined) auth.signOut(surface);
+      if (surface === 'admin') adminSecondStep.end();
       return empty(204);
     },
     [{ headers: { 'X-Skipa-Client': 'store/0.0.0' } }],

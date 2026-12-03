@@ -151,6 +151,16 @@ export const SCENARIOS = {
     built: true,
     about: 'Adunni Mart is on the paid plan: no loss baselines or loss report (CS-07)',
   },
+  'admin-second-step': {
+    milestone: 'F6',
+    built: true,
+    about: 'Super admins pass a TOTP second step after the emailed code (Tolu is set up)',
+  },
+  'admin-second-step-setup': {
+    milestone: 'F6',
+    built: true,
+    about: 'The TOTP second step is on and Tolu has not set it up yet: sign-in sets it up first',
+  },
   'empty-states': {
     milestone: 'F1',
     built: true,
