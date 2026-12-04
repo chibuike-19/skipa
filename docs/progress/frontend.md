@@ -2,6 +2,63 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-12-04 (F6 part 6)
+
+### Done — F6 part 6: Platform analytics, Loss and exit checks (PR to `main`, on top of #88)
+
+| Area          | What                                                                                                                                                                           | PRD         |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------- |
+| Analytics     | SA-Analytics at `/analytics/:report`: Growth, Engagement, Conversion, Revenue, Product health, Store comparison, Skipa home; last 7, 30 or 90 days (`?span=`), tab in URL      | 13.4, AN-08 |
+| Tiles         | Each with the API's definition (AN-08) and change on the same number of days before; rates divide one API total by another; red at thresholds (payments < 90%, POS give-ups)   | AN-10       |
+| Charts        | Two per tab, each readable as a table; Store comparison ranks stores by sales with their share, and draws each store by day                                                    | 13.4        |
+| Loss          | SA-Loss at `/loss`: mismatches at every exit by day, the pilot stores' weekly loss counts by week, the average a counted week                                                  | 11.1, D-21  |
+| `packages/ui` | **Chart**: shown bar labels are no longer cut at 30 and 90 days (about 8 labels, free to spill over blank neighbours); whole counts under 3 get an axis of 3 (no "2, 1, 1, 0") | —           |
+
+`/analytics` opens Growth; `/analytics/loss` (the API's report name) opens `/loss`. Mocks:
+`getPlatformReport` for all eight reports, built from the store analytics mock's days, so Adunni
+Mart's figures are the ones its own dashboard shows; Harbour pays 2%, pilots nothing; loss counts
+only for finished weeks. Tests: admin 158 (insights 8), mocks 50 (platform 3), ui 682, store 213.
+`mocks:validate`: 11,925 checks, 0 failures, 145 of 182 operations mocked. Budgets: admin entry
+91.8 KB gz, route chunks 155.3 KB gz.
+
+**CI:** GitHub Actions can't run (billing), so every check ran locally. Gallery screenshot
+baselines can't be remade locally (x64 emulation on Apple silicon drifts about 1% from CI and
+axe can't read contrast), so the `dashboard` ones removed in #88 stay missing, and the Chart change
+here may move the store analytics section's pixels when CI next runs.
+
+### Decisions made (default, tell me if you want otherwise)
+
+- **Engagement in place of Retention:** the contract has no cohorts; the tab shows check-ins,
+  visitors and check-ins per visitor (gap 91).
+- **Skipa home is its own tab** (the API has the report; the canvas doesn't show it).
+- **Platform reports are by day** (the API buckets them so), so 90 days is the longest period;
+  loss counts and the POS and exit problems chart are added up into weeks on the page.
+- **Loss and exit checks shows platform totals only** (gap 95); the note sends people to each
+  store's own dashboard for categories against baseline.
+
+### Not built, for want of contract fields (to raise with the backend agent)
+
+91. **No retention or active shoppers**: the canvas's cohort table, week-2 retention, monthly
+    active, registered and cross-store shoppers. Proposal: a `retention` report (cohort weeks ×
+    weeks since) and `active_shoppers`, `registered_shoppers` totals on `growth`.
+92. **Conversion by network and browser**: proposal: `byNetwork` and `byBrowser` in
+    `conversion`'s totals (sessions and paid per value).
+93. **Revenue detail**: sales by channel, refund and chargeback cost Skipa bore, pilot sales.
+    Proposal: `byChannel`, `skipa_cost_kobo` and `pilot_sales_kobo` in `revenue`'s totals.
+94. **Product health timings and per-store comparison**: page load, scan to cart and payment
+    confirmation p75, errors per 100 sessions, POS sync success; adoption, conversion and rating
+    per store. Proposal: p75 totals on `product_health` and a `stores` array on
+    `store_comparison` (per store: adoption, conversion, rating, mismatch rate).
+95. **Loss by store and category, checker patterns, exit checks by store**: proposal: on `loss`,
+    `categories` (store, category, baseline, this week, allowed, status, as the store loss
+    report), `checkerAlerts` (checker, store, pattern) and `byStore` (checks, flagged, random
+    rate, mismatch rate, median time to exit).
+
+### Next
+
+- F6 part 7: Errors and monitoring, Alerts, Support; then Configuration, Users, Audit, Branding,
+  Loyalty and view-as.
+
 ## 2026-12-04 (F6 part 5)
 
 ### Done — F6 part 5: Refunds and disputes, Reconciliation, Billing (PR to `main`)
