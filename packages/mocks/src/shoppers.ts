@@ -110,3 +110,6 @@ export function listStoreShoppers(
         a.shopper.id.localeCompare(b.shopper.id),
     );
 }
+
+/** Every seeded store shopper (the super admin's search reads them all). */
+export const allStoreShoppers = (): readonly MockStoreShopper[] => shoppers;

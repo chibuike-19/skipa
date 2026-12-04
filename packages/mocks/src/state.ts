@@ -8,6 +8,7 @@ import { resetLoss } from './analytics.ts';
 import { platformOn, resetAdmin } from './admin.ts';
 import { resetAudit } from './audit.ts';
 import { resetExports } from './exports.ts';
+import { resetPeople } from './people.ts';
 import { resetStoreShoppers } from './shoppers.ts';
 import { resetBranding, shopperBrand } from './branding.ts';
 import { resetCatalogue } from './catalogue.ts';
@@ -231,6 +232,7 @@ export function resetState(): void {
   resetLoss();
   resetExports();
   resetStoreShoppers();
+  resetPeople();
   resetAudit();
   resetSales();
   resetRecon();

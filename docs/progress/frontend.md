@@ -2,6 +2,55 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-12-04 (F6 part 4)
+
+### Done — F6 part 4: Transactions, the order trace and Shoppers (PR to `main`)
+
+| Area         | What                                                                                                                                                                       | PRD          |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
+| Transactions | SA-Transactions list: every store's orders, newest first: receipt, store and branch, time, amount, channel, state; flagged at exit is tinted; "Show more" pages by cursor  | 11.1         |
+| Filters      | Search (the start of a receipt, order or Paystack reference), period (today by default), store, state, all from the API; "No orders match" with Clear filters; empty       | 11.1         |
+| Order trace  | One screen from order to payout: the API's timeline, the exit check (who, result), the POS posting and the payout in time order; Paystack, POS, basket, refund, chargeback | 11.3, SA-06  |
+| Shoppers     | SA-Shoppers search by a full phone number or a receipt number; masked rows (initial, masked number, lock); "Open…" asks for a reason first; not found; a bad number        | 11.1, RB-05  |
+| Reason gate  | SA-Shoppers "gate": a reason from a list plus a reference, 10 characters at least; a 30-minute grant for that shopper, held in the tab, dropped at expiry and on sign-out  | RB-05        |
+| Shopper      | Name, number and email under a banner saying the reason and until when; receipts, stars, stores, joined; masked with "Open details…" without a grant; not found            | 11.1, RB-05  |
+| Suspend      | "Suspend account…" for `admin.users` only: a reason of 10+; the account shows Suspended and the shopper is signed out everywhere                                           | 11.1, AD 6.3 |
+
+Mocks: `listTransactions` and `getOrderTrace` reuse the store receipt mocks (`salesPage`, `trace`),
+across every organisation. `searchShoppers`, `getShopper`, `requestPersonalDataAccess` and
+`suspendShopper` follow identity/admin.ts: shoppers are masked unless the request carries
+`X-Skipa-Access-Grant` for that shopper and that admin; phones are normalised as Nigerian numbers
+(400 on `phone` otherwise); suspending twice is 409. State resets with `resetPeople`. Tests: admin
+142 (transactions, trace and shoppers 12), mocks 47, store 213. `mocks:validate`: 11,061 checks,
+0 failures, 137 of 182 operations mocked. Budgets: admin entry 89.2 KB gz, route chunks 129.3 KB gz.
+
+### Decisions made (default, tell me if you want otherwise)
+
+- **A transaction row doesn't open its trace** (gap 81): the list gives the receipt's id, the
+  trace wants the order's. The trace page works from any link that has the order id.
+- **The gate's reason is "kind: reference"** (for example "Support ticket: T-1042"): the canvas's
+  select and reference field joined, since the contract takes one `reason`.
+- **Grants live in the tab's memory only**, never in storage: a reload asks again.
+- **Shopper search is one field**: digits are a phone number, anything else a receipt number.
+- **The "Walked out" step is replaced by the exit check** in the trace, which says who and how.
+- **No "Unsuspend"**: the contract has no endpoint for it.
+- **Not built here**: "View as store", "Export (logged)" on both screens, "Open as store".
+
+### Not built, for want of contract fields (to raise with the backend agent)
+
+81. **Trace from the list**: `ReceiptListItem` has no `orderId`, and there is no admin trace by
+    receipt id. Proposal: `orderId` on `ReceiptListItem` (or `GET /v1/admin/receipts/{id}/trace`).
+82. **Transaction list detail**: no Paystack state ("Verifying · 2 min", "Charged twice"), no POS
+    posting state ("Failed × 5", "In end-of-day file"), no channel filter on `listTransactions`.
+    Proposal: `paymentState`, `posPostingStatus`, `posAttempts` on the item; a `channel` query.
+83. **Trace detail**: no check-in or cart steps, device, request ID, payout batch or dispute
+    reference and decision date. Proposal: `checkIn {at, branchName, device}`, `cart {items,
+minutes}`, `requestId`, `payout.batchKobo`, `disputes[].reference`.
+84. **Shopper detail**: no last visit, orders across stores, total spent, stars by store, open
+    refunds, consent per store, devices, privacy notice version, or the stores' names (the gate
+    can't name the head offices told). Proposal: `lastVisitAt`, `stores [{name, stars,
+consent}]`, `totalSpentKobo`, and `GET /v1/admin/shoppers/{id}/orders` (grant-gated).
+
 ## 2026-12-04 (F6 part 3)
 
 ### Done — F6 part 3: Stores, store detail and Onboarding (PR to `main`)

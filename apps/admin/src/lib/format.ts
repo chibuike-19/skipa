@@ -70,3 +70,9 @@ export const watDate = (instant: string): string =>
 /** 200 basis points → "2"; 125 → "1.25". */
 export const percentOfBps = (bps: number): string =>
   (bps / 100).toLocaleString('en-NG', { maximumFractionDigits: 2 });
+
+/** "+2348031234471" → "+234 803 123 4471". */
+export const phone = (e164: string): string =>
+  /^\+234\d{10}$/.test(e164)
+    ? `+234 ${e164.slice(4, 7)} ${e164.slice(7, 10)} ${e164.slice(10)}`
+    : e164;

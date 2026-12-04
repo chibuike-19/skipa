@@ -6,7 +6,7 @@ import { OTP } from './handlers/platform.ts';
 import { MOCKS } from './index.ts';
 import { createMockServer } from './node.ts';
 import { scenarioFromLocation, setScenario } from './scenarios.ts';
-import { BRANCHES, CATALOGUE_PRODUCTS, fixtures, gs1CheckDigit, STAFF } from './seed.ts';
+import { BRANCHES, CATALOGUE_PRODUCTS, fixtures, gs1CheckDigit, SHOPPER, STAFF } from './seed.ts';
 import {
   auth,
   PAYMENT_SETTLE_MS,
@@ -262,6 +262,56 @@ describe('scenarios', () => {
     expect((await switchPlatform(true, '')).status).toBe(200);
     const checkIn = await post('/v1/check-ins', { qrCode: 'QR-HBR-VIC-01' });
     expect(await getJson(checkIn)).not.toMatchObject({ status: 'switched_off' });
+  });
+
+  it('shoppers stay masked unless this admin holds a grant for that shopper (RB-05)', async () => {
+    auth.signIn('admin');
+    const asAdmin = { 'X-Skipa-Client': 'admin/0.0.0' };
+    const read = async (id: string, grant?: string) =>
+      getJson<{ name: string; phone: string | null }>(
+        await fetch(`${API}/v1/admin/shoppers/${id}`, {
+          headers: {
+            ...asAdmin,
+            ...(grant === undefined ? {} : { 'X-Skipa-Access-Grant': grant }),
+          },
+        }),
+      );
+    expect(await read(SHOPPER.id)).toMatchObject({ name: 'A.', phone: null });
+    // A reason under 10 characters is refused.
+    const short = await post(
+      '/v1/admin/personal-data-access',
+      { subjectType: 'shopper', subjectId: SHOPPER.id, reason: 'ticket' },
+      asAdmin,
+    );
+    expect(short.status).toBe(400);
+    const res = await post(
+      '/v1/admin/personal-data-access',
+      { subjectType: 'shopper', subjectId: SHOPPER.id, reason: 'Support ticket T-1042' },
+      asAdmin,
+    );
+    expect(res.status).toBe(201);
+    const { grantToken } = await getJson<{ grantToken: string }>(res);
+    expect(await read(SHOPPER.id, grantToken)).toMatchObject({
+      name: SHOPPER.name,
+      phone: '+2348031234471',
+    });
+    // The grant covers that shopper only.
+    const others = await getJson<{ data: { id: string }[] }>(
+      await fetch(`${API}/v1/admin/shoppers?receiptNumber=LK-04822`, { headers: asAdmin }),
+    );
+    const other = others.data[0]?.id ?? '';
+    expect(other).not.toBe(SHOPPER.id);
+    expect(await read(other, grantToken)).toMatchObject({ phone: null });
+  });
+
+  it('suspending a shopper needs a reason and happens once', async () => {
+    auth.signIn('admin');
+    const asAdmin = { 'X-Skipa-Client': 'admin/0.0.0' };
+    const suspend = (reason: string) =>
+      post(`/v1/admin/shoppers/${SHOPPER.id}/suspend`, { reason }, asAdmin);
+    expect((await suspend('abuse')).status).toBe(400);
+    expect((await suspend('Repeated chargeback abuse')).status).toBe(204);
+    expect((await suspend('Repeated chargeback abuse')).status).toBe(409);
   });
 
   it('switching Skipa off in the dashboard turns check-ins at that branch away (SD-03)', async () => {
