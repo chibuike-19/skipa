@@ -20,7 +20,10 @@ export interface TabItem {
 
 const TAB =
   '-mb-px inline-flex h-[44px] items-center gap-[6px] border-0 border-b-[3px] border-transparent bg-transparent px-[14px] text-[14px]/[20px] whitespace-nowrap no-underline outline-none focus-visible:shadow-focus font-medium text-secondary';
-const TAB_ON = 'border-brand-primary font-bold text-primary';
+// The current tab's styles, keyed on aria-current so they win over TAB's (a plain class list would
+// leave it to stylesheet order, and the inactive border, weight and colour won).
+const TAB_ON =
+  'aria-[current=page]:border-brand-primary aria-[current=page]:font-bold aria-[current=page]:text-primary';
 
 function Count({ count }: { count?: number }) {
   return count !== undefined && count > 0 ? (

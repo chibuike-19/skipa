@@ -13,7 +13,13 @@ import { Route as AppRouteImport } from './routes/_app'
 import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppSplatRouteImport } from './routes/_app/$'
+import { Route as AppBillingRouteImport } from './routes/_app/billing'
+import { Route as AppDisputesRouteImport } from './routes/_app/disputes'
 import { Route as AppOnboardingRouteImport } from './routes/_app/onboarding'
+import { Route as AppReconciliationRouteImport } from './routes/_app/reconciliation'
+import { Route as AppBillingIndexRouteImport } from './routes/_app/billing.index'
+import { Route as AppBillingChargebackReserveRouteImport } from './routes/_app/billing.chargeback-reserve'
+import { Route as AppBillingReceivablesRouteImport } from './routes/_app/billing.receivables'
 import { Route as AppShoppersIndexRouteImport } from './routes/_app/shoppers.index'
 import { Route as AppShoppersShopperIdRouteImport } from './routes/_app/shoppers.$shopperId'
 import { Route as AppStoresIndexRouteImport } from './routes/_app/stores.index'
@@ -40,10 +46,41 @@ const AppSplatRoute = AppSplatRouteImport.update({
   path: '/$',
   getParentRoute: () => AppRoute,
 } as any)
+const AppBillingRoute = AppBillingRouteImport.update({
+  id: '/billing',
+  path: '/billing',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppDisputesRoute = AppDisputesRouteImport.update({
+  id: '/disputes',
+  path: '/disputes',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppOnboardingRoute = AppOnboardingRouteImport.update({
   id: '/onboarding',
   path: '/onboarding',
   getParentRoute: () => AppRoute,
+} as any)
+const AppReconciliationRoute = AppReconciliationRouteImport.update({
+  id: '/reconciliation',
+  path: '/reconciliation',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppBillingIndexRoute = AppBillingIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppBillingRoute,
+} as any)
+const AppBillingChargebackReserveRoute =
+  AppBillingChargebackReserveRouteImport.update({
+    id: '/chargeback-reserve',
+    path: '/chargeback-reserve',
+    getParentRoute: () => AppBillingRoute,
+  } as any)
+const AppBillingReceivablesRoute = AppBillingReceivablesRouteImport.update({
+  id: '/receivables',
+  path: '/receivables',
+  getParentRoute: () => AppBillingRoute,
 } as any)
 const AppShoppersIndexRoute = AppShoppersIndexRouteImport.update({
   id: '/shoppers/',
@@ -80,10 +117,16 @@ export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
   '/sign-in': typeof SignInRoute
   '/$': typeof AppSplatRoute
+  '/billing': typeof AppBillingRouteWithChildren
+  '/disputes': typeof AppDisputesRoute
   '/onboarding': typeof AppOnboardingRoute
+  '/reconciliation': typeof AppReconciliationRoute
+  '/billing/chargeback-reserve': typeof AppBillingChargebackReserveRoute
+  '/billing/receivables': typeof AppBillingReceivablesRoute
   '/shoppers/$shopperId': typeof AppShoppersShopperIdRoute
   '/stores/$organisationId': typeof AppStoresOrganisationIdRoute
   '/transactions/$orderId': typeof AppTransactionsOrderIdRoute
+  '/billing/': typeof AppBillingIndexRoute
   '/shoppers/': typeof AppShoppersIndexRoute
   '/stores/': typeof AppStoresIndexRoute
   '/transactions/': typeof AppTransactionsIndexRoute
@@ -91,11 +134,16 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/sign-in': typeof SignInRoute
   '/$': typeof AppSplatRoute
+  '/disputes': typeof AppDisputesRoute
   '/onboarding': typeof AppOnboardingRoute
+  '/reconciliation': typeof AppReconciliationRoute
   '/': typeof AppIndexRoute
+  '/billing/chargeback-reserve': typeof AppBillingChargebackReserveRoute
+  '/billing/receivables': typeof AppBillingReceivablesRoute
   '/shoppers/$shopperId': typeof AppShoppersShopperIdRoute
   '/stores/$organisationId': typeof AppStoresOrganisationIdRoute
   '/transactions/$orderId': typeof AppTransactionsOrderIdRoute
+  '/billing': typeof AppBillingIndexRoute
   '/shoppers': typeof AppShoppersIndexRoute
   '/stores': typeof AppStoresIndexRoute
   '/transactions': typeof AppTransactionsIndexRoute
@@ -105,11 +153,17 @@ export interface FileRoutesById {
   '/_app': typeof AppRouteWithChildren
   '/sign-in': typeof SignInRoute
   '/_app/$': typeof AppSplatRoute
+  '/_app/billing': typeof AppBillingRouteWithChildren
+  '/_app/disputes': typeof AppDisputesRoute
   '/_app/onboarding': typeof AppOnboardingRoute
+  '/_app/reconciliation': typeof AppReconciliationRoute
   '/_app/': typeof AppIndexRoute
+  '/_app/billing/chargeback-reserve': typeof AppBillingChargebackReserveRoute
+  '/_app/billing/receivables': typeof AppBillingReceivablesRoute
   '/_app/shoppers/$shopperId': typeof AppShoppersShopperIdRoute
   '/_app/stores/$organisationId': typeof AppStoresOrganisationIdRoute
   '/_app/transactions/$orderId': typeof AppTransactionsOrderIdRoute
+  '/_app/billing/': typeof AppBillingIndexRoute
   '/_app/shoppers/': typeof AppShoppersIndexRoute
   '/_app/stores/': typeof AppStoresIndexRoute
   '/_app/transactions/': typeof AppTransactionsIndexRoute
@@ -120,10 +174,16 @@ export interface FileRouteTypes {
     | '/'
     | '/sign-in'
     | '/$'
+    | '/billing'
+    | '/disputes'
     | '/onboarding'
+    | '/reconciliation'
+    | '/billing/chargeback-reserve'
+    | '/billing/receivables'
     | '/shoppers/$shopperId'
     | '/stores/$organisationId'
     | '/transactions/$orderId'
+    | '/billing/'
     | '/shoppers/'
     | '/stores/'
     | '/transactions/'
@@ -131,11 +191,16 @@ export interface FileRouteTypes {
   to:
     | '/sign-in'
     | '/$'
+    | '/disputes'
     | '/onboarding'
+    | '/reconciliation'
     | '/'
+    | '/billing/chargeback-reserve'
+    | '/billing/receivables'
     | '/shoppers/$shopperId'
     | '/stores/$organisationId'
     | '/transactions/$orderId'
+    | '/billing'
     | '/shoppers'
     | '/stores'
     | '/transactions'
@@ -144,11 +209,17 @@ export interface FileRouteTypes {
     | '/_app'
     | '/sign-in'
     | '/_app/$'
+    | '/_app/billing'
+    | '/_app/disputes'
     | '/_app/onboarding'
+    | '/_app/reconciliation'
     | '/_app/'
+    | '/_app/billing/chargeback-reserve'
+    | '/_app/billing/receivables'
     | '/_app/shoppers/$shopperId'
     | '/_app/stores/$organisationId'
     | '/_app/transactions/$orderId'
+    | '/_app/billing/'
     | '/_app/shoppers/'
     | '/_app/stores/'
     | '/_app/transactions/'
@@ -189,12 +260,54 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSplatRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/billing': {
+      id: '/_app/billing'
+      path: '/billing'
+      fullPath: '/billing'
+      preLoaderRoute: typeof AppBillingRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/disputes': {
+      id: '/_app/disputes'
+      path: '/disputes'
+      fullPath: '/disputes'
+      preLoaderRoute: typeof AppDisputesRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/onboarding': {
       id: '/_app/onboarding'
       path: '/onboarding'
       fullPath: '/onboarding'
       preLoaderRoute: typeof AppOnboardingRouteImport
       parentRoute: typeof AppRoute
+    }
+    '/_app/reconciliation': {
+      id: '/_app/reconciliation'
+      path: '/reconciliation'
+      fullPath: '/reconciliation'
+      preLoaderRoute: typeof AppReconciliationRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/billing/': {
+      id: '/_app/billing/'
+      path: '/'
+      fullPath: '/billing/'
+      preLoaderRoute: typeof AppBillingIndexRouteImport
+      parentRoute: typeof AppBillingRoute
+    }
+    '/_app/billing/chargeback-reserve': {
+      id: '/_app/billing/chargeback-reserve'
+      path: '/chargeback-reserve'
+      fullPath: '/billing/chargeback-reserve'
+      preLoaderRoute: typeof AppBillingChargebackReserveRouteImport
+      parentRoute: typeof AppBillingRoute
+    }
+    '/_app/billing/receivables': {
+      id: '/_app/billing/receivables'
+      path: '/receivables'
+      fullPath: '/billing/receivables'
+      preLoaderRoute: typeof AppBillingReceivablesRouteImport
+      parentRoute: typeof AppBillingRoute
     }
     '/_app/shoppers/': {
       id: '/_app/shoppers/'
@@ -241,9 +354,28 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface AppBillingRouteChildren {
+  AppBillingChargebackReserveRoute: typeof AppBillingChargebackReserveRoute
+  AppBillingReceivablesRoute: typeof AppBillingReceivablesRoute
+  AppBillingIndexRoute: typeof AppBillingIndexRoute
+}
+
+const AppBillingRouteChildren: AppBillingRouteChildren = {
+  AppBillingChargebackReserveRoute: AppBillingChargebackReserveRoute,
+  AppBillingReceivablesRoute: AppBillingReceivablesRoute,
+  AppBillingIndexRoute: AppBillingIndexRoute,
+}
+
+const AppBillingRouteWithChildren = AppBillingRoute._addFileChildren(
+  AppBillingRouteChildren,
+)
+
 interface AppRouteChildren {
   AppSplatRoute: typeof AppSplatRoute
+  AppBillingRoute: typeof AppBillingRouteWithChildren
+  AppDisputesRoute: typeof AppDisputesRoute
   AppOnboardingRoute: typeof AppOnboardingRoute
+  AppReconciliationRoute: typeof AppReconciliationRoute
   AppIndexRoute: typeof AppIndexRoute
   AppShoppersShopperIdRoute: typeof AppShoppersShopperIdRoute
   AppStoresOrganisationIdRoute: typeof AppStoresOrganisationIdRoute
@@ -255,7 +387,10 @@ interface AppRouteChildren {
 
 const AppRouteChildren: AppRouteChildren = {
   AppSplatRoute: AppSplatRoute,
+  AppBillingRoute: AppBillingRouteWithChildren,
+  AppDisputesRoute: AppDisputesRoute,
   AppOnboardingRoute: AppOnboardingRoute,
+  AppReconciliationRoute: AppReconciliationRoute,
   AppIndexRoute: AppIndexRoute,
   AppShoppersShopperIdRoute: AppShoppersShopperIdRoute,
   AppStoresOrganisationIdRoute: AppStoresOrganisationIdRoute,
