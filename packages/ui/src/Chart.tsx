@@ -71,14 +71,24 @@ export function niceMax(value: number): number {
   return 10 * power;
 }
 
+/**
+ * The axis maximum for these values. Ticks sit at thirds, so whole counts below 3 get an axis of 3
+ * (an axis of 2 would read "2, 1, 1, 0" once the ticks are rounded).
+ */
+function axisMax(values: readonly number[]): number {
+  const top = Math.max(0, ...values);
+  return values.every(Number.isInteger) && top > 0 && top < 3 ? 3 : niceMax(top);
+}
+
 /** Which of `count` x labels to show so that about `room` fit. */
 const shownEvery = (count: number, room: number) => Math.max(1, Math.ceil(count / room));
 
 function Bars({ series, format }: { series: ChartSeries; format: (n: number) => string }) {
   const points = series.points;
-  const max = niceMax(Math.max(0, ...points.map((p) => p.y)));
+  const max = axisMax(points.map((p) => p.y));
   const peak = points.reduce((best, p, i) => ((points[best]?.y ?? -1) < p.y ? i : best), 0);
-  const every = shownEvery(points.length, 12);
+  // About 8 labels, as on line charts: "Thu 26" needs about three to four bars' room at 30 days.
+  const every = shownEvery(points.length, 8);
   const ticks = [max, (max * 2) / 3, max / 3, 0];
   return (
     <div aria-hidden className="grid grid-cols-[48px_minmax(0,1fr)] gap-2">
@@ -106,9 +116,11 @@ function Bars({ series, format }: { series: ChartSeries; format: (n: number) => 
         </div>
         <div className="flex gap-[2px]">
           {points.map((p, i) => (
+            // Centred and free to spill over: with many bars only every few are labelled, so a label
+            // wider than its bar takes the blank room either side instead of being cut.
             <span
               key={p.x}
-              className="t-d-caption flex-1 overflow-hidden text-center whitespace-nowrap text-muted"
+              className="t-d-caption flex min-w-0 flex-1 justify-center whitespace-nowrap text-muted"
             >
               {i % every === 0 ? p.label : ''}
             </span>
@@ -126,7 +138,7 @@ const BOTTOM = 24;
 
 function Lines({ series, format }: { series: ChartSeries[]; format: (n: number) => string }) {
   const first = series[0]?.points ?? [];
-  const max = niceMax(Math.max(0, ...series.flatMap((s) => s.points.map((p) => p.y))));
+  const max = axisMax(series.flatMap((s) => s.points.map((p) => p.y)));
   const plotW = W - LEFT - 8;
   const plotH = H - BOTTOM - 8;
   const xOf = (i: number) =>

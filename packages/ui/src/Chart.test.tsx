@@ -32,6 +32,25 @@ describe('Chart', () => {
     expect(within(table).getByRole('columnheader', { name: 'Check-ins' })).toBeTruthy();
   });
 
+  it('gives small whole counts an axis of 3, so the ticks don’t repeat', () => {
+    render(
+      <Chart
+        kind="line"
+        title="POS problems"
+        summary="POS problems by week"
+        series={[
+          { key: 'p', name: 'Postings', points: points.map((p, i) => ({ ...p, y: i % 3 })) },
+        ]}
+        toggleLabels={{ table: 'View as table', chart: 'View as chart' }}
+        xHeader="Week of"
+      />,
+    );
+    const ticks = within(screen.getByRole('figure', { name: 'POS problems' }))
+      .getAllByText(/^\d$/)
+      .map((t) => t.textContent);
+    expect([...new Set(ticks)].sort()).toEqual(['0', '1', '2', '3']);
+  });
+
   it('draws rows as a table, bad ones included', () => {
     render(
       <Chart
