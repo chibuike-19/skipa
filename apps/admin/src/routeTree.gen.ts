@@ -14,8 +14,12 @@ import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppSplatRouteImport } from './routes/_app/$'
 import { Route as AppOnboardingRouteImport } from './routes/_app/onboarding'
+import { Route as AppShoppersIndexRouteImport } from './routes/_app/shoppers.index'
+import { Route as AppShoppersShopperIdRouteImport } from './routes/_app/shoppers.$shopperId'
 import { Route as AppStoresIndexRouteImport } from './routes/_app/stores.index'
 import { Route as AppStoresOrganisationIdRouteImport } from './routes/_app/stores.$organisationId'
+import { Route as AppTransactionsIndexRouteImport } from './routes/_app/transactions.index'
+import { Route as AppTransactionsOrderIdRouteImport } from './routes/_app/transactions.$orderId'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
@@ -41,6 +45,16 @@ const AppOnboardingRoute = AppOnboardingRouteImport.update({
   path: '/onboarding',
   getParentRoute: () => AppRoute,
 } as any)
+const AppShoppersIndexRoute = AppShoppersIndexRouteImport.update({
+  id: '/shoppers/',
+  path: '/shoppers/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppShoppersShopperIdRoute = AppShoppersShopperIdRouteImport.update({
+  id: '/shoppers/$shopperId',
+  path: '/shoppers/$shopperId',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppStoresIndexRoute = AppStoresIndexRouteImport.update({
   id: '/stores/',
   path: '/stores/',
@@ -51,22 +65,40 @@ const AppStoresOrganisationIdRoute = AppStoresOrganisationIdRouteImport.update({
   path: '/stores/$organisationId',
   getParentRoute: () => AppRoute,
 } as any)
+const AppTransactionsIndexRoute = AppTransactionsIndexRouteImport.update({
+  id: '/transactions/',
+  path: '/transactions/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppTransactionsOrderIdRoute = AppTransactionsOrderIdRouteImport.update({
+  id: '/transactions/$orderId',
+  path: '/transactions/$orderId',
+  getParentRoute: () => AppRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
   '/sign-in': typeof SignInRoute
   '/$': typeof AppSplatRoute
   '/onboarding': typeof AppOnboardingRoute
+  '/shoppers/$shopperId': typeof AppShoppersShopperIdRoute
   '/stores/$organisationId': typeof AppStoresOrganisationIdRoute
+  '/transactions/$orderId': typeof AppTransactionsOrderIdRoute
+  '/shoppers/': typeof AppShoppersIndexRoute
   '/stores/': typeof AppStoresIndexRoute
+  '/transactions/': typeof AppTransactionsIndexRoute
 }
 export interface FileRoutesByTo {
   '/sign-in': typeof SignInRoute
   '/$': typeof AppSplatRoute
   '/onboarding': typeof AppOnboardingRoute
   '/': typeof AppIndexRoute
+  '/shoppers/$shopperId': typeof AppShoppersShopperIdRoute
   '/stores/$organisationId': typeof AppStoresOrganisationIdRoute
+  '/transactions/$orderId': typeof AppTransactionsOrderIdRoute
+  '/shoppers': typeof AppShoppersIndexRoute
   '/stores': typeof AppStoresIndexRoute
+  '/transactions': typeof AppTransactionsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -75,8 +107,12 @@ export interface FileRoutesById {
   '/_app/$': typeof AppSplatRoute
   '/_app/onboarding': typeof AppOnboardingRoute
   '/_app/': typeof AppIndexRoute
+  '/_app/shoppers/$shopperId': typeof AppShoppersShopperIdRoute
   '/_app/stores/$organisationId': typeof AppStoresOrganisationIdRoute
+  '/_app/transactions/$orderId': typeof AppTransactionsOrderIdRoute
+  '/_app/shoppers/': typeof AppShoppersIndexRoute
   '/_app/stores/': typeof AppStoresIndexRoute
+  '/_app/transactions/': typeof AppTransactionsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -85,16 +121,24 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/$'
     | '/onboarding'
+    | '/shoppers/$shopperId'
     | '/stores/$organisationId'
+    | '/transactions/$orderId'
+    | '/shoppers/'
     | '/stores/'
+    | '/transactions/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/sign-in'
     | '/$'
     | '/onboarding'
     | '/'
+    | '/shoppers/$shopperId'
     | '/stores/$organisationId'
+    | '/transactions/$orderId'
+    | '/shoppers'
     | '/stores'
+    | '/transactions'
   id:
     | '__root__'
     | '/_app'
@@ -102,8 +146,12 @@ export interface FileRouteTypes {
     | '/_app/$'
     | '/_app/onboarding'
     | '/_app/'
+    | '/_app/shoppers/$shopperId'
     | '/_app/stores/$organisationId'
+    | '/_app/transactions/$orderId'
+    | '/_app/shoppers/'
     | '/_app/stores/'
+    | '/_app/transactions/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -148,6 +196,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppOnboardingRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/shoppers/': {
+      id: '/_app/shoppers/'
+      path: '/shoppers'
+      fullPath: '/shoppers/'
+      preLoaderRoute: typeof AppShoppersIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/shoppers/$shopperId': {
+      id: '/_app/shoppers/$shopperId'
+      path: '/shoppers/$shopperId'
+      fullPath: '/shoppers/$shopperId'
+      preLoaderRoute: typeof AppShoppersShopperIdRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/stores/': {
       id: '/_app/stores/'
       path: '/stores'
@@ -162,6 +224,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppStoresOrganisationIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/transactions/': {
+      id: '/_app/transactions/'
+      path: '/transactions'
+      fullPath: '/transactions/'
+      preLoaderRoute: typeof AppTransactionsIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/transactions/$orderId': {
+      id: '/_app/transactions/$orderId'
+      path: '/transactions/$orderId'
+      fullPath: '/transactions/$orderId'
+      preLoaderRoute: typeof AppTransactionsOrderIdRouteImport
+      parentRoute: typeof AppRoute
+    }
   }
 }
 
@@ -169,16 +245,24 @@ interface AppRouteChildren {
   AppSplatRoute: typeof AppSplatRoute
   AppOnboardingRoute: typeof AppOnboardingRoute
   AppIndexRoute: typeof AppIndexRoute
+  AppShoppersShopperIdRoute: typeof AppShoppersShopperIdRoute
   AppStoresOrganisationIdRoute: typeof AppStoresOrganisationIdRoute
+  AppTransactionsOrderIdRoute: typeof AppTransactionsOrderIdRoute
+  AppShoppersIndexRoute: typeof AppShoppersIndexRoute
   AppStoresIndexRoute: typeof AppStoresIndexRoute
+  AppTransactionsIndexRoute: typeof AppTransactionsIndexRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
   AppSplatRoute: AppSplatRoute,
   AppOnboardingRoute: AppOnboardingRoute,
   AppIndexRoute: AppIndexRoute,
+  AppShoppersShopperIdRoute: AppShoppersShopperIdRoute,
   AppStoresOrganisationIdRoute: AppStoresOrganisationIdRoute,
+  AppTransactionsOrderIdRoute: AppTransactionsOrderIdRoute,
+  AppShoppersIndexRoute: AppShoppersIndexRoute,
   AppStoresIndexRoute: AppStoresIndexRoute,
+  AppTransactionsIndexRoute: AppTransactionsIndexRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)

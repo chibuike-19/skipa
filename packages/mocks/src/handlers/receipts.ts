@@ -86,7 +86,7 @@ const flagged = (sale: MockSale) => sale.exitChecks.some((e) => e.decision === '
 /** Paystack's fee in the mock: 1.5% capped at ₦2,000. */
 const feeOf = (total: number) => Math.min(applyBps(kobo(total), 150), 200_000);
 
-function listItem(sale: MockSale) {
+export function listItem(sale: MockSale) {
   return {
     id: sale.receiptId,
     receiptNumber: sale.receiptNumber,
@@ -102,7 +102,7 @@ function listItem(sale: MockSale) {
   };
 }
 
-function trace(sale: MockSale) {
+export function trace(sale: MockSale) {
   const { refund, disputes } = linked(sale);
   const status = statusOf(sale);
   const exit = sale.exitChecks.find((e) => e.result === 'clear' || e.result === 'match');
@@ -220,6 +220,75 @@ function bad(field: string): Response {
   return apiError('SYS-400', `${field} is not valid`, {}, { field });
 }
 
+/**
+ * A page of sales in scope, filtered as transactions/service.ts filter(): `q` matches the start of a
+ * receipt number, order number or Paystack reference; dates are WAT days; a cursor pages.
+ */
+export function salesPage(url: URL, inScope: (sale: MockSale) => boolean): Response {
+  const p = (k: string) => {
+    const v = url.searchParams.get(k);
+    return v === null || v.trim() === '' ? null : v.trim();
+  };
+  const day = (field: string, next: boolean): Date | null | 'bad' => {
+    const v = p(field);
+    if (v === null) return null;
+    try {
+      const d = parseWatDate(v);
+      return startOfWatDay(next ? addWatDays(d, 1) : d);
+    } catch (e) {
+      if (e instanceof TimeError) return 'bad';
+      throw e;
+    }
+  };
+  const amount = (field: string): number | null | 'bad' => {
+    const v = p(field);
+    if (v === null) return null;
+    const n = Number(v);
+    return Number.isSafeInteger(n) && n >= 0 ? n : 'bad';
+  };
+  const from = day('from', false);
+  const to = day('to', true);
+  const min = amount('minKobo');
+  const max = amount('maxKobo');
+  if (from === 'bad') return bad('from');
+  if (to === 'bad') return bad('to');
+  if (min === 'bad') return bad('minKobo');
+  if (max === 'bad') return bad('maxKobo');
+  const limitText = p('limit');
+  const limit = limitText === null ? PAGE : Number(limitText);
+  if (!Number.isInteger(limit) || limit < 1 || limit > MAX_LIMIT) return bad('limit');
+  const cursor = p('cursor');
+  const offset = cursor === null ? 0 : /^o\d+$/.test(cursor) ? Number(cursor.slice(1)) : -1;
+  if (offset < 0) return bad('cursor');
+  if (getScenario() === 'empty-states') return json({ data: [], nextCursor: null });
+
+  const q = p('q')?.toLowerCase() ?? null;
+  const status = p('status');
+  const channel = p('channel');
+  const rows = storeSales
+    .all()
+    .filter(inScope)
+    .filter(
+      (s) =>
+        q === null ||
+        s.receiptNumber.toLowerCase().startsWith(q) ||
+        s.orderNumber.toLowerCase().startsWith(q) ||
+        s.reference.toLowerCase().startsWith(q),
+    )
+    .filter((s) => channel === null || s.channel === channel)
+    .filter((s) => min === null || s.totalKobo >= min)
+    .filter((s) => max === null || s.totalKobo <= max)
+    .filter((s) => from === null || Date.parse(s.paidAt) >= from.getTime())
+    .filter((s) => to === null || Date.parse(s.paidAt) < to.getTime())
+    .map(listItem)
+    .filter((r) => status === null || r.status === status);
+  const data = rows.slice(offset, offset + limit);
+  return json({
+    data,
+    nextCursor: offset + limit < rows.length ? `o${offset + limit}` : null,
+  });
+}
+
 export const receiptsMocks: MockDefinition[] = [
   mock(
     'listReceipts',
@@ -236,64 +305,10 @@ export const receiptsMocks: MockDefinition[] = [
         if (!branches.includes(branchId)) return apiError('AUTH-005', 'not your branch');
         branches = [branchId];
       }
-      const day = (field: string, next: boolean): Date | null | 'bad' => {
-        const v = p(field);
-        if (v === null) return null;
-        try {
-          const d = parseWatDate(v);
-          return startOfWatDay(next ? addWatDays(d, 1) : d);
-        } catch (e) {
-          if (e instanceof TimeError) return 'bad';
-          throw e;
-        }
-      };
-      const amount = (field: string): number | null | 'bad' => {
-        const v = p(field);
-        if (v === null) return null;
-        const n = Number(v);
-        return Number.isSafeInteger(n) && n >= 0 ? n : 'bad';
-      };
-      const from = day('from', false);
-      const to = day('to', true);
-      const min = amount('minKobo');
-      const max = amount('maxKobo');
-      if (from === 'bad') return bad('from');
-      if (to === 'bad') return bad('to');
-      if (min === 'bad') return bad('minKobo');
-      if (max === 'bad') return bad('maxKobo');
-      const limitText = p('limit');
-      const limit = limitText === null ? PAGE : Number(limitText);
-      if (!Number.isInteger(limit) || limit < 1 || limit > MAX_LIMIT) return bad('limit');
-      const cursor = p('cursor');
-      const offset = cursor === null ? 0 : /^o\d+$/.test(cursor) ? Number(cursor.slice(1)) : -1;
-      if (offset < 0) return bad('cursor');
-      if (getScenario() === 'empty-states') return json({ data: [], nextCursor: null });
-
-      const q = p('q')?.toLowerCase() ?? null;
-      const status = p('status');
-      const channel = p('channel');
-      const rows = storeSales
-        .all()
-        .filter((s) => s.organisationId === u.organisationId && branches.includes(s.branchId))
-        .filter(
-          (s) =>
-            q === null ||
-            s.receiptNumber.toLowerCase().startsWith(q) ||
-            s.orderNumber.toLowerCase().startsWith(q) ||
-            s.reference.toLowerCase().startsWith(q),
-        )
-        .filter((s) => channel === null || s.channel === channel)
-        .filter((s) => min === null || s.totalKobo >= min)
-        .filter((s) => max === null || s.totalKobo <= max)
-        .filter((s) => from === null || Date.parse(s.paidAt) >= from.getTime())
-        .filter((s) => to === null || Date.parse(s.paidAt) < to.getTime())
-        .map(listItem)
-        .filter((r) => status === null || r.status === status);
-      const data = rows.slice(offset, offset + limit);
-      return json({
-        data,
-        nextCursor: offset + limit < rows.length ? `o${offset + limit}` : null,
-      });
+      return salesPage(
+        url,
+        (s) => s.organisationId === u.organisationId && branches.includes(s.branchId),
+      );
     },
     [
       { headers: AS_STORE, signIn: MANAGER },
