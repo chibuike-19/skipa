@@ -2,6 +2,69 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-12-04 (F6 part 5)
+
+### Done — F6 part 5: Refunds and disputes, Reconciliation, Billing (PR to `main`)
+
+| Area           | What                                                                                                                                                                                    | PRD          |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
+| Chargebacks    | SA-Refunds: every store's chargebacks, newest first: order (opens its trace), amount, reason and evidence sent, deadline (red within a day), who pays, status; tabs by state in the URL | PY-09, 11.1  |
+| Figures        | Open (due within a day), with the bank (amount), won of decided in the last 90 days (amount kept), what Skipa bore (system faults)                                                      | PY-09, 8.4   |
+| Evidence       | "Send evidence again" for an open chargeback whose evidence never went, `admin.billing` only; one Idempotency-Key per chargeback; SYS-409 (already sent) just refreshes                 | PY-09        |
+| Reconciliation | SA-Recon: the last 7 days as stores × days (✓, unmatched count, Fixed, payout due, no sales), matched % per store, week figures; a cell picks the day and shows every store's figures   | 11.1, PO-07  |
+| Monthly fee    | SA-Billing: month (the 12 before this one; `?month=` as the RECON-005 alert links), plan and pilot end, rate, settled sales, fee, what the Paystack split took, status; four figures    | SA-08, D-24  |
+| Reserve        | New panel (brief §6.4): balance against the low-water mark (banner below it), entries with the balance after each; "Add an entry" (top-up, recovered, adjustment ±) with a note         | AD-09, CS-04 |
+| Owed by stores | New panel: what each store owes for lost chargebacks it bears, largest first, linking to the store                                                                                      | 8.4, AD-09   |
+
+Billing's three tabs are addresses (`/billing`, `/billing/chargeback-reserve` as the API's
+low-reserve alert links, `/billing/receivables`). Adding a reserve entry needs `admin.billing`.
+`packages/ui` **NavTabs** fix: the current tab was never marked (its active classes lost to the
+inactive ones on stylesheet order); they are now `aria-[current=page]:` variants. The gallery's
+`dashboard` baselines showed the bug, so they are removed for CI to remake.
+
+Mocks: `listDisputes` (Adunni Mart's from the store dashboard's state, plus Harbour's open one
+whose upload failed, due in 6 h, and Bode's), `resubmitEvidence` (409 unless open and unsent; the
+job runs at once), `getReserve`, `addReserveEntry` (the domain's `reserveEntryProblem`, note of
+5+), `listReceivables`, `listPlatformRecon` (Adunni Mart's days from the store recon mocks, so a
+fix there shows here) and `listBilling` (Harbour at 2%, a ₦1,280 split shortfall two months back).
+Tests: admin 150 (money 8), mocks 47, ui 681. `mocks:validate`: 11,709 checks, 0 failures, 144 of
+182 operations mocked. Budgets: admin entry 90.6 KB gz, route chunks 147.8 KB gz.
+
+### Decisions made (default, tell me if you want otherwise)
+
+- **AD-08 over the canvas:** SA-Billing's "Refunds reverse the fee on that order" and its refunds
+  and fee-base columns are left out; the page says refunds don't give the fee back.
+- **Chargebacks only on Refunds and disputes:** the API gives the super admin no refund list (gap
+  86); the page says refunds are approved and paid by each store on its own dashboard.
+- **"Won, last 90 days" counts by due date**, as `Dispute` has no decision date.
+- **The reserve's "Chargebacks covered" and "Topped up and recovered" add up the entries shown**
+  (the newest 50 the API returns), and say so.
+- **Not built here:** "Export (logged)" on these pages (with exports, later), "Run again now"
+  (gap 89).
+
+### Not built, for want of contract fields (to raise with the backend agent)
+
+85. **No store or raised date on `Dispute`**: the canvas shows the store under each receipt and a
+    "Raised" column. Proposal: `organisationId`, `storeName` and `createdAt` on `Dispute`.
+86. **No refunds across stores for the super admin**: the canvas lists refunds with chargebacks
+    (and a "Skipa pays" tab). Proposal: `GET /v1/admin/refunds` (status, cursor) with store and
+    liability.
+87. **Evidence upload state**: `resubmitEvidence` answers with the dispute unchanged and there is no
+    attempt count or last error ("Upload failed × 3"). Proposal: `evidenceAttempts` and
+    `evidenceLastError` on `Dispute`.
+88. **No unmatched items across stores** (the canvas's "Unmatched to investigate"). Proposal:
+    `GET /v1/admin/reconciliation/items?status=open` with store, cause and amount.
+89. **No "Run again now"** for the platform's match. Proposal: `POST /v1/admin/reconciliation/run`
+    with a date.
+90. **Receivables can't be settled or opened**: no endpoint records a store's payment of what it
+    owes (`receivable_payment`), and the chargebacks behind a balance aren't listed. Proposal:
+    `POST /v1/admin/receivables/{organisationId}/payments` and the items on `Receivable`.
+
+### Next
+
+- F6 part 6: Loss and exit checks, Analytics (SA-Loss, SA-Analytics), then Errors, Support and
+  Alerts.
+
 ## 2026-12-04 (F6 part 4)
 
 ### Done — F6 part 4: Transactions, the order trace and Shoppers (PR to `main`)
