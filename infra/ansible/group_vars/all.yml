@@ -7,12 +7,20 @@ deploy_user: deploy
 # age-keygen to create that key. Versions as in infra/secrets/README.md.
 sops_version: 3.13.3
 
-# Who may SSH in (port 22). Open question for the lead (docs/progress/backend.md): the admin
-# addresses, and how CI reaches the server for deploys.
-ssh_allowed_cidrs: []
+# Who may SSH in (port 22): the lead's address (MTN Nigeria mobile, so it changes). When it does,
+# sign in on the OVH web console as `deploy` and run `sudo skipa-ssh-allow <new address>`, then
+# update this list. CI deploys need their own way in (docs/adr/ADR-37-ovhcloud-hosting.md).
+ssh_allowed_cidrs:
+  - 102.88.169.250/32
 
-# Public SSH keys for the deploy user (the lead, and the CI deploy key).
-deploy_authorized_keys: []
+# Public SSH keys for the deploy user (the lead; the CI deploy key joins when Actions runs again).
+deploy_authorized_keys:
+  - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFst4KjEwhc9QTKp49gQhgxnC+RLATPu5TQ955W0Vro4 lead
+
+# Console-only password for the deploy user, as a SHA-512 crypt hash read from the environment
+# (never committed): SKIPA_DEPLOY_PASSWORD_HASH="$(openssl passwd -6)". Required until the server
+# has one; after that, set it only to change the password. SSH never accepts passwords.
+deploy_console_password_hash: "{{ lookup('ansible.builtin.env', 'SKIPA_DEPLOY_PASSWORD_HASH', default='') }}"
 
 # Optional: deploy this image at the end of the run (first install), e.g.
 #   -e api_image=ghcr.io/<owner>/skipa-api:<git-sha>

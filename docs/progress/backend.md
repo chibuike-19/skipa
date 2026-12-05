@@ -1813,3 +1813,22 @@ deploys are manual.
 - The lead's admin addresses and SSH public key (`group_vars/all.yml`), and an age public key.
 - Paystack test keys.
 - GHCR tokens: `write:packages` for pushing by hand, `read:packages` for the server.
+
+## 2026-12-06
+
+### Staging SSH access
+
+- The lead's address (MTN Nigeria mobile) and SSH key are in `infra/ansible/group_vars/all.yml`.
+- Mobile addresses change, so the lead chose a recovery path. `deploy` gets a console-only password
+  (hash from `SKIPA_DEPLOY_PASSWORD_HASH`, never committed; SSH stays keys only). The new
+  `sudo skipa-ssh-allow <address>` replaces the allowed SSH addresses from the OVH web console.
+  The playbook refuses to finish while `deploy` has no password.
+- Tested: `skipa-ssh-allow` against ufw in an Ubuntu 24.04 container (address change, several
+  addresses, Cloudflare rules untouched, bad input refused); shellcheck; playbook syntax check and
+  ansible-lint (production profile), run locally because Actions is unavailable.
+- **Domain:** `skipa.ng` returns NXDOMAIN from every .ng registry server: it has no delegation.
+  Changing the nameservers fails in Whogohost's panel; Whogohost support has been asked.
+- **Staging server: temporarily Singapore.** OVH's order API showed no Linux VPS in stock in any EU
+  location (only Singapore and Sydney). The lead chose to start staging on a VPS-2 in Singapore
+  (`139.99.43.73`, 355 ms from Lagos) and move it to Gravelines when stock returns. Test and seed
+  data only, so EU hosting for personal data is unaffected; production stays EU. Note in ADR-37.
