@@ -240,6 +240,36 @@ describe('realtime', () => {
     expect(events[1]?.data).toMatchObject({ orderId: order.id });
   });
 
+  it('streams from the page’s own origin when no API address is set (mocks with no .env)', () => {
+    const opened: string[] = [];
+    class Recorder {
+      constructor(url: string) {
+        opened.push(url);
+      }
+      addEventListener() {
+        return undefined;
+      }
+      close() {
+        return undefined;
+      }
+    }
+    vi.stubGlobal('location', { origin: 'https://admin.skipa.example' });
+    for (const baseUrl of [undefined, '']) {
+      const sub = subscribeRealtime({
+        baseUrl,
+        channels: ['platform'],
+        onEvent: vi.fn(),
+        EventSourceImpl: Recorder as unknown as typeof EventSource,
+      });
+      sub.close();
+    }
+    vi.unstubAllGlobals();
+    expect(opened).toEqual([
+      'https://admin.skipa.example/v1/stream?channels=platform',
+      'https://admin.skipa.example/v1/stream?channels=platform',
+    ]);
+  });
+
   it('falls back to polling every 3 s without EventSource, and stops on close', () => {
     vi.useFakeTimers();
     const poll = vi.fn();
