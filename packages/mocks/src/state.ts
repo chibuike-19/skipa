@@ -975,6 +975,19 @@ export const storeSupport = {
     publishToBranch(ticket.branchId, 'ticket.updated', { ticketId: id });
     return ticket;
   },
+  /** The super admin's view (HP-13, 11.1): every store's tickets, newest first; escalated ones
+   *  are those a store sent to Skipa as a platform fault. */
+  all(escalated: boolean | null): MockTicket[] {
+    return [...state.tickets.values(), ...state.storeTickets.values()]
+      .filter((t) => {
+        if (escalated === null) return true;
+        const at = state.ticketMeta.get(t.id)?.escalatedAt ?? null;
+        return escalated ? at !== null : at === null;
+      })
+      .sort(
+        (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || b.id.localeCompare(a.id),
+      );
+  },
   /** HP-13: once per ticket; a system note says who asked. */
   escalate(id: string, by: string): MockTicket | undefined {
     const found = storeSupport.get(id);

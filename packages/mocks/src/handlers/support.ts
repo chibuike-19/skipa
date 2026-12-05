@@ -4,7 +4,7 @@
 // a new ticket about 5 s after it opens.
 import { apiError, empty, json, mock, readJson, type MockDefinition } from '../http.ts';
 import { getScenario } from '../scenarios.ts';
-import { branchById, fixtures, SHOPPER_TICKETS, SKIPA_FAQS, STAFF } from '../seed.ts';
+import { branchById, fixtures, PLATFORM_FAQS, SHOPPER_TICKETS, STAFF } from '../seed.ts';
 import * as db from '../state.ts';
 
 const AS_STORE = { 'X-Skipa-Client': 'store/0.0.0' };
@@ -79,6 +79,11 @@ function storeFaqs(
   return db.storeFaqs.suggested(seed.branch.organisationId, screen, orderState);
 }
 
+/** Skipa's own active answers (HP-02), as the super admin keeps them (SA-Support). */
+function platformFaqs(screen: string | null = null, orderState: string | null = null) {
+  return db.storeFaqs.suggested(PLATFORM_FAQS, screen, orderState);
+}
+
 const PAYMENT_WORDS = /\b(pay|paid|payment|charged|debit|debited|confirm|money)\b/;
 
 function paymentAnswer(status: string, total: string): string {
@@ -122,7 +127,7 @@ export const supportMocks: MockDefinition[] = [
       }
       const faqs = [
         ...(typeof body?.branchId === 'string' ? storeFaqs(body.branchId) : []),
-        ...SKIPA_FAQS,
+        ...platformFaqs(),
       ];
       const asked = new Set(words(query));
       let best: { faq: (typeof faqs)[number]; score: number } | null = null;
@@ -294,4 +299,4 @@ export const supportMocks: MockDefinition[] = [
   ),
 ];
 
-export { storeFaqs };
+export { platformFaqs, storeFaqs };

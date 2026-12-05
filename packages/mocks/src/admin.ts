@@ -144,7 +144,7 @@ function seedPlatformAlerts(): PlatformAlert[] {
       severity: 'high',
       status: 'open',
       title: 'Ticket escalated to Skipa · Adunni Mart Lekki Phase 1',
-      body: '“Charged twice for one basket” · T-LK-1038',
+      body: '“Charged twice for one basket” · T-LK-1046',
       linkPath: '/support',
       firstSeenAt: minutesAgo(25),
     }),

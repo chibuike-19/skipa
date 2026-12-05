@@ -10,11 +10,10 @@ import {
   ORG,
   SHOPPER_RECEIPTS,
   SHOPPER_TICKETS,
-  SKIPA_FAQS,
   type SeedBranch,
 } from '../seed.ts';
 import { auth, branchSwitchedOff, getOrder, issuedReceipts, ticketsOpened } from '../state.ts';
-import { storeFaqs } from './support.ts';
+import { platformFaqs, storeFaqs } from './support.ts';
 import { shopperBrand } from '../branding.ts';
 
 const empty = (): boolean => getScenario() === 'empty-states';
@@ -154,7 +153,7 @@ export const homeMocks: MockDefinition[] = [
       const orderState = orderId === null ? null : (getOrder(orderId)?.status ?? null);
       return json([
         ...(branchId === null ? [] : storeFaqs(branchId, screen, orderState)),
-        ...SKIPA_FAQS.map((f) => ({ ...f })),
+        ...platformFaqs(screen, orderState),
       ]);
     },
     [

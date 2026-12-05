@@ -845,7 +845,11 @@ export function seedStoreTickets(): SeedStoreTicket[] {
     category: fields.category,
     branchId: fields.branchId,
     storeName: fields.storeName,
-    orderId: fields.orderId ?? `0193a1f2-0000-7000-8000-0000000a9${String(n).padStart(3, '0')}`,
+    // null means a ticket about no order (T-LK-1038); left out, a made-up order of its own.
+    orderId:
+      fields.orderId === undefined
+        ? `0193a1f2-0000-7000-8000-0000000a9${String(n).padStart(3, '0')}`
+        : fields.orderId,
     lastMessageAt: minutesAgo(Math.max(0, fields.minutes - 1)),
     unreadForShopper: false,
     createdAt: minutesAgo(fields.minutes),
@@ -953,7 +957,8 @@ export function seedStoreTickets(): SeedStoreTicket[] {
         ),
         firstReplyDueAt: due(64),
         firstRepliedAt: minutesAgo(58),
-        escalatedAt: null,
+        // Escalated to Skipa as a platform fault (the SUPP-002 platform alert).
+        escalatedAt: minutesAgo(25),
       },
       messages: [
         {
@@ -1149,6 +1154,17 @@ export function seedStoreStaff(): SeedStaffMember[] {
 // ---------- store FAQs (SD-FAQs, HP-02) ----------
 
 /** A store FAQ as the API lists it (contract `Faq`), with the organisation it belongs to. */
+/** The owner of platform FAQs in the mocks' FAQ state (the API stores them with no organisation). */
+export const PLATFORM_FAQS = 'skipa';
+
+const PLATFORM_KEYWORDS: Record<string, readonly string[]> = {
+  '0193a1f2-9999-7000-8000-000000000001': ['how does skipa work', 'getting started'],
+  '0193a1f2-9999-7000-8000-000000000002': ['payment pending', 'confirming'],
+  '0193a1f2-9999-7000-8000-000000000003': ['refund', 'money back'],
+  '0193a1f2-9999-7000-8000-000000000004': ['stars', 'points'],
+  '0193a1f2-9999-7000-8000-000000000005': ['privacy', 'delete my data'],
+};
+
 export interface SeedFaq {
   organisationId: string;
   faq: {
@@ -1184,6 +1200,18 @@ export function seedStoreFaqs(): SeedFaq[] {
   const a = ORG.adunni;
   const h = ORG.harbour;
   return [
+    // Skipa's own answers (SA-Support "Platform FAQs"), used by the help chat at every store.
+    ...SKIPA_FAQS.map((f) => ({
+      organisationId: PLATFORM_FAQS,
+      faq: {
+        ...f,
+        keywords: [...(PLATFORM_KEYWORDS[f.id] ?? [])],
+        screens: [],
+        orderStates: [],
+        offerSupport: f.id.endsWith('2'),
+        active: true,
+      },
+    })),
     faq(a, 11, {
       question: 'What can I scan here?',
       answer:

@@ -2,6 +2,77 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-12-05 (F6 part 7)
+
+### Done — F6 part 7: Errors and monitoring, the alert centre and Support (PR to `main`)
+
+| Area          | What                                                                                                                                                                     | PRD          |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------ |
+| Errors        | SA-Errors at `/errors`: errors by code and store, newest first, over the last 24 hours, 7 or 30 days; filters for area (code prefix), store and release, all in the URL  | ER-11        |
+| Figures       | Errors (of how many codes), critical errors (which codes), services with problems (which), open alerts (how many critical); critical rows tinted                         | ER-11, ER-09 |
+| Health        | Service health checked now: API, database, background jobs, Paystack, store POS connections, SMS codes, email, Telegram alerts; failing first, with the API's detail     | ER-09        |
+| One code      | `/errors/:code`: total, last seen, releases, where it happened by store, what people saw (the catalogue's plain message, ER-07/08), meaning, and "Open in error tool"    | ER-11        |
+| Alert centre  | `/alerts` (brief §6.4): platform alerts by state (needs action, open, acknowledged, resolved, all; `?status=`), how often and since when; Acknowledge; Open its page     | 14.4         |
+| Support       | SA-Support at `/support`: every store's tickets, newest first: store, subject, escalated to Skipa or store only, waiting (red past the first-reply time), status, trace  | 11.1, HP-13  |
+| Platform FAQs | `/support?tab=faqs`: Skipa's own answers with other ways people ask, store support and shown; "Add platform FAQ" and Edit in a side panel (`admin.config`); hide to stop | HP-02        |
+
+Acknowledging and editing FAQs need `admin.config`; support agents read, with a note saying so.
+Acknowledging refreshes the bell and Overview. Mocks: `listErrors` (monitoring/service.ts rules:
+`from` as a WAT date or ISO time, 366 days at most; `module` a 3–6 letter prefix; grouped by code
+and store), `getServiceHealth` (the API's words: Paystack forced on, Ikeja's POS failing),
+`listAllTickets` (every store's tickets, `escalated` by the store's escalation to Skipa, 25 a page),
+`listPlatformFaqs`, `createPlatformFaq`, `updatePlatformFaq`. Platform FAQs now live in the mocks'
+FAQ state, so the shopper's help chat suggests what the super admin keeps (a hidden one stops).
+T-LK-1046 ("charged twice") is the ticket escalated to Skipa, as the seeded SUPP-002 alert says; a
+seed ticket with `orderId: null` no longer gets a made-up order. Tests: admin 166 (ops 8), mocks 53
+(ops 3), store 213, shopper 188. `mocks:validate`: 12,429 checks, 0 failures, 151 of 182 operations
+mocked. Budgets: admin entry 93.5 KB gz, route chunks 169.7 KB gz.
+
+**CI:** GitHub Actions still can't run, so every check ran locally (lint, typecheck,
+`format:check`, tests, size, `mocks:validate`, Semgrep). No `packages/ui` change in this part.
+
+### Decisions made (default, tell me if you want otherwise)
+
+- **The figures differ from the canvas's** (error rate, change since a release, 30-day uptime):
+  the API has none of them (gap 96). The page shows what it has: errors, critical errors, services
+  with problems and open alerts.
+- **"Open in error tool" is on each code's page**, as the API gives GlitchTip links per code; the
+  canvas's page-wide button has no address to open.
+- **Support's figures count the tickets loaded** (the newest 25 a page) and say so; the API sends
+  no totals. "Median first reply" and "Solved by chatbot" are left out (gap 98); shopper rating
+  takes a place.
+- **"Subject" is the ticket's category** (Payment problem, Refund…); tickets have no subject.
+- **No ticket thread for the super admin:** the contract has no admin endpoint for messages, so a
+  row traces its order instead, and the note says to read the conversation on the store's dashboard.
+- **Platform FAQs can't be deleted** (no endpoint): "Show this answer" off hides one.
+- **The alert centre is a table** (Severity, Alert, Seen, Status, Action) with StatusChip, as the
+  brief says; there is no artboard.
+
+### Question for the lead (5 Dec)
+
+- The super admin second-step question (F6 part 1) reached its date with no answer, so its default
+  stands: super admins set up their own authenticator at first sign-in, as the API allows.
+
+### Not built, for want of contract fields (to raise with the backend agent)
+
+96. **Errors figures**: error rate of sessions (alert above 2%), change since a release (ER-12),
+    30-day uptime, and errors by browser. Proposal: on `GET /v1/admin/errors`, a `summary` with
+    `sessions`, `sessionsWithError`, `uptime30dPct` and per-release counts, and `browser` on
+    `ErrorSummary` (or a `browser` filter).
+97. **One error event and resolving it**: request ID, session and device, app and browser, screen,
+    role, breadcrumbs, the same request in the backend and Paystack logs, and "Mark resolved".
+    Proposal: `GET /v1/admin/errors/{code}/latest` (a scrubbed event with breadcrumbs and log
+    matches) and `POST /v1/admin/errors/{code}/resolve` with a release.
+98. **Support across stores**: a ticket's subject and thread for the super admin, an escalated
+    flag on `Ticket`, median first reply, the share the chatbot solved, and each FAQ's topic and use
+    (asked in 30 days, helped, handed to a store). Proposal: `GET /v1/admin/support/tickets/{id}`
+    with messages, `escalatedAt` and `subject` on `Ticket`, a `summary` on `listAllTickets`
+    (`open`, `medianFirstReplyMinutes`, `chatbotSolvedPct`), and `topic` and `stats` on `Faq`.
+
+### Next
+
+- F6 part 8: Configuration, Users and roles, Audit log, Branding, Loyalty and view as store.
+
 ## 2026-12-04 (F6 part 6)
 
 ### Done — F6 part 6: Platform analytics, Loss and exit checks (PR to `main`, on top of #88)
