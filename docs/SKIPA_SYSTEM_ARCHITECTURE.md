@@ -7,8 +7,9 @@
 | Inputs | PRD v2.0 (24 Nov 2026), PRD v1.0 (21 Nov 2026), Skipa design canvas (Claude Design, version 1795526158), product-owner decisions at Checkpoints 1–2 (24–25 Nov 2026) |
 | Companion files | `api/openapi.v1.yaml` (API contract, OpenAPI 3.1, 177 operations); `db/schema.sql` (PostgreSQL 18 DDL, 80 tables + monthly event partitions) |
 | Status | Draft — becomes the build baseline once approved |
+| Revised | 5 Dec 2026: hosting moved from Hetzner Cloud to OVHcloud VPS (AD-16, ADR-37) |
 
-**Precedence.** Where the PRD and the design canvas disagree, the **design canvas wins** (owner decision, 24 Nov), and its decisions log (Q01–Q25, D-10–D-24) is the latest word. Decisions made at the architecture checkpoints (listed in §1.3) override both and are written back into the PRD as v2.1 by product.
+**Precedence.** Where the PRD and the design canvas disagree, the **design canvas wins** (owner decision, 24 Nov), and its decisions log (Q01–Q25, D-10–D-24) is the latest word. Decisions made at the architecture checkpoints (listed in §1.4, with later owner decisions such as AD-16) override both and are written back into the PRD as v2.1 by product.
 
 **How to read requirement IDs.** `SH-17` etc. are PRD IDs. `D-16`, `Q04` are design decisions. `AD-xx` are the architecture decisions made with the product owner at Checkpoints 1–2 (§1.3). `IR-xx` are inferred requirements (needed by the system but stated in neither PRD nor designs). `ADR-xx` are the decision records in §17.
 
@@ -29,7 +30,7 @@ Four web front ends sit on one versioned REST API:
 | Store dashboard | Store managers, head office admins | `stores.skipa.ng` | Live view, receipts, exit log, refunds, support inbox, catalogue, staff, settings, branding, reconciliation, analytics |
 | Super admin | Skipa founding team | `admin.skipa.ng` | All stores, onboarding, transactions, errors, billing, configuration, audit |
 
-Behind them: one **Fastify API** process and one **worker** process (same codebase), **PostgreSQL 18** doing data, job queue (pg-boss), real-time fan-out (LISTEN/NOTIFY) and full-text search, all on **one Hetzner server** for the pilot. Only the backend talks to Paystack, store POS systems, the SMS provider (shopper sign-in codes only), Resend (email) and the Telegram bot (platform alerts).
+Behind them: one **Fastify API** process and one **worker** process (same codebase), **PostgreSQL 18** doing data, job queue (pg-boss), real-time fan-out (LISTEN/NOTIFY) and full-text search, all on **one OVHcloud VPS** for the pilot. Only the backend talks to Paystack, store POS systems, the SMS provider (shopper sign-in codes only), Resend (email) and the Telegram bot (platform alerts).
 
 **Core flow:** QR check-in → cached catalogue → offline scanning → server price re-check → order → Paystack inline (redirect fallback) → webhook + verify → **Paid** → receipt with single-use 30-minute signed exit token → exit lookup (server decides clear/flagged/random) → **Exited** → stars, rating → POS sale posting → daily three-way reconciliation (receipt ↔ POS ↔ Paystack settlement).
 
@@ -58,7 +59,7 @@ Behind them: one **Fastify API** process and one **worker** process (same codeba
 | Scanner | Native BarcodeDetector + barcode-detector 3.2.4 polyfill (zxing-wasm 3.1.7) | $0 |
 | UI | `tokens.css` v1.1 → Tailwind CSS 4.3.5 `@theme`; Radix Primitives; Recharts 3.11.1 (dashboards only) | $0 |
 | Auth | In-house one-time codes + opaque sessions (@oslojs/crypto 1.0.1); TOTP (otplib 13.6.0) behind flag | $0 |
-| Hosting | Hetzner Cloud CPX32 (4 vCPU/8 GB/160 GB), Helsinki; Docker Compose; Caddy 2.11.9 | €30.49 |
+| Hosting | OVHcloud VPS-3 (6 vCores/12 GB/100 GB NVMe), Gravelines (EU); Docker Compose; Caddy 2.11.9 (AD-16; VPS-3 confirmed by the k6 test on staging) | €10.40 |
 | Edge | Cloudflare Free (DNS, TLS, DDoS, WAF); Workers static assets for the 4 web apps | $0 |
 | Storage & backups | Cloudflare R2; pgBackRest (WAL every 60 s, encrypted) | ~$0.20 |
 | SMS | Africa's Talking (primary), Termii (failover) — **shopper sign-in codes only** | ~$5.61 |
@@ -77,14 +78,14 @@ Behind them: one **Fastify API** process and one **worker** process (same codeba
 
 | | Pilot (2 stores) | 20 stores | 100 stores |
 |---|---|---|---|
-| Servers (+ load balancer at 100) | $33.23 | $83.36 | $251.18 |
+| Servers (load balancer at 100 not yet priced) | $11.34 | $29.62 | $74.04 |
 | Lagos watchdog | $6.21 | $6.21 | $6.21 |
 | SMS — shopper sign-in codes | $5.61 | $84.17 | $388.49 |
 | Email (Resend) | $0 | $20 | $90 |
 | R2, Cloudflare plan, PostHog, domain | ~$2.20 | ~$5 | ~$87 |
-| **Total** | **≈ $47 (₦66,000)** | **≈ $199 (₦276,000)** | **≈ $823 (₦1.14M)** |
+| **Total** | **≈ $25 (₦35,000)** | **≈ $145 (₦202,000)** | **≈ $646 (₦898,000) + load balancer** |
 
-Paystack fees are paid by stores (bearer = subaccount) and are not a Skipa cost. Line-by-line detail and sources: §14.
+Paystack fees are paid by stores (bearer = subaccount) and are not a Skipa cost. Line-by-line detail and sources: §14. Server costs re-priced for OVHcloud on 5 Dec 2026 (AD-16); the earlier Hetzner totals were $47 / $199 / $823.
 
 ### 1.4 Decisions made at the architecture checkpoints (AD-xx)
 
@@ -102,9 +103,10 @@ Paystack fees are paid by stores (bearer = subaccount) and are not a Skipa cost.
 | AD-10 | Guests messaging support give an optional email instead of a phone number | HP-09 |
 | AD-11 | Opera Mini shows "Open in Chrome" rather than a degraded app | NF-21 |
 | AD-12 | Size for the pilot; keep a written scaling path (§15) rather than provisioning for 10,000 concurrent shoppers on day one | 16.1 |
-| AD-13 | Budget hosting that works well (Hetzner shared vCPU, single server at pilot); hosting in Nigeria is not a requirement | NF-19 |
+| AD-13 | Budget hosting that works well (shared vCPU, single server at pilot; vendor per AD-16); hosting in Nigeria is not a requirement | NF-19 |
 | AD-14 | Email stays on Resend's free plan for now | NT-06 |
 | AD-15 | Fastify, not NestJS | ADR-02 |
+| AD-16 | OVHcloud VPS (Gravelines, EU) instead of Hetzner Cloud: staging VPS-2, production VPS-3 (owner, 5 Dec 2026; after Hetzner's 2026 price rises) | ADR-15, `docs/adr/ADR-37-ovhcloud-hosting.md` |
 
 ---
 
@@ -163,7 +165,7 @@ One or two engineers plus AI coding agents. Every component must be justified ag
 
 ### 2.5 Data protection position (needs legal confirmation)
 
-Shopper personal data is stored in Hetzner's Helsinki data centre (EU). Under NDPA 2023 ss. 41–43 and GAID 2025, a transfer out of Nigeria needs a lawful basis (adequacy decision, approved transfer instrument such as standard contractual clauses, or a listed derogation) plus a transfer impact assessment and records. Required before go-live: Hetzner GDPR DPA; Skipa ↔ store data processing agreement with SCC-style transfer clauses; DPIA covering Hetzner, Cloudflare (proxy transit and R2 backups), Resend (email addresses), Africa's Talking/Termii (phone numbers), PostHog EU (pseudonymous IDs) and GlitchTip (self-hosted, scrubbed). **Mark: legal confirmation required (NF-19).**
+Shopper personal data is stored in OVHcloud's Gravelines data centre (France, EU; AD-16). Under NDPA 2023 ss. 41–43 and GAID 2025, a transfer out of Nigeria needs a lawful basis (adequacy decision, approved transfer instrument such as standard contractual clauses, or a listed derogation) plus a transfer impact assessment and records. Required before go-live: OVHcloud GDPR DPA; Skipa ↔ store data processing agreement with SCC-style transfer clauses; DPIA covering OVHcloud, Cloudflare (proxy transit and R2 backups), Resend (email addresses), Africa's Talking/Termii (phone numbers), PostHog EU (pseudonymous IDs) and GlitchTip (self-hosted, scrubbed). **Mark: legal confirmation required (NF-19).**
 
 ---
 
@@ -215,7 +217,7 @@ flowchart TB
     r2[("R2<br/>brand images, encrypted backups")]
   end
 
-  subgraph host["Hetzner CPX32 — Helsinki (Docker Compose)"]
+  subgraph host["OVHcloud VPS-3 — Gravelines (Docker Compose)"]
     caddy["Caddy 2.11<br/>TLS origin, reverse proxy"]
     apiP["api (Fastify)<br/>REST /v1 · webhooks · SSE"]
     worker["worker (pg-boss)<br/>jobs, schedules, POS, recon, notifications"]
@@ -295,7 +297,7 @@ Costs are monthly at pilot / 20 stores / 100 stores. "ADR" links to §17. Versio
 | Radix Primitives | latest 1.x | Accessible headless widgets (dialog, popover, tabs, switch) | ARIA and focus handled | Ark UI | — | $0 | ADR-12 |
 | Recharts | 3.11.1 | Dashboard charts (lazy) | React API, enough for our charts | uPlot | > 10k points/chart | $0 | ADR-13 |
 | @oslojs/crypto, otplib | 1.0.1 / 13.6.0 | Token hashing, TOTP (flag) | Minimal audited primitives | Clerk ($25 + SMS) | Auth incidents or SSO need | $0 | ADR-14 |
-| Hetzner Cloud | CPX32 → +CPX22 → CPX52/42/32 + LB11 | Compute | Good price, 99.9% SLA, snapshots, LB, API | Melbicom Lagos (cheaper, no backups) | p95 from Lagos > 800 ms or SLA missed twice/quarter | $33.23 / $83.36 / $251.18 | ADR-15 |
+| OVHcloud VPS | VPS-3 → +VPS-2 → VPS-4 → VPS-4/3 + load balancer (AD-16) | Compute | Low price, unlimited traffic, daily backup and anti-DDoS included, 99.9% SLA, API | Hetzner Cloud (2026 price rises); Melbicom Lagos (cheaper, no backups) | p95 from Lagos > 800 ms, SLA missed twice/quarter, or k6 branch peak fails on VPS-4 | $11.34 / $29.62 / $74.04 + LB | ADR-15, ADR-37 |
 | Docker Compose + Caddy | Compose v2, Caddy 2.11.9 | Run and proxy | Simple, reproducible | Kamal; k3s | > 4 servers | $0 | ADR-15 |
 | Ansible | 2.x (ansible-core) | Server provisioning | Rebuild a server from scratch in < 20 min | Terraform + cloud-init | — | $0 | ADR-15 |
 | Cloudflare (Free) | — | DNS, TLS, WAF, DDoS, static assets | Free, Lagos PoP | Vercel/Netlify | Need WAF rules beyond free → Pro $25 | $0 / $0 / $25 | ADR-16 |
@@ -1269,7 +1271,7 @@ On-call: the founding team shares a weekly rota in the Telegram group; phones se
 
 - Secrets in `infra/secrets/<env>.sops.yaml` encrypted with age; decrypted on the server at deploy into `/etc/skipa/<env>.env` (root-only, 0600). Never in images, logs or CI output. Rotation: Paystack keys on staff change; signing keys yearly; DB passwords quarterly.
 - In transit: TLS 1.2+ everywhere (Cloudflare edge and Caddy origin with Cloudflare origin certificate, Full-strict); Postgres only on the private Docker network.
-- At rest (NF-06): application-level AES-256-GCM for shopper phone and email, guest contact emails, POS credentials and TOTP secrets (`PII_ENCRYPTION_KEY`, `CONFIG_ENCRYPTION_KEY`, `TOTP_ENCRYPTION_KEY`); pgBackRest AES-256 encryption for every backup. Hetzner does not clearly document at-rest encryption for cloud disks (to confirm with Hetzner); until confirmed, the Postgres data volume is LUKS-encrypted with the key in SOPS. Trade-off: after an unplanned reboot an engineer unlocks the volume (≈ 2 min, runbook), which counts against RTO.
+- At rest (NF-06): application-level AES-256-GCM for shopper phone and email, guest contact emails, POS credentials and TOTP secrets (`PII_ENCRYPTION_KEY`, `CONFIG_ENCRYPTION_KEY`, `TOTP_ENCRYPTION_KEY`); pgBackRest AES-256 encryption for every backup. OVHcloud does not clearly document at-rest encryption for VPS disks (to confirm with OVHcloud); until confirmed, the Postgres data volume is LUKS-encrypted with the key in SOPS. Trade-off: after an unplanned reboot an engineer unlocks the volume (≈ 2 min, runbook), which counts against RTO.
 - Card data never touches Skipa (NF-07): Paystack popup/redirect only; we store BIN and last 4 from verify, which is permitted for evidence (PY-06).
 
 ### 11.3 Rate limiting, dependency scanning, review
@@ -1295,8 +1297,8 @@ Rate limits in §6.2. CI runs `pnpm audit --prod`, ESLint security rules, Gitlea
 | Store offboarding (NF-17) | Export to the store, delete within 30 days (`privacy.store_offboarding`) |
 | Access logging (RB-05, RB-07) | Reason gate; `audit.personal_data_access`; visible to head office |
 | Anonymised combined data (NF-18) | Platform analytics aggregates never expose one store's sales to another; cross-store reports only to Skipa |
-| Hosting location (NF-19) | Hetzner Helsinki (EU) — cross-border transfer needs a lawful basis + TIA (§2.5) — **legal confirmation required** |
-| Processor agreements | DPAs with Hetzner, Cloudflare, Resend, Africa's Talking, Termii, PostHog, Paystack (Paystack is an independent controller for payment data — confirm) |
+| Hosting location (NF-19) | OVHcloud Gravelines, France (EU) — cross-border transfer needs a lawful basis + TIA (§2.5) — **legal confirmation required** |
+| Processor agreements | DPAs with OVHcloud, Cloudflare, Resend, Africa's Talking, Termii, PostHog, Paystack (Paystack is an independent controller for payment data — confirm) |
 | DPIA (NF-19) | Before launch, using this document's data flows |
 | Breach response | Runbook: contain, assess, notify NDPC within 72 hours where required (to confirm with counsel), notify affected stores (controllers) without delay |
 | Personal data in tools | Analytics: internal IDs only; logs/errors scrubbed; Telegram alerts carry no personal data |
@@ -1310,10 +1312,10 @@ Rate limits in §6.2. CI runs `pnpm audit --prod`, ESLint security rules, Gitlea
 | Environment | Where | Data | Paystack | POS | Email/SMS | Deploys |
 |---|---|---|---|---|---|---|
 | Local | Developer laptop: `docker compose -f infra/compose/dev.yaml up` (Postgres 18.7, GlitchTip optional) + `pnpm dev` | Seed data | Test keys | `mock_pos` / `generic_csv` samples | Console transport (codes printed; fixed code `000000` allowed) | — |
-| Staging | Hetzner CPX22 (2 vCPU/4 GB, €16.99 → $18.52/month, **added from Phase 0 month 2**; not in the pilot run-cost) | Seed + anonymised fixtures; never production data | Test keys | Pilot store's POS test environment / sample files | Resend test domain; SMS to team numbers only (allow-list) | Every merge to `main` |
-| Production | Hetzner CPX32 Helsinki | Live | Live keys | Live connectors | Live | Tagged release, manual approval |
+| Staging | OVHcloud VPS-2, Gravelines (4 vCores/8 GB, €7.21 → $7.86/month, **added from Phase 0 month 2**; not in the pilot run-cost; same CPU and RAM class as production so load tests count) | Seed + anonymised fixtures; never production data | Test keys | Pilot store's POS test environment / sample files | Resend test domain; SMS to team numbers only (allow-list) | Every merge to `main` |
+| Production | OVHcloud VPS-3, Gravelines | Live | Live keys | Live connectors | Live | Tagged release, manual approval |
 
-Staging costs $18.52/month during build and pilot; it can be stopped between test cycles (Hetzner bills hourly) — add to the build budget, not the run cost table.
+Staging costs $7.86/month during build and pilot (OVH bills VPS monthly, so stopping it between test cycles saves nothing) — add to the build budget, not the run cost table. Until GitHub Actions is available again, staging deploys run by hand from an admin address (`infra/ansible/README.md`).
 
 ### 12.2 Deployment diagram
 
@@ -1329,7 +1331,7 @@ flowchart TB
     r2[("R2: backups, brand images")]
   end
 
-  subgraph prod["Hetzner CPX32 · Helsinki · Ubuntu 24.04 LTS"]
+  subgraph prod["OVHcloud VPS-3 · Gravelines · Ubuntu 24.04 LTS"]
     direction TB
     caddy["caddy :443"] --> api["api ×2 processes"]
     api --> pg[("postgres 18.7<br/>LUKS data volume")]
@@ -1366,7 +1368,7 @@ Rollback: redeploy the previous image tag; migrations are backward-compatible by
 
 ### 12.5 Server provisioning
 
-Ansible playbook `infra/ansible/site.yml`: Ubuntu 24.04 hardening (SSH keys only, `ufw` allow 22 from admin IPs + 80/443 from Cloudflare IP ranges, unattended security upgrades, fail2ban), Docker Engine + Compose plugin, LUKS data volume at `/srv/skipa`, users, SOPS/age decrypt, Caddy config, cron for pgBackRest checks. A full rebuild of production from scratch (new server + restore) is a timed drill (target 40 min) before go-live.
+Ansible playbook `infra/ansible/site.yml`: Ubuntu 24.04 hardening (SSH keys only, `ufw` allow 22 from admin IPs + 80/443 from Cloudflare IP ranges, unattended security upgrades, fail2ban), Docker Engine + Compose plugin, LUKS data volume at `/srv/skipa` (production: an OVH additional disk), users, SOPS/age decrypt, Caddy config, cron for pgBackRest checks. A full rebuild of production from scratch (new server + restore) is a timed drill (target 40 min) before go-live.
 
 ### 12.6 Backups, restore drills, RPO/RTO
 
@@ -1377,7 +1379,7 @@ Ansible playbook `infra/ansible/site.yml`: Ubuntu 24.04 hardening (SSH keys only
 | Full / differential | Full weekly (Sun 03:00 WAT), differential daily (03:00) |
 | Retention | 30 days PITR; 12 monthly fulls (`repo1-retention-full-type=time`) |
 | Monitoring | Alert if WAL archive age > 10 min (critical) or last backup > 26 h (high) |
-| Restore drill | Nightly automated restore of the latest backup into a throwaway container + row-count checks; quarterly full manual drill to a fresh Hetzner server, timed, written up in `docs/runbooks/restore.md` (NF-04) |
+| Restore drill | Nightly automated restore of the latest backup into a throwaway container + row-count checks; quarterly full manual drill to a fresh OVHcloud VPS, timed, written up in `docs/runbooks/restore.md` (NF-04) |
 | RTO (pilot, single server) | Rebuild server with Ansible (≈ 15 min) + restore (≈ 10 min for < 10 GB) + DNS stays (Cloudflare origin IP update ≈ 1 min) → ≈ 30–40 min < 1 h |
 | RTO (20+ stores) | Promote the streaming replica on the second server (≈ 5 min) |
 
@@ -1385,7 +1387,7 @@ Files on the local volume (exports, POS files, dispute evidence) are synced nigh
 
 ### 12.7 Availability and scaling steps
 
-Single-server pilot availability depends on Hetzner (99.9% SLA) plus our own deploys; deploys are rolling and zero-downtime for the API; Postgres restarts only in maintenance windows (Sun 05:00–06:00 WAT, before stores open). Scaling steps are in §15.
+Single-server pilot availability depends on OVHcloud (99.9% SLA) plus our own deploys; deploys are rolling and zero-downtime for the API; Postgres restarts only in maintenance windows (Sun 05:00–06:00 WAT, before stores open). Scaling steps are in §15.
 
 ### 12.8 Disaster recovery scenarios
 
@@ -1394,7 +1396,7 @@ Single-server pilot availability depends on Hetzner (99.9% SLA) plus our own dep
 | API process crash | Docker restart, Kuma | Automatic | None |
 | Server loss | Kuma critical | Rebuild + PITR restore (runbook) | ≤ 1 min |
 | Postgres corruption / bad migration | Errors, alerts | PITR to before the event into a new instance; replay idempotent jobs | Point in time |
-| Hetzner region outage | Kuma | Rebuild in Hetzner Falkenstein/Nuremberg (or Melbicom Lagos) from R2 backups | ≤ 1 min |
+| OVHcloud region outage | Kuma | Rebuild in another OVHcloud region (Roubaix, Strasbourg or Frankfurt) or with Melbicom Lagos, from R2 backups (off-provider) | ≤ 1 min |
 | Paystack outage | Breaker | Pay-at-till mode (NF-05); pending orders keep verifying | None |
 | POS outage | Posting failures | Postings queue and retry; recon flags; store alerted | None |
 | Cloudflare outage | Kuma (direct origin check) | Temporarily grey-cloud DNS to origin (Caddy serves TLS with Let's Encrypt fallback) | None |
@@ -1435,8 +1437,8 @@ Playwright with `context.setOffline(true)` after check-in: scan 20 items, edit c
 | Scenario | Target | Pass criteria |
 |---|---|---|
 | Pilot day ×10 | 2 branches, 4,000 orders/day compressed into 1 h | p95 < 500 ms, 0 errors |
-| Branch peak | 500 concurrent shoppers on one branch: check-in, cart sync every 30 s, 1 order/shopper/10 min, SSE connected | p95 < 500 ms; exit lookup p95 < 2 s; CPU < 70% |
-| Platform claim | 10,000 concurrent SSE connections + 50 orders/s against a CPX42 test box (rented for the day, ≈ €0.20/h) | Establish the ceiling per server; feeds §15 |
+| Branch peak | 500 concurrent shoppers on one branch: check-in, cart sync every 30 s, 1 order/shopper/10 min, SSE connected | p95 < 500 ms; exit lookup p95 < 2 s; CPU < 70% (run on the staging VPS-2 first: it decides VPS-3 vs VPS-4 for production, AD-16) |
+| Platform claim | 10,000 concurrent SSE connections + 50 orders/s against a VPS-4 test box (rented for a month, €19.96; or an hourly OVH Public Cloud instance) | Establish the ceiling per server; feeds §15 |
 | Webhook storm | 1,000 webhooks in 60 s incl. duplicates | One Paid per order; queue drains < 2 min |
 
 Run before the pilot and before each scaling step; results recorded in `docs/perf-log.md`.
@@ -1449,8 +1451,8 @@ Rates: $1 = ₦1,390 (CBN NFEM ₦1,382.87 on 19 Nov 2026; CBN ₦1,394.01 on 24
 
 | Line | Basis | Pilot | 20 stores | 100 stores | Source (checked 24–25 Nov 2026) |
 |---|---|---|---|---|---|
-| Production compute | Pilot CPX32 €30.49; 20: CPX42 €59.49 + CPX22 €16.99; 100: CPX52 €85.49 + CPX42 €59.49 + 2×CPX32 €60.98 + CPX22 €16.99 | $33.23 | $83.36 | $243.02 | hetzner.com/cloud/regular-performance (HEL1 prices) |
-| Load balancer | LB11 €7.49 (100 stores) | — | — | $8.16 | hetzner.com/cloud/load-balancer |
+| Production compute | Pilot VPS-3 €10.40; 20: VPS-4 €19.96 + VPS-2 €7.21; 100: 2×VPS-4 €39.92 (DB + replica, additional disk if needed) + 2×VPS-3 €20.80 (app) + VPS-2 €7.21 (observability) | $11.34 | $29.62 | $74.04 | ovhcloud.com/en-ie/vps (checked 5 Dec 2026) |
+| Load balancer | OVHcloud Load Balancer (100 stores) | — | — | not yet priced | ovhcloud.com (price at that step) |
 | Watchdog | Melbicom Lagos VDS-1 €5.70 | $6.21 | $6.21 | $6.21 | melbicom.net/virtualserver/lagos |
 | SMS (codes only) | 0.1 per order × ₦6.50 (₦6.00 at 100) | $5.61 | $84.17 | $388.49 | africastalking.com/pricing (₦5.50–6.00 transactional) |
 | Email | Resend Free → Pro $20 (50k) → Scale $90 (100k) | $0 | $20 | $90 | resend.com/pricing |
@@ -1461,13 +1463,13 @@ Rates: $1 = ₦1,390 (CBN NFEM ₦1,382.87 on 19 Nov 2026; CBN ₦1,394.01 on 24
 | GlitchTip, Loki, Prometheus, Grafana, Uptime Kuma, SOPS | Self-hosted, open source | $0 | $0 | $0 | — |
 | Telegram | Bot API free | $0 | $0 | $0 | — |
 | Domain | Registrar-dependent (not verified) | ~$2 | ~$2 | ~$2 | — |
-| **Total** | | **≈ $47 / ₦66,000** | **≈ $199 / ₦276,000** | **≈ $823 / ₦1.14M** | |
+| **Total** | | **≈ $25 / ₦35,000** | **≈ $145 / ₦202,000** | **≈ $646 / ₦898,000 + load balancer** | |
 
-(100-store compute shown split: $243.02 servers + $8.16 LB = $251.18, matching §1.3.)
+(Compute re-priced for OVHcloud on 5 Dec 2026, AD-16. OVH's largest VPS is VPS-4, so the 100-store layout is an estimate to re-price against OVH Public Cloud or bare metal when that step comes.)
 
-**Not in the run cost:** staging server $18.52/month (can be stopped), penetration test (quote needed), legal review, devices for the test lab, Paystack fees (stores), chargeback reserve float (Skipa's own funds, recoverable).
+**Not in the run cost:** staging server $7.86/month, penetration test (quote needed), legal review, devices for the test lab, Paystack fees (stores), chargeback reserve float (Skipa's own funds, recoverable).
 
-**Cost-saving switches available:** email → Amazon SES at 100 stores (−≈ $80); PostHog off → Metabase on own data (−$50); SMS → push notifications in Phase 3 for returning sign-ins (codes only remain for new devices); stop staging between test cycles; Cloudflare Pro only if WAF rules are needed.
+**Cost-saving switches available:** email → Amazon SES at 100 stores (−≈ $80); PostHog off → Metabase on own data (−$50); SMS → push notifications in Phase 3 for returning sign-ins (codes only remain for new devices); Cloudflare Pro only if WAF rules are needed.
 
 **Accepted risks of the cheaper choices (owner decisions):** single-server pilot (RTO ≈ 30–40 min, observability offline with the server), self-hosted observability upkeep, SOPS instead of a secrets service, Resend free daily cap (receipts can be held until morning), EU hosting needing a transfer basis.
 
@@ -1477,13 +1479,13 @@ Rates: $1 = ₦1,390 (CBN NFEM ₦1,382.87 on 19 Nov 2026; CBN ₦1,394.01 on 24
 
 | Trigger (measured) | Step | Cost delta |
 |---|---|---|
-| 10+ stores, or CPU > 60% at peak for a week, or any restore drill > 30 min | Move observability to a second server (CPX22) which also runs a Postgres **streaming replica** (hot standby, promotion runbook) | +$18.52 |
-| 20 stores or DB CPU > 60% | Resize primary to CPX42; API and worker processes up to 4/2 | (in the 20-store column) |
-| p95 > 400 ms at peak, or > 3,000 concurrent SSE connections per server | Split app and DB: 2 × app servers (CPX32) behind Hetzner LB11; Postgres on its own server (CPX52); replica on CPX42 | (in the 100-store column) |
-| DB CPU steal > 10% or I/O wait | Move DB to dedicated vCPU (CCX33, €117.99) | +$95 |
+| 10+ stores, or CPU > 60% at peak for a week, or any restore drill > 30 min | Move observability to a second server (VPS-2) which also runs a Postgres **streaming replica** (hot standby, promotion runbook) | +$7.86 |
+| 20 stores or DB CPU > 60% | Resize primary to VPS-4 (OVH upgrades in place); API and worker processes up to 4/2 | (in the 20-store column) |
+| p95 > 400 ms at peak, or > 3,000 concurrent SSE connections per server | Split app and DB: 2 × app servers (VPS-3) behind an OVHcloud Load Balancer; Postgres on its own server (VPS-4); replica on VPS-4 | (in the 100-store column) |
+| DB CPU steal > 10% or I/O wait | Move DB to dedicated resources (OVH Public Cloud or a bare-metal server) | price at that step |
 | Queue > 500 jobs/s or analytics writes > 30% of DB load | Move `analytics.events` and pg-boss to a second Postgres; or analytics to ClickHouse | +$20–60 |
 | > 10,000 SSE connections | Run Centrifugo (open source) as the real-time gateway, fed from NOTIFY | +$18 |
-| Multi-region resilience required by contracts | Warm standby in Hetzner Falkenstein (pgBackRest restore every hour) or a Lagos provider | +$40–80 |
+| Multi-region resilience required by contracts | Warm standby in a second OVHcloud region (pgBackRest restore every hour) or a Lagos provider | +$40–80 |
 | Dashboards slow on large ranges | Nightly rollup tables per branch/day (materialised views refreshed by a job) | $0 |
 
 **Phase 3 (native apps and wallet), without rewriting the backend**
@@ -1561,7 +1563,7 @@ Format: **Context · Options · Decision · Consequences · Revisit when.**
 | ADR-12 UI tokens | One source for design updates | Tailwind+tokens; CSS vars + headless; shadcn | `tokens.css` → Tailwind 4 `@theme` + Radix | Design update = one file | — |
 | ADR-13 Charts | Dashboards only | Recharts; ECharts; uPlot | Recharts (lazy) | Easy React charts | > 10k points |
 | ADR-14 Auth | OTP for all; MFA flag for super admin | In-house; Supabase; Clerk; Firebase | In-house sessions + OTP; TOTP behind flag | $0; we own auth risk → pen test | Auth incidents; SSO need |
-| ADR-15 Hosting | Budget hosting that works well (AD-13) | Hetzner; Melbicom Lagos; DO; Render; AWS Lagos | Hetzner Helsinki shared vCPU, single server at pilot, Docker Compose + Caddy + Ansible | Cheap, reliable; EU transfer basis needed; single-server risk accepted | Latency or SLA trigger (§4) |
+| ADR-15 Hosting | Budget hosting that works well (AD-13) | Hetzner; OVHcloud; Melbicom Lagos; DO; Render; AWS Lagos | OVHcloud VPS, Gravelines, shared vCPU, single server at pilot, Docker Compose + Caddy + Ansible (was Hetzner Helsinki; changed by AD-16, ADR-37) | Cheap, reliable; EU transfer basis needed; single-server risk accepted | Latency or SLA trigger (§4) |
 | ADR-16 Edge | DNS, TLS, WAF, static | Cloudflare; Vercel; Netlify | Cloudflare Free + Workers static assets | $0; API transit via CF (DPIA) | Need Pro WAF |
 | ADR-17 Object storage | Images, backups | R2; B2; S3 | R2 | Free egress | > 2 TB |
 | ADR-18 Backups | RPO 15 min, RTO 1 h | pgBackRest; WAL-G; managed | pgBackRest to R2, encrypted; replica from 10–20 stores | RPO ≈ 1 min; drills required | — |
@@ -1587,7 +1589,7 @@ Format: **Context · Options · Decision · Consequences · Revisit when.**
 | Paystack split behaviour differs from docs (`transaction_charge: 0`, bearer with 0%) | Wrong fees, reconciliation noise | Medium | Sandbox tests in M2 before any store goes live | Backend |
 | Pilot POS has no usable API | Manual work, slower price sync | Medium | File mode built first; ask for POS details before signing (12.6) | Founder |
 | Resend daily cap holds receipts | Shoppers get receipt emails next morning | Medium | App receipt always available; reserve for codes; upgrade trigger | Backend |
-| Single server failure during trading | 30–40 min outage; pay at till | Low | Hetzner SLA, PITR, rebuild drill, replica from 10–20 stores | Founder |
+| Single server failure during trading | 30–40 min outage; pay at till | Low | OVHcloud SLA, PITR, rebuild drill, replica from 10–20 stores | Founder |
 | Exit point loses connection | Queue at exit | Medium | Backup SIM/Wi-Fi advice (NF-26), 60 s manager alert, receipt lookup on dashboard | Store |
 | Super admin email takeover | Full platform exposure | Low | Mailbox MFA, new-device notices, TOTP flag before second admin, audit | Founder |
 | Cross-border transfer not cleared by counsel | Legal exposure | Medium | DPIA, DPAs, SCC-style clauses; fallback to a Nigerian host using the same scripts | Founder |

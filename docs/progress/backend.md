@@ -1776,3 +1776,40 @@ With this, the backend side of M6 is done.
    `failing` connection `live` (the POS is clearly reachable).
 4. **Rejected pushes leave no sync run,** so a stranger cannot fill the store's health view with
    failures; they are in the logs and the error index instead.
+
+## 2026-12-05
+
+### Hosting moves to OVHcloud (AD-16, ADR-37)
+
+The lead approved OVHcloud VPS over Hetzner Cloud for both staging and production. Hetzner raised
+prices twice in 2026: in Helsinki a CPX22 is now €16.99 and a CPX32 €30.49. The OVH plans:
+
+- **Staging:** VPS-2 (4 vCores, 8 GB, 75 GB NVMe) in Gravelines, €7.21 a month. It has the same CPU
+  and RAM class as production, so the k6 runs on it count.
+- **Production:** VPS-3 (6 vCores, 12 GB, 100 GB) at €10.40, provisional until the k6 branch-peak
+  test passes on staging; VPS-4 (€19.96) if it does not.
+
+Updated:
+
+- `docs/adr/ADR-37-ovhcloud-hosting.md` (new).
+- AD: AD-16 added, and §1.1–1.4, §2.5, §3.2, §4, §11.2, §11.5, §12, §13.6, §14, §15, §17.
+  Pilot run cost goes from ≈ $47 to ≈ $25 a month; staging from $18.52 to $7.86.
+- Backend brief §3 (both briefs now point at AD-01…AD-16).
+- `infra/ansible` README and inventory: the first run is as OVH's `ubuntu` user; manual deploy
+  steps while GitHub Actions is unavailable.
+- `infra/compose/staging.yaml` header.
+
+The 26 Nov "Staging provisioning" and "CI SSH" items under Blocked are replaced by the list below.
+Plan (a) relied on Hetzner's firewall API and has to be redone for OVH. Until Actions is back,
+deploys are manual.
+
+### Blocked (staging)
+
+- An OVH VPS-2 in Gravelines, Ubuntu 24.04, with the lead's SSH key; its IP.
+- **Domain:** `skipa.ng` cannot be bought through Cloudflare Registrar (it does not sell .ng). It
+  must be registered with a NiRA-accredited registrar, then its nameservers pointed at Cloudflare
+  (Free plan). After that: `api.staging.skipa.ng` proxied, SSL Full (strict), and an origin
+  certificate.
+- The lead's admin addresses and SSH public key (`group_vars/all.yml`), and an age public key.
+- Paystack test keys.
+- GHCR tokens: `write:packages` for pushing by hand, `read:packages` for the server.

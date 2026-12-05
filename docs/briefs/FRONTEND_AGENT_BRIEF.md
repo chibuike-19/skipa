@@ -7,7 +7,7 @@
 | Design canvas | `https://claude.ai/artifact/YQNrXAXnjqDJ521Ji6zHJH` — every link below opens one artboard (`#artboard-<name>`) |
 | You report to | The Skipa lead engineer (human) — the only person who can approve changes to money flows, data protection or the contract |
 
-Read this brief fully, then AD §1 (decisions AD-01…AD-15), §8 (frontend design), §9 (analytics) and §10.3 (error codes). Precedence: this brief and the AD record the latest owner decisions; then the design canvas (including its decisions log Q01–Q25, D-10–D-24); then the PRD.
+Read this brief fully, then AD §1 (decisions AD-01…AD-16), §8 (frontend design), §9 (analytics) and §10.3 (error codes). Precedence: this brief and the AD record the latest owner decisions; then the design canvas (including its decisions log Q01–Q25, D-10–D-24); then the PRD.
 
 ---
 

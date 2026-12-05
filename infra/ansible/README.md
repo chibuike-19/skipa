@@ -1,7 +1,9 @@
 # infra/ansible
 
-Provisions a Skipa server and deploys the stack in `infra/compose` (AD §12.5). Staging only for
-now; production (LUKS data volume, pgBackRest, Prometheus) follows the same playbook later.
+Provisions a Skipa server and deploys the stack in `infra/compose` (AD §12.5). Servers are OVHcloud
+VPS in Gravelines (AD-16, `docs/adr/ADR-37-ovhcloud-hosting.md`): VPS-2 for staging, VPS-3 for
+production (VPS-4 if the k6 branch-peak test needs it). Staging only for now; production (LUKS data
+volume on an OVH additional disk, pgBackRest, Prometheus) follows the same playbook later.
 
 | Role     | What it does                                                                                                                                                                                         |
 | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -15,8 +17,11 @@ locally.
 
 ## Before the first run (the lead)
 
-1. A Hetzner CPX22 with Ubuntu 24.04 and your SSH key for root. DNS `api.staging.skipa.ng`
-   proxied by Cloudflare, SSL mode Full (strict), and a Cloudflare origin certificate for it.
+1. An OVHcloud **VPS-2** in **Gravelines** (a standard region, not a Local Zone) with Ubuntu 24.04
+   and your SSH public key, given when ordering. OVH's Ubuntu images log in as `ubuntu` with sudo,
+   not `root`. Leave OVH's optional Edge Network Firewall off; ufw on the server does the job. DNS
+   `api.staging.skipa.ng` proxied by Cloudflare, SSL mode Full (strict), and a Cloudflare origin
+   certificate for it.
 2. In `group_vars/all.yml`: `ssh_allowed_cidrs` (your addresses) and `deploy_authorized_keys`
    (your key and the CI deploy key). The playbook refuses to run without them.
 3. Tools on your machine: `pip install ansible-core==2.21.6`, then
@@ -26,11 +31,12 @@ locally.
 
 ```bash
 cd infra/ansible
-SKIPA_HOST=<server ip> SKIPA_SSH_USER=root ansible-playbook -i inventory/staging.yml site.yml
+SKIPA_HOST=<server ip> SKIPA_SSH_USER=ubuntu ansible-playbook -i inventory/staging.yml site.yml
 ```
 
-The first run hardens the server, installs Docker, creates the server's age key, prints its
-public key and stops, because the encrypted files do not exist yet. Then:
+The first run connects as OVH's `ubuntu` user (sudo); afterwards only `deploy` can SSH in. It
+hardens the server, installs Docker, creates the server's age key, prints its public key and stops,
+because the encrypted files do not exist yet. Then:
 
 1. Add your age public key and the server's to `.sops.yaml` (see `infra/secrets/README.md`).
 2. Encrypt three files into `infra/secrets/`:
@@ -38,7 +44,7 @@ public key and stops, because the encrypted files do not exist yet. Then:
      keys, `DATABASE_*` URLs for `skipa_app`, `skipa_platform`, `skipa_owner` at `postgres:5432/skipa`)
    - `compose-staging.sops.env`: the names in `infra/compose/staging.env.example`
    - `origin-staging.sops.json`: `{"cert": "<origin certificate PEM>", "key": "<private key PEM>"}`
-3. Run again, now as `deploy` (root can no longer log in), with an image to deploy:
+3. Run again, now as `deploy` (`ubuntu` can no longer log in), with an image to deploy:
 
 ```bash
 SKIPA_HOST=<server ip> GHCR_USER=<github user> GHCR_TOKEN=<read:packages token> \
@@ -47,6 +53,19 @@ SKIPA_HOST=<server ip> GHCR_USER=<github user> GHCR_TOKEN=<read:packages token> 
 
 After that every merge to `main` deploys through `.github/workflows/deploy-staging.yml` once the
 repository variable `STAGING_HOST` and the secrets `STAGING_SSH_KEY`, `STAGING_KNOWN_HOSTS` exist.
+That workflow's SSH reaches the server only from addresses in `ssh_allowed_cidrs`; opening port 22
+to a runner for the job (planned with Hetzner's firewall API) is still to be redone for OVH.
+
+**While GitHub Actions is unavailable** (since 4 Dec 2026), deploy by hand from an admin address:
+
+```bash
+docker build --platform linux/amd64 -f apps/api/Dockerfile -t ghcr.io/<owner>/skipa-api:$(git rev-parse HEAD) .
+docker push ghcr.io/<owner>/skipa-api:$(git rev-parse HEAD)   # needs a write:packages token
+ssh deploy@<host> /srv/skipa/compose/deploy.sh ghcr.io/<owner>/skipa-api:<sha> --seed
+```
+
+The server needs `docker login ghcr.io` with a `read:packages` token before the first pull. The VPS is
+x86-64, hence `--platform linux/amd64` when building on an Apple-silicon Mac.
 
 ## Day to day
 
