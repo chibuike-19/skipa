@@ -993,7 +993,7 @@ function isLate(ticketId: string, now: number): boolean {
 }
 
 /** The store's view of a ticket: the contract's fields plus the HP-08 snapshot and target. */
-function toStoreTicket(t: MockTicket) {
+export function toStoreTicket(t: MockTicket) {
   const meta = storeSupport.get(t.id)?.meta;
   return {
     id: t.id,
