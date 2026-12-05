@@ -62,5 +62,13 @@ had not been provisioned yet, so switching costs nothing now.
 - OVH's largest published VPS is VPS-4. Past about 20 stores, the scaling path (AD §15) has to be
   priced against OVH Public Cloud or bare metal at that step.
 
+**Update, 6 Dec 2026.** OVH had no Linux VPS in stock anywhere in Europe (all EU locations out of
+stock; only Singapore and Sydney available). With the lead's agreement, staging runs on a VPS-2 in
+Singapore until Gravelines has stock, then is rebuilt there with the playbook. Staging holds only
+seed and test data (AD §12.1), so the EU-hosting rule for personal data is not affected. Production
+stays EU-only: if EU stock is still short near go-live, decide again (another EU region, OVH Public
+Cloud, or another provider). Singapore is about 355 ms from Lagos (measured), so k6 capacity tests
+must run near the server, not from Lagos.
+
 **Revisit when.** The k6 branch-peak test fails on a VPS-3/VPS-4. Or p95 from Lagos exceeds 800 ms.
 Or the SLA is missed twice in a quarter. Or OVH's prices rise past Hetzner's.
