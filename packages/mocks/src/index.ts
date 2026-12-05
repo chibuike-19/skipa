@@ -10,6 +10,7 @@ import { adminMoneyMocks } from './handlers/adminMoney.ts';
 import { adminConfigMocks } from './handlers/adminConfig.ts';
 import { adminOpsMocks } from './handlers/adminOps.ts';
 import { adminPeopleMocks } from './handlers/adminPeople.ts';
+import { adminUsersMocks } from './handlers/adminUsers.ts';
 import { analyticsMocks } from './handlers/analytics.ts';
 import { exportMocks } from './handlers/exports.ts';
 import { privacyMocks } from './handlers/privacy.ts';
@@ -49,6 +50,7 @@ export const MOCKS: readonly MockDefinition[] = [
   ...adminMoneyMocks,
   ...adminInsightsMocks,
   ...adminOpsMocks,
+  ...adminUsersMocks,
   ...adminConfigMocks,
 ];
 

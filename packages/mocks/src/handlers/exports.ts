@@ -13,6 +13,7 @@ import { apiError, json, mock, readJson, type MockDefinition } from '../http.ts'
 import { getScenario } from '../scenarios.ts';
 import { BRANCHES, HEAD_OFFICE, STAFF } from '../seed.ts';
 import { auth } from '../state.ts';
+import { surfaceOf } from './platform.ts';
 
 const MANAGER = { surface: 'store', email: STAFF.store.email } as const;
 const HEAD = { surface: 'store', email: HEAD_OFFICE.email } as const;
@@ -26,6 +27,7 @@ const bad = (field: string, message: string) => apiError('SYS-400', message, {},
 
 function mayFollow(u: User, row: MockExport) {
   return (
+    !row.platform &&
     row.organisationId === u.organisationId &&
     (u.role === 'head_office_admin' || row.requestedBy === u.id)
   );
@@ -74,6 +76,7 @@ export const exportMocks: MockDefinition[] = [
         return apiError('AUTH-005', 'not your branch');
       const row = storeExports.create({
         organisationId: u.organisationId,
+        platform: false,
         requestedBy: u.id,
         dataset,
         filters,
@@ -157,10 +160,12 @@ export const exportMocks: MockDefinition[] = [
 
   mock(
     'downloadExport',
-    ({ params }) => {
-      if (!auth.isSignedIn('store')) return apiError('AUTH-001');
+    ({ request, params }) => {
+      // The Skipa team downloads its own exports on the admin surface; stores theirs (SA-07).
+      const admin = surfaceOf(request) === 'admin';
+      if (!auth.isSignedIn(admin ? 'admin' : 'store')) return apiError('AUTH-001');
       const row = storeExports.get(params.exportId ?? '');
-      if (row === undefined || !mayFollow(auth.storeUser(), row))
+      if (row === undefined || (admin ? !row.platform : !mayFollow(auth.storeUser(), row)))
         return apiError('SYS-404', 'no such export');
       if (storeExports.view(row).downloadUrl === null || row.file === null)
         return apiError('SYS-404', 'this export is not ready or its link has expired');

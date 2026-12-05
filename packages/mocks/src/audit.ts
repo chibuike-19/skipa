@@ -4,6 +4,11 @@
 // Seeded relative to now so "Today" and due dates read sensibly; exports add their own entries.
 import { BRANCHES, HEAD_OFFICE, ORG, STAFF } from './seed.ts';
 
+/** A platform audit entry: the store's own, or the Skipa team's (no store, or another store). */
+export type PlatformAuditEntry = Omit<MockAuditEntry, 'organisationId'> & {
+  organisationId: string | null;
+};
+
 const LEKKI = BRANCHES[0]?.branch.branchId ?? null;
 const IKEJA = BRANCHES[1]?.branch.branchId ?? null;
 const DAY = 24 * 60 * 60 * 1000;
@@ -144,6 +149,104 @@ function seedAudit(): MockAuditEntry[] {
   ];
 }
 
+/** The Skipa team's actions and other stores' (SA-Audit): flags, settings, view as, offboarding. */
+function seedPlatform(): PlatformAuditEntry[] {
+  const tolu = STAFF.admin;
+  const p = (
+    n: number,
+    at: number,
+    who: { name: string; role: string },
+    organisationId: string | null,
+    action: string,
+    targetType: string,
+    before: Record<string, unknown> | null,
+    after: Record<string, unknown> | null,
+    reason: string | null,
+  ): PlatformAuditEntry => ({
+    id: id(0x400 + n),
+    organisationId,
+    occurredAt: ago(at),
+    actorName: who.name,
+    actorRole: who.role,
+    action,
+    targetType,
+    targetId: null,
+    branchId: null,
+    before,
+    after,
+    reason,
+  });
+  const kemi = { name: 'Kemi Adeyemi', role: 'head_office_admin' };
+  return [
+    p(
+      1,
+      2 * HOUR + 14 * 60_000,
+      tolu,
+      ORG.adunni,
+      'admin.view_as',
+      'organisation',
+      null,
+      { branchId: null, expiresAt: ago(2 * HOUR + 14 * 60_000 - 30 * 60_000) },
+      'Checking Ikeja sync alert',
+    ),
+    p(
+      2,
+      6 * HOUR,
+      tolu,
+      null,
+      'feature_flag.update',
+      'feature_flag',
+      { key: 'first_time_tours', enabled: false },
+      { key: 'first_time_tours', enabled: true, percent: 50 },
+      'A/B test before rollout',
+    ),
+    p(
+      3,
+      DAY + 2 * HOUR,
+      kemi,
+      ORG.harbour,
+      'refund.create',
+      'refund',
+      null,
+      { status: 'requested', amountKobo: 845_000 },
+      'Customer returned spoilt milk',
+    ),
+    p(
+      4,
+      2 * DAY + HOUR,
+      tolu,
+      null,
+      'platform_settings.update',
+      'platform_settings',
+      { emailDailyReserve: 30 },
+      { emailDailyReserve: 40 },
+      null,
+    ),
+    p(
+      5,
+      4 * DAY,
+      tolu,
+      ORG.harbour,
+      'organisation.plan_change',
+      'organisation',
+      { plan: 'pilot' },
+      { plan: 'standard' },
+      'Pilot ended 1 Dec',
+    ),
+    p(
+      6,
+      9 * DAY,
+      tolu,
+      null,
+      'notifications.template_save',
+      'notification_template',
+      { key: 'shopper_code', channel: 'sms', version: 1 },
+      { key: 'shopper_code', channel: 'sms', version: 2, active: true },
+      null,
+    ),
+  ];
+}
+
 function seedAccess(): MockAccessEntry[] {
   return [
     {
@@ -201,11 +304,13 @@ function seedRequests(): MockDataRequest[] {
 }
 
 let audit = seedAudit();
+let platform = seedPlatform();
 let access = seedAccess();
 let requests = seedRequests();
 
 export function resetAudit(): void {
   audit = seedAudit();
+  platform = seedPlatform();
   access = seedAccess();
   requests = seedRequests();
 }
@@ -223,6 +328,27 @@ export const storeAudit = {
       .filter(
         (a) =>
           a.organisationId === organisationId &&
+          (filter.action === null || a.action.startsWith(filter.action)) &&
+          (filter.from === null || a.occurredAt >= filter.from) &&
+          (filter.to === null || a.occurredAt < filter.to),
+      )
+      .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt));
+  },
+  /** A Skipa team action (no store, or any store): in the platform log only. */
+  recordPlatform(entry: Omit<PlatformAuditEntry, 'id' | 'occurredAt'>): void {
+    platform.unshift({ ...entry, id: crypto.randomUUID(), occurredAt: new Date().toISOString() });
+  },
+  /** getAuditLog: every store's entries and the Skipa team's, newest first. */
+  platformList(filter: {
+    organisationId: string | null;
+    action: string | null;
+    from: string | null;
+    to: string | null;
+  }): PlatformAuditEntry[] {
+    return [...audit, ...platform]
+      .filter(
+        (a) =>
+          (filter.organisationId === null || a.organisationId === filter.organisationId) &&
           (filter.action === null || a.action.startsWith(filter.action)) &&
           (filter.from === null || a.occurredAt >= filter.from) &&
           (filter.to === null || a.occurredAt < filter.to),

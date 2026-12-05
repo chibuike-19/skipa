@@ -2,6 +2,55 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-12-05 (F6 part 8b)
+
+### Done — F6 part 8b: Users and roles, and the Audit log (PR to `main`)
+
+| Area            | What                                                                                                                                                                | PRD          |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
+| Users and roles | SA-Users at `/users`: every store and Skipa user, newest first: name and email, store (or Skipa), role, signs in with (email or phone code), last sign-in, sessions | 11.1         |
+| Filters         | Search by name or email (to the API); role in the URL (`?role=`); 50 a page with "Show more"; Skipa team rows highlighted; a no-match state that clears the filters | 11.1         |
+| Audit log       | SA-Audit at `/audit`: every privileged action, newest first: when (WAT), who and role, the action in words, before → after, reason; Skipa team rows highlighted     | RB-04, SA-07 |
+| Audit filters   | Period (today, 7 days, 30 days, all), store and kind of action (the API's action prefixes), all in the URL; changing two at once keeps both                         | RB-04        |
+| Logged export   | "Export (logged)": the log as CSV for the same period and store, through `createAdminExport`, followed until ready and downloaded; the export is itself in the log  | SA-07        |
+
+Before → after names each value when more than one is shown (or a setting, or a time), formats
+times in WAT and leaves out ids. Mocks: `listUsers` (identity adminList rules: Adunni Mart's team is
+the store dashboard's own, so invites and removals show; Harbour, Bode's and the Skipa team fixed),
+`getAuditLog` (every store's entries and the Skipa team's, filtered by store, action prefix and WAT
+dates, 50 a page), `createAdminExport` and `getAdminExport`, and `downloadExport` for the Skipa
+team's exports on the admin surface. Configuration changes from part 8a (flags, settings,
+templates) now write to the platform log in the mocks, as the API does; a standard category doesn't
+(the API doesn't audit it). Tests: admin 173 (users and audit 3), mocks 59 (2), store 213, shopper 188. `mocks:validate`: 13,545 checks, 0 failures, 163 of 182 operations mocked. Budgets: admin entry
+96.6 KB gz, route chunks 181.2 KB gz.
+
+**CI:** GitHub Actions still can't run, so every check ran locally (lint, typecheck,
+`format:check`, tests, size, `mocks:validate`, Semgrep). No `packages/ui` change.
+
+### Decisions made (default, tell me if you want otherwise)
+
+- **A role filter instead of the canvas's tabs** (All users, Skipa team, Active sessions): the API
+  filters one role at a time and sends no counts, so the tabs' numbers can't be shown (gap 100).
+- **No "Invite a user"**: the contract has no admin invite. Stores invite their own people; a second
+  Skipa team member waits for the endpoint (and D-23's second step).
+- **No search box on the audit log** and **no Store or IP column**: the API has no text search, and
+  entries carry a branch, not a store or IP (gap 100). The store filter does the store's part.
+- **The audit export covers the period and store, not the action**: `createAdminExport` takes dates
+  and a store only.
+- **Ages say "Yesterday"**, not "Yesterday ago", here and on Errors.
+
+### Not built, for want of contract fields (to raise with the backend agent)
+
+100. **Users and audit**: inviting a Skipa team member, user counts by tab (all, Skipa team, with live
+     sessions), ending someone's sessions, free-text search of the audit log, and each entry's
+     store name and IP (masked). Proposal: `POST /v1/admin/users` (super_admin or support_agent),
+     `GET /v1/admin/users/summary`, `DELETE /v1/admin/users/{id}/sessions` (reason), `q` on
+     `getAuditLog`, and `organisationName` and `ip` on `AuditEntry`.
+
+### Next
+
+- F6 part 8c: Branding, Loyalty and view as store.
+
 ## 2026-12-05 (F6 part 8a)
 
 ### Done — F6 part 8a: Configuration (PR to `main`)

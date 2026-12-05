@@ -14,6 +14,7 @@ import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppSplatRouteImport } from './routes/_app/$'
 import { Route as AppAlertsRouteImport } from './routes/_app/alerts'
+import { Route as AppAuditRouteImport } from './routes/_app/audit'
 import { Route as AppBillingRouteImport } from './routes/_app/billing'
 import { Route as AppConfigRouteImport } from './routes/_app/config'
 import { Route as AppDisputesRouteImport } from './routes/_app/disputes'
@@ -21,6 +22,7 @@ import { Route as AppLossRouteImport } from './routes/_app/loss'
 import { Route as AppOnboardingRouteImport } from './routes/_app/onboarding'
 import { Route as AppReconciliationRouteImport } from './routes/_app/reconciliation'
 import { Route as AppSupportRouteImport } from './routes/_app/support'
+import { Route as AppUsersRouteImport } from './routes/_app/users'
 import { Route as AppAnalyticsIndexRouteImport } from './routes/_app/analytics.index'
 import { Route as AppAnalyticsReportRouteImport } from './routes/_app/analytics.$report'
 import { Route as AppBillingIndexRouteImport } from './routes/_app/billing.index'
@@ -59,6 +61,11 @@ const AppAlertsRoute = AppAlertsRouteImport.update({
   path: '/alerts',
   getParentRoute: () => AppRoute,
 } as any)
+const AppAuditRoute = AppAuditRouteImport.update({
+  id: '/audit',
+  path: '/audit',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppBillingRoute = AppBillingRouteImport.update({
   id: '/billing',
   path: '/billing',
@@ -92,6 +99,11 @@ const AppReconciliationRoute = AppReconciliationRouteImport.update({
 const AppSupportRoute = AppSupportRouteImport.update({
   id: '/support',
   path: '/support',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppUsersRoute = AppUsersRouteImport.update({
+  id: '/users',
+  path: '/users',
   getParentRoute: () => AppRoute,
 } as any)
 const AppAnalyticsIndexRoute = AppAnalyticsIndexRouteImport.update({
@@ -166,6 +178,7 @@ export interface FileRoutesByFullPath {
   '/sign-in': typeof SignInRoute
   '/$': typeof AppSplatRoute
   '/alerts': typeof AppAlertsRoute
+  '/audit': typeof AppAuditRoute
   '/billing': typeof AppBillingRouteWithChildren
   '/config': typeof AppConfigRoute
   '/disputes': typeof AppDisputesRoute
@@ -173,6 +186,7 @@ export interface FileRoutesByFullPath {
   '/onboarding': typeof AppOnboardingRoute
   '/reconciliation': typeof AppReconciliationRoute
   '/support': typeof AppSupportRoute
+  '/users': typeof AppUsersRoute
   '/analytics/$report': typeof AppAnalyticsReportRoute
   '/billing/chargeback-reserve': typeof AppBillingChargebackReserveRoute
   '/billing/receivables': typeof AppBillingReceivablesRoute
@@ -191,12 +205,14 @@ export interface FileRoutesByTo {
   '/sign-in': typeof SignInRoute
   '/$': typeof AppSplatRoute
   '/alerts': typeof AppAlertsRoute
+  '/audit': typeof AppAuditRoute
   '/config': typeof AppConfigRoute
   '/disputes': typeof AppDisputesRoute
   '/loss': typeof AppLossRoute
   '/onboarding': typeof AppOnboardingRoute
   '/reconciliation': typeof AppReconciliationRoute
   '/support': typeof AppSupportRoute
+  '/users': typeof AppUsersRoute
   '/': typeof AppIndexRoute
   '/analytics/$report': typeof AppAnalyticsReportRoute
   '/billing/chargeback-reserve': typeof AppBillingChargebackReserveRoute
@@ -218,6 +234,7 @@ export interface FileRoutesById {
   '/sign-in': typeof SignInRoute
   '/_app/$': typeof AppSplatRoute
   '/_app/alerts': typeof AppAlertsRoute
+  '/_app/audit': typeof AppAuditRoute
   '/_app/billing': typeof AppBillingRouteWithChildren
   '/_app/config': typeof AppConfigRoute
   '/_app/disputes': typeof AppDisputesRoute
@@ -225,6 +242,7 @@ export interface FileRoutesById {
   '/_app/onboarding': typeof AppOnboardingRoute
   '/_app/reconciliation': typeof AppReconciliationRoute
   '/_app/support': typeof AppSupportRoute
+  '/_app/users': typeof AppUsersRoute
   '/_app/': typeof AppIndexRoute
   '/_app/analytics/$report': typeof AppAnalyticsReportRoute
   '/_app/billing/chargeback-reserve': typeof AppBillingChargebackReserveRoute
@@ -247,6 +265,7 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/$'
     | '/alerts'
+    | '/audit'
     | '/billing'
     | '/config'
     | '/disputes'
@@ -254,6 +273,7 @@ export interface FileRouteTypes {
     | '/onboarding'
     | '/reconciliation'
     | '/support'
+    | '/users'
     | '/analytics/$report'
     | '/billing/chargeback-reserve'
     | '/billing/receivables'
@@ -272,12 +292,14 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/$'
     | '/alerts'
+    | '/audit'
     | '/config'
     | '/disputes'
     | '/loss'
     | '/onboarding'
     | '/reconciliation'
     | '/support'
+    | '/users'
     | '/'
     | '/analytics/$report'
     | '/billing/chargeback-reserve'
@@ -298,6 +320,7 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/_app/$'
     | '/_app/alerts'
+    | '/_app/audit'
     | '/_app/billing'
     | '/_app/config'
     | '/_app/disputes'
@@ -305,6 +328,7 @@ export interface FileRouteTypes {
     | '/_app/onboarding'
     | '/_app/reconciliation'
     | '/_app/support'
+    | '/_app/users'
     | '/_app/'
     | '/_app/analytics/$report'
     | '/_app/billing/chargeback-reserve'
@@ -363,6 +387,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppAlertsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/audit': {
+      id: '/_app/audit'
+      path: '/audit'
+      fullPath: '/audit'
+      preLoaderRoute: typeof AppAuditRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/billing': {
       id: '/_app/billing'
       path: '/billing'
@@ -410,6 +441,13 @@ declare module '@tanstack/react-router' {
       path: '/support'
       fullPath: '/support'
       preLoaderRoute: typeof AppSupportRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/users': {
+      id: '/_app/users'
+      path: '/users'
+      fullPath: '/users'
+      preLoaderRoute: typeof AppUsersRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/analytics/': {
@@ -525,6 +563,7 @@ const AppBillingRouteWithChildren = AppBillingRoute._addFileChildren(
 interface AppRouteChildren {
   AppSplatRoute: typeof AppSplatRoute
   AppAlertsRoute: typeof AppAlertsRoute
+  AppAuditRoute: typeof AppAuditRoute
   AppBillingRoute: typeof AppBillingRouteWithChildren
   AppConfigRoute: typeof AppConfigRoute
   AppDisputesRoute: typeof AppDisputesRoute
@@ -532,6 +571,7 @@ interface AppRouteChildren {
   AppOnboardingRoute: typeof AppOnboardingRoute
   AppReconciliationRoute: typeof AppReconciliationRoute
   AppSupportRoute: typeof AppSupportRoute
+  AppUsersRoute: typeof AppUsersRoute
   AppIndexRoute: typeof AppIndexRoute
   AppAnalyticsReportRoute: typeof AppAnalyticsReportRoute
   AppErrorsCodeRoute: typeof AppErrorsCodeRoute
@@ -548,6 +588,7 @@ interface AppRouteChildren {
 const AppRouteChildren: AppRouteChildren = {
   AppSplatRoute: AppSplatRoute,
   AppAlertsRoute: AppAlertsRoute,
+  AppAuditRoute: AppAuditRoute,
   AppBillingRoute: AppBillingRouteWithChildren,
   AppConfigRoute: AppConfigRoute,
   AppDisputesRoute: AppDisputesRoute,
@@ -555,6 +596,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppOnboardingRoute: AppOnboardingRoute,
   AppReconciliationRoute: AppReconciliationRoute,
   AppSupportRoute: AppSupportRoute,
+  AppUsersRoute: AppUsersRoute,
   AppIndexRoute: AppIndexRoute,
   AppAnalyticsReportRoute: AppAnalyticsReportRoute,
   AppErrorsCodeRoute: AppErrorsCodeRoute,

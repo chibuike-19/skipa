@@ -1084,6 +1084,10 @@ const KNOWN_ELSEWHERE = new Set<string>([STAFF.admin.email]);
 // The API answers SYS-400 no_pending_invite to a resend or cancel without a pending invite, but the
 // contract lists no 400 for either (progress log gap), so the mock answers 404.
 export const storeStaff = {
+  /** Adunni Mart's whole team, for the super admin's user list (removed people left out). */
+  all(): MockStaffMember[] {
+    return [...state.staff.values()].filter((m) => m.status !== 'removed').map(copy);
+  },
   list(actor: Actor): MockStaffMember[] {
     const mine: readonly string[] = actor.branchIds;
     return [...state.staff.values()]
