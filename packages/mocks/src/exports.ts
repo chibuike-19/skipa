@@ -27,6 +27,8 @@ export interface ExportScope {
   branchIds: readonly string[];
   from: string | null;
   to: string | null;
+  /** A Skipa team export (SA-07): every store, or the one in organisationId. */
+  platform?: { organisationId: string | null };
 }
 
 type Cell = string | number;
@@ -213,13 +215,17 @@ const DATASETS: Record<string, Dataset> = {
   },
   audit_log: {
     columns: ['occurred_at_wat', 'actor', 'role', 'action', 'target_type', 'target_id', 'reason'],
-    rows: (s) =>
-      storeAudit
-        .list(ORG.adunni, {
-          action: null,
-          from: s.from === null ? null : new Date(`${s.from}T00:00:00+01:00`).toISOString(),
-          to: null,
-        })
+    rows: (s) => {
+      const filter = {
+        action: null,
+        from: s.from === null ? null : new Date(`${s.from}T00:00:00+01:00`).toISOString(),
+        to: null,
+      };
+      return (
+        s.platform === undefined
+          ? storeAudit.list(ORG.adunni, filter)
+          : storeAudit.platformList({ ...filter, organisationId: s.platform.organisationId })
+      )
         .filter((a) => s.to === null || at(a.occurredAt).slice(0, 10) <= s.to)
         .map((a) => [
           at(a.occurredAt),
@@ -229,7 +235,8 @@ const DATASETS: Record<string, Dataset> = {
           a.targetType,
           a.targetId ?? '',
           a.reason ?? '',
-        ]),
+        ]);
+    },
   },
   shoppers: {
     columns: ['shopper_ref', 'visits', 'stars', 'last_visit_at_wat'],
@@ -249,7 +256,10 @@ function csv(rows: readonly (readonly Cell[])[]): string {
 
 export interface MockExport {
   id: string;
-  organisationId: string;
+  /** The store it covers; null for a Skipa team export of every store. */
+  organisationId: string | null;
+  /** Asked for by the Skipa team (admin surface), not by the store. */
+  platform: boolean;
   requestedBy: string;
   dataset: string;
   filters: Record<string, string>;

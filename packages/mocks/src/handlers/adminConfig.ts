@@ -1,15 +1,38 @@
 // Super admin · Configuration (SA-Config: 11.1, SA-04, CS-06, 7.2, NT-03), as apps/api
 // tenancy/admin-routes.ts and notifications/routes.ts answer them. Everyone signed in to the admin
 // reads; the API keeps changes to `admin.flags` and `admin.config` (the mocks have one super admin).
+import { storeAudit } from '../audit.ts';
 import { apiError, json, mock, readJson, type MockDefinition } from '../http.ts';
 import { platformConfig, type ConfigFailure } from '../platformConfig.ts';
-import { ORG } from '../seed.ts';
+import { ORG, STAFF } from '../seed.ts';
 import { adminGate } from './admin.ts';
 
 const ADMIN = {
   headers: { 'X-Skipa-Client': 'admin/0.0.0' },
   signIn: { surface: 'admin' as const },
 };
+
+/** As the API: every configuration change is in the platform audit log. */
+function logged(
+  action: string,
+  targetType: string,
+  before: Record<string, unknown> | null,
+  after: Record<string, unknown>,
+  reason: string | null = null,
+): void {
+  storeAudit.recordPlatform({
+    organisationId: null,
+    actorName: STAFF.admin.name,
+    actorRole: 'super_admin',
+    action,
+    targetType,
+    targetId: null,
+    branchId: null,
+    before,
+    after,
+    reason,
+  });
+}
 
 const failed = (f: ConfigFailure) => apiError('SYS-400', f.message, {}, { field: f.field });
 
@@ -25,9 +48,19 @@ export const adminConfigMocks: MockDefinition[] = [
       if (denied !== null) return denied;
       const body = await readJson<Record<string, unknown>>(request);
       if (body === undefined) return apiError('SYS-400', 'a JSON body is required');
+      const before = platformConfig.flags().find((f) => f.key === params.flagKey);
       const out = platformConfig.updateFlag(params.flagKey ?? '', body);
       if (out === 'not-found') return apiError('SYS-404', `no flag ${params.flagKey ?? ''}`);
       if ('field' in out) return failed(out);
+      logged(
+        'feature_flag.update',
+        'feature_flag',
+        before === undefined
+          ? null
+          : { key: before.key, enabled: before.enabled, rollout: before.rollout },
+        { key: out.key, enabled: out.enabled, rollout: out.rollout },
+        typeof body.reason === 'string' ? body.reason.trim() : null,
+      );
       return json(out as never);
     },
     [
@@ -63,8 +96,16 @@ export const adminConfigMocks: MockDefinition[] = [
       if (denied !== null) return denied;
       const body = await readJson<Record<string, unknown>>(request);
       if (body === undefined) return apiError('SYS-400', 'a JSON body is required');
+      const before: Record<string, unknown> = { ...platformConfig.settings() };
       const out = platformConfig.updateSettings(body);
       if ('field' in out) return failed(out);
+      const keys = Object.keys(body).filter((k) => k in out);
+      logged(
+        'platform_settings.update',
+        'platform_settings',
+        Object.fromEntries(keys.map((k) => [k, before[k]])),
+        Object.fromEntries(keys.map((k) => [k, body[k]])),
+      );
       return json(out as never);
     },
     [
@@ -158,6 +199,12 @@ export const adminConfigMocks: MockDefinition[] = [
       const out = platformConfig.saveTemplate(key, channel, body);
       if (out === 'not-found') return apiError('SYS-404', `no ${channel} template ${key}`);
       if ('field' in out) return failed(out);
+      logged(
+        'notifications.template_save',
+        'notification_template',
+        { key, channel, version: out.version - 1 },
+        { key, channel, version: out.version, active: out.active },
+      );
       return json(out as never);
     },
     [
