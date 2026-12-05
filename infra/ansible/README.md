@@ -24,7 +24,12 @@ locally.
    certificate for it.
 2. In `group_vars/all.yml`: `ssh_allowed_cidrs` (your addresses) and `deploy_authorized_keys`
    (your key and the CI deploy key). The playbook refuses to run without them.
-3. Tools on your machine: `pip install ansible-core==2.21.6`, then
+3. A console password for `deploy`, kept in your password manager (at least 20 characters). It
+   works only on the OVH web console (KVM), never over SSH, and is your way back in when your
+   address changes. Give the playbook its hash: `export SKIPA_DEPLOY_PASSWORD_HASH="$(openssl
+passwd -6)"` (it asks for the password twice). The playbook refuses to finish while `deploy` has
+   no password.
+4. Tools on your machine: `pip install ansible-core==2.21.6`, then
    `ansible-galaxy collection install -r requirements.yml -p .collections`.
 
 ## Run
@@ -68,6 +73,12 @@ The server needs `docker login ghcr.io` with a `read:packages` token before the 
 x86-64, hence `--platform linux/amd64` when building on an Apple-silicon Mac.
 
 ## Day to day
+
+- **Your address changed and SSH times out:** OVH Control Panel → your VPS → **KVM**, sign in as
+  `deploy` with the console password, run `sudo skipa-ssh-allow <new address>` (several addresses
+  or a range down to /16 also work; your old address is removed), then put the same address in
+  `ssh_allowed_cidrs` and commit it, so the next playbook run keeps it. Find your address with
+  `curl -s https://api.ipify.org`.
 
 - **Deploy or roll back by hand:** `ssh deploy@<host> /srv/skipa/compose/deploy.sh <image> --seed`
   (the previous image is in `/srv/skipa/compose/release.env.previous`).

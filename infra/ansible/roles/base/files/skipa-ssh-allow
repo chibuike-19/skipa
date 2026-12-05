@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# Replace the addresses allowed to SSH in (port 22) with the ones given. For when an admin's
+# address changes (mobile networks) and SSH is locked out: sign in on the OVH web console (KVM) as
+# `deploy` with its console password, then run
+#   sudo skipa-ssh-allow <new address>[/prefix] [more…]
+# and put the same addresses in infra/ansible/group_vars/all.yml (ssh_allowed_cidrs) so the next
+# playbook run keeps them. Only rules this setup made (comment "ssh admin") are removed.
+set -euo pipefail
+
+if [[ $EUID -ne 0 ]]; then
+  echo "Run with sudo." >&2
+  exit 1
+fi
+if [[ $# -lt 1 ]]; then
+  echo "Usage: sudo skipa-ssh-allow <address>[/prefix] [more…]" >&2
+  exit 1
+fi
+
+octet='(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])'
+ipv4="^${octet}\\.${octet}\\.${octet}\\.${octet}(/(3[0-2]|[12]?[0-9]))?$"
+for address in "$@"; do
+  if [[ ! $address =~ $ipv4 ]]; then
+    echo "Not an IPv4 address or range: $address" >&2
+    exit 1
+  fi
+  prefix="${address#*/}"
+  if [[ $address == */* && $prefix -lt 16 ]]; then
+    echo "Refusing a range wider than /16: $address" >&2
+    exit 1
+  fi
+done
+
+# Add the new rules first, so a mistake never leaves no way in.
+for address in "$@"; do
+  ufw allow proto tcp from "$address" to any port 22 comment 'ssh admin'
+done
+
+# Then remove every older "ssh admin" rule that is not in the new list (highest number first,
+# because numbers shift as rules go).
+mapfile -t old < <(
+  ufw status numbered |
+    awk '/# ssh admin *$/ {
+      match($0, /\[ *[0-9]+\]/)
+      number = substr($0, RSTART + 1, RLENGTH - 2)
+      gsub(/ /, "", number)
+      print number " " $(NF - 3)
+    }' |
+    sort -rn
+)
+for line in "${old[@]}"; do
+  number="${line%% *}"
+  source="${line#* }"
+  keep=false
+  for address in "$@"; do
+    [[ $source == "$address" || $source == "${address%/32}" ]] && keep=true
+  done
+  if [[ $keep == false ]]; then
+    ufw --force delete "$number"
+  fi
+done
+
+ufw status | grep 'ssh admin' || true
