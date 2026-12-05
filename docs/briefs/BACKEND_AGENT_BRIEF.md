@@ -6,7 +6,7 @@
 | You receive | This brief, `SKIPA_SYSTEM_ARCHITECTURE.md` (the architecture document, "AD"), the PRD (v2.0, with v1.0 for unchanged sections), `api/openapi.v1.yaml` (the contract), `db/schema.sql` (the first migration) |
 | You report to | The Skipa lead engineer (human) — the only person who can approve changes to money flows, data protection or the contract |
 
-Read this brief fully, then AD §1 (summary and decisions AD-01…AD-15), §6 (backend design), §7 (data) and §10 (observability) before writing code. Where this brief and the PRD disagree, this brief and the AD win: they record later owner decisions. Where the PRD and the design canvas disagree, the design canvas wins.
+Read this brief fully, then AD §1 (summary and decisions AD-01…AD-16), §6 (backend design), §7 (data) and §10 (observability) before writing code. Where this brief and the PRD disagree, this brief and the AD win: they record later owner decisions. Where the PRD and the design canvas disagree, the design canvas wins.
 
 ---
 
@@ -67,7 +67,7 @@ You are the **backend agent**. You build and own:
 | Proxy | caddy | 2.11.9 |
 | Observability | glitchtip/glitchtip 7.0.0, grafana/loki 3.7.10, grafana/alloy v1.22.0, prom/prometheus v3.16.0, grafana/grafana 13.2.7, louislam/uptime-kuma 2.5.12 | as listed |
 
-Hosting: Hetzner Cloud CPX32 (Helsinki) for production, CPX22 for staging; Cloudflare Free in front; Cloudflare R2 for backups and brand images; Uptime Kuma on a Melbicom Lagos VDS-1. Secrets with SOPS + age.
+Hosting (AD-16, `docs/adr/ADR-37-ovhcloud-hosting.md`, 5 Dec 2026): OVHcloud VPS in Gravelines (EU), VPS-3 for production (confirmed by the k6 branch-peak test on staging, else VPS-4) and VPS-2 for staging; Cloudflare Free in front; Cloudflare R2 for backups and brand images; Uptime Kuma on a Melbicom Lagos VDS-1. Secrets with SOPS + age.
 
 ---
 

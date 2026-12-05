@@ -1,6 +1,7 @@
-# Staging: Hetzner CPX22, Ubuntu 24.04 (AD §12.1). The address comes from the environment so no
-# server address is committed. First run as root (Hetzner's initial key); after that, `deploy`.
-#   SKIPA_HOST=<ip> SKIPA_SSH_USER=root ansible-playbook -i inventory/staging.yml site.yml
+# Staging: OVHcloud VPS-2, Gravelines, Ubuntu 24.04 (AD §12.1, AD-16). The address comes from the
+# environment so no server address is committed. First run as OVH's `ubuntu` user (sudo, the key
+# given at order time); after that, `deploy`.
+#   SKIPA_HOST=<ip> SKIPA_SSH_USER=ubuntu ansible-playbook -i inventory/staging.yml site.yml
 staging:
   hosts:
     skipa-staging:

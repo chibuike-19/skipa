@@ -1,4 +1,4 @@
-# Staging stack (AD §12.1–12.3) on one Hetzner CPX22 (2 vCPU, 4 GB). Installed by infra/ansible at
+# Staging stack (AD §12.1–12.3) on one OVHcloud VPS-2 (4 vCores, 8 GB). Installed by infra/ansible at
 # /srv/skipa/compose and run through deploy.sh, which passes three env files:
 #   /etc/skipa/compose-staging.env  secrets (decrypted from SOPS by infra/ansible)
 #   host.env                        API_HOSTNAME, CLOUDFLARE_IP_RANGES (written by infra/ansible)
