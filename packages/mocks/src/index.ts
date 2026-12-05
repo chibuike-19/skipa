@@ -7,6 +7,7 @@ import { OPERATIONS } from './generated/operations.ts';
 import { adminMocks } from './handlers/admin.ts';
 import { adminInsightsMocks } from './handlers/adminInsights.ts';
 import { adminMoneyMocks } from './handlers/adminMoney.ts';
+import { adminConfigMocks } from './handlers/adminConfig.ts';
 import { adminOpsMocks } from './handlers/adminOps.ts';
 import { adminPeopleMocks } from './handlers/adminPeople.ts';
 import { analyticsMocks } from './handlers/analytics.ts';
@@ -48,6 +49,7 @@ export const MOCKS: readonly MockDefinition[] = [
   ...adminMoneyMocks,
   ...adminInsightsMocks,
   ...adminOpsMocks,
+  ...adminConfigMocks,
 ];
 
 /** Operation IDs served by a mock (the stream included). */

@@ -2,6 +2,55 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-12-05 (F6 part 8a)
+
+### Done — F6 part 8a: Configuration (PR to `main`)
+
+| Area                | What                                                                                                                                                                 | PRD         |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
+| Feature flags       | SA-Config at `/config`: each flag, on or off, who gets it (everyone, chosen stores, a share of shoppers) and when it changed; Edit with a reason in a side panel     | SA-04, D-23 |
+| Defaults            | `?tab=defaults`: defaults for new stores, timeouts, and budgets and reserves (email reserve, chargeback reserve alert), each edited as a group in naira, %, h or min | 11.1, CS-06 |
+| Standard categories | `?tab=categories`: the list stores choose from, with exit checks and whether it's offered; "Add standard category" (key made from the name; a taken key is refused)  | 7.2         |
+| Templates           | `?tab=templates`: SMS and email templates, the version sent and any newer draft; Edit saves a new version, sent now or later; only the code's placeholders           | NT-03       |
+
+Changes need `admin.flags` (flags) or `admin.config` (the rest); support agents read, with a note
+saying so. The API's rules are checked before sending: a reason of 5 characters, a share of 0–100,
+the email reserve 0–100, category keys, and `templateProblem` from `@skipa/domain/notifications`
+(placeholders, SMS length, email subject). Defaults and timeouts are saved whole, so keys the page
+doesn't show are kept. Mocks: `listFlags`, `updateFlag`, `getPlatformSettings`,
+`updatePlatformSettings`, `listStandardCategories`, `createStandardCategory`, `listTemplates` and
+`saveTemplate`, with the API's seeds and rules (`platformConfig.ts`). Tests: admin 170 (config 4),
+mocks 57 (config 4), store 213, shopper 188. `mocks:validate`: 13,077 checks, 0 failures, 159 of 182
+operations mocked. Budgets: admin entry 95.0 KB gz, route chunks 176.4 KB gz.
+
+**CI:** GitHub Actions still can't run, so every check ran locally (lint, typecheck,
+`format:check`, tests, size, `mocks:validate`, Semgrep). No `packages/ui` change.
+
+### Decisions made (default, tell me if you want otherwise)
+
+- **Four tabs, not two.** The canvas shows Feature flags and Defaults, with categories and templates
+  as summary cards. Both can be changed, so each has its own tab with a table and a side panel.
+- **Flags are given to stores and a share of shoppers.** Branches can't be picked (the admin has no
+  branch list across stores); branches a flag already has are kept and said so.
+- **Templates are SMS and email only**, as the API sends; the canvas's "Languages" line is left out
+  (English only in the MVP).
+- **The canvas's price threshold, large basket, random checks and weight tolerance** are branch
+  settings in the API, not platform defaults, so the Defaults tab doesn't show them (gap 99).
+
+### Not built, for want of contract fields (to raise with the backend agent)
+
+99. **Configuration**: who changed a flag (the canvas shows the date only, which we have), each
+    template version's date and author ("last edited 18 Nov"), changing or retiring a standard
+    category (only create exists), and platform defaults for the price threshold, large basket,
+    random check rate, weight tolerance and stale-price pause. Proposal: `updatedBy` on
+    `FeatureFlag` and `Template` (with `updatedAt`), `PATCH /v1/admin/standard-categories/{id}`
+    (`name`, `description`, `defaultCheckLevel`, `active`), and those keys in `defaults`.
+
+### Next
+
+- F6 part 8b: Users and roles and the Audit log (with its logged export).
+- F6 part 8c: Branding, Loyalty and view as store.
+
 ## 2026-12-05 (F6 part 7)
 
 ### Done — F6 part 7: Errors and monitoring, the alert centre and Support (PR to `main`)
