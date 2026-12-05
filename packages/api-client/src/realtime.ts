@@ -30,7 +30,11 @@ export type AllRealtimeTypesListed = AssertNone<
 export const POLL_INTERVAL_MS = 3_000;
 
 export interface RealtimeOptions {
-  baseUrl: string;
+  /**
+   * The API's origin. Empty or missing (local mocks with no .env) means the page's own origin, as
+   * the API client does for every other request.
+   */
+  baseUrl: string | undefined;
   /** e.g. ['order:<id>'] or ['branch:<id>'] */
   channels: readonly string[];
   onEvent: (event: RealtimeEvent) => void;
@@ -84,7 +88,11 @@ export function subscribeRealtime(options: RealtimeOptions): RealtimeSubscriptio
     };
   }
 
-  const url = new URL('/v1/stream', options.baseUrl);
+  const base =
+    options.baseUrl === undefined || options.baseUrl === ''
+      ? globalThis.location.origin
+      : options.baseUrl;
+  const url = new URL('/v1/stream', base);
   url.searchParams.set('channels', options.channels.join(','));
   const source = new Impl(url.href, { withCredentials: true });
   source.addEventListener('open', stopPolling);
