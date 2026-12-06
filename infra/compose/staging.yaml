@@ -139,7 +139,11 @@ services:
       DATABASE_URL: postgres://glitchtip:${GLITCHTIP_DB_PASSWORD:?}@postgres:5432/glitchtip # ggignore: variable reference, no value
       VALKEY_URL: ''
       SECRET_KEY: ${GLITCHTIP_SECRET_KEY:?}
-      GLITCHTIP_DOMAIN: http://localhost:8000
+      # DSNs carry this host: the API (its own SDK and the web apps' tunnel) reaches GlitchTip on
+      # the private network; browsers never do. Engineers open the UI through an SSH tunnel at
+      # localhost:8000, so that origin is trusted for logins.
+      GLITCHTIP_DOMAIN: http://glitchtip:8000
+      CSRF_TRUSTED_ORIGINS: http://localhost:8000
       ALLOWED_HOSTS: localhost,127.0.0.1,glitchtip
       DEFAULT_FROM_EMAIL: ${GLITCHTIP_FROM_EMAIL:-glitchtip@localhost}
       ENABLE_USER_REGISTRATION: 'false'
