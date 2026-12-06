@@ -1915,3 +1915,13 @@ deploys are manual.
   closing the frontend review's findings (`docs/reviews/2026-12-03-summary-emails.md`). The receipt
   email can show: store and branch name, receipt number, date and time (WAT), each line (quantity,
   name, line total), total, payment method, and a link to the receipt and exit code in the app.
+- **For the frontend agent: staff sign-in fails on staging with AUTH-001 "device token required"**
+  (6 Dec, exit app; store and admin are the same). `requestOtp` and `verifyOtp` need a device token
+  for staff too (contract: `security: deviceToken`; the API binds each challenge to the device that
+  asked for it, labels exit devices by it and sends super admins a new-device notice from it). The
+  exit, store and admin apps never call `POST /v1/devices` or send `X-Skipa-Device`; their mocks do
+  not enforce it, so it only shows against the real API. Fix in each staff app as the shopper does
+  (`apps/shopper/src/session.tsx` `ensureDevice` + `X-Skipa-Device` on every request): register
+  once with `{ platform: 'web', appVersion: '<app>@<version>' }`, keep the token, send it with the
+  sign-in calls and after. Worth making the mocks reject `requestOtp`/`verifyOtp` without the
+  header so this is caught locally.
