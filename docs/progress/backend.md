@@ -1832,3 +1832,15 @@ deploys are manual.
   location (only Singapore and Sydney). The lead chose to start staging on a VPS-2 in Singapore
   (`139.99.43.73`, 355 ms from Lagos) and move it to Gravelines when stock returns. Test and seed
   data only, so EU hosting for personal data is unaffected; production stays EU. Note in ADR-37.
+- **Staging server hardened** (first playbook run, 6 Dec). Checked on the server: SSH as `deploy`
+  with the lead's key only; `ubuntu` refused and its password locked; password logins refused; ufw
+  on (22 from the lead's address, 80/443 from Cloudflare's 44 ranges); Docker 29.10, Compose 5.8,
+  sops 3.13.3, fail2ban; the server's age key exists (root only).
+- Two playbook bugs that only show on a real server, now fixed: `/etc/systemd/journald.conf.d` is
+  missing on OVH's image, and `sshd -t` needs `/run/sshd`, which Ubuntu 24.04 creates only while
+  sshd runs (socket activation). Also new: the provider's first user (`ubuntu`) gets its password
+  locked.
+- `.sops.yaml` added with the lead's key and the staging server's key. Both decrypt a test file.
+- Next: the three encrypted files. `compose-staging` can be made now. `staging.sops.env` waits for
+  the Paystack test keys. The origin certificate waits for the domain; until then a temporary
+  self-signed certificate lets the stack start, checked over SSH.
