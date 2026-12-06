@@ -1907,3 +1907,11 @@ deploys are manual.
   (findings P17); runbook in `infra/ansible/README.md`. For the frontend agent: the pay screen
   shows "You're offline" for any unrecognised API error, including `PAY-002`; it should say
   payments are unavailable instead.
+- **HTML emails (lead, 6 Dec).** Every email is plain text today (templates are text; the Resend
+  client sends no `html`). The canvas has an HTML design only for the store summary emails
+  (SD-Email); the shopper receipt email was never designed. Decided: the lead designs the receipt
+  email on the canvas first and the backend builds it from there. Meanwhile the backend adds HTML
+  support (HTML part plus the plain-text fallback) and builds the summary emails from SD-Email,
+  closing the frontend review's findings (`docs/reviews/2026-12-03-summary-emails.md`). The receipt
+  email can show: store and branch name, receipt number, date and time (WAT), each line (quantity,
+  name, line total), total, payment method, and a link to the receipt and exit code in the app.
