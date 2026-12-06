@@ -32,6 +32,14 @@
   community.general.timezone:
     name: Etc/UTC
 
+- name: Journald drop-in folder exists (not on every provider's image)
+  ansible.builtin.file:
+    path: /etc/systemd/journald.conf.d
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
 - name: Journald keeps logs on disk, capped
   ansible.builtin.copy:
     dest: /etc/systemd/journald.conf.d/skipa.conf
@@ -82,6 +90,20 @@
     quiet: true
   no_log: true
 
+- name: Look up the provider's first user
+  ansible.builtin.getent:
+    database: passwd
+    key: '{{ initial_login_user }}'
+    fail_key: false
+
+- name: The provider's first user has no password (deploy is the only way in, console included)
+  ansible.builtin.user:
+    name: '{{ initial_login_user }}'
+    password_lock: true
+  when:
+    - initial_login_user != deploy_user
+    - (ansible_facts.getent_passwd[initial_login_user] | default(none)) is not none
+
 - name: Deploy user can use sudo (the playbook connects as this user after the first run)
   ansible.builtin.copy:
     dest: /etc/sudoers.d/90-skipa-deploy
@@ -90,6 +112,14 @@
     group: root
     mode: '0440'
     validate: visudo -cf %s
+
+- name: Sshd's runtime folder exists so the config can be checked (Ubuntu 24.04 socket activation)
+  ansible.builtin.file:
+    path: /run/sshd
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
 
 - name: SSH accepts keys only, no root, deploy user only
   ansible.builtin.copy:

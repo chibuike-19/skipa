@@ -309,7 +309,7 @@ A task is **done** when: the code follows the module template; unit tests (Vites
 | `EXIT_TOKEN_SIGNING_KEYS` | JSON `[{"kid":"k1","privateKeyPem":"…"}]` (Ed25519) |
 | `PAYSTACK_SECRET_KEY`, `PAYSTACK_PUBLIC_KEY` | `sk_test_…`, `pk_test_…` |
 | `PAYSTACK_BASE_URL` | `https://api.paystack.co` |
-| `PAYSTACK_CALLBACK_URL` | `https://api.staging.skipa.ng/v1/payments/return` |
+| `PAYSTACK_CALLBACK_URL` | `https://api-staging.skipa.ng/v1/payments/return` |
 | `PAYMENT_EMAIL_DOMAIN` | `pay.skipa.ng` (pseudonymous customer emails) |
 | `AT_USERNAME`, `AT_API_KEY`, `AT_SENDER_ID` | Africa's Talking |
 | `TERMII_API_KEY`, `TERMII_SENDER_ID` | Termii (failover) |

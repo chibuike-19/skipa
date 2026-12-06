@@ -23,7 +23,7 @@ export const documentBase = {
       description: 'Production (domain to confirm)',
     },
     {
-      url: 'https://api.staging.skipa.ng',
+      url: 'https://api-staging.skipa.ng',
       description: 'Staging — Paystack test keys',
     },
     {

@@ -2,6 +2,9 @@
 skipa_root: /srv/skipa
 skipa_secrets_dir: /etc/skipa
 deploy_user: deploy
+# The user the provider's image signs in with first (OVHcloud Ubuntu: `ubuntu`). Its password is
+# locked by the playbook; SSH allows only deploy_user.
+initial_login_user: ubuntu
 
 # sops decrypts with the server's own age key (/etc/skipa/age.key); the age package only provides
 # age-keygen to create that key. Versions as in infra/secrets/README.md.

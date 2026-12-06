@@ -20,10 +20,13 @@ Rules:
   (`/etc/skipa/age.key`, created by the playbook, which prints its public key). Plain values go to
   `/etc/skipa` (root-owned, readable by the `deploy` group) and never pass through CI.
 
-## Not set up yet (needs the lead)
+## Recipients
 
-The encrypted files and `.sops.yaml` need the age **public** keys of the people and servers
-allowed to decrypt. Once the lead sends them, add at the repo root:
+`.sops.yaml` (repo root) lists the age **public** keys allowed to decrypt: the lead's (age 1.4
+post-quantum `age1pq1…` key; sops 3.13.3 encrypts to it, tested 6 Dec 2026) and the staging
+server's (`/etc/skipa/age.key`, printed by the first playbook run). Production gets its own rule
+when its server exists. When a server is rebuilt (for example staging's move from Singapore to
+Gravelines), replace its key in `.sops.yaml` and run `sops updatekeys` on each file. The layout:
 
 ```yaml
 # .sops.yaml
