@@ -1857,3 +1857,10 @@ deploys are manual.
   the staging server; both decrypt it. Plain copies deleted. `compose-staging.sops.env` holds the
   four generated passwords (Postgres superuser, GlitchTip DB and secret key, Grafana admin). `api-staging.skipa.ng` is proxied to
   the staging server; SSL mode Full (strict).
+- **`staging.sops.env`** (43 variables): generated database passwords, the seven app keys, an
+  Ed25519 exit-token key (`kid` `stg1`), the SMS webhook secret; the lead's Paystack test keys,
+  Africa's Talking sandbox key (username `sandbox`) and Resend key and webhook secret. Staging
+  hostnames `*-staging.skipa.ng`; email from `onboarding@resend.dev` until `skipa.ng` is verified
+  in Resend. The API's own `loadConfig` accepts it except for one thing: **`TERMII_API_KEY` is
+  missing** (required when Africa's Talking is on), so the API cannot start until it is added
+  (`sops set`).
