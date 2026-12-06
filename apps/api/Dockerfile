@@ -29,7 +29,9 @@ COPY packages/domain/src packages/domain/src
 RUN find . -name '*.test.ts' -delete
 
 FROM node:24-bookworm-slim
+# upgrade: Debian security fixes the node image has not been rebuilt with yet (Trivy gate).
 RUN apt-get update \
+ && apt-get upgrade -y --no-install-recommends \
  && apt-get install -y --no-install-recommends tini \
  && rm -rf /var/lib/apt/lists/* \
  && rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
