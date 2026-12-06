@@ -1,18 +1,20 @@
-# Staging deploy (AD §12.4): every merge to main builds the API image, scans it, pushes it to GHCR
-# and, once the staging server exists, deploys it with infra/compose/deploy.sh over SSH.
+# Staging deploy (AD §12.4): every merge to main builds the API image, scans it and pushes it to
+# GHCR, and builds the four web apps and deploys them to Cloudflare (Workers static assets, one
+# Worker per app on its *-staging.skipa.ng custom domain, configs in infra/cloudflare/staging).
 #
-# The deploy job runs only when the repository variable STAGING_HOST is set. It also needs:
+# The API deploy job runs only when the repository variable STAGING_HOST is set. It also needs:
 #   secrets.STAGING_SSH_KEY      private key whose public half is in deploy_authorized_keys
 #   secrets.STAGING_KNOWN_HOSTS  the server's host key line (ssh-keyscan once, check it by hand)
-# Static app deploys to Cloudflare and the Paystack sandbox suite join this workflow later.
-#
-# Manual for now (Actions minutes): with no STAGING_HOST nothing is deployed, and the image scan
-# has failed on every merge since 2 Dec (high or critical findings in the API image), so each run
-# only spent minutes. Put the `push: branches: [main]` trigger back once the image scan passes and
-# the staging server exists.
+# It is unset for now: port 22 is open to admin addresses only, so the lead's machine deploys the
+# API with the playbook (infra/ansible/README.md). The web job needs:
+#   secrets.CLOUDFLARE_API_TOKEN   Account: Workers Scripts Edit; Zone skipa.ng: Workers Routes
+#                                  Edit, DNS Edit, Zone Read
+#   vars.CLOUDFLARE_ACCOUNT_ID
 name: deploy-staging
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -60,6 +62,56 @@ jobs:
           printf '%s' "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           docker push "$IMAGE"
           docker logout ghcr.io
+
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { app: shopper, host: shop }
+          - { app: exit, host: exit }
+          - { app: store, host: stores }
+          - { app: admin, host: admin }
+    env:
+      API_URL: https://api-staging.skipa.ng
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup-pnpm
+      - name: Cloudflare token is valid
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::CLOUDFLARE_API_TOKEN is empty"; exit 1; }
+          curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            https://api.cloudflare.com/client/v4/user/tokens/verify | grep -q '"status":"active"'
+      - name: Build
+        env:
+          VITE_API_URL: ${{ env.API_URL }}
+          VITE_RELEASE: ${{ matrix.app }}@0.0.0+${{ github.sha }}
+          # Never ship the mock layer, whatever a local .env says.
+          VITE_USE_MOCKS: 'false'
+        run: pnpm turbo run build --filter=@skipa/${{ matrix.app }}
+      - name: Security headers
+        run: python3 infra/cloudflare/write_headers.py apps/${{ matrix.app }}/dist "$API_URL"
+      - name: Deploy to ${{ matrix.host }}-staging.skipa.ng
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: pnpm dlx wrangler@4.171.0 deploy -c infra/cloudflare/staging/${{ matrix.host }}.jsonc
+      - name: Smoke test
+        run: |
+          url="https://${{ matrix.host }}-staging.skipa.ng"
+          for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
+            if curl -fsS -o /dev/null -D headers.txt "$url/" && grep -qi '^content-security-policy:' headers.txt; then
+              echo "$url serves the app with its security headers"; exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::$url did not serve the app with its headers"; exit 1
 
   deploy:
     needs: image

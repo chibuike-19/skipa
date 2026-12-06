@@ -1876,3 +1876,14 @@ deploys are manual.
   until that is solved, merges build the image in Actions and the lead's machine deploys. The `ui`
   job fails on `main` because the admin dashboard screenshots have no committed baselines
   (frontend agent).
+- **Web apps on Cloudflare (in progress, 6 Dec).** `deploy-staging.yml` now also runs on every merge
+  to `main` and has a `web` job: builds each app against `api-staging` with mocks forced off, writes
+  `_headers` (`infra/cloudflare/write_headers.py`: AD §11 CSP with inline scripts allowed by hash
+  only, HSTS, nosniff, Permissions-Policy for camera and location), and deploys one Workers
+  static-assets Worker per app (AD-16 / ADR-16, not Pages) on `shop-`, `exit-`, `stores-` and
+  `admin-staging.skipa.ng`. Tested locally with `wrangler dev` and headless Chrome: SPA fallback,
+  headers, no CSP violations on the shopper screens reachable without sign-in. Paystack's window
+  is not exercised yet. Needs a token with Workers Scripts Edit (account) and Workers Routes, DNS
+  Edit and Zone Read on `skipa.ng`. For the frontend agent: `apps/shopper/src/routes/__root.tsx`
+  loads the mock ScenarioBar on `VITE_USE_MOCKS === 'true'` without the `import.meta.env.DEV`
+  guard `main.tsx` has, so a production build with that variable set ships the mock toolbar.

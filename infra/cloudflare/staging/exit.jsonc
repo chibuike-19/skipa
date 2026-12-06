@@ -1,0 +1,15 @@
+// The exit app on staging: a Worker with static assets only, no script (AD §3.2, ADR-16).
+// Deployed by .github/workflows/deploy-staging.yml after `pnpm --filter @skipa/exit build`.
+{
+  "name": "skipa-exit-staging",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "../../../apps/exit/dist",
+    // Client-side routes (TanStack Router): unknown paths get index.html with a 200.
+    "not_found_handling": "single-page-application",
+  },
+  "routes": [{ "pattern": "exit-staging.skipa.ng", "custom_domain": true }],
+  // Only the custom domain serves the app: no *.workers.dev address, no preview URLs.
+  "workers_dev": false,
+  "preview_urls": false,
+}
