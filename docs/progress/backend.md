@@ -1854,5 +1854,6 @@ deploys are manual.
   `packages/api-client/src/client.ts` still use the old names (harmless, frontend-owned).
 - **Cloudflare origin certificate** (`skipa.ng`, `*.skipa.ng`, valid to Dec 2041; key checked
   against the certificate) is encrypted in `infra/secrets/origin-staging.sops.json` for the lead and
-  the staging server; both decrypt it. Plain copies deleted. `api-staging.skipa.ng` is proxied to
+  the staging server; both decrypt it. Plain copies deleted. `compose-staging.sops.env` holds the
+  four generated passwords (Postgres superuser, GlitchTip DB and secret key, Grafana admin). `api-staging.skipa.ng` is proxied to
   the staging server; SSL mode Full (strict).
