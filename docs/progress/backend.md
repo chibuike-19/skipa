@@ -1866,3 +1866,13 @@ deploys are manual.
   relying on that: gitleaks over all 139 commits on every branch found no leaks; every file in
   `infra/secrets` is SOPS-encrypted. Public now: commit author emails, the lead's SSH address and
   the staging server's address (firewall: 80/443 from Cloudflare only, 22 from the lead only).
+- **Staging is live** at `https://api-staging.skipa.ng` (6 Dec): image
+  `ghcr.io/chibuike-19/skipa-api:ede40e6e…` (built and scanned by `deploy-staging.yml` from #98's
+  branch; GHCR serves it publicly, so the server needs no registry login), deployed with the
+  playbook as `deploy` from the lead's address, migrated and seeded (50 shoppers, 2,603 products).
+  `/health/ready` reports database, queue and Paystack ok through Cloudflare; the origin refuses
+  direct connections; an unsigned Paystack webhook gets 401. Eight containers up.
+- **Next:** CI deploys over SSH still cannot reach the server (port 22 is open to the lead only);
+  until that is solved, merges build the image in Actions and the lead's machine deploys. The `ui`
+  job fails on `main` because the admin dashboard screenshots have no committed baselines
+  (frontend agent).
