@@ -89,4 +89,10 @@ x86-64, hence `--platform linux/amd64` when building on an Apple-silicon Mac.
 - **First GlitchTip user** (sign-up is off):
   `docker compose -f staging.yaml ... exec glitchtip ./manage.py createsuperuser`, then create the
   project and put its DSN (host `glitchtip:8000`) in `SENTRY_DSN` in `staging.sops.env`.
+- **Paystack test subaccounts after a fresh seed:** the seed gives each store a placeholder
+  subaccount code (`ACCT_seed<store>`) that Paystack rejects, so payments fail with `PAY-002`.
+  Create one test-mode subaccount per store with a real, resolvable bank account and
+  `percentage_charge` 0 (docs/paystack-sandbox-findings.md P17), then
+  `update organisations set paystack_subaccount_code = '<ACCT_…>' where paystack_subaccount_code = 'ACCT_seed<store>'`.
+  Staging since 6 Dec 2026: Adunni `ACCT_3knzrrv1qd80b6q`, Harbour `ACCT_ss6ew0552v4zjf5`.
 - **Logs:** Grafana → Explore → Loki, e.g. `{service="api"} | json | request_id="…"`.

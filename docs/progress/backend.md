@@ -1899,3 +1899,11 @@ deploys are manual.
   opens Adunni Mart Lekki with its catalogue). Only console error besides expected 401s: Cloudflare
   Web Analytics injects its beacon, which the CSP blocks; the lead is turning the injection off
   rather than widening the CSP (PostHog is the AD's analytics).
+- **Staging payments fixed** (6 Dec): every payment failed with `PAY-002` (Paystack 404 on
+  initialize) because the seeded stores carried placeholder subaccount codes that do not exist in
+  the Paystack test account. The lead made Adunni's test subaccount in the dashboard; I set its
+  `percentage_charge` to 0, created Harbour's through the API and pointed both stores at the real
+  codes. Initialize now succeeds for both. Paystack's test bank `001` is refused for subaccounts
+  (findings P17); runbook in `infra/ansible/README.md`. For the frontend agent: the pay screen
+  shows "You're offline" for any unrecognised API error, including `PAY-002`; it should say
+  payments are unavailable instead.
