@@ -1887,3 +1887,8 @@ deploys are manual.
   Edit and Zone Read on `skipa.ng`. For the frontend agent: `apps/shopper/src/routes/__root.tsx`
   loads the mock ScenarioBar on `VITE_USE_MOCKS === 'true'` without the `import.meta.env.DEV`
   guard `main.tsx` has, so a production build with that variable set ships the mock toolbar.
+- **Web apps live on staging** (6 Dec, run 47653472702 from #100's branch): all four load in
+  Chrome on their `*-staging.skipa.ng` addresses and reach the API (check-in at `QR-LK-ENT-01`
+  opens Adunni Mart Lekki with its catalogue). Only console error besides expected 401s: Cloudflare
+  Web Analytics injects its beacon, which the CSP blocks; the lead is turning the injection off
+  rather than widening the CSP (PostHog is the AD's analytics).
