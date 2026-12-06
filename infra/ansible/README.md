@@ -20,7 +20,7 @@ locally.
 1. An OVHcloud **VPS-2** in **Gravelines** (a standard region, not a Local Zone) with Ubuntu 24.04
    and your SSH public key, given when ordering. OVH's Ubuntu images log in as `ubuntu` with sudo,
    not `root`. Leave OVH's optional Edge Network Firewall off; ufw on the server does the job. DNS
-   `api.staging.skipa.ng` proxied by Cloudflare, SSL mode Full (strict), and a Cloudflare origin
+   `api-staging.skipa.ng` proxied by Cloudflare, SSL mode Full (strict), and a Cloudflare origin
    certificate for it.
 2. In `group_vars/all.yml`: `ssh_allowed_cidrs` (your addresses) and `deploy_authorized_keys`
    (your key and the CI deploy key). The playbook refuses to run without them.

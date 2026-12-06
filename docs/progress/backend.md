@@ -1844,3 +1844,11 @@ deploys are manual.
 - Next: the three encrypted files. `compose-staging` can be made now. `staging.sops.env` waits for
   the Paystack test keys. The origin certificate waits for the domain; until then a temporary
   self-signed certificate lets the stack start, checked over SSH.
+- **Domain live on Cloudflare.** Whogohost fixed the delegation: the .ng registry now points
+  `skipa.ng` at Cloudflare (`vick` and `meiling.ns.cloudflare.com`).
+- **Staging hostnames are one level deep** (lead, 6 Dec): `api-staging.skipa.ng`, and later
+  `shop-staging`, `exit-staging`, `stores-staging` and `admin-staging`. Cloudflare's free Universal
+  SSL covers `skipa.ng` and `*.skipa.ng` only, so `api.staging.skipa.ng` would fail TLS at the edge
+  without Advanced Certificate Manager (about $10/month). The contract's staging server URL changed
+  (contract-change). For the frontend agent: `apps/shopper/src/lib/qr.test.ts` and the comment in
+  `packages/api-client/src/client.ts` still use the old names (harmless, frontend-owned).

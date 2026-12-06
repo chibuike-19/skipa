@@ -11,7 +11,7 @@ info:
 servers:
 - url: "https://api.skipa.ng"
   description: Production (domain to confirm)
-- url: "https://api.staging.skipa.ng"
+- url: "https://api-staging.skipa.ng"
   description: "Staging — Paystack test keys"
 - url: "http://localhost:4000"
   description: Local

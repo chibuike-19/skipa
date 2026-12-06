@@ -268,7 +268,7 @@ Exit mode has **no offline queue**: a connectivity controller (navigator.onLine 
 
 If the entry JS budget is exceeded and cannot be fixed by splitting, alias React to `preact/compat` for `apps/shopper` only and report it (switch trigger in AD §4).
 
-Device lab (weekly and before every release): an Android Go / 2 GB RAM phone (Tecno or Itel entry model, current Chrome), a Samsung A-series, and an iPhone on iOS 15–16 (Safari). Script: install from `shop.staging.skipa.ng`, check in with a printed test QR, turn data off, scan 20 products, turn data on, pay with a Paystack test card, show receipt QR, scan it with the exit app on a second phone. Record timings in `docs/perf-log.md`; debug with `chrome://inspect`.
+Device lab (weekly and before every release): an Android Go / 2 GB RAM phone (Tecno or Itel entry model, current Chrome), a Samsung A-series, and an iPhone on iOS 15–16 (Safari). Script: install from `shop-staging.skipa.ng`, check in with a printed test QR, turn data off, scan 20 products, turn data on, pay with a Paystack test card, show receipt QR, scan it with the exit app on a second phone. Record timings in `docs/perf-log.md`; debug with `chrome://inspect`.
 
 ## 13. Accessibility checklist (WCAG 2.2 AA)
 
@@ -307,7 +307,7 @@ Use `track()` from `packages/analytics` (names typed from `packages/contracts/ev
 | Variable | Example / note |
 |---|---|
 | `VITE_APP` | `shopper` \| `exit` \| `store` \| `admin` |
-| `VITE_API_URL` | `http://localhost:4000` (staging `https://api.staging.skipa.ng`) |
+| `VITE_API_URL` | `http://localhost:4000` (staging `https://api-staging.skipa.ng`) |
 | `VITE_USE_MOCKS` | `true` locally until endpoints land |
 | `VITE_RELEASE` | `shopper@1.0.0+<sha>` (set in CI) |
 | `VITE_SENTRY_DSN` | GlitchTip DSN (events go through `/v1/monitoring/tunnel`) |
