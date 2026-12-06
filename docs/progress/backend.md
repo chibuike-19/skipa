@@ -1876,6 +1876,13 @@ deploys are manual.
   until that is solved, merges build the image in Actions and the lead's machine deploys. The `ui`
   job fails on `main` because the admin dashboard screenshots have no committed baselines
   (frontend agent).
+- **Email from `skipa.ng`** (6 Dec): the lead verified the domain in Resend (DKIM on `skipa.ng`,
+  return path `send.skipa.ng`); staging's `EMAIL_FROM` is now `Skipa <no-reply@skipa.ng>` (brief
+  §15). DMARC `p=none` added by the lead. Staging runs `main` (`c41a9209`).
+- **Deploy smoke test retries for 30s.** Caddy marks the API down while it restarts and up at its
+  next 10s health check, so the first check after `up` could get 503 ("no upstreams available"). A
+  failed smoke test also leaves `release.env` naming the previous image while the new one runs,
+  which would make a rollback target the wrong release.
 - **Web apps on Cloudflare (in progress, 6 Dec).** `deploy-staging.yml` now also runs on every merge
   to `main` and has a `web` job: builds each app against `api-staging` with mocks forced off, writes
   `_headers` (`infra/cloudflare/write_headers.py`: AD §11 CSP with inline scripts allowed by hash
