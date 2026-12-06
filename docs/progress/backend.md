@@ -1852,3 +1852,27 @@ deploys are manual.
   without Advanced Certificate Manager (about $10/month). The contract's staging server URL changed
   (contract-change). For the frontend agent: `apps/shopper/src/lib/qr.test.ts` and the comment in
   `packages/api-client/src/client.ts` still use the old names (harmless, frontend-owned).
+- **Cloudflare origin certificate** (`skipa.ng`, `*.skipa.ng`, valid to Dec 2041; key checked
+  against the certificate) is encrypted in `infra/secrets/origin-staging.sops.json` for the lead and
+  the staging server; both decrypt it. Plain copies deleted. `compose-staging.sops.env` holds the
+  four generated passwords (Postgres superuser, GlitchTip DB and secret key, Grafana admin). `api-staging.skipa.ng` is proxied to
+  the staging server; SSL mode Full (strict).
+- **`staging.sops.env`** (44 variables): generated database passwords, the seven app keys, an
+  Ed25519 exit-token key (`kid` `stg1`), the SMS webhook secret; the lead's Paystack test keys,
+  Africa's Talking sandbox key (username `sandbox`), Termii key, and Resend key and webhook secret.
+  Staging hostnames `*-staging.skipa.ng`; email from `onboarding@resend.dev` until `skipa.ng` is
+  verified in Resend. The API's own `loadConfig` accepts the file.
+- **The repository is public** (lead, 6 Dec), so GitHub Actions runs again at no cost. Before
+  relying on that: gitleaks over all 139 commits on every branch found no leaks; every file in
+  `infra/secrets` is SOPS-encrypted. Public now: commit author emails, the lead's SSH address and
+  the staging server's address (firewall: 80/443 from Cloudflare only, 22 from the lead only).
+- **Staging is live** at `https://api-staging.skipa.ng` (6 Dec): image
+  `ghcr.io/chibuike-19/skipa-api:ede40e6e…` (built and scanned by `deploy-staging.yml` from #98's
+  branch; GHCR serves it publicly, so the server needs no registry login), deployed with the
+  playbook as `deploy` from the lead's address, migrated and seeded (50 shoppers, 2,603 products).
+  `/health/ready` reports database, queue and Paystack ok through Cloudflare; the origin refuses
+  direct connections; an unsigned Paystack webhook gets 401. Eight containers up.
+- **Next:** CI deploys over SSH still cannot reach the server (port 22 is open to the lead only);
+  until that is solved, merges build the image in Actions and the lead's machine deploys. The `ui`
+  job fails on `main` because the admin dashboard screenshots have no committed baselines
+  (frontend agent).
