@@ -1852,3 +1852,7 @@ deploys are manual.
   without Advanced Certificate Manager (about $10/month). The contract's staging server URL changed
   (contract-change). For the frontend agent: `apps/shopper/src/lib/qr.test.ts` and the comment in
   `packages/api-client/src/client.ts` still use the old names (harmless, frontend-owned).
+- **Cloudflare origin certificate** (`skipa.ng`, `*.skipa.ng`, valid to Dec 2041; key checked
+  against the certificate) is encrypted in `infra/secrets/origin-staging.sops.json` for the lead and
+  the staging server; both decrypt it. Plain copies deleted. `api-staging.skipa.ng` is proxied to
+  the staging server; SSL mode Full (strict).
