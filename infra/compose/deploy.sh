@@ -52,14 +52,22 @@ echo "starting"
 compose up -d --wait --remove-orphans
 
 # Smoke test through Caddy with the real hostname (TLS checked against the origin certificate's
-# name, not its issuer: Cloudflare origin certificates are not publicly trusted).
+# name, not its issuer: Cloudflare origin certificates are not publicly trusted). Caddy marks the
+# API down while it restarts and up again at its next health check (every 10s, infra/caddy), so
+# each path gets up to 30s before the deploy counts as failed.
 host="$(sed -n 's/^API_HOSTNAME=//p' host.env)"
 for path in /health/live /health/ready; do
-  if ! curl -fsS --max-time 10 --insecure --resolve "$host:443:127.0.0.1" \
-    -o /dev/null -w "$path %{http_code}\n" "https://$host$path"; then
-    echo "smoke test failed: $path" >&2
-    exit 1
-  fi
+  for attempt in 1 2 3 4 5 6 7; do
+    if curl -fsS --max-time 10 --insecure --resolve "$host:443:127.0.0.1" \
+      -o /dev/null -w "$path %{http_code}\n" "https://$host$path" 2>/dev/null; then
+      break
+    fi
+    if [ "$attempt" = 7 ]; then
+      echo "smoke test failed: $path" >&2
+      exit 1
+    fi
+    sleep 5
+  done
 done
 
 [ -f release.env ] && cp release.env release.env.previous
