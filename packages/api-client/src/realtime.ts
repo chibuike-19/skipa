@@ -19,6 +19,7 @@ export const REALTIME_EVENT_TYPES = [
   'live.counters',
   'branch.status',
   'catalogue.updated',
+  'platform.switched',
 ] as const satisfies readonly RealtimeEventType[];
 
 // Fails to compile if the contract adds an event type this list does not have.

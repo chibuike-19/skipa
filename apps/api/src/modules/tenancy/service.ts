@@ -514,6 +514,23 @@ export class TenancyService {
     );
   }
 
+  /**
+   * The platform switch for the admin overview (gap 76): on or off, since when, why and by whom.
+   * Never switched: on, with nothing else.
+   */
+  async platformSwitchStateIn(tx: Tx) {
+    const row = await repo.platformSwitchRow(tx, TenancyService.PLATFORM_SWITCH);
+    if (!row) return { on: true, since: null, reason: null, by: null };
+    const value = (row.value ?? {}) as { enabled?: unknown; reason?: unknown; at?: unknown };
+    const at = typeof value.at === 'string' ? value.at : new Date(row.updated_at).toISOString();
+    return {
+      on: value.enabled !== false,
+      since: at,
+      reason: typeof value.reason === 'string' ? value.reason : null,
+      by: row.by,
+    };
+  }
+
   async platformSettingIn(tx: Tx, key: string, lock = false): Promise<unknown> {
     return repo.platformSetting(tx, key, lock);
   }

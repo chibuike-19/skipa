@@ -55,6 +55,10 @@ export function storeAdminRoutes(deps: {
         request.body as Parameters<StoreAdmin['update']>[2],
       ),
     );
+    addRoute(app, 'listAdminBranches', { preHandler: can('admin.read') }, (request) =>
+      admin.branches(orgParam(request)),
+    );
+    addRoute(app, 'listBanks', { preHandler: can('admin.read') }, () => admin.banks());
     addRoute(app, 'getOnboarding', { preHandler: can('admin.read') }, (request) =>
       admin.onboarding(orgParam(request)),
     );

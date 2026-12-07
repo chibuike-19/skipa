@@ -137,6 +137,8 @@ export interface PaystackSubaccounts {
     /** Skipa's percentage of each sale; 0 (the fee is a per-order transaction_charge, AD §6.6). */
     percentageCharge: number;
   }): Promise<{ subaccountCode: string; bankName: string | null }>;
+  /** Nigerian banks Paystack can pay out to (GET /bank), for the subaccount form. */
+  listBanks(): Promise<{ code: string; name: string }[]>;
 }
 
 export interface PaystackApi extends PaystackDisputes, PaystackSettlements, PaystackSubaccounts {

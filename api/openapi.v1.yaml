@@ -6644,6 +6644,48 @@ paths:
           "$ref": "#/components/responses/E429"
         "500":
           "$ref": "#/components/responses/E500"
+    get:
+      operationId: listAdminBranches
+      tags:
+      - Admin
+      summary: "A store's branches"
+      description: "PRD: 11.1, SA-05. Auth: super_admin, support_agent (read)."
+      x-prd:
+      - "11.1"
+      - SA-05
+      security:
+      - bearer: []
+      - cookie: []
+      parameters:
+      - "$ref": "#/components/parameters/RequestId"
+      - name: organisationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Request-Id:
+              "$ref": "#/components/headers/RequestId"
+          content:
+            "application/json":
+              schema:
+                type: array
+                items:
+                  "$ref": "#/components/schemas/AdminBranch"
+        "401":
+          "$ref": "#/components/responses/E401"
+        "403":
+          "$ref": "#/components/responses/E403"
+        "404":
+          "$ref": "#/components/responses/E404"
+        "429":
+          "$ref": "#/components/responses/E429"
+        "500":
+          "$ref": "#/components/responses/E500"
   "/v1/admin/organisations/{organisationId}/onboarding":
     get:
       operationId: getOnboarding
@@ -8437,6 +8479,42 @@ paths:
           "$ref": "#/components/responses/E429"
         "500":
           "$ref": "#/components/responses/E500"
+  "/v1/admin/banks":
+    get:
+      operationId: listBanks
+      tags:
+      - Admin
+      summary: Banks for a Paystack subaccount
+      description: "PRD: PY-12. Auth: super_admin, support_agent (read)."
+      x-prd:
+      - PY-12
+      security:
+      - bearer: []
+      - cookie: []
+      parameters:
+      - "$ref": "#/components/parameters/RequestId"
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Request-Id:
+              "$ref": "#/components/headers/RequestId"
+          content:
+            "application/json":
+              schema:
+                type: array
+                items:
+                  "$ref": "#/components/schemas/Bank"
+        "401":
+          "$ref": "#/components/responses/E401"
+        "403":
+          "$ref": "#/components/responses/E403"
+        "429":
+          "$ref": "#/components/responses/E429"
+        "500":
+          "$ref": "#/components/responses/E500"
+        "503":
+          "$ref": "#/components/responses/E503"
 components:
   securitySchemes:
     bearer:
@@ -10965,6 +11043,73 @@ components:
       - body
       - status
       - firstSeenAt
+    OverviewOrganisation:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        status:
+          type: string
+          enum:
+          - onboarding
+          - pilot
+          - live
+          - paused
+        branchesLive:
+          type: integer
+          description: Live branches with Skipa switched on.
+        shoppersInStore:
+          type: integer
+        salesTodayKobo:
+          type: integer
+          minimum: 0
+          format: int64
+          description: "Amount in kobo (₦1 = 100 kobo)."
+        errorRatePct:
+          oneOf:
+          - type: number
+          - type: "null"
+          description: "Shopper app errors per 100 check-ins today; null with no check-ins."
+      required:
+      - id
+      - name
+      - status
+      - branchesLive
+      - shoppersInStore
+      - salesTodayKobo
+      - errorRatePct
+      description: "A store on the admin overview (gap 75); ended stores are left out."
+    PlatformSwitchState:
+      type: object
+      additionalProperties: false
+      properties:
+        "on":
+          type: boolean
+        since:
+          oneOf:
+          - type: string
+            format: date-time
+          - type: "null"
+          description: Null if never switched.
+        reason:
+          oneOf:
+          - type: string
+          - type: "null"
+        by:
+          oneOf:
+          - type: string
+          - type: "null"
+          description: The super admin who switched it.
+      required:
+      - "on"
+      - since
+      - reason
+      - by
+      description: "Skipa for every store (SA-05, gap 76). Changes are also sent as platform.switched on the platform channel."
     LiveSnapshot:
       type: object
       additionalProperties: false
@@ -11000,6 +11145,18 @@ components:
           type: integer
         paymentsConfirming:
           type: integer
+        errorRatePct:
+          oneOf:
+          - type: number
+          - type: "null"
+        errorRateAlertPct:
+          type: number
+        organisations:
+          type: array
+          items:
+            "$ref": "#/components/schemas/OverviewOrganisation"
+        platform:
+          "$ref": "#/components/schemas/PlatformSwitchState"
         exitDevices:
           type: array
           items:
@@ -12813,12 +12970,80 @@ components:
           oneOf:
           - type: number
           - type: "null"
+        city:
+          oneOf:
+          - type: string
+          - type: "null"
+        branchesLive:
+          type: integer
+        branchesOnboarding:
+          type: integer
+        syncFailures24h:
+          type: integer
       required:
       - id
       - name
       - status
       - plan
       - platformFeeBps
+    AdminBranch:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        code:
+          type: string
+        name:
+          type: string
+        area:
+          type: string
+        city:
+          type: string
+        status:
+          type: string
+          enum:
+          - onboarding
+          - live
+          - paused
+          - ended
+        skipaStatus:
+          type: string
+          enum:
+          - "on"
+          - "off"
+        switchedOffAt:
+          oneOf:
+          - type: string
+            format: date-time
+          - type: "null"
+        switchedOffReason:
+          oneOf:
+          - type: string
+          - type: "null"
+      required:
+      - id
+      - code
+      - name
+      - area
+      - city
+      - status
+      - skipaStatus
+      - switchedOffAt
+      - switchedOffReason
+    Bank:
+      type: object
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+          description: "Paystack bank code, for SubaccountCreate.bankCode."
+        name:
+          type: string
+      required:
+      - code
+      - name
     OrganisationCreate:
       type: object
       additionalProperties: false
@@ -12865,6 +13090,31 @@ components:
           - ended
         platformFeeBps:
           type: integer
+        targetGoLiveOn:
+          oneOf:
+          - type: string
+            format: date
+          - type: "null"
+        itContact:
+          oneOf:
+          - type: object
+            additionalProperties: false
+            properties:
+              name:
+                type: string
+              email:
+                type: string
+                format: email
+              phone:
+                type: string
+            required:
+            - name
+          - type: "null"
+        skipaLeadUserId:
+          oneOf:
+          - type: string
+            format: uuid
+          - type: "null"
         reason:
           type: string
       required:
@@ -12971,10 +13221,111 @@ components:
                 oneOf:
                 - type: string
                 - type: "null"
+              detail:
+                oneOf:
+                - type: string
+                - type: "null"
             required:
             - key
             - label
             - status
+        targetGoLiveOn:
+          oneOf:
+          - type: string
+            format: date
+          - type: "null"
+        contacts:
+          type: object
+          additionalProperties: false
+          properties:
+            headOffice:
+              oneOf:
+              - type: object
+                additionalProperties: false
+                properties:
+                  name:
+                    type: string
+                  email:
+                    type: string
+                required:
+                - name
+                - email
+              - type: "null"
+            it:
+              oneOf:
+              - type: object
+                additionalProperties: false
+                properties:
+                  name:
+                    type: string
+                  email:
+                    oneOf:
+                    - type: string
+                    - type: "null"
+                  phone:
+                    oneOf:
+                    - type: string
+                    - type: "null"
+                required:
+                - name
+                - email
+                - phone
+              - type: "null"
+            skipaLead:
+              oneOf:
+              - type: object
+                additionalProperties: false
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  name:
+                    type: string
+                required:
+                - id
+                - name
+              - type: "null"
+          required:
+          - headOffice
+          - it
+          - skipaLead
+        stagingTest:
+          type: object
+          additionalProperties: false
+          properties:
+            status:
+              type: string
+              enum:
+              - not_run
+              - running
+              - failed
+              - catalogue_only
+              - passed
+              description: "From the last POS catalogue sync and the first sale posted: catalogue_only means the catalogue synced but no sale has reached the POS yet (file mode passes on the sync alone)."
+            lastSyncAt:
+              oneOf:
+              - type: string
+                format: date-time
+              - type: "null"
+            productsSeen:
+              oneOf:
+              - type: integer
+              - type: "null"
+            errorCode:
+              oneOf:
+              - type: string
+              - type: "null"
+            firstSalePostedAt:
+              oneOf:
+              - type: string
+                format: date-time
+              - type: "null"
+          required:
+          - status
+          - lastSyncAt
+          - productsSeen
+          - errorCode
+          - firstSalePostedAt
       required:
       - organisationId
       - steps
@@ -13586,6 +13937,7 @@ components:
           - live.counters
           - branch.status
           - catalogue.updated
+          - platform.switched
         at:
           type: string
           format: date-time

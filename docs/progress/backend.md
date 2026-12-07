@@ -2249,3 +2249,46 @@ like the existing totals, and every new number has a definition.
     random and mismatch rates, median seconds from paying to exit).
 - Tests: unit tests cover the insight rules; integration tests cover every new breakdown, the
   comment labels and branch scope, and the insights against the previous day.
+
+## 2026-12-07 (frontend gaps, batch 6: super admin overview and stores)
+
+### Overview, store list, branches, banks and onboarding context (contract-change)
+
+Additive: 2 operations and 4 schemas (now 193 operations and 164 schemas), migration 0018 and one
+realtime event type. Closes frontend gaps 74–80. The rest of the super admin gaps come in two more
+batches: 81–84 (transactions and shoppers), then 85–90 (money) and 96–100 (errors, support,
+configuration, users).
+
+- **Admin overview (74–76).** `LiveSnapshot` gains four fields, sent on the admin overview only:
+  - `errorRatePct`: shopper app errors per 100 check-ins today. `error_events` has no session,
+    so this counts errors per check-in rather than sessions with an error.
+  - `errorRateAlertPct`: 2.
+  - `organisations[]`: every store not ended, with branches live, shoppers in store now, sales
+    today and its own error rate.
+  - `platform {on, since, reason, by}`.
+
+  Switching the platform now publishes `platform.switched {on, at}` on the `platform` channel,
+  so other super admins' pages refetch.
+
+- **Branches (77).** New `GET /v1/admin/organisations/{id}/branches` (`AdminBranch`): code, name,
+  area, city, status, the Skipa switch, and when and why it was switched off.
+- **Store list (78).** `Organisation` gains:
+  - `city`: where most of its branches are.
+  - `branchesLive` and `branchesOnboarding`.
+  - `syncFailures24h`: failed POS sync runs plus failed or given-up postings in the last 24 hours.
+- **Onboarding (79, migration 0018).** New `organisations` columns: `target_go_live_on`, the IT
+  contact (name, email, phone) and `skipa_lead_user_id`.
+  - `OrganisationPatch` sets them, with a reason as before. The lead must be an active super admin
+    or support agent; null clears each field.
+  - Store offboarding clears the IT contact with the head office email (NF-17).
+  - `OnboardingChecklist` adds `targetGoLiveOn` and `contacts`. The head office contact is the
+    first head office admin.
+  - It also adds `stagingTest`: not_run, running, failed, catalogue_only or passed. This comes from
+    the last POS catalogue sync and the first sale posted; a file-mode store passes on the sync
+    alone.
+  - Each step gets a `detail` line, e.g. "3,920 products · 41 departments mapped", or
+    "ACCT_… · bank" for the subaccount.
+- **Banks (80).** New `GET /v1/admin/banks` returns Paystack's active Nigerian banks (code and
+  name), sorted and cached for a day per process. The Paystack client gains `listBanks`.
+- Tests: integration tests cover the overview's rows and switch state, the branch list, the store
+  list figures, the bank cache, and the onboarding contacts, validation, staging test and detail.

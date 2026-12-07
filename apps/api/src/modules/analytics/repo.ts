@@ -379,3 +379,53 @@ export async function saveForwardState(
            month = ${state.month}::date, month_count = ${state.monthCount}
      WHERE target = 'posthog'`);
 }
+
+/**
+ * The admin overview's store rows and error rate (gaps 74, 75): shopper app errors per 100
+ * check-ins today, platform-wide and per store, branches live, shoppers in store now, sales today.
+ */
+export async function platformToday(tx: Tx, day: Range, now: Date) {
+  const inDay = (column: string) =>
+    sql`${sql.raw(column)} >= ${ts(day.start)} AND ${sql.raw(column)} < ${ts(day.endExclusive)}`;
+  const totals = await tx.execute<{ errors: number; sessions: number }>(sql`
+    SELECT (SELECT count(*)::int FROM error_events WHERE app = 'shopper' AND ${inDay('occurred_at')})
+             AS errors,
+           (SELECT count(*)::int FROM shopping_sessions WHERE ${inDay('started_at')}) AS sessions`);
+  const stores = await tx.execute<{
+    id: string;
+    name: string;
+    status: string;
+    branches_live: number;
+    in_store: number;
+    sales: string;
+    errors: number;
+    sessions: number;
+  }>(sql`
+    SELECT o.id, o.name, o.status,
+           (SELECT count(*)::int FROM branches b WHERE b.organisation_id = o.id
+               AND b.status = 'live' AND b.skipa_enabled) AS branches_live,
+           (SELECT count(*)::int FROM shopping_sessions s WHERE s.organisation_id = o.id
+               AND s.status IN ('active', 'checkout')
+               AND s.last_activity_at >= ${ts(new Date(now.getTime() - 30 * 60_000))}) AS in_store,
+           (SELECT coalesce(sum(x.total_kobo), 0) FROM orders x WHERE x.organisation_id = o.id
+               AND ${inDay('x.paid_at')} AND x.status NOT IN ('created', 'pending', 'failed')) AS sales,
+           (SELECT count(*)::int FROM error_events e WHERE e.organisation_id = o.id
+               AND e.app = 'shopper' AND ${inDay('e.occurred_at')}) AS errors,
+           (SELECT count(*)::int FROM shopping_sessions s WHERE s.organisation_id = o.id
+               AND ${inDay('s.started_at')}) AS sessions
+      FROM organisations o WHERE o.status <> 'ended' ORDER BY o.name`);
+  return {
+    errors: totals.rows[0]?.errors ?? 0,
+    sessions: totals.rows[0]?.sessions ?? 0,
+    stores: stores.rows.map((r) => ({
+      id: r.id,
+      name: r.name,
+      status: r.status,
+      branchesLive: r.branches_live,
+      shoppersInStore: r.in_store,
+      salesTodayKobo: Number(r.sales),
+      errors: r.errors,
+      sessions: r.sessions,
+    })),
+  };
+}

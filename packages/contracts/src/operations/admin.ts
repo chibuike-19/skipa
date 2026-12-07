@@ -55,6 +55,8 @@ import {
   TemplateInputSchema,
   ViewAsGrantSchema,
   ViewAsRequestSchema,
+  AdminBranchSchema,
+  BankSchema,
 } from '../schemas/components.ts';
 
 export const adminOperations = [
@@ -3199,6 +3201,112 @@ export const adminOperations = [
       },
       '500': {
         $ref: '#/components/responses/E500',
+      },
+    },
+  }),
+  defineOperation('get', '/v1/admin/organisations/{organisationId}/branches', {
+    operationId: 'listAdminBranches',
+    tags: ['Admin'],
+    summary: "A store's branches",
+    description: 'PRD: 11.1, SA-05. Auth: super_admin, support_agent (read).',
+    'x-prd': ['11.1', 'SA-05'],
+    security: [
+      {
+        bearer: [],
+      },
+      {
+        cookie: [],
+      },
+    ],
+    parameters: [
+      {
+        $ref: '#/components/parameters/RequestId',
+      },
+      {
+        name: 'organisationId',
+        in: 'path',
+        required: true,
+        schema: z.uuid(),
+      },
+    ],
+    responses: {
+      '200': {
+        description: 'OK',
+        headers: {
+          'X-Request-Id': {
+            $ref: '#/components/headers/RequestId',
+          },
+        },
+        content: {
+          'application/json': {
+            schema: z.array(AdminBranchSchema),
+          },
+        },
+      },
+      '401': {
+        $ref: '#/components/responses/E401',
+      },
+      '403': {
+        $ref: '#/components/responses/E403',
+      },
+      '404': {
+        $ref: '#/components/responses/E404',
+      },
+      '429': {
+        $ref: '#/components/responses/E429',
+      },
+      '500': {
+        $ref: '#/components/responses/E500',
+      },
+    },
+  }),
+  defineOperation('get', '/v1/admin/banks', {
+    operationId: 'listBanks',
+    tags: ['Admin'],
+    summary: 'Banks for a Paystack subaccount',
+    description: 'PRD: PY-12. Auth: super_admin, support_agent (read).',
+    'x-prd': ['PY-12'],
+    security: [
+      {
+        bearer: [],
+      },
+      {
+        cookie: [],
+      },
+    ],
+    parameters: [
+      {
+        $ref: '#/components/parameters/RequestId',
+      },
+    ],
+    responses: {
+      '200': {
+        description: 'OK',
+        headers: {
+          'X-Request-Id': {
+            $ref: '#/components/headers/RequestId',
+          },
+        },
+        content: {
+          'application/json': {
+            schema: z.array(BankSchema),
+          },
+        },
+      },
+      '401': {
+        $ref: '#/components/responses/E401',
+      },
+      '403': {
+        $ref: '#/components/responses/E403',
+      },
+      '429': {
+        $ref: '#/components/responses/E429',
+      },
+      '500': {
+        $ref: '#/components/responses/E500',
+      },
+      '503': {
+        $ref: '#/components/responses/E503',
       },
     },
   }),

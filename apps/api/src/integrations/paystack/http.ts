@@ -99,6 +99,13 @@ const subaccountSchema = z.object({
   data: z.object({ subaccount_code: z.string(), settlement_bank: z.string().nullish() }).loose(),
 });
 
+const banksSchema = z.object({
+  status: z.literal(true),
+  data: z.array(
+    z.object({ code: z.string(), name: z.string(), active: z.boolean().nullish() }).loose(),
+  ),
+});
+
 const pageMeta = z.object({ pageCount: z.number().int().nullish() }).loose().nullish();
 
 const settlementsSchema = z.object({
@@ -288,6 +295,20 @@ export class PaystackHttp implements PaystackApi {
       subaccountCode: parsed.data.data.subaccount_code,
       bankName: parsed.data.data.settlement_bank ?? null,
     };
+  }
+
+  async listBanks() {
+    const raw = await this.call(
+      'GET',
+      '/bank?country=nigeria&currency=NGN&perPage=100',
+      'banks',
+      10_000,
+    );
+    const parsed = banksSchema.safeParse(raw);
+    if (!parsed.success) throw new ProviderError('paystack', 'unexpected bank list', false);
+    return parsed.data.data
+      .filter((b) => b.active !== false)
+      .map((b) => ({ code: b.code, name: b.name }));
   }
 
   // ---- settlements (AD §6.6, §6.8): payouts to the store's subaccount --------------------------

@@ -464,6 +464,16 @@ export interface OrganisationRow {
   sales30dKobo: number;
   headOfficeEmail: string | null;
   agreementSignedOn: string | null;
+  city: string | null;
+  branchesLive: number;
+  branchesOnboarding: number;
+  syncFailures24h: number;
+  targetGoLiveOn: string | null;
+  itContactName: string | null;
+  itContactEmail: string | null;
+  itContactPhone: string | null;
+  skipaLeadUserId: string | null;
+  skipaLeadName: string | null;
 }
 
 type RawOrganisation = {
@@ -482,6 +492,16 @@ type RawOrganisation = {
   sales_30d: string;
   head_office_email: string | null;
   agreement_signed_on: string | null;
+  city: string | null;
+  branches_live: number;
+  branches_onboarding: number;
+  sync_failures_24h: number;
+  target_go_live_on: string | null;
+  it_contact_name: string | null;
+  it_contact_email: string | null;
+  it_contact_phone: string | null;
+  skipa_lead_user_id: string | null;
+  skipa_lead_name: string | null;
 };
 
 const organisationSelect = (since: Date) => sql`
@@ -490,6 +510,23 @@ const organisationSelect = (since: Date) => sql`
          o.head_office_email::text AS head_office_email,
          o.agreement_signed_on::text AS agreement_signed_on,
          (SELECT count(*)::int FROM branches b WHERE b.organisation_id = o.id) AS branches,
+         (SELECT count(*)::int FROM branches b WHERE b.organisation_id = o.id
+             AND b.status = 'live') AS branches_live,
+         (SELECT count(*)::int FROM branches b WHERE b.organisation_id = o.id
+             AND b.status = 'onboarding') AS branches_onboarding,
+         (SELECT b.city FROM branches b WHERE b.organisation_id = o.id
+           GROUP BY b.city ORDER BY count(*) DESC, b.city LIMIT 1) AS city,
+         -- The last 24 hours: since is 30 days back, so since + 29 days is a day ago.
+         ((SELECT count(*)::int FROM pos_sync_runs r WHERE r.organisation_id = o.id
+             AND r.status = 'failed'
+             AND r.started_at >= ${since.toISOString()}::timestamptz + interval '29 days')
+          + (SELECT count(*)::int FROM pos_postings p WHERE p.organisation_id = o.id
+             AND p.status IN ('failed', 'dead')
+             AND p.updated_at >= ${since.toISOString()}::timestamptz + interval '29 days'))
+           AS sync_failures_24h,
+         o.target_go_live_on::text AS target_go_live_on, o.it_contact_name,
+         o.it_contact_email::text AS it_contact_email, o.it_contact_phone, o.skipa_lead_user_id,
+         (SELECT u.name FROM users u WHERE u.id = o.skipa_lead_user_id) AS skipa_lead_name,
          (SELECT c.status FROM pos_connections c WHERE c.organisation_id = o.id) AS sync_health,
          (SELECT coalesce(sum(x.total_kobo), 0) FROM orders x
            WHERE x.organisation_id = o.id AND x.paid_at >= ${since.toISOString()}::timestamptz
@@ -512,6 +549,16 @@ const organisationOut = (r: RawOrganisation): OrganisationRow => ({
   sales30dKobo: Number(r.sales_30d),
   headOfficeEmail: r.head_office_email,
   agreementSignedOn: r.agreement_signed_on,
+  city: r.city,
+  branchesLive: r.branches_live,
+  branchesOnboarding: r.branches_onboarding,
+  syncFailures24h: r.sync_failures_24h,
+  targetGoLiveOn: r.target_go_live_on,
+  itContactName: r.it_contact_name,
+  itContactEmail: r.it_contact_email,
+  itContactPhone: r.it_contact_phone,
+  skipaLeadUserId: r.skipa_lead_user_id,
+  skipaLeadName: r.skipa_lead_name,
 });
 
 export async function listOrganisations(
@@ -580,6 +627,11 @@ export async function updateOrganisation(
     posConnectorKey: string;
     agreementSignedOn: string;
     endedAt: Date;
+    targetGoLiveOn: string | null;
+    itContactName: string | null;
+    itContactEmail: string | null;
+    itContactPhone: string | null;
+    skipaLeadUserId: string | null;
   }>,
 ) {
   await tx.update(organisations).set(set).where(eq(organisations.id, id));
@@ -591,16 +643,30 @@ export async function onboardingFacts(tx: Tx, organisationId: string) {
     plan: string;
     agreement_signed_on: string | null;
     subaccount: string;
+    subaccount_code: string | null;
+    bank_name: string | null;
     pos_status: string | null;
+    pos_connector: string | null;
+    pos_mode: string | null;
+    departments: number;
+    branches: number;
     products: number;
     missing_weights: number;
     staff: number;
     qr_printed: number;
+    qr_codes: number;
     baselines: number;
   }>(sql`
     SELECT o.plan, o.agreement_signed_on::text AS agreement_signed_on,
            o.paystack_subaccount_status AS subaccount,
+           o.paystack_subaccount_code AS subaccount_code, o.settlement_bank_name AS bank_name,
            (SELECT status FROM pos_connections WHERE organisation_id = o.id) AS pos_status,
+           (SELECT connector_key FROM pos_connections WHERE organisation_id = o.id) AS pos_connector,
+           (SELECT mode FROM pos_connections WHERE organisation_id = o.id) AS pos_mode,
+           (SELECT count(DISTINCT pos_department)::int FROM products WHERE organisation_id = o.id
+              AND pos_department IS NOT NULL AND category_id IS NOT NULL) AS departments,
+           (SELECT count(*)::int FROM qr_codes WHERE organisation_id = o.id) AS qr_codes,
+           (SELECT count(*)::int FROM branches WHERE organisation_id = o.id) AS branches,
            (SELECT count(*)::int FROM products WHERE organisation_id = o.id) AS products,
            (SELECT count(*)::int FROM products WHERE organisation_id = o.id AND weight_grams IS NULL)
              AS missing_weights,
@@ -622,6 +688,21 @@ export async function onboardingFacts(tx: Tx, organisationId: string) {
         staffInvited: r.staff > 0,
         qrPrinted: r.qr_printed > 0,
         baselinesCollected: r.baselines > 0,
+        counts: {
+          subaccountCode: r.subaccount_code,
+          bankName: r.bank_name,
+          posStatus: r.pos_status,
+          posConnector: r.pos_connector,
+          posMode: r.pos_mode,
+          products: r.products,
+          departments: r.departments,
+          missingWeights: r.missing_weights,
+          staff: r.staff,
+          qrPrinted: r.qr_printed,
+          qrCodes: r.qr_codes,
+          baselines: r.baselines,
+          branches: r.branches,
+        },
       }
     : undefined;
 }
@@ -769,4 +850,74 @@ export async function paymentChannelCounts(tx: Tx, branchId: string, since: Date
      WHERE o.branch_id = ${branchId}::uuid AND p.created_at >= ${since.toISOString()}::timestamptz
      GROUP BY p.channel_requested`);
   return result.rows;
+}
+
+/** A store's branches for the super admin (frontend gap 77). */
+export async function adminBranches(tx: Tx, organisationId: string) {
+  const result = await tx.execute<{
+    id: string;
+    code: string;
+    name: string;
+    area: string;
+    city: string;
+    status: string;
+    skipa_enabled: boolean;
+    switched_off_at: string | null;
+    switched_off_reason: string | null;
+  }>(sql`
+    SELECT b.id, b.code, b.name, b.area, b.city, b.status, b.skipa_enabled,
+           to_char(b.switched_off_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+             AS switched_off_at,
+           b.switched_off_reason
+      FROM branches b WHERE b.organisation_id = ${organisationId} ORDER BY b.name`);
+  return result.rows;
+}
+
+/** The platform switch's last change, with who made it (frontend gap 76). */
+export async function platformSwitchRow(tx: Tx, key: string) {
+  const result = await tx.execute<{ value: unknown; updated_at: Date | string; by: string | null }>(
+    sql`SELECT s.value, s.updated_at, u.name AS by
+          FROM platform_settings s LEFT JOIN users u ON u.id = s.updated_by
+         WHERE s.key = ${key}`,
+  );
+  return result.rows[0];
+}
+
+/** Who to talk to at the store and how its POS test went, for the onboarding page (gap 79). */
+export async function onboardingContext(tx: Tx, organisationId: string) {
+  const result = await tx.execute<{
+    ho_name: string | null;
+    ho_email: string | null;
+    sync_status: string | null;
+    sync_at: string | null;
+    sync_error: string | null;
+    products_seen: number | null;
+    first_posted_at: string | null;
+  }>(sql`
+    SELECT u.name AS ho_name, u.email::text AS ho_email,
+           r.status AS sync_status, r.sync_at, r.error_code AS sync_error, r.products_seen,
+           (SELECT to_char(min(p.posted_at) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+              FROM pos_postings p WHERE p.organisation_id = ${organisationId}
+               AND p.status IN ('posted', 'exported', 'confirmed')) AS first_posted_at
+      FROM (SELECT 1) one
+      LEFT JOIN LATERAL (
+        SELECT name, email FROM users
+         WHERE organisation_id = ${organisationId} AND role = 'head_office_admin'
+           AND status IN ('active', 'pending')
+         ORDER BY created_at LIMIT 1) u ON true
+      LEFT JOIN LATERAL (
+        SELECT status, error_code, products_seen,
+               to_char(coalesce(finished_at, started_at) AT TIME ZONE 'UTC',
+                       'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS sync_at
+          FROM pos_sync_runs WHERE organisation_id = ${organisationId}
+         ORDER BY started_at DESC LIMIT 1) r ON true`);
+  return result.rows[0];
+}
+
+/** A Skipa team member who can lead a store's onboarding, or undefined. */
+export async function skipaTeamMember(tx: Tx, userId: string) {
+  const result = await tx.execute<{ id: string }>(sql`
+    SELECT id FROM users WHERE id = ${userId} AND organisation_id IS NULL
+       AND role IN ('super_admin', 'support_agent') AND status = 'active'`);
+  return result.rows[0];
 }

@@ -313,6 +313,15 @@ describe('switches (SA-05)', () => {
       ).statusCode,
     ).toBe(200);
     expect((await h.modules.tenancy.publicPage(fx.branch)).skipaStatus).toBe('off');
+    // Gap 76: every super admin's overview shows it, with why and who.
+    expect(
+      (await h.get('/v1/admin/overview', agent)).json<{ platform: unknown }>().platform,
+    ).toEqual({
+      on: false,
+      since: expect.any(String) as string,
+      reason: 'Paystack incident ongoing',
+      by: expect.any(String) as string,
+    });
     expect(await h.modules.tenancy.skipaOn(fx.branch)).toBe(false);
     expect(
       (

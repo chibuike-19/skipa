@@ -14,6 +14,7 @@ import { ProviderError } from '../../integrations/http.ts';
 import type { PaystackApi } from '../../integrations/paystack/types.ts';
 import type { StaffIdentity } from '../../platform/auth.ts';
 import { currentRequestId } from '../../platform/context.ts';
+import { publish } from '../../platform/realtime.ts';
 import type { Database, Tx } from '../../platform/db.ts';
 import { AppError } from '../../platform/errors.ts';
 import type { Logger } from '../../platform/logger.ts';
@@ -27,6 +28,12 @@ const PAGE = 50;
 /** What a super admin types to switch Skipa off (SA-05). */
 const SWITCH_OFF = 'SWITCH OFF SKIPA';
 const DAY_MS = 86_400_000;
+/** Paystack's bank list changes rarely; asked at most once a day per process (gap 80). */
+const BANKS_TTL_MS = DAY_MS;
+const PHONE = /^\+[0-9]{8,15}$/;
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const count = (n: number) => n.toLocaleString('en-GB');
+const plural = (n: number, one: string, many = `${one}s`) => `${count(n)} ${n === 1 ? one : many}`;
 /** Platform settings the super admin edits (PlatformSettings in the contract), by key. */
 const SETTING_KEYS = [
   'defaults',
@@ -92,7 +99,42 @@ export class StoreAdmin {
       ...(o.syncHealth !== null && { syncHealth: o.syncHealth }),
       sales30dKobo: o.sales30dKobo,
       adoptionPct: null,
+      city: o.city,
+      branchesLive: o.branchesLive,
+      branchesOnboarding: o.branchesOnboarding,
+      syncFailures24h: o.syncFailures24h,
     };
+  }
+
+  private banksCache: { at: number; banks: { code: string; name: string }[] } | undefined;
+
+  /** GET /v1/admin/banks (gap 80): Paystack's Nigerian banks for the subaccount form, cached. */
+  async banks() {
+    const now = this.now().getTime();
+    if (this.banksCache && now - this.banksCache.at < BANKS_TTL_MS) return this.banksCache.banks;
+    const banks = [...(await this.deps.paystack.listBanks())].sort((a, b) =>
+      a.name.localeCompare(b.name),
+    );
+    this.banksCache = { at: now, banks };
+    return banks;
+  }
+
+  /** GET /v1/admin/organisations/{id}/branches (gap 77): every branch, with its switch. */
+  async branches(id: string) {
+    return this.deps.db.withPlatformTx(async (tx) => {
+      await this.organisationIn(tx, id);
+      return (await repo.adminBranches(tx, id)).map((b) => ({
+        id: b.id,
+        code: b.code,
+        name: b.name,
+        area: b.area,
+        city: b.city,
+        status: b.status,
+        skipaStatus: b.skipa_enabled ? 'on' : 'off',
+        switchedOffAt: b.switched_off_at,
+        switchedOffReason: b.switched_off_reason,
+      }));
+    });
   }
 
   private async organisationIn(tx: Tx, id: string, lock = false) {
@@ -215,10 +257,20 @@ export class StoreAdmin {
       name?: string | undefined;
       status?: 'onboarding' | 'pilot' | 'live' | 'paused' | 'ended' | undefined;
       platformFeeBps?: number | undefined;
+      targetGoLiveOn?: string | null | undefined;
+      itContact?: { name: string; email?: string | undefined; phone?: string | undefined } | null;
+      skipaLeadUserId?: string | null | undefined;
       reason: string;
     },
   ) {
     const reason = reasonOf(patch.reason);
+    const contact = this.itContactOf(patch.itContact);
+    if (
+      patch.targetGoLiveOn !== undefined &&
+      patch.targetGoLiveOn !== null &&
+      !/^\d{4}-\d{2}-\d{2}$/.test(patch.targetGoLiveOn)
+    )
+      throw bad('targetGoLiveOn', 'targetGoLiveOn is a date');
     if (
       patch.platformFeeBps !== undefined &&
       (!Number.isInteger(patch.platformFeeBps) ||
@@ -233,11 +285,20 @@ export class StoreAdmin {
       const before = await this.organisationIn(tx, id, true);
       if (before.status === 'ended')
         throw new AppError('SYS-409', { message: 'this store has ended; nothing more changes' });
+      if (
+        patch.skipaLeadUserId !== undefined &&
+        patch.skipaLeadUserId !== null &&
+        !(await repo.skipaTeamMember(tx, patch.skipaLeadUserId))
+      )
+        throw bad('skipaLeadUserId', 'the lead is an active member of the Skipa team');
       const set = {
         ...(name !== undefined && { name }),
         ...(patch.status !== undefined && { status: patch.status }),
         ...(patch.platformFeeBps !== undefined && { platformFeeBps: patch.platformFeeBps }),
         ...(patch.status === 'ended' && { endedAt: this.now() }),
+        ...(patch.targetGoLiveOn !== undefined && { targetGoLiveOn: patch.targetGoLiveOn }),
+        ...(contact !== undefined && contact),
+        ...(patch.skipaLeadUserId !== undefined && { skipaLeadUserId: patch.skipaLeadUserId }),
       };
       if (Object.keys(set).length === 0) throw bad('status', 'nothing to change');
       await repo.updateOrganisation(tx, id, set);
@@ -257,6 +318,25 @@ export class StoreAdmin {
       });
       return this.out(await this.organisationIn(tx, id));
     });
+  }
+
+  /** The store's IT contact as columns; null clears it, undefined leaves it. */
+  private itContactOf(
+    input:
+      { name: string; email?: string | undefined; phone?: string | undefined } | null | undefined,
+  ) {
+    if (input === undefined) return undefined;
+    if (input === null) return { itContactName: null, itContactEmail: null, itContactPhone: null };
+    const name = input.name.trim();
+    if (name.length < 2 || name.length > 120)
+      throw bad('itContact.name', 'name is 2–120 characters');
+    const email = input.email?.trim().toLowerCase() || null;
+    if (email !== null && (!EMAIL.test(email) || email.length > 254))
+      throw bad('itContact.email', 'that is not an email address');
+    const phone = input.phone?.replace(/[\s-]/g, '') || null;
+    if (phone !== null && !PHONE.test(phone))
+      throw bad('itContact.phone', 'the phone number is in +234… form');
+    return { itContactName: name, itContactEmail: email, itContactPhone: phone };
   }
 
   /** POST /v1/admin/organisations/{id}/plan (SA-09, CS-07): pilot ↔ paid, with a reason. */
@@ -363,14 +443,81 @@ export class StoreAdmin {
   private async checklistIn(tx: Tx, id: string) {
     const facts = await repo.onboardingFacts(tx, id);
     if (!facts) throw new AppError('SYS-404', { message: 'no such store' });
-    return checklist(facts, await repo.onboardingRows(tx, id));
+    const o = await this.organisationIn(tx, id);
+    const c = facts.counts;
+    // Gap 79: what Skipa can see behind each step ("3,920 products · 41 departments mapped").
+    const detail: Record<string, string | null> = {
+      agreement_signed: o.agreementSignedOn && `Signed ${o.agreementSignedOn}`,
+      paystack_subaccount:
+        c.subaccountCode && [c.subaccountCode, c.bankName].filter(Boolean).join(' · '),
+      pos_connected: c.posConnector && [c.posConnector, c.posMode, c.posStatus].join(' · '),
+      catalogue_imported:
+        c.products > 0
+          ? `${plural(c.products, 'product')} · ${plural(c.departments, 'department')} mapped`
+          : null,
+      weights_complete:
+        c.products === 0
+          ? null
+          : c.missingWeights === 0
+            ? 'Every product has a weight'
+            : `${plural(c.missingWeights, 'product')} without a weight`,
+      baselines_collected: c.baselines > 0 ? plural(c.baselines, 'baseline') : null,
+      staff_invited: c.staff > 0 ? `${plural(c.staff, 'staff member')} invited` : null,
+      qr_printed:
+        c.qrCodes > 0 ? `${count(c.qrPrinted)} of ${plural(c.qrCodes, 'sign')} printed` : null,
+      go_live_approved: o.targetGoLiveOn && `Target ${o.targetGoLiveOn}`,
+    };
+    return checklist(facts, await repo.onboardingRows(tx, id)).map((s) => ({
+      ...s,
+      detail: detail[s.key] ?? null,
+    }));
+  }
+
+  private async checklistOut(tx: Tx, id: string) {
+    const steps = await this.checklistIn(tx, id);
+    const o = await this.organisationIn(tx, id);
+    const ctx = await repo.onboardingContext(tx, id);
+    const posted = ctx?.first_posted_at ?? null;
+    return {
+      organisationId: id,
+      steps,
+      targetGoLiveOn: o.targetGoLiveOn,
+      contacts: {
+        headOffice:
+          ctx?.ho_email === undefined || ctx.ho_email === null
+            ? null
+            : { name: ctx.ho_name ?? '', email: ctx.ho_email },
+        it:
+          o.itContactName === null
+            ? null
+            : { name: o.itContactName, email: o.itContactEmail, phone: o.itContactPhone },
+        skipaLead:
+          o.skipaLeadUserId === null
+            ? null
+            : { id: o.skipaLeadUserId, name: o.skipaLeadName ?? '' },
+      },
+      // The POS test before go-live: the last catalogue sync, and the first sale that reached it.
+      stagingTest: {
+        status:
+          ctx?.sync_status === undefined || ctx.sync_status === null
+            ? 'not_run'
+            : ctx.sync_status === 'failed'
+              ? 'failed'
+              : ctx.sync_status === 'running'
+                ? 'running'
+                : o.posMode === 'file' || posted !== null
+                  ? 'passed'
+                  : 'catalogue_only',
+        lastSyncAt: ctx?.sync_at ?? null,
+        productsSeen: ctx?.products_seen ?? null,
+        errorCode: ctx?.sync_error ?? null,
+        firstSalePostedAt: posted,
+      },
+    };
   }
 
   async onboarding(id: string) {
-    return this.deps.db.withPlatformTx(async (tx) => ({
-      organisationId: id,
-      steps: await this.checklistIn(tx, id),
-    }));
+    return this.deps.db.withPlatformTx((tx) => this.checklistOut(tx, id));
   }
 
   /**
@@ -415,7 +562,7 @@ export class StoreAdmin {
         before: null,
         after: { stepKey, status: input.status, note },
       });
-      return { organisationId: id, steps: await this.checklistIn(tx, id) };
+      return this.checklistOut(tx, id);
     });
   }
 
@@ -566,6 +713,11 @@ export class StoreAdmin {
         { enabled: input.enabled, reason, at: this.now().toISOString() },
         context.actor.id,
       );
+      // Gap 76: every super admin's page learns of it (ids and state only; they refetch).
+      await publish(tx.$client, 'platform', 'platform.switched', {
+        on: input.enabled,
+        at: this.now().toISOString(),
+      });
       await this.audit(tx, context, {
         organisationId: null,
         action: input.enabled ? 'platform.switch_on' : 'platform.switch_off',

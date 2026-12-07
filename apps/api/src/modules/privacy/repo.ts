@@ -518,7 +518,8 @@ export async function purgeOrganisation(tx: Tx, organisationId: string, now: Dat
   await tx.execute(sql`
     UPDATE notifications SET destination_masked = NULL WHERE organisation_id = ${organisationId}`);
   await tx.execute(sql`
-    UPDATE organisations SET head_office_email = NULL WHERE id = ${organisationId}`);
+    UPDATE organisations SET head_office_email = NULL, it_contact_name = NULL,
+           it_contact_email = NULL, it_contact_phone = NULL WHERE id = ${organisationId}`);
   return {
     staff: staff.rowCount ?? 0,
     visitedStores: visits.rowCount ?? 0,
