@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  insightsFor,
   definitionsFor,
   isMonday,
   lossRateBps,
@@ -68,5 +69,51 @@ describe('loss (SD-07, PRD 2.4)', () => {
 
   it('returns only known definitions', () => {
     expect(Object.keys(definitionsFor(['sessions', 'nope']))).toEqual(['sessions']);
+  });
+});
+
+describe('insights (gap 60)', () => {
+  it('notes figures that moved 10% or more, largest first, with good or bad news', () => {
+    expect(
+      insightsFor(
+        'sales',
+        { sales_kobo: 118_000, avg_basket_kobo: 1_050 },
+        { sales_kobo: 100_000, avg_basket_kobo: 1_000 },
+        7,
+      ),
+    ).toEqual([
+      {
+        metric: 'sales_kobo',
+        change: 0.18,
+        tone: 'good',
+        text: 'Sales up 18% on the previous 7 days.',
+      },
+    ]);
+    expect(insightsFor('support', { tickets: 6 }, { tickets: 10 }, 1)).toEqual([
+      {
+        metric: 'tickets',
+        change: -0.4,
+        tone: 'good',
+        text: 'Support tickets down 40% on the day before.',
+      },
+    ]);
+  });
+
+  it('shows rates as both values, and skips small or missing bases', () => {
+    expect(insightsFor('exit_loss', { mismatch_rate: 0.05 }, { mismatch_rate: 0.04 }, 30)).toEqual([
+      {
+        metric: 'mismatch_rate',
+        change: 0.25,
+        tone: 'bad',
+        text: 'Exit mismatch rate rose to 5%, from 4% the previous 30 days.',
+      },
+    ]);
+    expect(
+      insightsFor('traffic', { sessions: 9, visitors: 8 }, { sessions: 4, visitors: 0 }, 7),
+    ).toEqual([]);
+    expect(insightsFor('funnel', { conversion_rate: null }, { conversion_rate: 0.3 }, 7)).toEqual(
+      [],
+    );
+    expect(insightsFor('store_comparison', {}, {}, 7)).toEqual([]);
   });
 });

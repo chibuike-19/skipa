@@ -899,6 +899,11 @@ export class IdentityService {
     };
   }
 
+  /** How many shoppers have a Skipa account (platform growth report, gap 91). */
+  registeredShopperCountIn(tx: Tx) {
+    return repo.registeredShopperCount(tx);
+  }
+
   /** Head office admins of an organisation: refunds above the threshold, 48 h reminders. */
   async headOfficeAdminsIn(tx: Tx, organisationId: string) {
     return repo.headOfficeAdmins(tx, organisationId);

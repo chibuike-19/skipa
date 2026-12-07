@@ -1025,6 +1025,14 @@ export async function shopperNames(tx: Tx, ids: readonly string[]) {
  * What store staff may know of these shoppers (see shopper-label.ts): name, masked number,
  * status, and whether their latest store_profile_sharing consent for this store is a yes (ST-09).
  */
+/** Shoppers with an active or suspended account (the platform growth report, gap 91). */
+export async function registeredShopperCount(tx: Tx) {
+  const result = await tx.execute<{ n: number }>(
+    sql`SELECT count(*)::int AS n FROM pii.shoppers WHERE status <> 'deleted'`,
+  );
+  return result.rows[0]?.n ?? 0;
+}
+
 export async function labelSources(tx: Tx, organisationId: string, shopperIds: readonly string[]) {
   if (shopperIds.length === 0) return [];
   const result = await tx.execute<{

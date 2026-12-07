@@ -1773,6 +1773,23 @@ export const PosFileSchema = named(
   }),
 );
 
+export const ReportInsightSchema = named(
+  'ReportInsight',
+  z
+    .strictObject({
+      metric: z.string(),
+      change: z
+        .number()
+        .meta({ description: 'Relative change on the previous period: 0.18 is +18%.' }),
+      tone: z.enum(['good', 'bad']),
+      text: z.string(),
+    })
+    .meta({
+      description:
+        'A "What stands out" note (gap 60): a headline figure that moved 10% or more against the previous period of the same length. Fixed rules, largest change first, at most 3.',
+    }),
+);
+
 export const ReportSchema = named(
   'Report',
   z.strictObject({
@@ -1791,11 +1808,15 @@ export const ReportSchema = named(
         ),
       }),
     ),
-    totals: z.looseObject({}),
+    totals: z.looseObject({}).meta({
+      description:
+        'Sums of each series, rates and per-report figures (snake_case numbers, camelCase lists). Store reports: traffic byQrLocation[{location|null, sessions}]; funnel new_visitors, returning_visitors, abandonReasons[{reason, sessions}], abandonedAt[{screen, sessions}]; sales byCategory[{categoryId, category, salesKobo, items}]; products top, not_found_scans, not_included_scans, notFound[{barcode, scans, typed}], notIncluded[{barcode, reason, productName, scans}]; exit_loss byChecker[{checkerId, name, checks, flagged, mismatches, mismatchRate}], byReason[{reason, mismatches}]; payments byChannel, failureReasons[{reason, attempts}], refunds, refunds_kobo, chargebacks, chargebacks_kobo, chargebacks_lost; shoppers ratings, average_rating, byRating[{score, ratings}], comments[{receiptNumber, branchName, score, comment, ratedAt, shopperLabel}] (latest 20); support byCategory[{category, tickets}], byBranch[{branchId, branchName, tickets, medianFirstReplyMin}]. Platform reports: growth active_shoppers, cross_store_shoppers, registered_shoppers, week2_retention, cohorts[{week, shoppers, retained[weeks 1..n later]}]; conversion byNetwork[{network, sessions, paid, conversionRate}], byBrowser[{browser, …}]; revenue skipa_cost_kobo, pilot_sales_kobo, byChannel[{channel, receipts, salesKobo}]; product_health page_load_p75_ms, scan_p75_ms, payment_confirm_p75_ms, errors_per_100_sessions, pos_sync_success_rate; store_comparison stores[{organisationId, name, salesKobo, sessions, adoptionPct (null), conversionRate, averageRating, mismatchRate}]; loss lossWeekStart, categories[{storeName, branch, category, lossKobo, lossRateBps, allowedBps, status, …}], checkerAlerts[{checkerId, checkerName, organisationId, storeName, branchName, signal, raisedAt}], byStore[{organisationId, name, checks, flagged, randomRate, mismatchRate, medianSecondsToExit}].',
+    }),
     definitions: z
       .looseObject({})
       .meta({ description: 'Metric dictionary entries (AN-08).' })
       .optional(),
+    insights: z.array(ReportInsightSchema).optional(),
   }),
 );
 

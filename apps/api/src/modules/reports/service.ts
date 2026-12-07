@@ -4,6 +4,7 @@
 import { formatNaira, kobo } from '@skipa/domain/money';
 import {
   definitionsFor,
+  insightsFor,
   isMonday,
   lossStatus,
   ReportRangeError,
@@ -31,10 +32,12 @@ import type { Logger } from '../../platform/logger.ts';
 import type { Enqueuer } from '../../platform/queue.ts';
 import type { IdentityService } from '../identity/service.ts';
 import type { NotificationsService } from '../notifications/service.ts';
+import { PLATFORM_EXTRAS, STORE_EXTRAS } from './breakdowns.ts';
 import { lossEmail } from './loss-email.ts';
 import * as repo from './repo.ts';
 
 const LOSS_WEEKS = 8;
+const DAY_MS = 86_400_000;
 type Loaded = { points: repo.Point[]; totals: Record<string, unknown> };
 
 const STORE: Record<StoreReport, (tx: Tx, s: repo.Scope, w: repo.Window) => Promise<Loaded>> = {
@@ -198,32 +201,100 @@ export class ReportsService {
     const organisationId = this.organisationOf(actor);
     const r = this.range(query);
     const branchIds = this.branchScope(actor, query.branchId);
-    const loaded = await this.deps.db.withScopedTx({ organisationIds: [organisationId] }, (tx) =>
-      STORE[report](tx, { organisationId, branchIds }, this.window(r)),
+    const scope = { organisationId, branchIds };
+    const before = this.previous(r);
+    const { loaded, previous } = await this.deps.db.withScopedTx(
+      { organisationIds: [organisationId] },
+      async (tx) => {
+        const base = await STORE[report](tx, scope, this.window(r));
+        const extras = await STORE_EXTRAS[report](tx, scope, this.window(r));
+        if (Array.isArray(extras.comments)) {
+          // Gap 58 (lead, 7 Dec 2026): who wrote it, by the store label rule.
+          const comments = extras.comments as { shopperId: string | null }[];
+          const label = await this.deps.identity.storeShopperLabelsIn(
+            tx,
+            organisationId,
+            comments.map((c) => c.shopperId),
+          );
+          extras.comments = comments.map(({ shopperId, ...c }) => ({
+            ...c,
+            shopperLabel: label(shopperId),
+          }));
+        }
+        return {
+          loaded: { points: base.points, totals: { ...base.totals, ...extras } },
+          previous: await STORE[report](tx, scope, this.window(before)),
+        };
+      },
     );
+    return this.respond(report, r, before, loaded, previous, query.branchId ?? null);
+  }
+
+  /** The period of the same length just before (for "What stands out", gap 60). */
+  private previous(r: { from: WatDate; to: WatDate; granularity: Granularity }) {
+    const days = this.days(r);
+    return { ...r, from: addWatDays(r.from, -days), to: addWatDays(r.from, -1) };
+  }
+
+  private days(r: { from: WatDate; to: WatDate }) {
+    return Math.round((Date.parse(r.to) - Date.parse(r.from)) / DAY_MS) + 1;
+  }
+
+  private respond(
+    report: StoreReport | PlatformReport,
+    r: { from: WatDate; to: WatDate; granularity: Granularity },
+    before: { from: WatDate; to: WatDate; granularity: Granularity },
+    loaded: Loaded,
+    previous: Loaded,
+    branchId: string | null,
+  ) {
     const shaped = shape(report, loaded, bucketsOf(r.from, r.to, r.granularity));
+    const was = shape(report, previous, bucketsOf(before.from, before.to, before.granularity));
     return {
       report,
       from: r.from,
       to: r.to,
-      branchId: query.branchId ?? null,
+      branchId,
       ...shaped,
       definitions: definitionsFor([...Object.keys(shaped.totals)]),
+      insights: insightsFor(report, shaped.totals, was.totals, this.days(r)),
     };
   }
 
   /** GET /v1/admin/analytics/{report} (13.4): across every store, by day. */
   async platformReport(report: PlatformReport, query: { from?: string; to?: string }) {
     const r = this.range({ ...query, granularity: 'day' });
-    const loaded = await this.deps.db.withPlatformTx((tx) => PLATFORM[report](tx, this.window(r)));
-    const shaped = shape(report, loaded, bucketsOf(r.from, r.to, r.granularity));
+    const before = this.previous(r);
+    const { loaded, previous } = await this.deps.db.withPlatformTx(async (tx) => {
+      const base = await PLATFORM[report](tx, this.window(r));
+      const extras = (await PLATFORM_EXTRAS[report]?.(tx, this.window(r))) ?? {};
+      if (report === 'growth')
+        extras.registered_shoppers = await this.deps.identity.registeredShopperCountIn(tx);
+      if (report === 'loss') Object.assign(extras, await this.platformLossCategories(tx, r.to));
+      return {
+        loaded: { points: base.points, totals: { ...base.totals, ...extras } },
+        previous: await PLATFORM[report](tx, this.window(before)),
+      };
+    });
+    return this.respond(report, r, before, loaded, previous, null);
+  }
+
+  /**
+   * Gap 95: every pilot store's categories for the last full week up to `to`, as on the store loss
+   * report, with the store's name.
+   */
+  private async platformLossCategories(tx: Tx, to: WatDate) {
+    const sunday = addWatDays(weekStartOf(to), 6) === to;
+    const week = sunday ? weekStartOf(to) : addWatDays(weekStartOf(to), -7);
+    const rows = await repo.lossRows(tx, { organisationId: null, branchIds: null }, week, week);
+    const storeOf = new Map(rows.map((x) => [x.branchId, x.organisationName]));
+    const shaped = this.lossShape(rows, week, week);
     return {
-      report,
-      from: r.from,
-      to: r.to,
-      branchId: null,
-      ...shaped,
-      definitions: definitionsFor([...Object.keys(shaped.totals)]),
+      lossWeekStart: week,
+      categories: shaped.totals.categories.map((c) => ({
+        storeName: storeOf.get(c.branchId) ?? null,
+        ...c,
+      })),
     };
   }
 
