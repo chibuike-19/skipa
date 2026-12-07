@@ -82,6 +82,7 @@ export type ReceiptDetail = {
   total_kobo: string;
   channel: string | null;
   card_last4: string | null;
+  paystack_reference: string | null;
 };
 
 type Raw<T> = {
@@ -95,7 +96,8 @@ export async function receiptDetail(tx: Tx, receiptId: string): Promise<ReceiptD
            b.name AS branch_name, og.name AS store_name, r.issued_at, r.exit_token_id,
            r.exit_valid_until, r.exit_token_used_at, r.rating,
            o.device_id, o.shopper_id, o.status AS order_status, o.item_count, o.total_kobo,
-           coalesce(a.channel_paid, a.channel_requested) AS channel, a.card_last4
+           coalesce(a.channel_paid, a.channel_requested) AS channel, a.card_last4,
+           a.reference AS paystack_reference
       FROM receipts r
       JOIN orders o ON o.id = r.order_id
       JOIN branches b ON b.id = r.branch_id

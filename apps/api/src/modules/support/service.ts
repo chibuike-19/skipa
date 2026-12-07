@@ -19,6 +19,7 @@ import {
   type TicketCategory,
   type TicketStatus,
 } from '@skipa/domain/support';
+import { formatWatTime } from '@skipa/domain/time';
 
 import type { ServerAnalytics } from '../analytics/service.ts';
 import type { IdentityService } from '../identity/service.ts';
@@ -830,6 +831,11 @@ export class SupportService {
     if (email === null) return;
     const branch = await this.deps.tenancy.branchIn(tx, ticket.branchId);
     const view = await repo.ticketView(tx, ticket.id);
+    const brand = await this.deps.tenancy.brandFor(
+      tx,
+      ticket.organisationId,
+      view?.store_name ?? undefined,
+    );
     await this.deps.notifications.sendEmail(tx, {
       to: email,
       destinationMasked: maskEmail(email),
@@ -841,6 +847,10 @@ export class SupportService {
         ticketNumber: ticket.ticketNumber,
         reply: reply.length > 1_000 ? `${reply.slice(0, 1_000)}…` : reply,
         link: `${this.deps.shopperAppUrl.replace(/\/$/, '')}/support/${ticket.id}`,
+      },
+      extras: {
+        brand: { name: brand.displayName, primary: brand.primary, onPrimary: brand.onPrimary },
+        replyAt: formatWatTime(now),
       },
       recipient:
         ticket.shopperId !== null

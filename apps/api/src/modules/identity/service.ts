@@ -985,6 +985,8 @@ export class IdentityService {
       email:
         row.emailEnc === null ? null : this.deps.crypto.decrypt(row.emailEnc, 'pii.shoppers.email'),
       emailReceipts: row.emailReceipts,
+      /** For "Thanks, Sola." on their own emails (design EM-01). */
+      firstName: row.name.trim().split(/\s+/)[0] ?? null,
     };
   }
 

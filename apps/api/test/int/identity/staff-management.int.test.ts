@@ -72,7 +72,7 @@ describe('invites (RB-03, NF-28)', () => {
     });
 
     const { message, url, token } = await inviteLink(to);
-    expect(message?.subject).toBe("You're invited to Org Team on Skipa");
+    expect(message?.subject).toMatch(/ invited you to Org Team on Skipa$/);
     expect(url?.startsWith('https://stores.skipa.test/invite/')).toBe(true);
     expect(message?.text).toContain('as a store manager');
     const info = await h.get(`/v1/auth/invites/${token}`);

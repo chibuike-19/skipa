@@ -20,7 +20,7 @@ import {
   type RefundMethod,
   type RefundReason,
 } from '@skipa/domain/refunds';
-import { formatWatTime, watDate } from '@skipa/domain/time';
+import { formatWatDate, formatWatTime, watDate } from '@skipa/domain/time';
 
 import type { ServerAnalytics } from '../analytics/service.ts';
 import type { IdentityService } from '../identity/service.ts';
@@ -60,6 +60,13 @@ const REASON_LABEL: Record<RefundReason, string> = {
   did_not_leave: "Didn't leave with the items",
   other: 'Other',
 };
+/** The refund email's subject: "Refund approved · ₦7,400 at Adunni Mart" (EM-02–04). */
+const STATUS_SUBJECT: Record<'approved' | 'declined' | 'paid', string> = {
+  approved: 'Refund approved',
+  declined: 'Refund not approved',
+  paid: 'Refund paid',
+};
+
 const METHOD_LABEL: Record<RefundMethod, string> = {
   cash: 'cash',
   bank_transfer: 'bank transfer',
@@ -834,6 +841,7 @@ export class RefundsService {
     if (!receipt) return;
     const detail = await this.deps.receipts.detailIn(tx, receipt.id);
     const storeName = detail?.store_name ?? 'the store';
+    const brand = await this.deps.tenancy.brandFor(tx, refund.organisationId, detail?.store_name);
     const amount = naira(refund.amountKobo);
     const words: Record<Decision, { headline: string; detail: string }> = {
       approved: {
@@ -860,11 +868,30 @@ export class RefundsService {
       priority: 'normal',
       params: {
         storeName,
+        branchName: detail?.branch_name ?? '',
         receiptNumber: receipt.receiptNumber,
         amount,
+        status: STATUS_SUBJECT[decision],
         headline: words[decision].headline,
         detail: words[decision].detail,
         link: `${this.deps.shopperAppUrl.replace(/\/$/, '')}/receipts/${receipt.id}`,
+      },
+      extras: {
+        brand: { name: brand.displayName, primary: brand.primary, onPrimary: brand.onPrimary },
+        refund: {
+          decision,
+          reason: (REASON_LABEL as Partial<Record<string, string>>)[refund.reason] ?? refund.reason,
+          declineReason: refund.declineReason,
+          method:
+            refund.paymentMethod === null
+              ? null
+              : METHOD_LABEL[refund.paymentMethod as RefundMethod],
+          paidOn:
+            refund.paidAt === null
+              ? null
+              : `${formatWatDate(refund.paidAt)}, ${formatWatTime(refund.paidAt)}`,
+          reference: refund.paymentReference,
+        },
       },
       recipient:
         shopperId !== null ? { type: 'shopper', id: shopperId } : { type: 'guest', id: null },

@@ -415,6 +415,19 @@ describe('daily summary (AD §6.9)', () => {
       [fx.org],
     );
     expect(rows.rows.map((r) => r.recipient_id)).toEqual([fx.headOffice]);
+    // SD-Email "daily": totals for every branch, the HTML part and the switch-off link (NT-04).
+    const { email } = await one<{ email: string }>(`SELECT email FROM users WHERE id = $1`, [
+      fx.headOffice,
+    ]);
+    const message = await h.lastMessage(email);
+    expect(message?.subject).toMatch(/^Today at .+ · ₦3,000 through Skipa$/);
+    expect(message?.text).toContain('Sales: ₦3,000 (2 receipts)');
+    expect(message?.text).toContain('/settings?tab=notifications');
+    expect(message?.html).toContain('₦3,000 through Skipa today');
+    expect(message?.html).toContain('By branch');
+    expect(message?.sender?.name).toMatch(/^Skipa for /);
+    expect(message?.sender?.local).toBe('reports');
+    expect(message?.headers?.['List-Unsubscribe']).toMatch(/\/settings\?tab=notifications>$/);
 
     await h.sql.query(`DELETE FROM pgboss.job WHERE name = 'notifications.daily_summary'`);
     await h.modules.summary.schedule();

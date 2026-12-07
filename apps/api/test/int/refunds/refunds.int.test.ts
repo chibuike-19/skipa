@@ -249,9 +249,10 @@ describe('the store decides (PY-07, PY-08)', () => {
     const refund = (await ask(r.device, r.receiptId)).json<Refund>();
     expect(refund).toMatchObject({ status: 'awaiting_head_office', needsHeadOffice: true });
     expect(await orderStatus(r.orderId)).toBe('awaiting_head_office');
-    expect((await h.lastMessage(headOfficeEmail))?.subject).toBe(
-      `Refund waiting for head office · ${r.receiptNumber}`,
-    );
+    const hoEmail = await h.lastMessage(headOfficeEmail);
+    expect(hoEmail?.subject).toMatch(/^Refund of ₦[\d,]+ needs your approval · /);
+    expect(hoEmail?.text).toContain(r.receiptNumber);
+    expect(hoEmail?.html).toContain('A refund needs your approval');
     const alert = await one<{ status: string }>(`SELECT status FROM alerts WHERE dedupe_key = $1`, [
       `PAY-021:${refund.id}`,
     ]);

@@ -15,6 +15,9 @@ export class ConsoleEmail implements EmailProvider {
       to: message.to,
       subject: message.subject,
       text: message.text,
+      ...(typeof message.html === 'string' && { html: message.html }),
+      ...(message.sender && { from: `${message.sender.name} <${message.sender.local}@…>` }),
+      ...(message.headers && { headers: message.headers }),
     });
     return Promise.resolve({ provider: this.name, providerMessageId: null });
   }
