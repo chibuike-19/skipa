@@ -50,6 +50,14 @@ export function peopleAdminRoutes(people: PeopleAdmin) {
     addRoute(app, 'getShopper', { preHandler: can('admin.read') }, (request) =>
       people.get(context(request).actor, grantOf(request), shopperParam(request)),
     );
+    addRoute(app, 'listShopperOrders', { preHandler: can('admin.read') }, (request) =>
+      people.orders(
+        context(request).actor,
+        grantOf(request),
+        shopperParam(request),
+        (request.query as { cursor?: string }).cursor,
+      ),
+    );
     addRoute(app, 'suspendShopper', { preHandler: can('admin.users') }, async (request, reply) => {
       await people.suspend(
         context(request),

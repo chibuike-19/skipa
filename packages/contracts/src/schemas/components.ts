@@ -526,6 +526,18 @@ export const ReceiptListItemSchema = named(
       description:
         'Store lists only. "Ngozi A." when the shopper shares their profile with this store (ST-09), otherwise "Shopper · 803 *** 1180", or "Guest".',
     }),
+    paymentState: z.enum(['confirmed', 'charged_twice']).optional().meta({
+      description:
+        'charged_twice: Paystack took a second payment for this order (a stray charge to refund). Receipts exist only for paid orders, so a payment still verifying never appears here.',
+    }),
+    posPostingStatus: z
+      .enum(['none', 'pending', 'posted', 'failed', 'dead', 'exported', 'confirmed'])
+      .optional()
+      .meta({
+        description:
+          "The sale's posting to the POS (gap 82): exported means it is in the end-of-day file.",
+      }),
+    posAttempts: z.int().optional(),
   }),
 );
 
@@ -752,6 +764,10 @@ export const DisputeSchema = named(
     storeName: z.string().optional(),
     branchId: z.uuid().optional(),
     branchName: z.string().optional(),
+    reference: z.string().optional().meta({ description: "Paystack's dispute ID." }),
+    resolvedAt: z.iso.datetime().nullable().optional().meta({
+      description: 'When it was decided (won, lost or accepted).',
+    }),
   }),
 );
 
@@ -1244,11 +1260,32 @@ export const ReceiptTraceSchema = named(
   z.strictObject({
     receipt: ReceiptSchema,
     order: OrderSchema,
+    requestId: z.string().nullable().optional().meta({
+      description: 'The request that created the order, for the API logs (gap 83).',
+    }),
+    checkIn: z
+      .strictObject({
+        at: z.iso.datetime(),
+        branchName: z.string(),
+        entryPoint: z.enum(['store_qr', 'skipa_home_scan', 'resume']),
+        device: z.string().meta({ description: 'Platform and browser, e.g. "web · chrome".' }),
+        appVersion: z.string(),
+      })
+      .nullable()
+      .optional(),
+    cart: z
+      .strictObject({
+        items: z.int(),
+        minutes: z.int().meta({ description: 'From check-in to the order being created.' }),
+      })
+      .nullable()
+      .optional(),
     timeline: z.array(
       z.strictObject({
         at: z.iso.datetime(),
         label: z.string(),
         actor: z.string(),
+        requestId: z.string().nullable().optional(),
       }),
     ),
     payment: z.strictObject({
@@ -1272,6 +1309,10 @@ export const ReceiptTraceSchema = named(
       .strictObject({
         date: z.iso.date(),
         payoutKobo: kobo,
+        batchKobo: kobo.nullable().optional().meta({
+          description: 'The whole Paystack payout this day went out in; null until settled.',
+        }),
+        settledOn: z.iso.date().nullable().optional(),
       })
       .nullable()
       .optional(),
@@ -2175,6 +2216,29 @@ export const ShopperAdminSchema = named(
     stars: z.int(),
     storesVisited: z.int().optional(),
     createdAt: z.iso.datetime().optional(),
+    lastVisitAt: z.iso.datetime().nullable().optional(),
+    totalSpentKobo: kobo.optional().meta({ description: 'Paid orders, refunds not deducted.' }),
+    openRefunds: z.int().optional(),
+    devices: z.int().optional(),
+    privacyNoticeVersion: z.string().nullable().optional(),
+    stores: z
+      .array(
+        z.strictObject({
+          organisationId: z.uuid(),
+          name: z.string(),
+          visits: z.int(),
+          spentKobo: kobo,
+          lastPaidAt: z.iso.datetime(),
+          stars: z.int(),
+          sharesProfile: z.boolean(),
+        }),
+      )
+      .nullable()
+      .optional()
+      .meta({
+        description:
+          'Detail only, and only with a grant for this shopper (RB-05); null otherwise. Like the name and phone.',
+      }),
   }),
 );
 

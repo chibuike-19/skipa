@@ -682,6 +682,8 @@ function toView(r: repo.ListRow) {
     storeName: r.store_name,
     branchId: r.branch_id,
     branchName: r.branch_name,
+    reference: String(r.paystack_dispute_id),
+    resolvedAt: r.resolved_at === null ? null : new Date(r.resolved_at).toISOString(),
   };
 }
 

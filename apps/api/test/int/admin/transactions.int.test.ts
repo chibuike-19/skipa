@@ -82,7 +82,7 @@ async function sale(branch: string, n: number, total: number, withShopper: boole
   ] as const)
     await h.sql.query(
       `INSERT INTO order_status_history (order_id, organisation_id, from_status, to_status, actor_type,
-         actor_id) VALUES ($1, $2, $3, $4, $5, $6)`,
+         actor_id, request_id) VALUES ($1, $2, $3, $4, $5, $6, 'req-' || $4)`,
       [order, fx.org, from, to, actor, actor === 'user' ? fx.checker : null],
     );
   await h.sql.query(
@@ -240,6 +240,103 @@ describe('receipt lists (SD-05, 11.1)', () => {
     expect(res.statusCode).toBe(200);
     expect(res.json<Page>().data).toHaveLength(3);
     expect((await h.get('/v1/admin/transactions', ho)).statusCode).toBe(403);
+  });
+});
+
+describe('transaction list and trace detail (gaps 82, 83)', () => {
+  it('shows a second charge, the POS posting, the check-in, cart, request and payout batch', async () => {
+    type Item = {
+      receiptNumber: string;
+      paymentState: string;
+      posPostingStatus: string;
+      posAttempts: number;
+    };
+    const [second] = (
+      await h.sql.query<{ id: string; attempt: string }>(
+        `SELECT o.id, a.id AS attempt FROM orders o JOIN payment_attempts a ON a.order_id = o.id
+          WHERE o.order_number = $1`,
+        [`TX-${tag}-2`],
+      )
+    ).rows;
+    await h.sql.query(
+      `INSERT INTO stray_charges (organisation_id, order_id, payment_attempt_id, reference,
+         amount_kobo, cause, detected_at)
+       VALUES ($1, $2, $3, $4, 90000, 'duplicate_charge', now())`,
+      [fx.org, second?.id, second?.attempt, `STRAY-${tag}`],
+    );
+    await h.sql.query(
+      `UPDATE pos_postings SET status = 'failed', attempts = 5 WHERE idempotency_key = $1`,
+      [`sale:${second?.id ?? ''}`],
+    );
+    const list = (await h.get(`/v1/admin/transactions?organisationId=${fx.org}`, admin)).json<{
+      data: Item[];
+    }>().data;
+    const item = (n: number) => list.find((r) => r.receiptNumber === `R${tag}-${String(n)}`);
+    expect(item(1)).toMatchObject({
+      paymentState: 'confirmed',
+      posPostingStatus: 'posted',
+      posAttempts: 0,
+    });
+    expect(item(2)).toMatchObject({
+      paymentState: 'charged_twice',
+      posPostingStatus: 'failed',
+      posAttempts: 5,
+    });
+    expect(
+      (await h.get(`/v1/admin/transactions?organisationId=${fx.org}&channel=ussd`, admin)).json<{
+        data: unknown[];
+      }>().data,
+    ).toEqual([]);
+    expect(
+      (await h.get(`/v1/admin/transactions?organisationId=${fx.org}&channel=fax`, admin))
+        .statusCode,
+    ).toBe(400);
+
+    // The sale's check-in, its request ID, and the Paystack payout it went out in.
+    const device = await id(
+      `INSERT INTO devices (platform, app_version, browser) VALUES ('web', '2.1', 'chrome') RETURNING id`,
+    );
+    const session = await id(
+      `INSERT INTO shopping_sessions (organisation_id, branch_id, device_id, entry_point, status,
+         started_at, last_activity_at)
+       VALUES ($1, $2, $3, 'store_qr', 'paid', now() - interval '12 minutes', now()) RETURNING id`,
+      [fx.org, fx.lk, device],
+    );
+    await h.sql.query(`UPDATE orders SET session_id = $1, created_at = now() WHERE id = $2`, [
+      session,
+      fx.order,
+    ]);
+    const settlement = await id(
+      `INSERT INTO paystack_settlements (organisation_id, paystack_settlement_id, subaccount_code,
+         settlement_date, total_amount_kobo, total_fees_kobo, status, raw)
+       VALUES ($1, $2, 'ACCT_x', $3::date, 900000, 0, 'success', '{}') RETURNING id`,
+      [fx.org, Math.floor(Math.random() * 1e12), watDate(h.clock.now())],
+    );
+    await h.sql.query(`UPDATE payout_reports SET settlement_id = $1 WHERE organisation_id = $2`, [
+      settlement,
+      fx.org,
+    ]);
+    const trace = (await h.get(`/v1/admin/orders/${fx.order}/trace`, admin)).json<{
+      requestId: string;
+      checkIn: unknown;
+      cart: unknown;
+      timeline: { requestId: string | null }[];
+      payout: unknown;
+    }>();
+    expect(trace.requestId).toBe('req-created');
+    expect(trace.checkIn).toMatchObject({
+      branchName: expect.any(String) as string,
+      entryPoint: 'store_qr',
+      device: 'web · chrome',
+      appVersion: '2.1',
+    });
+    expect(trace.cart).toEqual({ items: 1, minutes: 12 });
+    expect(trace.timeline[0]?.requestId).toBe('req-created');
+    expect(trace.payout).toMatchObject({
+      payoutKobo: 375_500,
+      batchKobo: 900_000,
+      settledOn: watDate(h.clock.now()),
+    });
   });
 });
 

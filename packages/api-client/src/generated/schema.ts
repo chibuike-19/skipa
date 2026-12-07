@@ -846,6 +846,26 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/shoppers/{shopperId}/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A shopper's receipts across stores
+         * @description PRD: RB-05, 11.1. Auth: super_admin, support_agent, with a personal data access grant for this shopper (X-Skipa-Access-Grant).
+         */
+        get: operations["listShopperOrders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/shoppers/{shopperId}/suspend": {
         parameters: {
             query?: never;
@@ -4010,6 +4030,8 @@ export type components = {
             orderNumber?: string;
             /** Format: uuid */
             organisationId?: string;
+            reference?: string;
+            resolvedAt?: string | null;
             /** @enum {string} */
             status: "open" | "evidence_submitted" | "awaiting_bank" | "won" | "lost" | "accepted";
             storeName?: string;
@@ -4859,7 +4881,12 @@ export type components = {
             itemCount?: number;
             /** Format: uuid */
             orderId?: string;
+            /** @enum {string} */
+            paymentState?: "confirmed" | "charged_twice";
             phoneMasked?: string | null;
+            posAttempts?: number;
+            /** @enum {string} */
+            posPostingStatus?: "none" | "pending" | "posted" | "failed" | "dead" | "exported" | "confirmed";
             receiptNumber: string;
             shopperLabel?: string;
             /** @enum {string} */
@@ -4872,6 +4899,21 @@ export type components = {
             totalKobo: number;
         };
         ReceiptTrace: {
+            cart?: {
+                items: number;
+                /** @description From check-in to the order being created. */
+                minutes: number;
+            } | null;
+            checkIn?: {
+                appVersion: string;
+                /** Format: date-time */
+                at: string;
+                branchName: string;
+                /** @description Platform and browser, e.g. "web · chrome". */
+                device: string;
+                /** @enum {string} */
+                entryPoint: "store_qr" | "skipa_home_scan" | "resume";
+            } | null;
             disputes?: components["schemas"]["Dispute"][];
             exitChecks: components["schemas"]["ExitCheck"][];
             order: components["schemas"]["Order"];
@@ -4893,6 +4935,7 @@ export type components = {
                 skipaFeeKobo?: number;
             };
             payout?: {
+                batchKobo?: number | null;
                 /** Format: date */
                 date: string;
                 /**
@@ -4900,6 +4943,7 @@ export type components = {
                  * @description Amount in kobo (₦1 = 100 kobo).
                  */
                 payoutKobo: number;
+                settledOn?: string | null;
             } | null;
             posPosting: {
                 posReference?: string | null;
@@ -4908,11 +4952,13 @@ export type components = {
             };
             receipt: components["schemas"]["Receipt"];
             refund?: components["schemas"]["Refund"] | null;
+            requestId?: string | null;
             timeline: {
                 actor: string;
                 /** Format: date-time */
                 at: string;
                 label: string;
+                requestId?: string | null;
             }[];
         };
         Receivable: {
@@ -5172,17 +5218,41 @@ export type components = {
         ShopperAdmin: {
             /** Format: date-time */
             createdAt?: string;
+            devices?: number;
             email?: string | null;
             /** Format: uuid */
             id: string;
+            lastVisitAt?: string | null;
             name?: string | null;
+            openRefunds?: number;
             phone?: string | null;
             phoneMasked: string;
+            privacyNoticeVersion?: string | null;
             receipts: number;
             stars: number;
             /** @enum {string} */
             status: "active" | "suspended" | "deleted";
+            stores?: {
+                /** Format: date-time */
+                lastPaidAt: string;
+                name: string;
+                /** Format: uuid */
+                organisationId: string;
+                sharesProfile: boolean;
+                /**
+                 * Format: int64
+                 * @description Amount in kobo (₦1 = 100 kobo).
+                 */
+                spentKobo: number;
+                stars: number;
+                visits: number;
+            }[] | null;
             storesVisited?: number;
+            /**
+             * Format: int64
+             * @description Amount in kobo (₦1 = 100 kobo).
+             */
+            totalSpentKobo?: number;
         };
         ShopperForStore: {
             /** Format: date-time */
@@ -7304,6 +7374,40 @@ export interface operations {
             500: components["responses"]["E500"];
         };
     };
+    listShopperOrders: {
+        parameters: {
+            query?: {
+                cursor?: string;
+            };
+            header?: {
+                /** @description Optional client-generated ID; the edge generates one if absent (ER-03). */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path: {
+                shopperId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageReceiptListItem"];
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            403: components["responses"]["E403"];
+            404: components["responses"]["E404"];
+            429: components["responses"]["E429"];
+            500: components["responses"]["E500"];
+        };
+    };
     suspendShopper: {
         parameters: {
             query?: never;
@@ -7502,6 +7606,7 @@ export interface operations {
     listTransactions: {
         parameters: {
             query?: {
+                channel?: "card" | "bank_transfer" | "ussd";
                 cursor?: string;
                 from?: string;
                 organisationId?: string;
