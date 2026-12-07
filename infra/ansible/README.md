@@ -96,4 +96,10 @@ x86-64, hence `--platform linux/amd64` when building on an Apple-silicon Mac.
   `staging.sops.env`, and in the repository variables `STAGING_SENTRY_DSN_<APP>` for the app
   builds. `GLITCHTIP_URL` is `http://localhost:8000/skipa`, so the admin Errors screen's links open
   through the SSH tunnel above.
+- **Paystack test subaccounts after a fresh seed:** the seed gives each store a placeholder
+  subaccount code (`ACCT_seed<store>`) that Paystack rejects, so payments fail with `PAY-002`.
+  Create one test-mode subaccount per store with a real, resolvable bank account and
+  `percentage_charge` 0 (docs/paystack-sandbox-findings.md P17), then
+  `update organisations set paystack_subaccount_code = '<ACCT_…>' where paystack_subaccount_code = 'ACCT_seed<store>'`.
+  Staging since 6 Dec 2026: Adunni `ACCT_3knzrrv1qd80b6q`, Harbour `ACCT_ss6ew0552v4zjf5`.
 - **Logs:** Grafana → Explore → Loki, e.g. `{service="api"} | json | request_id="…"`.
