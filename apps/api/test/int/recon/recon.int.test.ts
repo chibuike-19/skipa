@@ -136,6 +136,15 @@ beforeAll(async () => {
   RECENT = addWatDays(today, -1);
 });
 
+async function superAdmin(kind: string) {
+  const user = await one<{ id: string }>(
+    `INSERT INTO users (organisation_id, email, name, role, status)
+     VALUES (NULL, $1, 'Test super admin', $2, 'active') RETURNING id`,
+    [`${kind}.${tag}.${randomUUID().slice(0, 8)}@test.skipa`, kind],
+  );
+  return (await staffSession(h.sql, user.id, 'admin')).headers;
+}
+
 describe('reconciliation (PO-07, PO-08, 12.5)', () => {
   let orders: Order[] = [];
 
@@ -452,6 +461,43 @@ describe('reconciliation (PO-07, PO-08, 12.5)', () => {
     }>();
     expect(forManager.skipaFeesThisMonthKobo).toBeNull();
     expect((await h.get(`/v1/store/payouts/not-a-date`, ho)).statusCode).toBe(400);
+  });
+
+  it('the super admin lists unmatched items across stores and runs a day again (gaps 88, 89)', async () => {
+    const support = await superAdmin('support_agent');
+    const admin = await superAdmin('super_admin');
+    const open = await h.get(
+      `/v1/admin/reconciliation/items?organisationId=${fx.org}&status=open`,
+      support,
+    );
+    expect(open.statusCode).toBe(200);
+    const data = open.json<{ data: { status: string; organisationId: string }[] }>().data;
+    expect(data.length).toBeGreaterThan(0);
+    expect(data.every((i) => i.status === 'open' && i.organisationId === fx.org)).toBe(true);
+    expect(data[0]).toMatchObject({ storeName: expect.any(String) as string });
+    expect((await h.get('/v1/admin/reconciliation/items', ho)).statusCode).toBe(403);
+
+    await h.sql.query(`DELETE FROM pgboss.job WHERE name = 'recon.daily'`);
+    const run = (body: unknown, headers = admin) =>
+      h.post('/v1/admin/reconciliation/run', body, headers);
+    expect((await run({ date: LATE, organisationId: fx.org }, support)).statusCode).toBe(403);
+    expect((await run({ date: watDate(h.clock.now()) })).statusCode).toBe(400);
+    const queued = await run({ date: LATE, organisationId: fx.org });
+    expect(queued.statusCode).toBe(202);
+    expect(queued.json()).toEqual({ date: LATE, queued: 1 });
+    const job = await one<{ trigger: string }>(
+      `SELECT data->>'trigger' AS trigger FROM pgboss.job WHERE name = 'recon.daily'
+        AND data->>'organisationId' = $1 AND data->>'date' = $2`,
+      [fx.org, LATE],
+    );
+    expect(job.trigger).toBe('manual');
+    const audit = await one<{ n: number }>(
+      `SELECT count(*)::int AS n FROM audit.audit_log WHERE action = 'recon.run' AND organisation_id = $1`,
+      [fx.org],
+    );
+    expect(audit.n).toBe(1);
+    // Every store with sales or a payout that day.
+    expect((await run({ date: LATE })).json<{ queued: number }>().queued).toBeGreaterThan(0);
   });
 
   it('the 02:00 run queues yesterday and days still open; a failed fetch raises RECON-001', async () => {

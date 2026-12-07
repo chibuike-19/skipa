@@ -129,6 +129,9 @@ export type ListRow = {
   branch_name: string;
   paystack_dispute_id: string | number;
   resolved_at: Date | string | null;
+  evidence_attempts: number;
+  evidence_last_error: string | null;
+  evidence_last_attempt_at: Date | string | null;
 };
 
 /** Store and admin lists, newest first; cursor on (created_at, id). */
@@ -155,7 +158,7 @@ export async function list(
     SELECT d.id, d.order_id, o.order_number, d.amount_kobo, d.status, d.due_at,
            d.evidence_submitted_at, d.liability, d.category, d.created_at, d.organisation_id,
            og.name AS store_name, o.branch_id, b.name AS branch_name, d.paystack_dispute_id,
-           d.resolved_at
+           d.resolved_at, d.evidence_attempts, d.evidence_last_error, d.evidence_last_attempt_at
       FROM disputes d
       JOIN orders o ON o.id = d.order_id
       JOIN organisations og ON og.id = d.organisation_id
@@ -174,10 +177,10 @@ export async function insertAdjustment(
     organisationId: string;
     branchId: string | null;
     orderId: string | null;
-    kind: 'chargeback_receivable' | 'skipa_liability';
+    kind: 'chargeback_receivable' | 'skipa_liability' | 'receivable_payment';
     amountKobo: number;
     reason: string;
-    referencesId: string;
+    referencesId: string | null;
     createdBy: string | null;
     now: Date;
   },
@@ -220,6 +223,67 @@ export async function reserveEntries(tx: Tx, limit: number) {
     .from(chargebackReserveLedger)
     .orderBy(desc(chargebackReserveLedger.createdAt), desc(chargebackReserveLedger.id))
     .limit(limit);
+}
+
+/** One attempt to send a dispute's evidence to Paystack (gap 87); error null when it went. */
+export async function recordEvidenceAttempt(tx: Tx, id: string, error: string | null, now: Date) {
+  await tx
+    .update(disputes)
+    .set({
+      evidenceAttempts: sql`${disputes.evidenceAttempts} + 1`,
+      evidenceLastError: error,
+      evidenceLastAttemptAt: now,
+      updatedAt: now,
+    })
+    .where(eq(disputes.id, id));
+}
+
+/** Serialises payments against one store's balance, so two can't overpay it together. */
+export async function lockReceivable(tx: Tx, organisationId: string) {
+  await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`receivable:${organisationId}`}))`);
+}
+
+/** What one store owes Skipa for lost chargebacks, less what it has paid. */
+export async function receivableBalance(tx: Tx, organisationId: string) {
+  const result = await tx.execute<{ balance: string }>(sql`
+    SELECT coalesce(sum(amount_kobo), 0) AS balance FROM financial_adjustments
+     WHERE organisation_id = ${organisationId}
+       AND kind IN ('chargeback_receivable', 'receivable_payment')`);
+  return Number(result.rows[0]?.balance ?? 0);
+}
+
+/** The chargebacks and payments behind stores' balances, newest first, up to `perStore` each. */
+export async function receivableItems(
+  tx: Tx,
+  organisationIds: readonly string[],
+  perStore: number,
+) {
+  if (organisationIds.length === 0) return [];
+  const result = await tx.execute<{
+    id: string;
+    organisation_id: string;
+    kind: 'chargeback_receivable' | 'receivable_payment';
+    amount_kobo: string;
+    reason: string;
+    dispute_id: string | null;
+    order_number: string | null;
+    created_at: Date | string;
+    created_by_name: string | null;
+  }>(sql`
+    SELECT x.* FROM (
+      SELECT f.id, f.organisation_id, f.kind, f.amount_kobo, f.reason,
+             d.id AS dispute_id, o.order_number, f.created_at, u.name AS created_by_name,
+             row_number() OVER (PARTITION BY f.organisation_id
+                                ORDER BY f.created_at DESC, f.id DESC) AS n
+        FROM financial_adjustments f
+        LEFT JOIN disputes d ON f.kind = 'chargeback_receivable' AND d.id = f.references_id
+        LEFT JOIN orders o ON o.id = f.order_id
+        LEFT JOIN users u ON u.id = f.created_by
+       WHERE f.kind IN ('chargeback_receivable', 'receivable_payment')
+         AND f.organisation_id = ANY(${`{${organisationIds.join(',')}}`}::uuid[])) x
+     WHERE x.n <= ${perStore}
+     ORDER BY x.created_at DESC, x.id DESC`);
+  return result.rows;
 }
 
 /** What each store owes Skipa for lost chargebacks, less what it has paid (8.4). */

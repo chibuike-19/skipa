@@ -8572,6 +8572,215 @@ paths:
           "$ref": "#/components/responses/E429"
         "500":
           "$ref": "#/components/responses/E500"
+  "/v1/admin/refunds":
+    get:
+      operationId: listAdminRefunds
+      tags:
+      - Admin
+      summary: Refunds across stores
+      description: "PRD: 8.4, 11.1. Auth: super_admin, support_agent."
+      x-prd:
+      - "8.4"
+      - "11.1"
+      security:
+      - bearer: []
+      - cookie: []
+      parameters:
+      - "$ref": "#/components/parameters/RequestId"
+      - name: status
+        in: query
+        required: false
+        description: Comma-separated statuses.
+        schema:
+          type: string
+      - name: liability
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - store
+          - skipa
+      - name: organisationId
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Request-Id:
+              "$ref": "#/components/headers/RequestId"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/PageRefund"
+        "400":
+          "$ref": "#/components/responses/E400"
+        "401":
+          "$ref": "#/components/responses/E401"
+        "403":
+          "$ref": "#/components/responses/E403"
+        "429":
+          "$ref": "#/components/responses/E429"
+        "500":
+          "$ref": "#/components/responses/E500"
+  "/v1/admin/reconciliation/items":
+    get:
+      operationId: listAdminReconItems
+      tags:
+      - Admin
+      summary: Unmatched items across stores
+      description: "PRD: 12.4, 11.1. Auth: super_admin, support_agent."
+      x-prd:
+      - "12.4"
+      - "11.1"
+      security:
+      - bearer: []
+      - cookie: []
+      parameters:
+      - "$ref": "#/components/parameters/RequestId"
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - open
+          - resolved
+      - name: organisationId
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: cause
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Request-Id:
+              "$ref": "#/components/headers/RequestId"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/PageReconItem"
+        "400":
+          "$ref": "#/components/responses/E400"
+        "401":
+          "$ref": "#/components/responses/E401"
+        "403":
+          "$ref": "#/components/responses/E403"
+        "429":
+          "$ref": "#/components/responses/E429"
+        "500":
+          "$ref": "#/components/responses/E500"
+  "/v1/admin/reconciliation/run":
+    post:
+      operationId: runPlatformRecon
+      tags:
+      - Admin
+      summary: Match a past day again now
+      description: "PRD: PO-07. Auth: super_admin."
+      x-prd:
+      - PO-07
+      security:
+      - bearer: []
+      - cookie: []
+      parameters:
+      - "$ref": "#/components/parameters/RequestId"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$ref": "#/components/schemas/ReconRunRequest"
+      responses:
+        "202":
+          description: OK
+          headers:
+            X-Request-Id:
+              "$ref": "#/components/headers/RequestId"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ReconRunQueued"
+        "400":
+          "$ref": "#/components/responses/E400"
+        "401":
+          "$ref": "#/components/responses/E401"
+        "403":
+          "$ref": "#/components/responses/E403"
+        "429":
+          "$ref": "#/components/responses/E429"
+        "500":
+          "$ref": "#/components/responses/E500"
+  "/v1/admin/receivables/{organisationId}/payments":
+    post:
+      operationId: recordReceivablePayment
+      tags:
+      - Admin
+      summary: "Record a store's payment of its chargeback balance"
+      description: "PRD: AD-09, CS-04, 8.4. Auth: super_admin."
+      x-prd:
+      - AD-09
+      - CS-04
+      - "8.4"
+      security:
+      - bearer: []
+      - cookie: []
+      parameters:
+      - "$ref": "#/components/parameters/RequestId"
+      - name: organisationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$ref": "#/components/schemas/ReceivablePaymentRequest"
+      responses:
+        "201":
+          description: OK
+          headers:
+            X-Request-Id:
+              "$ref": "#/components/headers/RequestId"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Receivable"
+        "400":
+          "$ref": "#/components/responses/E400"
+        "401":
+          "$ref": "#/components/responses/E401"
+        "403":
+          "$ref": "#/components/responses/E403"
+        "409":
+          "$ref": "#/components/responses/E409"
+        "429":
+          "$ref": "#/components/responses/E429"
+        "500":
+          "$ref": "#/components/responses/E500"
 components:
   securitySchemes:
     bearer:
@@ -9715,6 +9924,16 @@ components:
           - type: "null"
         shopperLabel:
           type: string
+        organisationId:
+          type: string
+          format: uuid
+        storeName:
+          type: string
+        liability:
+          type: string
+          enum:
+          - store
+          - skipa
         findings:
           type: object
           additionalProperties: false
@@ -10370,6 +10589,17 @@ components:
         reference:
           type: string
         resolvedAt:
+          oneOf:
+          - type: string
+            format: date-time
+          - type: "null"
+        evidenceAttempts:
+          type: integer
+        evidenceLastError:
+          oneOf:
+          - type: string
+          - type: "null"
+        evidenceLastAttemptAt:
           oneOf:
           - type: string
             format: date-time
@@ -12470,6 +12700,11 @@ components:
         businessDate:
           type: string
           format: date
+        organisationId:
+          type: string
+          format: uuid
+        storeName:
+          type: string
       required:
       - id
       - subjectType
@@ -13742,9 +13977,98 @@ components:
           type: integer
         openItems:
           type: integer
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              id:
+                type: string
+                format: uuid
+              kind:
+                type: string
+                enum:
+                - chargeback
+                - payment
+              amountKobo:
+                type: integer
+                description: "Signed: + a lost chargeback, − a payment."
+              reason:
+                type: string
+              disputeId:
+                oneOf:
+                - type: string
+                  format: uuid
+                - type: "null"
+              orderNumber:
+                oneOf:
+                - type: string
+                - type: "null"
+              createdAt:
+                type: string
+                format: date-time
+              recordedByName:
+                oneOf:
+                - type: string
+                - type: "null"
+            required:
+            - id
+            - kind
+            - amountKobo
+            - reason
+            - disputeId
+            - orderNumber
+            - createdAt
+            - recordedByName
       required:
       - organisationId
       - balanceKobo
+    ReceivablePaymentRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        amountKobo:
+          type: integer
+          minimum: 0
+          format: int64
+          description: "What the store paid; no more than it owes."
+        reason:
+          type: string
+          minLength: 10
+          maxLength: 500
+          description: "How and when it paid, e.g. the bank transfer reference."
+      required:
+      - amountKobo
+      - reason
+    ReconRunRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        date:
+          type: string
+          format: date
+          description: A day that has ended (WAT).
+        organisationId:
+          oneOf:
+          - type: string
+            format: uuid
+          - type: "null"
+      required:
+      - date
+    ReconRunQueued:
+      type: object
+      additionalProperties: false
+      properties:
+        date:
+          type: string
+          format: date
+        queued:
+          type: integer
+          description: Stores whose match was queued.
+      required:
+      - date
+      - queued
     FeatureFlag:
       type: object
       additionalProperties: false

@@ -302,6 +302,51 @@ export class RefundsService {
     });
   }
 
+  /**
+   * GET /v1/admin/refunds (gap 86): every store's refunds, newest first, with the store and who
+   * pays (Skipa when it is Skipa's fault, 8.4). No shopper label: personal data stays masked.
+   */
+  async adminList(query: {
+    status?: string | undefined;
+    liability?: string | undefined;
+    organisationId?: string | undefined;
+    cursor?: string | undefined;
+  }) {
+    const statuses =
+      query.status === undefined || query.status === ''
+        ? undefined
+        : query.status.split(',').map((s) => s.trim());
+    if (statuses?.some((s) => !STATUSES.has(s as repo.RefundStatus)))
+      throw new AppError('SYS-400', { message: 'unknown status', details: { field: 'status' } });
+    const before = decodeCursor(query.cursor);
+    return this.deps.db.withPlatformTx(async (tx) => {
+      const rows = await repo.listAll(tx, {
+        organisationId: query.organisationId || undefined,
+        statuses: statuses as repo.RefundStatus[] | undefined,
+        liability: (query.liability || undefined) as 'store' | 'skipa' | undefined,
+        before,
+        limit: DEFAULT_PAGE,
+      });
+      const page = rows.slice(0, DEFAULT_PAGE);
+      const last = page.at(-1);
+      const names = await repo.storeNames(
+        tx,
+        page.map((r) => r.id),
+      );
+      return {
+        data: await Promise.all(
+          page.map(async (r) => ({
+            ...(await this.toView(tx, r)),
+            ...names.get(r.id),
+            organisationId: r.organisationId,
+            liability: r.liability,
+          })),
+        ),
+        nextCursor: rows.length > DEFAULT_PAGE && last ? encodeCursor(last) : null,
+      };
+    });
+  }
+
   /** POST /v1/store/refunds: the store refunds a whole order itself (e.g. from a ticket). */
   async createForStore(
     actor: StaffIdentity,

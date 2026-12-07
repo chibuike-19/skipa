@@ -33,6 +33,7 @@ const refundColumns = {
   supportTicketId: refunds.supportTicketId,
   contactDetailId: refunds.contactDetailId,
   createdAt: refunds.createdAt,
+  liability: sql<'store' | 'skipa'>`${refunds.liability}`,
 };
 export type RefundRow = NonNullable<Awaited<ReturnType<typeof refundById>>>;
 
@@ -186,6 +187,49 @@ export async function listForBranches(
     .where(and(...conditions))
     .orderBy(desc(refunds.createdAt), desc(refunds.id))
     .limit(query.limit + 1);
+}
+
+/** The super admin's list (gap 86): every store, by status, store and who pays. */
+export async function listAll(
+  tx: Tx,
+  query: {
+    organisationId: string | undefined;
+    statuses: RefundStatus[] | undefined;
+    liability: 'store' | 'skipa' | undefined;
+    before: { createdAt: Date; id: string } | undefined;
+    limit: number;
+  },
+) {
+  const conditions = [sql`true`];
+  if (query.organisationId) conditions.push(eq(refunds.organisationId, query.organisationId));
+  if (query.statuses) conditions.push(inArray(refunds.status, query.statuses));
+  if (query.liability) conditions.push(eq(refunds.liability, query.liability));
+  if (query.before)
+    conditions.push(
+      or(
+        lt(refunds.createdAt, query.before.createdAt),
+        and(eq(refunds.createdAt, query.before.createdAt), lt(refunds.id, query.before.id)),
+      ) ?? sql`false`,
+    );
+  return tx
+    .select(refundColumns)
+    .from(refunds)
+    .where(and(...conditions))
+    .orderBy(desc(refunds.createdAt), desc(refunds.id))
+    .limit(query.limit + 1);
+}
+
+/** Store and branch names for the super admin's list. */
+export async function storeNames(tx: Tx, refundIds: readonly string[]) {
+  if (refundIds.length === 0) return new Map<string, { storeName: string; branchName: string }>();
+  const result = await tx.execute<{ id: string; store_name: string; branch_name: string }>(sql`
+    SELECT r.id, og.name AS store_name, b.name AS branch_name
+      FROM refunds r JOIN organisations og ON og.id = r.organisation_id
+      JOIN branches b ON b.id = r.branch_id
+     WHERE r.id = ANY(${`{${refundIds.join(',')}}`}::uuid[])`);
+  return new Map(
+    result.rows.map((r) => [r.id, { storeName: r.store_name, branchName: r.branch_name }]),
+  );
 }
 
 /** refunds.record_reminder: approved before `approvedBefore` and still not recorded (PAY-022). */

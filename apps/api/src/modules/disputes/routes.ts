@@ -63,6 +63,20 @@ export function disputeRoutes(disputes: DisputesService) {
     addRoute(app, 'listReceivables', { preHandler: admin('admin.read') }, () =>
       disputes.receivables(),
     );
+    addRoute(
+      app,
+      'recordReceivablePayment',
+      { preHandler: admin('admin.billing') },
+      async (request, reply) => {
+        const receivable = await disputes.recordReceivablePayment(
+          staff(request),
+          (request.params as { organisationId: string }).organisationId,
+          request.body as { amountKobo: number; reason: string },
+        );
+        reply.code(201);
+        return receivable;
+      },
+    );
     return Promise.resolve();
   };
 }

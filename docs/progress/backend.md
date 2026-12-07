@@ -2325,3 +2325,40 @@ Closes frontend gaps 81–84. Gap 81 already worked: `ReceiptListItem.orderId` c
 - Tests: integration tests cover the stray charge and failed posting on the list, the channel
   filter, the trace's check-in, cart, request ID and payout batch, and the shopper figures, stores
   and orders with and without a grant.
+
+## 2026-12-08 (frontend gaps, batch 8: super admin money)
+
+### Refunds, unmatched items, a re-run, evidence attempts and receivable payments (contract-change)
+
+Additive: 4 operations and 3 schemas (now 198 operations and 167 schemas), and migration
+0019_dispute_evidence_attempts. Closes frontend gaps 85–90. Gap 85 already worked: `Dispute` has
+carried `organisationId`, `storeName` and `createdAt` since the admin dispute list.
+
+- **Refunds across stores (86).** New `GET /v1/admin/refunds` (status, liability, organisationId,
+  cursor). `Refund` adds `organisationId`, `storeName` and `liability` on this list only. It has no
+  shopper label: personal data stays masked for the super admin.
+- **Evidence upload state (87).** `Dispute` adds `evidenceAttempts`, `evidenceLastError` and
+  `evidenceLastAttemptAt`.
+  - Each try of `disputes.respond` that gets as far as sending to Paystack is counted. The
+    successful try counts too, and clears the error.
+  - The error is Paystack's or the network's message, cut to 300 characters, never personal data.
+- **Unmatched items across stores (88).** New `GET /v1/admin/reconciliation/items` (status,
+  organisationId, cause, cursor). `ReconItem` adds `organisationId` and `storeName` there.
+- **Run again now (89).** New `POST /v1/admin/reconciliation/run` (`date`, optional
+  `organisationId`, super admin only) answers 202 with how many stores were queued.
+  - It queues the same `recon.daily` job with the trigger `manual`, for one store or every store
+    with sales or a payout that day. Each store's run is audited.
+  - Only a day that has ended can be run. A repeat within a minute is one run.
+- **Receivable payments (90; lead, 8 Dec 2026: super admin with a reason).**
+  - `Receivable` adds `items`: the latest 20 chargebacks and payments behind each balance.
+  - New `POST /v1/admin/receivables/{organisationId}/payments` (`admin.billing`, so super admin
+    only) records what the store paid with a reason of at least 10 characters.
+  - It writes a new `receivable_payment` entry that lowers the balance (CS-04), and is audited with
+    the balance before and after.
+  - It refuses more than the store owes, with SYS-409. Payments against one store are serialised
+    by a transaction lock, so two can't overpay it together.
+  - A mistake is put right with a new correcting entry, never an edit.
+- Tests: integration tests cover the admin refund list and its filters, the store-wide items and
+  the manual run (permission, today refused, job and audit), the attempt count and error after a
+  Paystack failure and its clearing, and the payment rules (short reason, over the balance, a store
+  user refused, part then full payment, nothing left, audit).

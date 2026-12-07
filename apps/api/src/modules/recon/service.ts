@@ -838,6 +838,84 @@ export class ReconService {
     }));
   }
 
+  /** GET /v1/admin/reconciliation/items (gap 88): unmatched items across stores, newest first. */
+  async adminItems(query: {
+    status?: string;
+    organisationId?: string;
+    cause?: string;
+    cursor?: string;
+  }) {
+    if (query.status && query.status !== 'open' && query.status !== 'resolved')
+      throw new AppError('SYS-400', {
+        message: 'status is open or resolved',
+        details: { field: 'status' },
+      });
+    const before = query.cursor ? Buffer.from(query.cursor, 'base64url').toString('utf8') : null;
+    if (before !== null && !/^[0-9a-f-]{36}$/.test(before))
+      throw new AppError('SYS-400', { message: 'bad cursor', details: { field: 'cursor' } });
+    return this.deps.db.withPlatformTx(async (tx) => {
+      const rows = await repo.listAllItems(tx, {
+        organisationId: query.organisationId || null,
+        status: query.status || null,
+        cause: query.cause || null,
+        before,
+        limit: PAGE_SIZE + 1,
+      });
+      const page = rows.slice(0, PAGE_SIZE);
+      const last = page.at(-1);
+      return {
+        data: page.map((i) => ({
+          ...this.itemOut(i),
+          organisationId: i.organisationId,
+          storeName: i.storeName,
+        })),
+        nextCursor:
+          rows.length > PAGE_SIZE && last ? Buffer.from(last.id).toString('base64url') : null,
+      };
+    });
+  }
+
+  /**
+   * POST /v1/admin/reconciliation/run (gap 89): match a past day again now, for one store or every
+   * store with sales or a payout that day. Queued like the 02:00 run; repeats within a minute are
+   * one run. Safe to repeat: a manual resolution is never reopened.
+   */
+  async adminRun(
+    context: { actor: StaffIdentity; ip: string },
+    input: { date: string; organisationId?: string | null | undefined },
+  ) {
+    const day = this.dateParam('date', input.date);
+    if (day >= watDate(this.now()))
+      throw new AppError('SYS-400', {
+        message: 'only a day that has ended can be matched',
+        details: { field: 'date' },
+      });
+    const { actor } = context;
+    return this.deps.db.withPlatformTx(async (tx) => {
+      const organisationIds = input.organisationId
+        ? [input.organisationId]
+        : await repo.organisationsWithActivity(tx, watDayRange(day, day), day);
+      for (const organisationId of organisationIds) {
+        await this.queueRunIn(tx, organisationId, day, 'manual');
+        await repo.insertAudit(tx, {
+          actorId: actor.id,
+          actorRole: actor.role,
+          organisationId,
+          branchId: null,
+          action: 'recon.run',
+          targetType: 'organisation',
+          targetId: organisationId,
+          before: null,
+          after: { date: day, trigger: 'manual' },
+          reason: null,
+          requestId: currentRequestId() ?? null,
+          ipHash: this.deps.crypto.lookupKey('ip', context.ip),
+        });
+      }
+      return { date: day, queued: organisationIds.length };
+    });
+  }
+
   /** GET /v1/store/payouts/{date} (PO-08, PY-13). */
   async payoutReport(actor: StaffIdentity, date: string) {
     const organisationId = this.organisationOf(actor);

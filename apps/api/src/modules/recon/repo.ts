@@ -589,8 +589,8 @@ export interface ItemRow {
 }
 
 const itemSelect = sql`
-  SELECT i.id, i.branch_id, i.subject_type, i.subject_id, i.cause, i.detail, i.status,
-         i.receipt_ok, i.pos_ok, i.paystack_ok, r.business_date::text AS business_date,
+  SELECT i.id, i.organisation_id, i.branch_id, i.subject_type, i.subject_id, i.cause, i.detail,
+         i.status, i.receipt_ok, i.pos_ok, i.paystack_ok, r.business_date::text AS business_date,
          coalesce(rc.receipt_number, sc.reference) AS reference,
          coalesce(o.total_kobo, f.amount_kobo, d.amount_kobo, sc.amount_kobo) AS amount_kobo,
          coalesce(f.liability, d.liability) AS liability, b.name AS branch_name
@@ -661,6 +661,35 @@ export async function listItems(
      ORDER BY i.id DESC
      LIMIT ${filter.limit}`);
   return result.rows.map(itemOut);
+}
+
+/** The super admin's list (gap 88): every store's items, with the store's name. */
+export async function listAllItems(
+  tx: Tx,
+  filter: {
+    organisationId: string | null;
+    status: string | null;
+    cause: string | null;
+    before: string | null;
+    limit: number;
+  },
+) {
+  const result = await tx.execute<RawItem & { organisation_id: string; store_name: string }>(sql`
+    SELECT x.*, og.name AS store_name FROM (
+      ${itemSelect}
+       WHERE (${filter.organisationId}::uuid IS NULL OR i.organisation_id = ${filter.organisationId}::uuid)
+         AND (${filter.status}::text IS NULL OR i.status = ${filter.status})
+         AND (${filter.cause}::text IS NULL OR i.cause = ${filter.cause})
+         AND (${filter.before}::uuid IS NULL OR i.id < ${filter.before}::uuid)
+       ORDER BY i.id DESC
+       LIMIT ${filter.limit}) x
+      JOIN organisations og ON og.id = x.organisation_id
+     ORDER BY x.id DESC`);
+  return result.rows.map((r) => ({
+    ...itemOut(r),
+    organisationId: r.organisation_id,
+    storeName: r.store_name,
+  }));
 }
 
 export async function item(tx: Tx, organisationId: string, id: string, lock = false) {
