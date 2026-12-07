@@ -2,6 +2,7 @@
 // public store page with default branding (BR-07), branch scope (RB-01, DM-04).
 import { randomUUID } from 'node:crypto';
 
+import { contrastReport, deriveSlots } from '@skipa/domain/contrast';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import {
@@ -280,20 +281,22 @@ describe('switch off and on (SD-03)', () => {
       primary: '#23336B',
       accent: '#E8A317',
     });
+    // A complete version, as the branding module writes it: the admin branding list (another
+    // test file, sharing this database in CI) serves every published one.
+    const slots = deriveSlots('#7A1F4A', '#F2B705');
     await h.sql.query(
       `INSERT INTO branding_versions (organisation_id, version, status, display_name, primary_color,
          accent_color, derived_tokens, contrast_report, logo_square_key, welcome_message)
-       VALUES ($1, 1, 'published', 'Tenant Mart', '#7A1F4A', '#F2B705',
-         '{"onPrimary":"#FFFFFF","primaryText":"#7A1F4A","onAccent":"#23190F"}', '{}',
+       VALUES ($1, 1, 'published', 'Tenant Mart', '#7A1F4A', '#F2B705', $2, $3,
          'brand/tenant/logo-1a2b.webp', 'Welcome!')`,
-      [fx.org],
+      [fx.org, JSON.stringify(slots), JSON.stringify(contrastReport(slots))],
     );
     const branded = await h.modules.tenancy.publicPage(fx.branch);
     expect(branded.brand).toMatchObject({
       displayName: 'Tenant Mart',
       primary: '#7A1F4A',
       accent: '#F2B705',
-      onAccent: '#23190F',
+      onAccent: slots.onAccent,
       logoSquareUrl: 'https://assets.skipa.test/brand/tenant/logo-1a2b.webp',
       welcomeMessage: 'Welcome!',
     });
