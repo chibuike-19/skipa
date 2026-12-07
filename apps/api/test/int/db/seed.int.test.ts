@@ -280,9 +280,11 @@ describe('seed', () => {
     ])
       expect(row.derived_tokens[slot]).toBe(brand[slot]);
     expect(`https://assets.skipa.ng/${row.logo_square_key}`).toBe(brand.logoSquareUrl);
+    // The seed's own stores only: other test files publish brands in the same database.
     const published = await one<{ n: number }>(
       `SELECT count(*)::int AS n FROM branding_versions WHERE status = 'published'
-         AND (contrast_report->>'passes')::boolean`,
+         AND (contrast_report->>'passes')::boolean AND organisation_id = ANY($1::uuid[])`,
+      [ORGANISATIONS.map((o) => o.id)],
     );
     expect(published.n).toBe(2);
   });
