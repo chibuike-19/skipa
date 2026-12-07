@@ -317,4 +317,15 @@ export class FakePaystack implements PaystackApi {
     });
     return Promise.resolve({ subaccountCode: code, bankName: 'Test Bank' });
   }
+
+  /** Counts calls, so tests can see the list is cached. */
+  bankListCalls = 0;
+
+  listBanks() {
+    this.bankListCalls += 1;
+    return Promise.resolve([
+      { code: '058', name: 'Guaranty Trust Bank' },
+      { code: '044', name: 'Access Bank' },
+    ]);
+  }
 }

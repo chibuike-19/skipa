@@ -30,6 +30,7 @@ export const REALTIME_EVENT_TYPES = [
   'live.counters',
   'branch.status',
   'catalogue.updated',
+  'platform.switched',
 ] as const;
 export type RealtimeEventType = (typeof REALTIME_EVENT_TYPES)[number];
 

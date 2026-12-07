@@ -5,6 +5,7 @@
 // Triggers, RLS policies' behaviour and partitions live only in the SQL migrations.
 import { bytea, citext, tsvector } from './types.ts';
 import {
+  type AnyPgColumn,
   pgTable,
   text,
   jsonb,
@@ -129,8 +130,24 @@ export const organisations = pgTable(
     dataDeletionDueOn: date('data_deletion_due_on'),
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+    targetGoLiveOn: date('target_go_live_on'),
+    itContactName: text('it_contact_name'),
+    itContactEmail: citext('it_contact_email'),
+    itContactPhone: text('it_contact_phone'),
+    skipaLeadUserId: uuid('skipa_lead_user_id'),
   },
   (table) => [
+    foreignKey({
+      columns: [table.skipaLeadUserId],
+      foreignColumns: [usersId()],
+      name: 'organisations_skipa_lead_user_id_fkey',
+    }),
+    check('organisations_it_contact_name_check', sql`char_length(it_contact_name) <= 120`),
+    check(
+      'organisations_it_contact_email_check',
+      sql`char_length((it_contact_email)::text) <= 254`,
+    ),
+    check('organisations_it_contact_phone_check', sql`it_contact_phone ~ '^\+[0-9]{8,15}$'::text`),
     unique('organisations_paystack_subaccount_code_key').on(table.paystackSubaccountCode),
     check(
       'organisations_check',
@@ -156,6 +173,11 @@ export const organisations = pgTable(
     ),
   ],
 );
+
+/** users.id with its type written out: organisations and users reference each other. */
+function usersId(): AnyPgColumn {
+  return users.id;
+}
 
 export const users = pgTable(
   'users',

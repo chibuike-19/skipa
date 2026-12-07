@@ -223,6 +223,100 @@ describe('stores (11.1)', () => {
     );
     expect(signed.on).not.toBeNull();
   });
+
+  it('store list figures, its branches and the bank list (gaps 77, 78, 80)', async () => {
+    expect((await h.get(`/v1/admin/organisations/${orgId}`, agent)).json()).toMatchObject({
+      branches: 1,
+      branchesLive: 0,
+      branchesOnboarding: 1,
+      city: 'Lagos',
+      syncFailures24h: 0,
+    });
+    const branches = await h.get(`/v1/admin/organisations/${orgId}/branches`, agent);
+    expect(branches.statusCode).toBe(200);
+    expect(branches.json()).toEqual([
+      expect.objectContaining({
+        code: 'VI',
+        name: 'Victoria Island',
+        status: 'onboarding',
+        skipaStatus: 'off',
+        switchedOffAt: null,
+      }),
+    ]);
+    expect(
+      (await h.get('/v1/admin/organisations/00000000-0000-4000-8000-000000000000/branches', agent))
+        .statusCode,
+    ).toBe(404);
+
+    const calls = h.paystack.bankListCalls;
+    const banks = await h.get('/v1/admin/banks', agent);
+    expect(banks.statusCode).toBe(200);
+    expect(banks.json<{ name: string }[]>().map((b) => b.name)).toEqual([
+      'Access Bank',
+      'Guaranty Trust Bank',
+    ]);
+    await h.get('/v1/admin/banks', admin);
+    expect(h.paystack.bankListCalls).toBeLessThanOrEqual(calls + 1);
+  });
+
+  it('onboarding context: contacts, target date, POS test and step detail (gap 79)', async () => {
+    const url = `/v1/admin/organisations/${orgId}`;
+    const reason = 'Kick-off call with the store';
+    expect(
+      (await patch(url, { itContact: { name: 'Bola IT', phone: '0803' }, reason })).statusCode,
+    ).toBe(400);
+    expect(
+      (
+        await patch(url, {
+          skipaLeadUserId: '00000000-0000-4000-8000-000000000000',
+          reason,
+        })
+      ).statusCode,
+    ).toBe(400);
+    const saved = await patch(url, {
+      targetGoLiveOn: '2027-01-20',
+      itContact: { name: 'Bola IT', email: 'Bola.IT@store.test', phone: '+234 803 000 0000' },
+      skipaLeadUserId: adminId,
+      reason,
+    });
+    expect(saved.statusCode).toBe(200);
+
+    const page = (await h.get(`${url}/onboarding`, agent)).json<{
+      targetGoLiveOn: string;
+      contacts: Record<string, unknown>;
+      stagingTest: { status: string };
+      steps: { key: string; detail: string | null }[];
+    }>();
+    expect(page.targetGoLiveOn).toBe('2027-01-20');
+    expect(page.contacts).toEqual({
+      headOffice: { name: expect.any(String) as string, email: hoEmail },
+      it: { name: 'Bola IT', email: 'bola.it@store.test', phone: '+2348030000000' },
+      skipaLead: { id: adminId, name: 'Test super_admin' },
+    });
+    expect(page.stagingTest).toMatchObject({ status: 'not_run', lastSyncAt: null });
+    const detail = (key: string) => page.steps.find((s) => s.key === key)?.detail;
+    expect(detail('paystack_subaccount')).toMatch(/^ACCT_fake[0-9a-f]+ · Test Bank$/);
+    expect(detail('pos_connected')).toBe('mock_pos · api · testing');
+    expect(detail('go_live_approved')).toBe('Target 2027-01-20');
+    expect(detail('agreement_signed')).toMatch(/^Signed \d{4}-\d{2}-\d{2}$/);
+
+    // A failed catalogue sync shows on the test and in the store list's last 24 hours.
+    await h.sql.query(
+      `INSERT INTO pos_sync_runs (organisation_id, kind, status, error_code, started_at)
+       VALUES ($1, 'catalogue_pull', 'failed', 'POS-010', $2)`,
+      [orgId, h.clock.now()],
+    );
+    expect(
+      (await h.get(`${url}/onboarding`, agent)).json<{ stagingTest: unknown }>().stagingTest,
+    ).toMatchObject({ status: 'failed', errorCode: 'POS-010' });
+    expect((await h.get(url, agent)).json()).toMatchObject({ syncFailures24h: 1 });
+
+    // Clearing.
+    await patch(url, { itContact: null, skipaLeadUserId: null, targetGoLiveOn: null, reason });
+    expect(
+      (await h.get(`${url}/onboarding`, agent)).json<{ contacts: { it: unknown } }>().contacts.it,
+    ).toBeNull();
+  });
 });
 
 describe('platform configuration (SA-04, CS-06, 7.2)', () => {

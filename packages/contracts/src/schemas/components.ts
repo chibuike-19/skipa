@@ -1118,6 +1118,38 @@ export const AlertSchema = named(
   }),
 );
 
+export const OverviewOrganisationSchema = named(
+  'OverviewOrganisation',
+  z
+    .strictObject({
+      id: z.uuid(),
+      name: z.string(),
+      status: z.enum(['onboarding', 'pilot', 'live', 'paused']),
+      branchesLive: z.int().meta({ description: 'Live branches with Skipa switched on.' }),
+      shoppersInStore: z.int(),
+      salesTodayKobo: kobo,
+      errorRatePct: z.number().nullable().meta({
+        description: 'Shopper app errors per 100 check-ins today; null with no check-ins.',
+      }),
+    })
+    .meta({ description: 'A store on the admin overview (gap 75); ended stores are left out.' }),
+);
+
+export const PlatformSwitchStateSchema = named(
+  'PlatformSwitchState',
+  z
+    .strictObject({
+      on: z.boolean(),
+      since: z.iso.datetime().nullable().meta({ description: 'Null if never switched.' }),
+      reason: z.string().nullable(),
+      by: z.string().nullable().meta({ description: 'The super admin who switched it.' }),
+    })
+    .meta({
+      description:
+        'Skipa for every store (SA-05, gap 76). Changes are also sent as platform.switched on the platform channel.',
+    }),
+);
+
 export const LiveSnapshotSchema = named(
   'LiveSnapshot',
   z.strictObject({
@@ -1131,6 +1163,19 @@ export const LiveSnapshotSchema = named(
     }),
     shoppersInStore: z.int(),
     paymentsConfirming: z.int(),
+    errorRatePct: z.number().nullable().optional().meta({
+      description:
+        'Admin overview only (gap 74): shopper app errors per 100 check-ins today; null with no check-ins.',
+    }),
+    errorRateAlertPct: z.number().optional().meta({
+      description: 'Admin overview only: the error rate above which the page warns (2).',
+    }),
+    organisations: z.array(OverviewOrganisationSchema).optional().meta({
+      description: 'Admin overview only (gap 75): every store not ended, by name.',
+    }),
+    platform: PlatformSwitchStateSchema.optional().meta({
+      description: 'Admin overview only (gap 76).',
+    }),
     exitDevices: z.array(
       z.strictObject({
         id: z.uuid(),
@@ -1930,6 +1975,35 @@ export const OrganisationSchema = named(
     syncHealth: z.string().optional(),
     sales30dKobo: kobo.optional(),
     adoptionPct: z.number().nullable().optional(),
+    city: z.string().nullable().optional().meta({ description: 'Where most of its branches are.' }),
+    branchesLive: z.int().optional(),
+    branchesOnboarding: z.int().optional(),
+    syncFailures24h: z.int().optional().meta({
+      description: 'POS sync runs and postings that failed in the last 24 hours (gap 78).',
+    }),
+  }),
+);
+
+export const AdminBranchSchema = named(
+  'AdminBranch',
+  z.strictObject({
+    id: z.uuid(),
+    code: z.string(),
+    name: z.string(),
+    area: z.string(),
+    city: z.string(),
+    status: z.enum(['onboarding', 'live', 'paused', 'ended']),
+    skipaStatus: z.enum(['on', 'off']),
+    switchedOffAt: z.iso.datetime().nullable(),
+    switchedOffReason: z.string().nullable(),
+  }),
+);
+
+export const BankSchema = named(
+  'Bank',
+  z.strictObject({
+    code: z.string().meta({ description: 'Paystack bank code, for SubaccountCreate.bankCode.' }),
+    name: z.string(),
   }),
 );
 
@@ -1952,6 +2026,23 @@ export const OrganisationPatchSchema = named(
     name: z.string().optional(),
     status: z.enum(['onboarding', 'pilot', 'live', 'paused', 'ended']).optional(),
     platformFeeBps: z.int().optional(),
+    targetGoLiveOn: z.iso
+      .date()
+      .nullable()
+      .optional()
+      .meta({ description: 'Gap 79; null clears.' }),
+    itContact: z
+      .strictObject({
+        name: z.string(),
+        email: z.email().optional(),
+        phone: z.string().optional().meta({ description: '+234… form.' }),
+      })
+      .nullable()
+      .optional()
+      .meta({ description: "The store's IT contact (gap 79); null clears." }),
+    skipaLeadUserId: z.uuid().nullable().optional().meta({
+      description: 'An active super admin or support agent leading the onboarding; null clears.',
+    }),
     reason: z.string(),
   }),
 );
@@ -2010,8 +2101,38 @@ export const OnboardingChecklistSchema = named(
         status: z.enum(['done', 'now', 'todo', 'not_applicable']),
         completedAt: z.iso.datetime().nullable().optional(),
         note: z.string().nullable().optional(),
+        detail: z.string().nullable().optional().meta({
+          description:
+            'What Skipa sees behind the step, e.g. "3,920 products · 41 departments mapped" (gap 79).',
+        }),
       }),
     ),
+    targetGoLiveOn: z.iso.date().nullable().optional(),
+    contacts: z
+      .strictObject({
+        headOffice: z.strictObject({ name: z.string(), email: z.string() }).nullable(),
+        it: z
+          .strictObject({
+            name: z.string(),
+            email: z.string().nullable(),
+            phone: z.string().nullable(),
+          })
+          .nullable(),
+        skipaLead: z.strictObject({ id: z.uuid(), name: z.string() }).nullable(),
+      })
+      .optional(),
+    stagingTest: z
+      .strictObject({
+        status: z.enum(['not_run', 'running', 'failed', 'catalogue_only', 'passed']).meta({
+          description:
+            'From the last POS catalogue sync and the first sale posted: catalogue_only means the catalogue synced but no sale has reached the POS yet (file mode passes on the sync alone).',
+        }),
+        lastSyncAt: z.iso.datetime().nullable(),
+        productsSeen: z.int().nullable(),
+        errorCode: z.string().nullable(),
+        firstSalePostedAt: z.iso.datetime().nullable(),
+      })
+      .optional(),
   }),
 );
 
@@ -2323,6 +2444,7 @@ export const RealtimeEventSchema = named(
       'live.counters',
       'branch.status',
       'catalogue.updated',
+      'platform.switched',
     ]),
     at: z.iso.datetime(),
     data: z.looseObject({}),

@@ -122,6 +122,26 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/banks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Banks for a Paystack subaccount
+         * @description PRD: PY-12. Auth: super_admin, support_agent (read).
+         */
+        get: operations["listBanks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/billing": {
         parameters: {
             query?: never;
@@ -525,7 +545,11 @@ export type paths = {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * A store's branches
+         * @description PRD: 11.1, SA-05. Auth: super_admin, support_agent (read).
+         */
+        get: operations["listAdminBranches"];
         put?: never;
         /**
          * Add a branch
@@ -3516,6 +3540,20 @@ export type components = {
             subjectLabel?: string | null;
             subjectType?: string;
         };
+        AdminBranch: {
+            area: string;
+            city: string;
+            code: string;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @enum {string} */
+            skipaStatus: "on" | "off";
+            /** @enum {string} */
+            status: "onboarding" | "live" | "paused" | "ended";
+            switchedOffAt: string | null;
+            switchedOffReason: string | null;
+        };
         Alert: {
             body: string;
             branchId?: string | null;
@@ -3549,6 +3587,11 @@ export type components = {
             reason?: string | null;
             targetId?: string | null;
             targetType: string;
+        };
+        Bank: {
+            /** @description Paystack bank code, for SubaccountCreate.bankCode. */
+            code: string;
+            name: string;
         };
         Baseline: {
             agreedMarginBps?: number;
@@ -4222,6 +4265,8 @@ export type components = {
                 switchedOffByName: string | null;
                 switchedOffReason: string | null;
             }[];
+            errorRateAlertPct?: number;
+            errorRatePct?: number | null;
             exitDevices: {
                 /** Format: uuid */
                 id: string;
@@ -4231,7 +4276,9 @@ export type components = {
                 status: "online" | "offline";
             }[];
             needsAction: components["schemas"]["Alert"][];
+            organisations?: components["schemas"]["OverviewOrganisation"][];
             paymentsConfirming: number;
+            platform?: components["schemas"]["PlatformSwitchState"];
             sameDayLastWeek?: {
                 receipts: number;
                 /**
@@ -4289,10 +4336,38 @@ export type components = {
             inApp: boolean;
         };
         OnboardingChecklist: {
+            contacts?: {
+                headOffice: {
+                    email: string;
+                    name: string;
+                } | null;
+                it: {
+                    email: string | null;
+                    name: string;
+                    phone: string | null;
+                } | null;
+                skipaLead: {
+                    /** Format: uuid */
+                    id: string;
+                    name: string;
+                } | null;
+            };
             /** Format: uuid */
             organisationId: string;
+            stagingTest?: {
+                errorCode: string | null;
+                firstSalePostedAt: string | null;
+                lastSyncAt: string | null;
+                productsSeen: number | null;
+                /**
+                 * @description From the last POS catalogue sync and the first sale posted: catalogue_only means the catalogue synced but no sale has reached the POS yet (file mode passes on the sync alone).
+                 * @enum {string}
+                 */
+                status: "not_run" | "running" | "failed" | "catalogue_only" | "passed";
+            };
             steps: {
                 completedAt?: string | null;
+                detail?: string | null;
                 /** @enum {string} */
                 key: "agreement_signed" | "paystack_subaccount" | "pos_connected" | "catalogue_imported" | "weights_complete" | "baselines_collected" | "staff_invited" | "qr_printed" | "go_live_approved";
                 label: string;
@@ -4300,6 +4375,7 @@ export type components = {
                 /** @enum {string} */
                 status: "done" | "now" | "todo" | "not_applicable";
             }[];
+            targetGoLiveOn?: string | null;
         };
         OnboardingStepUpdate: {
             note?: string;
@@ -4351,6 +4427,9 @@ export type components = {
         Organisation: {
             adoptionPct?: number | null;
             branches?: number;
+            branchesLive?: number;
+            branchesOnboarding?: number;
+            city?: string | null;
             /** Format: uuid */
             id: string;
             legalName?: string;
@@ -4369,6 +4448,7 @@ export type components = {
             sales30dKobo?: number;
             /** @enum {string} */
             status: "onboarding" | "pilot" | "live" | "paused" | "ended";
+            syncFailures24h?: number;
             syncHealth?: string;
         };
         OrganisationCreate: {
@@ -4384,11 +4464,19 @@ export type components = {
             platformFeeBps?: number;
         };
         OrganisationPatch: {
+            itContact?: {
+                /** Format: email */
+                email?: string;
+                name: string;
+                phone?: string;
+            } | null;
             name?: string;
             platformFeeBps?: number;
             reason: string;
+            skipaLeadUserId?: string | null;
             /** @enum {string} */
             status?: "onboarding" | "pilot" | "live" | "paused" | "ended";
+            targetGoLiveOn?: string | null;
         };
         OtpChallenge: {
             /** Format: uuid */
@@ -4413,6 +4501,24 @@ export type components = {
             challengeId: string;
             code: string;
             exitDeviceLabel?: string;
+        };
+        /** @description A store on the admin overview (gap 75); ended stores are left out. */
+        OverviewOrganisation: {
+            /** @description Live branches with Skipa switched on. */
+            branchesLive: number;
+            /** @description Shopper app errors per 100 check-ins today; null with no check-ins. */
+            errorRatePct: number | null;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /**
+             * Format: int64
+             * @description Amount in kobo (₦1 = 100 kobo).
+             */
+            salesTodayKobo: number;
+            shoppersInStore: number;
+            /** @enum {string} */
+            status: "onboarding" | "pilot" | "live" | "paused";
         };
         PageAdminAccessEntry: {
             data: components["schemas"]["AdminAccessEntry"][];
@@ -4603,6 +4709,15 @@ export type components = {
             enabled: boolean;
             reason: string;
         };
+        /** @description Skipa for every store (SA-05, gap 76). Changes are also sent as platform.switched on the platform channel. */
+        PlatformSwitchState: {
+            /** @description The super admin who switched it. */
+            by: string | null;
+            on: boolean;
+            reason: string | null;
+            /** @description Null if never switched. */
+            since: string | null;
+        };
         PosConnectionInput: {
             config?: Record<string, never>;
             connectorKey: string;
@@ -4699,7 +4814,7 @@ export type components = {
             data: Record<string, never>;
             id: string;
             /** @enum {string} */
-            type: "order.updated" | "receipt.issued" | "exit.check_recorded" | "exit.device_status" | "refund.updated" | "ticket.message" | "ticket.updated" | "alert.raised" | "live.counters" | "branch.status" | "catalogue.updated";
+            type: "order.updated" | "receipt.issued" | "exit.check_recorded" | "exit.device_status" | "refund.updated" | "ticket.message" | "ticket.updated" | "alert.raised" | "live.counters" | "branch.status" | "catalogue.updated" | "platform.switched";
         };
         Receipt: {
             branchName: string;
@@ -5843,6 +5958,35 @@ export interface operations {
             500: components["responses"]["E500"];
         };
     };
+    listBanks: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional client-generated ID; the edge generates one if absent (ER-03). */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Bank"][];
+                };
+            };
+            401: components["responses"]["E401"];
+            403: components["responses"]["E403"];
+            429: components["responses"]["E429"];
+            500: components["responses"]["E500"];
+            503: components["responses"]["E503"];
+        };
+    };
     listBilling: {
         parameters: {
             query?: {
@@ -6589,6 +6733,37 @@ export interface operations {
             403: components["responses"]["E403"];
             404: components["responses"]["E404"];
             409: components["responses"]["E409"];
+            429: components["responses"]["E429"];
+            500: components["responses"]["E500"];
+        };
+    };
+    listAdminBranches: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional client-generated ID; the edge generates one if absent (ER-03). */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path: {
+                organisationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminBranch"][];
+                };
+            };
+            401: components["responses"]["E401"];
+            403: components["responses"]["E403"];
+            404: components["responses"]["E404"];
             429: components["responses"]["E429"];
             500: components["responses"]["E500"];
         };

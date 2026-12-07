@@ -268,6 +268,10 @@ export class MonitoredPaystack implements PaystackApi {
     return this.inner.createSubaccount(request);
   }
 
+  listBanks() {
+    return this.inner.listBanks();
+  }
+
   listSettlements(request: Parameters<PaystackApi['listSettlements']>[0]) {
     return this.inner.listSettlements(request);
   }

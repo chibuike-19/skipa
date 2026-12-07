@@ -320,6 +320,21 @@ describe('live view and overview (SD-01, SD-04, SA-02)', () => {
     expect(overview.json<{ today: { receipts: number } }>().today.receipts).toBeGreaterThanOrEqual(
       2,
     );
+    // Gaps 74–76: the error rate, each store's row and the platform switch.
+    const body = overview.json<{
+      errorRatePct: number | null;
+      errorRateAlertPct: number;
+      organisations: { id: string; salesTodayKobo: number; branchesLive: number }[];
+      platform: { on: boolean };
+    }>();
+    expect(body.errorRateAlertPct).toBe(2);
+    expect(body.errorRatePct === null || typeof body.errorRatePct === 'number').toBe(true);
+    expect(body.organisations.find((o) => o.id === fx.org)).toMatchObject({
+      salesTodayKobo: expect.any(Number) as number,
+      branchesLive: expect.any(Number) as number,
+      shoppersInStore: expect.any(Number) as number,
+    });
+    expect(typeof body.platform.on).toBe('boolean');
     expect((await h.get('/v1/admin/overview', ho)).statusCode).toBe(403);
   });
 });

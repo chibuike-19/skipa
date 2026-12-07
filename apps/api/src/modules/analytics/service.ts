@@ -106,8 +106,22 @@ export interface IngestEvent {
   properties: Record<string, unknown>;
 }
 
+/** Errors per 100 check-ins above which the admin overview warns (gap 74, ER alert at 2%). */
+export const ERROR_RATE_ALERT_PCT = 2;
+
+/** Errors per 100 check-ins to one decimal; null with no check-ins. */
+function errorRate(errors: number, sessions: number): number | null {
+  return sessions === 0 ? null : Math.round((errors / sessions) * 1_000) / 10;
+}
+
 export class AnalyticsService {
-  private readonly deps: { db: Database; logger: Logger; now?: (() => Date) | undefined };
+  private readonly deps: {
+    db: Database;
+    logger: Logger;
+    now?: (() => Date) | undefined;
+    /** The platform switch, for the admin overview (gap 76). */
+    platform?: { platformSwitchStateIn(tx: Tx): Promise<unknown> } | undefined;
+  };
 
   constructor(deps: AnalyticsService['deps']) {
     this.deps = deps;
@@ -243,10 +257,28 @@ export class AnalyticsService {
   /** GET /v1/admin/overview (SA-02, SA-06): today across every store, offline exit phones, alerts. */
   async overview() {
     const now = this.now();
-    const day = watDate(now);
-    return this.deps.db.withPlatformTx((tx) =>
-      this.snapshotIn(tx, { organisationId: null, branchIds: null }, watDayRange(day, day), now),
-    );
+    const day = watDayRange(watDate(now), watDate(now));
+    return this.deps.db.withPlatformTx(async (tx) => {
+      const snapshot = await this.snapshotIn(
+        tx,
+        { organisationId: null, branchIds: null },
+        day,
+        now,
+      );
+      const p = await repo.platformToday(tx, day, now);
+      return {
+        ...snapshot,
+        errorRatePct: errorRate(p.errors, p.sessions),
+        errorRateAlertPct: ERROR_RATE_ALERT_PCT,
+        organisations: p.stores.map(({ errors, sessions, ...o }) => ({
+          ...o,
+          errorRatePct: errorRate(errors, sessions),
+        })),
+        ...(this.deps.platform && {
+          platform: await this.deps.platform.platformSwitchStateIn(tx),
+        }),
+      };
+    });
   }
 
   private async snapshotIn(

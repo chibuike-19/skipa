@@ -405,7 +405,7 @@ export function composeModules(deps: {
     storeAppUrl: config.STORE_APP_URL,
     now: deps.now,
   });
-  const insights = new AnalyticsService({ db, logger, now: deps.now });
+  const insights = new AnalyticsService({ db, logger, now: deps.now, platform: tenancy });
   const tours = new ToursService({ db, ...(deps.now && { now: deps.now }) });
   const reports = new DeliveryReports({
     db,
