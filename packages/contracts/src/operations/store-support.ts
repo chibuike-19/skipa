@@ -11,6 +11,9 @@ import {
   TicketSchema,
   TicketEscalateSchema,
   TicketPatchSchema,
+  UnmatchedQuestionsSchema,
+  FaqTestMatchSchema,
+  FaqMatchSchema,
 } from '../schemas/components.ts';
 
 export const storeSupportOperations = [
@@ -502,6 +505,128 @@ export const storeSupportOperations = [
       },
       '404': {
         $ref: '#/components/responses/E404',
+      },
+      '429': {
+        $ref: '#/components/responses/E429',
+      },
+      '500': {
+        $ref: '#/components/responses/E500',
+      },
+    },
+  }),
+  defineOperation('get', '/v1/store/faqs/unmatched', {
+    operationId: 'listUnmatchedQuestions',
+    tags: ['Store · Support'],
+    summary: "Questions the help chat couldn't match",
+    description: 'PRD: HP-02, HP-15. Auth: store_manager or head_office_admin (branch-scoped).',
+    'x-prd': ['HP-02', 'HP-15'],
+    security: [
+      {
+        bearer: [],
+      },
+      {
+        cookie: [],
+      },
+    ],
+    parameters: [
+      {
+        $ref: '#/components/parameters/RequestId',
+      },
+      {
+        name: 'from',
+        in: 'query',
+        required: false,
+        description: 'First day (WAT); default 7 days ago, at most 30 days back.',
+        schema: z.iso.date(),
+      },
+      {
+        name: 'branchId',
+        in: 'query',
+        required: false,
+        description: 'One branch; omit for every branch you see.',
+        schema: z.uuid(),
+      },
+    ],
+    responses: {
+      '200': {
+        description: 'OK',
+        headers: {
+          'X-Request-Id': {
+            $ref: '#/components/headers/RequestId',
+          },
+        },
+        content: {
+          'application/json': {
+            schema: UnmatchedQuestionsSchema,
+          },
+        },
+      },
+      '400': {
+        $ref: '#/components/responses/E400',
+      },
+      '401': {
+        $ref: '#/components/responses/E401',
+      },
+      '403': {
+        $ref: '#/components/responses/E403',
+      },
+      '429': {
+        $ref: '#/components/responses/E429',
+      },
+      '500': {
+        $ref: '#/components/responses/E500',
+      },
+    },
+  }),
+  defineOperation('post', '/v1/store/faqs/match', {
+    operationId: 'testFaqMatch',
+    tags: ['Store · Support'],
+    summary: 'Try the help chat: how it would answer, recording nothing',
+    description: 'PRD: HP-02, HP-15. Auth: store_manager or head_office_admin.',
+    'x-prd': ['HP-02', 'HP-15'],
+    security: [
+      {
+        bearer: [],
+      },
+      {
+        cookie: [],
+      },
+    ],
+    parameters: [
+      {
+        $ref: '#/components/parameters/RequestId',
+      },
+    ],
+    requestBody: {
+      required: true,
+      content: {
+        'application/json': {
+          schema: FaqTestMatchSchema,
+        },
+      },
+    },
+    responses: {
+      '200': {
+        description: 'OK',
+        headers: {
+          'X-Request-Id': {
+            $ref: '#/components/headers/RequestId',
+          },
+        },
+        content: {
+          'application/json': {
+            schema: FaqMatchSchema,
+          },
+        },
+      },
+      '400': {
+        $ref: '#/components/responses/E400',
+      },
+      '401': {
+        $ref: '#/components/responses/E401',
+      },
+      '403': {
+        $ref: '#/components/responses/E403',
       },
       '429': {
         $ref: '#/components/responses/E429',

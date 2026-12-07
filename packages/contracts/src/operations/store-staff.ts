@@ -4,7 +4,13 @@
 import { z } from 'zod';
 
 import { defineOperation } from '../openapi/operation.ts';
-import { StaffInviteSchema, StaffMemberSchema, StaffPatchSchema } from '../schemas/components.ts';
+import {
+  StaffInviteSchema,
+  StaffMemberSchema,
+  StaffPatchSchema,
+  StaffRemovalSchema,
+  SessionInfoSchema,
+} from '../schemas/components.ts';
 
 export const storeStaffOperations = [
   defineOperation('get', '/v1/store/staff', {
@@ -201,6 +207,14 @@ export const storeStaffOperations = [
         schema: z.uuid(),
       },
     ],
+    requestBody: {
+      required: false,
+      content: {
+        'application/json': {
+          schema: StaffRemovalSchema,
+        },
+      },
+    },
     responses: {
       '204': {
         description: 'No content',
@@ -325,6 +339,137 @@ export const storeStaffOperations = [
         schema: z.uuid(),
       },
     ],
+    requestBody: {
+      required: false,
+      content: {
+        'application/json': {
+          schema: StaffRemovalSchema,
+        },
+      },
+    },
+    responses: {
+      '204': {
+        description: 'No content',
+        headers: {
+          'X-Request-Id': {
+            $ref: '#/components/headers/RequestId',
+          },
+        },
+      },
+      '401': {
+        $ref: '#/components/responses/E401',
+      },
+      '403': {
+        $ref: '#/components/responses/E403',
+      },
+      '404': {
+        $ref: '#/components/responses/E404',
+      },
+      '429': {
+        $ref: '#/components/responses/E429',
+      },
+      '500': {
+        $ref: '#/components/responses/E500',
+      },
+    },
+  }),
+  defineOperation('get', '/v1/store/staff/{userId}/sessions', {
+    operationId: 'listStaffSessions',
+    tags: ['Store · Staff'],
+    summary: "A staff member's signed-in devices",
+    description:
+      'PRD: RB-03, RB-04. Auth: head_office_admin, or a store_manager for the staff they manage.',
+    'x-prd': ['RB-03', 'RB-04'],
+    security: [
+      {
+        bearer: [],
+      },
+      {
+        cookie: [],
+      },
+    ],
+    parameters: [
+      {
+        $ref: '#/components/parameters/RequestId',
+      },
+      {
+        name: 'userId',
+        in: 'path',
+        required: true,
+        schema: z.uuid(),
+      },
+    ],
+    responses: {
+      '200': {
+        description: 'OK',
+        headers: {
+          'X-Request-Id': {
+            $ref: '#/components/headers/RequestId',
+          },
+        },
+        content: {
+          'application/json': {
+            schema: z.array(SessionInfoSchema),
+          },
+        },
+      },
+      '401': {
+        $ref: '#/components/responses/E401',
+      },
+      '403': {
+        $ref: '#/components/responses/E403',
+      },
+      '404': {
+        $ref: '#/components/responses/E404',
+      },
+      '429': {
+        $ref: '#/components/responses/E429',
+      },
+      '500': {
+        $ref: '#/components/responses/E500',
+      },
+    },
+  }),
+  defineOperation('delete', '/v1/store/staff/{userId}/sessions/{sessionId}', {
+    operationId: 'endStaffSession',
+    tags: ['Store · Staff'],
+    summary: 'Sign one device out without suspending the person',
+    description:
+      'PRD: RB-03, RB-04. Auth: head_office_admin, or a store_manager for the staff they manage.',
+    'x-prd': ['RB-03', 'RB-04'],
+    security: [
+      {
+        bearer: [],
+      },
+      {
+        cookie: [],
+      },
+    ],
+    parameters: [
+      {
+        $ref: '#/components/parameters/RequestId',
+      },
+      {
+        name: 'userId',
+        in: 'path',
+        required: true,
+        schema: z.uuid(),
+      },
+      {
+        name: 'sessionId',
+        in: 'path',
+        required: true,
+        schema: z.uuid(),
+      },
+    ],
+    requestBody: {
+      required: false,
+      content: {
+        'application/json': {
+          schema: StaffRemovalSchema,
+        },
+      },
+    },
     responses: {
       '204': {
         description: 'No content',

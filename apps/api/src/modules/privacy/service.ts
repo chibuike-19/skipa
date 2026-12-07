@@ -285,6 +285,7 @@ export class PrivacyService {
       contactDetails: await repo.purgeContactDetails(tx, now),
       ...(await repo.purgeAuthRecords(tx, now)),
       errorEvents: await repo.purgeErrorEvents(tx, now),
+      helpQuestions: await repo.purgeHelpQuestions(tx, now),
     }));
     const exportFiles = await this.deps.db.withPlatformTx((tx) => repo.oldExportFiles(tx, now));
     for (const f of exportFiles) {

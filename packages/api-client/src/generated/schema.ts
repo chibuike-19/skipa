@@ -1486,6 +1486,26 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/v1/help/questions/{questionId}/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Say whether a help chat answer helped
+         * @description PRD: HP-15. Auth: device token (the device that asked).
+         */
+        post: operations["sendHelpFeedback"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me": {
         parameters: {
             query?: never;
@@ -2078,6 +2098,26 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/v1/store/branches/{branchId}/payment-channels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Each payment channel in the last 7 days: how often it works and its share
+         * @description PRD: PY-11. Auth: store_manager or head_office_admin (branch-scoped).
+         */
+        get: operations["getPaymentChannelStats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/store/branches/{branchId}/qr-codes": {
         parameters: {
             query?: never;
@@ -2478,6 +2518,46 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/v1/store/faqs/match": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Try the help chat: how it would answer, recording nothing
+         * @description PRD: HP-02, HP-15. Auth: store_manager or head_office_admin.
+         */
+        post: operations["testFaqMatch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/store/faqs/unmatched": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Questions the help chat couldn't match
+         * @description PRD: HP-02, HP-15. Auth: store_manager or head_office_admin (branch-scoped).
+         */
+        get: operations["listUnmatchedQuestions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/store/live": {
         parameters: {
             query?: never;
@@ -2550,6 +2630,26 @@ export type paths = {
          * @description PRD: PO-08, PY-13. Auth: store_manager or head_office_admin (branch-scoped).
          */
         get: operations["getPayoutReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/store/pos-files/{posFileId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * An uploaded file and, once processed, its result
+         * @description PRD: CT-07. Auth: store_manager or head_office_admin.
+         */
+        get: operations["getPosFile"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3045,6 +3145,46 @@ export type paths = {
          */
         post: operations["resendInvite"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/store/staff/{userId}/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A staff member's signed-in devices
+         * @description PRD: RB-03, RB-04. Auth: head_office_admin, or a store_manager for the staff they manage.
+         */
+        get: operations["listStaffSessions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/store/staff/{userId}/sessions/{sessionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Sign one device out without suspending the person
+         * @description PRD: RB-03, RB-04. Auth: head_office_admin, or a store_manager for the staff they manage.
+         */
+        delete: operations["endStaffSession"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3647,6 +3787,7 @@ export type components = {
                 active: boolean;
                 /** Format: uuid */
                 branchId: string;
+                hasBaseline?: boolean;
             }[];
             /** @enum {string} */
             checkLevel: "standard" | "extra";
@@ -3662,7 +3803,10 @@ export type components = {
                 missingWeight: number;
                 outOfStock: number;
                 ready: number;
+                soldByWeight?: number;
                 tillOnly: number;
+                total?: number;
+                variablePrice?: number;
             };
         };
         CategoryCreate: {
@@ -3916,6 +4060,8 @@ export type components = {
         Faq: {
             active?: boolean;
             answer: string;
+            askedCount?: number;
+            helpedPct?: number | null;
             /** Format: uuid */
             id: string;
             keywords?: string[];
@@ -3940,12 +4086,16 @@ export type components = {
             matched: boolean;
             offerSupport: boolean;
             paymentState?: ("created" | "pending" | "paid" | "failed" | "exited" | "refund_requested" | "awaiting_head_office" | "refunded" | "partially_refunded" | "disputed" | "chargeback_won" | "chargeback_lost") | null;
+            questionId?: string | null;
         };
         FaqMatchRequest: {
             branchId?: string | null;
             orderId?: string | null;
             query: string;
             screen: string;
+        };
+        FaqTestMatch: {
+            query: string;
         };
         FeatureFlag: {
             description: string;
@@ -3976,6 +4126,9 @@ export type components = {
             /** Format: date-time */
             sentAt: string;
         };
+        HelpFeedback: {
+            helped: boolean;
+        };
         InviteInfo: {
             email: string;
             organisationName: string | null;
@@ -3989,11 +4142,25 @@ export type components = {
                 code: string;
                 /** Format: uuid */
                 id: string;
+                lastSwitch?: {
+                    byName: string | null;
+                    /** Format: date-time */
+                    offAt: string;
+                    /** @description Null while still off. */
+                    onAt: string | null;
+                    reason: string | null;
+                } | null;
                 mismatches: number;
                 name: string;
                 openAlerts: number;
                 /** @enum {string} */
                 posSync: "ok" | "failing" | "not_connected";
+                randomChecks7d?: {
+                    /** @description Paid baskets in 7 days. */
+                    baskets: number;
+                    /** @description Random full checks done in 7 days. */
+                    checked: number;
+                };
                 receipts: number;
                 /**
                  * Format: int64
@@ -4278,6 +4445,20 @@ export type components = {
             publicKey: string;
             reference: string;
         };
+        PaymentChannelStats: {
+            channels: {
+                /** @description Payments started that finished, paid or not. */
+                attempts: number;
+                /** @enum {string} */
+                channel: "card" | "bank_transfer" | "ussd";
+                /** @description Share of all paid baskets. */
+                sharePct: number;
+                /** @description Paid of those; null with none. */
+                successPct: number | null;
+            }[];
+            /** Format: date-time */
+            from: string;
+        };
         PayoutReport: {
             bankLast4?: string | null;
             /**
@@ -4373,6 +4554,12 @@ export type components = {
             id: string;
             /** @enum {string} */
             kind: "products" | "sales_refunds" | "shift_close" | "weights";
+            result?: {
+                applied: number;
+                /** @description The first 20 bad rows, by line. */
+                errors: string[];
+                rejected: number;
+            } | null;
             rowCount?: number;
             status: string;
         };
@@ -4894,6 +5081,9 @@ export type components = {
             /** @enum {string} */
             status?: "active" | "suspended";
         };
+        StaffRemoval: {
+            reason?: string;
+        };
         StandardCategory: {
             active: boolean;
             /** @enum {string} */
@@ -5110,6 +5300,17 @@ export type components = {
                 scannedAt: string;
                 typed: boolean;
             }[];
+        };
+        UnmatchedQuestions: {
+            data: {
+                count: number;
+                /** Format: date-time */
+                lastAskedAt: string;
+                /** @description As asked, with phone numbers, emails, links and long numbers removed. */
+                question: string;
+            }[];
+            /** Format: date-time */
+            from: string;
         };
         UploadedAsset: {
             /** Format: uuid */
@@ -7933,6 +8134,40 @@ export interface operations {
             500: components["responses"]["E500"];
         };
     };
+    sendHelpFeedback: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional client-generated ID; the edge generates one if absent (ER-03). */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path: {
+                questionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HelpFeedback"];
+            };
+        };
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            404: components["responses"]["E404"];
+            409: components["responses"]["E409"];
+            429: components["responses"]["E429"];
+            500: components["responses"]["E500"];
+        };
+    };
     getMe: {
         parameters: {
             query?: never;
@@ -8981,6 +9216,37 @@ export interface operations {
             500: components["responses"]["E500"];
         };
     };
+    getPaymentChannelStats: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional client-generated ID; the edge generates one if absent (ER-03). */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path: {
+                branchId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentChannelStats"];
+                };
+            };
+            401: components["responses"]["E401"];
+            403: components["responses"]["E403"];
+            404: components["responses"]["E404"];
+            429: components["responses"]["E429"];
+            500: components["responses"]["E500"];
+        };
+    };
     listQrCodes: {
         parameters: {
             query?: never;
@@ -9780,6 +10046,73 @@ export interface operations {
             500: components["responses"]["E500"];
         };
     };
+    testFaqMatch: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional client-generated ID; the edge generates one if absent (ER-03). */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FaqTestMatch"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FaqMatch"];
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            403: components["responses"]["E403"];
+            429: components["responses"]["E429"];
+            500: components["responses"]["E500"];
+        };
+    };
+    listUnmatchedQuestions: {
+        parameters: {
+            query?: {
+                /** @description One branch; omit for every branch you see. */
+                branchId?: string;
+                /** @description First day (WAT); default 7 days ago, at most 30 days back. */
+                from?: string;
+            };
+            header?: {
+                /** @description Optional client-generated ID; the edge generates one if absent (ER-03). */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnmatchedQuestions"];
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            403: components["responses"]["E403"];
+            429: components["responses"]["E429"];
+            500: components["responses"]["E500"];
+        };
+    };
     getLive: {
         parameters: {
             query?: {
@@ -9897,6 +10230,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PayoutReport"];
+                };
+            };
+            401: components["responses"]["E401"];
+            403: components["responses"]["E403"];
+            404: components["responses"]["E404"];
+            429: components["responses"]["E429"];
+            500: components["responses"]["E500"];
+        };
+    };
+    getPosFile: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional client-generated ID; the edge generates one if absent (ER-03). */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path: {
+                posFileId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PosFile"];
                 };
             };
             401: components["responses"]["E401"];
@@ -10066,6 +10430,7 @@ export interface operations {
                 categoryId?: string;
                 cursor?: string;
                 q?: string;
+                /** @description One readiness or several, comma-separated (missing_weight,missing_barcode). not_ready means what the product itself lacks: missing_barcode, missing_weight, sold_by_weight, variable_price. */
                 readiness?: string;
             };
             header?: {
@@ -10699,7 +11064,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["StaffRemoval"];
+            };
+        };
         responses: {
             /** @description No content */
             204: {
@@ -10765,7 +11134,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["StaffRemoval"];
+            };
+        };
         responses: {
             /** @description No content */
             204: {
@@ -10810,6 +11183,71 @@ export interface operations {
             403: components["responses"]["E403"];
             404: components["responses"]["E404"];
             409: components["responses"]["E409"];
+            429: components["responses"]["E429"];
+            500: components["responses"]["E500"];
+        };
+    };
+    listStaffSessions: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional client-generated ID; the edge generates one if absent (ER-03). */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionInfo"][];
+                };
+            };
+            401: components["responses"]["E401"];
+            403: components["responses"]["E403"];
+            404: components["responses"]["E404"];
+            429: components["responses"]["E429"];
+            500: components["responses"]["E500"];
+        };
+    };
+    endStaffSession: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional client-generated ID; the edge generates one if absent (ER-03). */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path: {
+                sessionId: string;
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["StaffRemoval"];
+            };
+        };
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["E401"];
+            403: components["responses"]["E403"];
+            404: components["responses"]["E404"];
             429: components["responses"]["E429"];
             500: components["responses"]["E500"];
         };

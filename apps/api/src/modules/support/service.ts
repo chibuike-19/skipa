@@ -19,7 +19,7 @@ import {
   type TicketCategory,
   type TicketStatus,
 } from '@skipa/domain/support';
-import { formatWatTime } from '@skipa/domain/time';
+import { formatWatTime, parseWatDate, startOfWatDay, type WatDate } from '@skipa/domain/time';
 
 import type { ServerAnalytics } from '../analytics/service.ts';
 import type { IdentityService } from '../identity/service.ts';
@@ -36,6 +36,7 @@ import { AppError } from '../../platform/errors.ts';
 import { uuidv7 } from '../../platform/ids.ts';
 import type { Logger } from '../../platform/logger.ts';
 import { publish } from '../../platform/realtime.ts';
+import { questionKey, scrubQuestion } from './question-scrub.ts';
 import * as repo from './repo.ts';
 
 const DAY_MS = 86_400_000;
@@ -133,53 +134,145 @@ export class SupportService {
     },
   ) {
     const text = input.query.trim();
+    const now = this.now();
     return this.deps.db.withPlatformTx(async (tx) => {
       const organisationId = await this.organisationOfBranch(tx, input.branchId ?? undefined);
       const order = await this.ownOrderIn(tx, caller, input.orderId ?? undefined);
-      const groups = synonymGroups(text, await repo.synonyms(tx)).map((alts) =>
-        alts.map((a) => (a.includes(' ') ? `"${a}"` : a)).join(' or '),
-      );
-      const best =
-        text === '' || groups.length === 0
-          ? undefined
-          : (await repo.match(tx, { organisationId, query: text, groups, limit: 1 }))[0];
-      const confidence = best
-        ? Math.round(Math.max(best.coverage, best.similarity) * 100) / 100
-        : 0;
-      const faq =
-        best && confidence >= MATCH_THRESHOLD ? await repo.faqById(tx, best.id) : undefined;
-      const topicNeedsSupport = SUPPORT_TOPICS.test(text) || (faq?.offerSupport ?? false);
+      const answer = await this.answerIn(tx, organisationId, text, order);
+      // HP-15: at a store, keep how the question went for the store's FAQ page; the words only
+      // when nothing matched, scrubbed first (lead, 7 Dec 2026).
+      if (organisationId === null || text === '') return { ...answer, questionId: null };
+      const questionId = await repo.insertHelpQuestion(tx, {
+        organisationId,
+        branchId: input.branchId ?? null,
+        deviceId: caller.deviceId ?? null,
+        faqId: answer.faqId,
+        matched: answer.matched,
+        questionScrubbed: answer.matched ? null : scrubQuestion(text) || null,
+        now,
+      });
+      return { ...answer, questionId };
+    });
+  }
 
-      // HP-04: a payment question about the shopper's own order is answered from its real state.
-      if (order && (isPaymentQuestion(text) || faq?.offerSupport === true)) {
-        const receipt = await this.deps.receipts.receiptOfOrderIn(tx, order.order.id);
-        return {
-          matched: true,
-          faqId: faq?.id ?? null,
-          answer: paymentAnswer(order.order.status, receipt?.receiptNumber ?? null),
-          confidence: Math.max(confidence, 0.9),
-          offerSupport: true,
-          paymentState: order.order.status,
-        };
+  /** POST /v1/help/questions/{questionId}/feedback: the asking device says whether it helped. */
+  async questionFeedback(caller: ShopperCaller, questionId: string, helped: boolean) {
+    const deviceId = caller.deviceId;
+    if (deviceId === undefined)
+      throw new AppError('AUTH-001', { message: 'device token required' });
+    const now = this.now();
+    await this.deps.db.withPlatformTx(async (tx) => {
+      const owner = await repo.helpQuestionOwner(tx, questionId);
+      if (owner?.device_id !== deviceId)
+        throw new AppError('SYS-404', { message: 'no such question' });
+      if (!owner.matched)
+        throw new AppError('SYS-409', { message: 'only an answered question can be rated' });
+      // A second answer from the same phone is ignored: the first one counts.
+      await repo.recordHelped(tx, { id: questionId, deviceId, helped, now });
+    });
+  }
+
+  /** POST /v1/store/faqs/match: how the help chat would answer, without recording anything. */
+  async testMatch(actor: StaffIdentity, input: { query: string }) {
+    const organisationId = actor.organisationId;
+    if (organisationId === null) throw new AppError('AUTH-005');
+    return this.deps.db.withPlatformTx(async (tx) => ({
+      ...(await this.answerIn(tx, organisationId, input.query.trim(), undefined)),
+      questionId: null,
+    }));
+  }
+
+  /** GET /v1/store/faqs/unmatched: questions no answer matched, most asked first (HP-15). */
+  async unmatched(
+    actor: StaffIdentity,
+    query: { from?: string | undefined; branchId?: string | undefined },
+  ) {
+    const organisationId = actor.organisationId;
+    if (organisationId === null) throw new AppError('AUTH-005');
+    const now = this.now();
+    let since = new Date(now.getTime() - 7 * DAY_MS);
+    if (query.from !== undefined && query.from !== '') {
+      let day: WatDate;
+      try {
+        day = parseWatDate(query.from);
+      } catch {
+        throw new AppError('SYS-400', {
+          message: 'from is YYYY-MM-DD',
+          details: { field: 'from' },
+        });
       }
-      if (!faq)
-        return {
-          matched: false,
-          faqId: null,
-          answer: null,
-          confidence,
-          offerSupport: true,
-          paymentState: order ? order.order.status : null,
-        };
+      since = new Date(Math.max(startOfWatDay(day).getTime(), now.getTime() - 30 * DAY_MS));
+    }
+    return this.deps.db.withPlatformTx(async (tx) => {
+      const branchIds =
+        query.branchId === undefined && actor.role === 'head_office_admin'
+          ? null
+          : await this.branchesOf(tx, actor, query.branchId);
+      const rows = await repo.unmatchedQuestions(tx, { organisationId, branchIds, since });
+      const groups = new Map<string, { question: string; count: number; lastAskedAt: Date }>();
+      for (const r of rows) {
+        const key = questionKey(r.question);
+        const g = groups.get(key);
+        if (g) g.count++;
+        else groups.set(key, { question: r.question, count: 1, lastAskedAt: r.askedAt });
+      }
       return {
-        matched: true,
-        faqId: faq.id,
-        answer: faq.answer,
-        confidence,
-        offerSupport: topicNeedsSupport,
-        paymentState: order ? order.order.status : null,
+        from: since.toISOString(),
+        data: [...groups.values()]
+          .sort((a, b) => b.count - a.count || b.lastAskedAt.getTime() - a.lastAskedAt.getTime())
+          .slice(0, 50)
+          .map((g) => ({ ...g, lastAskedAt: g.lastAskedAt.toISOString() })),
       };
     });
+  }
+
+  /** The answer the help chat gives (HP-04, HP-15), shared by the shopper app and the store test. */
+  private async answerIn(
+    tx: Tx,
+    organisationId: string | null,
+    text: string,
+    order: Awaited<ReturnType<SupportService['ownOrderIn']>>,
+  ) {
+    const groups = synonymGroups(text, await repo.synonyms(tx)).map((alts) =>
+      alts.map((a) => (a.includes(' ') ? `"${a}"` : a)).join(' or '),
+    );
+    const best =
+      text === '' || groups.length === 0
+        ? undefined
+        : (await repo.match(tx, { organisationId, query: text, groups, limit: 1 }))[0];
+    const confidence = best ? Math.round(Math.max(best.coverage, best.similarity) * 100) / 100 : 0;
+    const faq = best && confidence >= MATCH_THRESHOLD ? await repo.faqById(tx, best.id) : undefined;
+    const topicNeedsSupport = SUPPORT_TOPICS.test(text) || (faq?.offerSupport ?? false);
+
+    // HP-04: a payment question about the shopper's own order is answered from its real state.
+    if (order && (isPaymentQuestion(text) || faq?.offerSupport === true)) {
+      const receipt = await this.deps.receipts.receiptOfOrderIn(tx, order.order.id);
+      return {
+        matched: true,
+        faqId: faq?.id ?? null,
+        answer: paymentAnswer(order.order.status, receipt?.receiptNumber ?? null),
+        confidence: Math.max(confidence, 0.9),
+        offerSupport: true,
+        paymentState: order.order.status,
+      };
+    }
+    if (!faq)
+      return {
+        matched: false,
+        faqId: null,
+        answer: null,
+        confidence,
+        offerSupport: true,
+        paymentState: order ? order.order.status : null,
+      };
+    return {
+      matched: true,
+      faqId: faq.id,
+      answer: faq.answer,
+      confidence,
+      offerSupport: topicNeedsSupport,
+      paymentState: order ? order.order.status : null,
+    };
   }
 
   // ---- shopper tickets (HP-07–09, HP-14, SH-27) --------------------------------------------------
@@ -671,8 +764,21 @@ export class SupportService {
   // ---- FAQs (HP-02; platform FAQs by the super admin) -------------------------------------------
 
   async listFaqs(organisationId: string | null) {
-    const rows = await this.deps.db.withPlatformTx((tx) => repo.faqsOf(tx, organisationId));
-    return rows.map((r) => toFaq(r));
+    const since = new Date(this.now().getTime() - 30 * DAY_MS);
+    const { rows, usage } = await this.deps.db.withPlatformTx(async (tx) => ({
+      rows: await repo.faqsOf(tx, organisationId),
+      // HP-15: how often each answer was shown at this store in 30 days and whether it helped.
+      usage: organisationId === null ? undefined : await repo.faqUsage(tx, organisationId, since),
+    }));
+    return rows.map((r) => {
+      if (!usage) return toFaq(r);
+      const u = usage.get(r.id);
+      return {
+        ...toFaq(r),
+        askedCount: u?.asked ?? 0,
+        helpedPct: u && u.rated > 0 ? Math.round((u.helped * 100) / u.rated) : null,
+      };
+    });
   }
 
   /** Store FAQs: the actor's organisation. Platform FAQs: `organisationId` null (super admin). */

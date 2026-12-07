@@ -229,6 +229,33 @@ describe('categories (CT-01, CT-02, CT-03, CT-06, CT-09)', () => {
     expect(drinks?.readiness).toMatchObject({ ready: 2, tillOnly: 1, missingBarcode: 1 });
     expect(list.find((c) => c.id === cat.snacks)?.readiness).toMatchObject({ missingWeight: 1 });
     expect(list.find((c) => c.id === cat.alcohol)?.readiness).toMatchObject({ outOfStock: 1 });
+    // Every product falls in one bucket, so the buckets add up to the total.
+    for (const c of list) {
+      const r = c.readiness;
+      expect(r.total).toBe(
+        (r.ready ?? 0) +
+          (r.missingWeight ?? 0) +
+          (r.missingBarcode ?? 0) +
+          (r.tillOnly ?? 0) +
+          (r.variablePrice ?? 0) +
+          (r.soldByWeight ?? 0),
+      );
+    }
+    expect(drinks?.readiness.total).toBeGreaterThanOrEqual(4);
+  });
+
+  it('CT-08: says where a loss baseline is already recorded', async () => {
+    await h.sql.query(
+      `INSERT INTO loss_baselines (organisation_id, branch_id, category_id, period_start, period_end,
+         sales_kobo, loss_kobo)
+       VALUES ($1, $2, $3, '2026-10-01', '2026-10-31', 1000000, 20000)`,
+      [fx.org, fx.branch, cat.drinks],
+    );
+    const list = (await h.get('/v1/store/categories', manager)).json<
+      { id: string; branches: { branchId: string; hasBaseline: boolean }[] }[]
+    >();
+    expect(list.find((c) => c.id === cat.drinks)?.branches[0]?.hasBaseline).toBe(true);
+    expect(list.find((c) => c.id === cat.snacks)?.branches[0]?.hasBaseline).toBe(false);
   });
 
   it('ac-CT-03: a custom category with an alcoholic drink is extra checks and cannot be lowered', async () => {
@@ -391,6 +418,23 @@ describe('products (CT-04, CT-05)', () => {
     expect(noBarcode.json<{ data: { id: string }[] }>().data.map((p) => p.id)).toEqual([
       prod.nocode,
     ]);
+    const several = await h.get(
+      '/v1/store/products?readiness=missing_barcode,missing_weight',
+      manager,
+    );
+    const severalIds = several.json<{ data: { id: string }[] }>().data.map((p) => p.id);
+    expect(severalIds).toContain(prod.nocode);
+    const notReady = (await h.get('/v1/store/products?readiness=not_ready', manager)).json<{
+      data: { id: string; readiness: string }[];
+    }>().data;
+    expect(notReady.map((p) => p.id)).toEqual(expect.arrayContaining(severalIds));
+    expect(
+      notReady.every((p) =>
+        ['missing_barcode', 'missing_weight', 'sold_by_weight', 'variable_price'].includes(
+          p.readiness,
+        ),
+      ),
+    ).toBe(true);
     const search = await h.get('/v1/store/products?q=stout', manager);
     expect(search.json<{ data: { id: string }[] }>().data.map((p) => p.id)).toEqual([prod.stout]);
   });
@@ -437,6 +481,18 @@ describe('weights import (CT-07)', () => {
     expect(status.rows[0]?.error_detail).toMatch(
       /^1 applied, 3 rejected\. line 3: barcode is not a valid/,
     );
+
+    // The dashboard reads the outcome back.
+    const read = await h.get(`/v1/store/pos-files/${file.id}`, ho);
+    expect(read.statusCode).toBe(200);
+    const result = read.json<{
+      status: string;
+      result: { applied: number; rejected: number; errors: string[] };
+    }>();
+    expect(result.status).toBe('processed');
+    expect(result.result).toMatchObject({ applied: 1, rejected: 3 });
+    expect(result.result.errors).toHaveLength(3);
+    expect(result.result.errors[0]).toMatch(/^line 3: /);
   });
 
   it('refuses a file without the right columns, and non-multipart bodies', async () => {
@@ -465,5 +521,11 @@ describe('scope (RB-01, DM-04)', () => {
       payload: { extraChecks: true, reason: 'hostile' },
     });
     expect(res.statusCode).toBe(404);
+    const { rows } = await h.sql.query<{ id: string }>(
+      `SELECT id FROM pos_files WHERE organisation_id = $1 LIMIT 1`,
+      [fx.org],
+    );
+    const file = rows[0]?.id ?? '';
+    expect((await h.get(`/v1/store/pos-files/${file}`, rivalHo)).statusCode).toBe(404);
   });
 });

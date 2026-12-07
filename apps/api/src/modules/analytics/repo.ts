@@ -116,6 +116,7 @@ export async function branchRows(
   day: Range,
   now: Date,
 ) {
+  const week = new Date(now.getTime() - 7 * 86_400_000);
   const result = await tx.execute<{
     id: string;
     name: string;
@@ -131,6 +132,12 @@ export async function branchRows(
     pos_status: string | null;
     pos_alerts: number;
     open_alerts: number;
+    last_off_at: Date | string | null;
+    last_off_by_name: string | null;
+    last_off_reason: string | null;
+    last_on_at: Date | string | null;
+    random_checked: number;
+    baskets_7d: number;
   }>(sql`
     SELECT b.id, b.name, b.code, b.skipa_enabled, b.switched_off_at, u.name AS switched_off_by_name,
            b.switched_off_reason,
@@ -155,9 +162,26 @@ export async function branchRows(
                AND a.code LIKE 'POS-%' AND (a.branch_id IS NULL OR a.branch_id = b.id)) AS pos_alerts,
            (SELECT count(*)::int FROM alerts a
              WHERE a.organisation_id = b.organisation_id AND a.status = 'open'
-               AND a.branch_id = b.id) AS open_alerts
+               AND a.branch_id = b.id) AS open_alerts,
+           so.occurred_at AS last_off_at, su.name AS last_off_by_name, so.reason AS last_off_reason,
+           (SELECT min(al.occurred_at) FROM audit.audit_log al
+             WHERE al.organisation_id = b.organisation_id AND al.target_type = 'branch'
+               AND al.target_id = b.id AND al.action = 'branch.switch_on'
+               AND al.occurred_at > so.occurred_at) AS last_on_at,
+           (SELECT count(*)::int FROM exit_checks e
+             WHERE e.branch_id = b.id AND e.random_check
+               AND e.completed_at >= ${ts(week)}) AS random_checked,
+           (SELECT count(*)::int FROM orders o
+             WHERE o.branch_id = b.id AND o.paid_at >= ${ts(week)}
+               AND o.status NOT IN ('created', 'pending', 'failed')) AS baskets_7d
       FROM branches b
       LEFT JOIN users u ON u.id = b.switched_off_by
+      LEFT JOIN LATERAL (
+        SELECT al.occurred_at, al.actor_id, al.reason FROM audit.audit_log al
+         WHERE al.organisation_id = b.organisation_id AND al.target_type = 'branch'
+           AND al.target_id = b.id AND al.action = 'branch.switch_off'
+         ORDER BY al.occurred_at DESC LIMIT 1) so ON true
+      LEFT JOIN users su ON su.id = so.actor_id
       LEFT JOIN pos_connections pc ON pc.organisation_id = b.organisation_id
      WHERE b.organisation_id = ${scope.organisationId}::uuid AND b.status <> 'ended'
        AND ${scope.branchIds === null ? sql`true` : sql`b.id = ANY(${uuids(scope.branchIds)})`}
@@ -184,6 +208,16 @@ export async function branchRows(
           ? ('failing' as const)
           : ('ok' as const),
     openAlerts: r.open_alerts,
+    lastSwitch:
+      r.last_off_at === null
+        ? null
+        : {
+            offAt: new Date(r.last_off_at).toISOString(),
+            onAt: r.last_on_at === null ? null : new Date(r.last_on_at).toISOString(),
+            byName: r.last_off_by_name,
+            reason: r.last_off_reason,
+          },
+    randomChecks7d: { checked: r.random_checked, baskets: r.baskets_7d },
   }));
 }
 

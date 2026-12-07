@@ -354,6 +354,60 @@ describe('changes and removal (RB-03, RB-04)', () => {
     const list = (await h.get('/v1/store/staff', headOffice.headers)).json<{ id: string }[]>();
     expect(list.some((m) => m.id === checker.id)).toBe(false);
   });
+
+  it('removing someone keeps the optional reason in the audit log', async () => {
+    const checker = await activeChecker();
+    const res = await h.app.inject({
+      method: 'DELETE',
+      url: `/v1/store/staff/${checker.id}`,
+      headers: headOffice.headers,
+      payload: { reason: 'Contract ended' },
+    });
+    expect(res.statusCode).toBe(204);
+    const audit = await h.sql.query(
+      `SELECT action, reason FROM audit.audit_log WHERE target_id = $1`,
+      [checker.id],
+    );
+    expect(audit.rows).toEqual([{ action: 'staff.remove', reason: 'Contract ended' }]);
+  });
+
+  it('lists someone’s devices and signs one out without suspending them', async () => {
+    const checker = await activeChecker();
+    const second = await staffSession(h.sql, checker.id, 'exit', fx.branch);
+    const url = `/v1/store/staff/${checker.id}/sessions`;
+    const listed = await h.get(url, manager.headers);
+    expect(listed.statusCode).toBe(200);
+    const sessions = listed.json<{ id: string; surface: string; current: boolean }[]>();
+    expect(sessions).toHaveLength(2);
+    expect(sessions.every((x) => x.surface === 'exit' && !x.current)).toBe(true);
+
+    const { rows } = await h.sql.query<{ id: string }>(
+      `SELECT id FROM sessions WHERE subject_id = $1 AND token_hash = sha256($2::bytea)`,
+      [checker.id, Buffer.from(second.token)],
+    );
+    const target = rows[0]?.id ?? '';
+    const ended = await h.app.inject({
+      method: 'DELETE',
+      url: `${url}/${target}`,
+      headers: manager.headers,
+      payload: { reason: 'Lost phone' },
+    });
+    expect(ended.statusCode).toBe(204);
+    expect((await h.get('/v1/auth/session', second.headers)).statusCode).toBe(401);
+    expect((await h.get('/v1/auth/session', checker.session.headers)).statusCode).toBe(200);
+    expect((await h.get(url, manager.headers)).json<unknown[]>()).toHaveLength(1);
+    const audit = await h.sql.query(
+      `SELECT action, reason FROM audit.audit_log WHERE target_id = $1`,
+      [checker.id],
+    );
+    expect(audit.rows).toEqual([{ action: 'staff.session.end', reason: 'Lost phone' }]);
+
+    // Once ended, or someone else's session: not found. Another store: not found.
+    expect((await del(manager.headers, `${url}/${target}`)).statusCode).toBe(404);
+    const other = await staffFixture(h.sql, `Team-other-${randomBytes(2).toString('hex')}`);
+    const theirs = await staffSession(h.sql, (await other.user('head_office_admin')).id);
+    expect((await h.get(url, theirs.headers)).statusCode).toBe(404);
+  });
 });
 
 describe('scope and isolation (RB-01, DM-04)', () => {

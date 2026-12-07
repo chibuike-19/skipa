@@ -12,6 +12,7 @@ import {
   QrCodeCreateSchema,
   SettingsPatchSchema,
   SwitchOffSchema,
+  PaymentChannelStatsSchema,
 } from '../schemas/components.ts';
 
 export const storeSettingsOperations = [
@@ -569,6 +570,62 @@ export const storeSettingsOperations = [
       },
       '409': {
         $ref: '#/components/responses/E409',
+      },
+      '429': {
+        $ref: '#/components/responses/E429',
+      },
+      '500': {
+        $ref: '#/components/responses/E500',
+      },
+    },
+  }),
+  defineOperation('get', '/v1/store/branches/{branchId}/payment-channels', {
+    operationId: 'getPaymentChannelStats',
+    tags: ['Store · Settings'],
+    summary: 'Each payment channel in the last 7 days: how often it works and its share',
+    description: 'PRD: PY-11. Auth: store_manager or head_office_admin (branch-scoped).',
+    'x-prd': ['PY-11'],
+    security: [
+      {
+        bearer: [],
+      },
+      {
+        cookie: [],
+      },
+    ],
+    parameters: [
+      {
+        $ref: '#/components/parameters/RequestId',
+      },
+      {
+        name: 'branchId',
+        in: 'path',
+        required: true,
+        schema: z.uuid(),
+      },
+    ],
+    responses: {
+      '200': {
+        description: 'OK',
+        headers: {
+          'X-Request-Id': {
+            $ref: '#/components/headers/RequestId',
+          },
+        },
+        content: {
+          'application/json': {
+            schema: PaymentChannelStatsSchema,
+          },
+        },
+      },
+      '401': {
+        $ref: '#/components/responses/E401',
+      },
+      '403': {
+        $ref: '#/components/responses/E403',
+      },
+      '404': {
+        $ref: '#/components/responses/E404',
       },
       '429': {
         $ref: '#/components/responses/E429',

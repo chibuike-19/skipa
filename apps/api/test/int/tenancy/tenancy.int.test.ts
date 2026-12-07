@@ -2,6 +2,7 @@
 // public store page with default branding (BR-07), branch scope (RB-01, DM-04).
 import { randomUUID } from 'node:crypto';
 
+import { contrastReport, deriveSlots } from '@skipa/domain/contrast';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import {
@@ -140,6 +141,43 @@ describe('branch settings (CS-06, EX-11, PY-11)', () => {
     });
   });
 
+  it('PY-11: each payment channel’s success rate and share over 7 days', async () => {
+    const { rows } = await h.sql.query<{ id: string }>(
+      `INSERT INTO devices (platform, app_version) VALUES ('web', '1') RETURNING id`,
+    );
+    const device = rows[0]?.id ?? '';
+    const attempts: [string, string][] = [
+      ['card', 'success'],
+      ['card', 'success'],
+      ['card', 'failed'],
+      ['bank_transfer', 'success'],
+      ['bank_transfer', 'abandoned'],
+      ['ussd', 'pending'],
+    ];
+    for (const [i, [channel, status]] of attempts.entries()) {
+      const ref = `PC-${randomUUID()}`;
+      const order = await h.sql.query<{ id: string }>(
+        `INSERT INTO orders (organisation_id, branch_id, device_id, order_number, status, item_count,
+           total_kobo, platform_fee_bps, platform_fee_kobo, idempotency_key)
+         VALUES ($1, $2, $3, $4, 'pending', 1, 10000, 0, 0, $4) RETURNING id`,
+        [fx.org, fx.branch, device, ref],
+      );
+      await h.sql.query(
+        `INSERT INTO payment_attempts (order_id, organisation_id, reference, idempotency_key,
+           channel_requested, amount_kobo, subaccount_code, transaction_charge_kobo, status)
+         VALUES ($1, $2, $3, $3, $4, 10000, 'ACCT_x', 0, $5)`,
+        [order.rows[0]?.id, fx.org, `${ref}-${String(i)}`, channel, status],
+      );
+    }
+    const res = await h.get(`/v1/store/branches/${fx.branch}/payment-channels`, manager);
+    expect(res.statusCode).toBe(200);
+    expect(res.json<{ channels: unknown[] }>().channels).toEqual([
+      { channel: 'card', attempts: 3, successPct: 67, sharePct: 67 },
+      { channel: 'bank_transfer', attempts: 2, successPct: 50, sharePct: 33 },
+      { channel: 'ussd', attempts: 0, successPct: null, sharePct: 0 },
+    ]);
+  });
+
   it('managers can read but not change settings (AD §6.3)', async () => {
     const res = await patchSettings(manager, {
       settings: { cartMaxItems: 50 },
@@ -192,6 +230,19 @@ describe('switch off and on (SD-03)', () => {
       { event_name: 'branch_switched_off', properties: { by_role: 'store_manager' } },
       { event_name: 'branch_switched_on', properties: { by_role: 'store_manager' } },
     ]);
+
+    // SD-03: the switch-off cards show the latest switch and the random check figures.
+    const live = (await h.get('/v1/store/live', ho)).json<{
+      branches: { id: string; lastSwitch: unknown; randomChecks7d: unknown }[];
+    }>();
+    const card = live.branches.find((b) => b.id === fx.branch);
+    expect(card?.lastSwitch).toMatchObject({ reason: 'Power cut at the tills' });
+    const last = card?.lastSwitch as { offAt: string; onAt: string | null; byName: string | null };
+    expect(last.onAt).not.toBeNull();
+    expect(Date.parse(last.onAt ?? '')).toBeGreaterThanOrEqual(Date.parse(last.offAt));
+    expect(typeof last.byName).toBe('string');
+    expect(card?.randomChecks7d).toEqual({ checked: 0, baskets: 0 });
+    expect(live.branches.find((b) => b.id === otherBranch)?.lastSwitch).toBeNull();
   });
 
   it('needs an Idempotency-Key and a reason', async () => {
@@ -230,20 +281,22 @@ describe('switch off and on (SD-03)', () => {
       primary: '#23336B',
       accent: '#E8A317',
     });
+    // A complete version, as the branding module writes it: the admin branding list (another
+    // test file, sharing this database in CI) serves every published one.
+    const slots = deriveSlots('#7A1F4A', '#F2B705');
     await h.sql.query(
       `INSERT INTO branding_versions (organisation_id, version, status, display_name, primary_color,
          accent_color, derived_tokens, contrast_report, logo_square_key, welcome_message)
-       VALUES ($1, 1, 'published', 'Tenant Mart', '#7A1F4A', '#F2B705',
-         '{"onPrimary":"#FFFFFF","primaryText":"#7A1F4A","onAccent":"#23190F"}', '{}',
+       VALUES ($1, 1, 'published', 'Tenant Mart', '#7A1F4A', '#F2B705', $2, $3,
          'brand/tenant/logo-1a2b.webp', 'Welcome!')`,
-      [fx.org],
+      [fx.org, JSON.stringify(slots), JSON.stringify(contrastReport(slots))],
     );
     const branded = await h.modules.tenancy.publicPage(fx.branch);
     expect(branded.brand).toMatchObject({
       displayName: 'Tenant Mart',
       primary: '#7A1F4A',
       accent: '#F2B705',
-      onAccent: '#23190F',
+      onAccent: slots.onAccent,
       logoSquareUrl: 'https://assets.skipa.test/brand/tenant/logo-1a2b.webp',
       welcomeMessage: 'Welcome!',
     });
@@ -315,6 +368,8 @@ describe('scope and isolation (RB-01, DM-04)', () => {
     expect(change.json()).toMatchObject({ error: { code: 'AUTH-005' } });
     const qrs = await h.get(`/v1/store/branches/${fx.branch}/qr-codes`, rivalHo);
     expect(qrs.json()).toMatchObject({ error: { code: 'AUTH-005' } });
+    const channels = await h.get(`/v1/store/branches/${fx.branch}/payment-channels`, rivalHo);
+    expect(channels.json()).toMatchObject({ error: { code: 'AUTH-005' } });
   });
 
   it('exit checkers and shoppers cannot use these routes', async () => {

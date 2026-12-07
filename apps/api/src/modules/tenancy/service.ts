@@ -182,6 +182,28 @@ export class TenancyService {
     });
   }
 
+  /** GET /v1/store/branches/{branchId}/payment-channels: the last 7 days (PY-11). */
+  async paymentChannels(actor: StaffIdentity, branchId: string) {
+    const since = new Date(this.now().getTime() - 7 * 86_400_000);
+    const rows = await this.scoped(actor, async (tx, organisationId) => {
+      await this.branchFor(tx, actor, organisationId, branchId);
+      return repo.paymentChannelCounts(tx, branchId, since);
+    });
+    const totalPaid = rows.reduce((sum, r) => sum + r.paid, 0);
+    const channels = (['card', 'bank_transfer', 'ussd'] as const).map((channel) => {
+      const r = rows.find((x) => x.channel === channel);
+      const finished = r?.finished ?? 0;
+      const paid = r?.paid ?? 0;
+      return {
+        channel,
+        attempts: finished,
+        successPct: finished === 0 ? null : Math.round((paid * 100) / finished),
+        sharePct: totalPaid === 0 ? 0 : Math.round((paid * 100) / totalPaid),
+      };
+    });
+    return { from: since.toISOString(), channels };
+  }
+
   async updateSettings(
     context: ActorContext,
     branchId: string,

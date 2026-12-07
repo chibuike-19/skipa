@@ -550,6 +550,22 @@ export async function branchesWithNewlyStalePrices(tx: Tx, now: Date, windowMinu
 
 // ---- POS files (catalogue imports) -------------------------------------------------------------
 
+export async function posFileById(tx: Tx, organisationId: string, id: string) {
+  const [row] = await tx
+    .select(posFileColumns)
+    .from(posFiles)
+    .where(and(eq(posFiles.organisationId, organisationId), eq(posFiles.id, id)));
+  return row;
+}
+
+/** Branch and category pairs with a loss baseline recorded (CT-08). */
+export async function baselinePairs(tx: Tx, organisationId: string) {
+  const result = await tx.execute<{ branch_id: string; category_id: string }>(sql`
+    SELECT DISTINCT branch_id, category_id FROM loss_baselines
+     WHERE organisation_id = ${organisationId}::uuid`);
+  return new Set(result.rows.map((r) => `${r.branch_id}:${r.category_id}`));
+}
+
 export async function findPosFileBySha(tx: Tx, organisationId: string, sha256: Buffer) {
   const [row] = await tx
     .select(posFileColumns)

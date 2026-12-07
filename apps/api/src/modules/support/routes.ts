@@ -80,6 +80,30 @@ export function supportRoutes(support: SupportService) {
         support.match(shopper(request), request.body as Parameters<SupportService['match']>[1]),
     );
 
+    addRoute(
+      app,
+      'sendHelpFeedback',
+      {
+        preHandler: device,
+        config: {
+          rateLimit: {
+            max: 30,
+            timeWindow: 60_000,
+            keyGenerator: (r: FastifyRequest) => `faq-feedback:${subject(r)}`,
+          },
+        },
+      },
+      async (request, reply) => {
+        const { questionId } = request.params as { questionId: string };
+        await support.questionFeedback(
+          shopper(request),
+          questionId,
+          (request.body as { helped: boolean }).helped,
+        );
+        return reply.code(204).send();
+      },
+    );
+
     // Shopper tickets (HP-07–09, HP-14, SH-27).
     addRoute(
       app,
@@ -145,6 +169,24 @@ export function supportRoutes(support: SupportService) {
     );
 
     // Store FAQs (HP-02): every store role reads; head office edits.
+    addRoute(app, 'listUnmatchedQuestions', { preHandler: store('support.reply') }, (request) =>
+      support.unmatched(staff(request), request.query as { from?: string; branchId?: string }),
+    );
+    addRoute(
+      app,
+      'testFaqMatch',
+      {
+        preHandler: store('support.reply'),
+        config: {
+          rateLimit: {
+            max: 30,
+            timeWindow: 60_000,
+            keyGenerator: (r: FastifyRequest) => `faq-test:${r.auth.user?.id ?? r.ip}`,
+          },
+        },
+      },
+      (request) => support.testMatch(staff(request), request.body as { query: string }),
+    );
     addRoute(app, 'listStoreFaqs', { preHandler: store('support.reply') }, (request) =>
       support.listFaqs(organisationOf(staff(request))),
     );

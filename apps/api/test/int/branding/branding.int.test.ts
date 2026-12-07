@@ -274,7 +274,7 @@ describe('draft, contrast and publish (BR-02–04)', () => {
 describe('the Skipa team (BR-09)', () => {
   it('lists every live branding with its store; resets one with a reason and an email', async () => {
     const list = await h.get('/v1/admin/branding', admin);
-    expect(list.statusCode).toBe(200);
+    expect(list.statusCode, list.body).toBe(200);
     const mine = list.json<Version[]>().find((v) => v.organisationId === fx.org);
     expect(mine).toMatchObject({ status: 'published', storeName: `Org branding-${tag}` });
     expect((await h.get('/v1/admin/branding', ho)).statusCode).toBeGreaterThanOrEqual(401);
