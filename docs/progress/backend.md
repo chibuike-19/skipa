@@ -2202,3 +2202,50 @@ frontend gaps 43, 44, 45, 46, 48, 49, 61, 64, 65, 66, 67, 69 and 70; gap 47 need
 - **Gap 68 (store approves deletions, reviews files, resends links): declined.** Skipa handles
   requests itself within 30 days, and the store page stays read-only.
 - Gap 50 (a brand per branch) and gap 51 (social links in the editor) need a design first.
+
+## 2026-12-07 (frontend gaps, batch 5: analytics)
+
+### Breakdowns beside each chart and "What stands out" (contract-change)
+
+Additive: 1 schema (`ReportInsight`, now 191 operations and 160 schemas), no migration. Closes
+frontend gaps 52–60 and 91–95. The new figures go in each report's `totals`, which was already an
+open object; its contract description now lists them. Numbers are snake_case and lists camelCase,
+like the existing totals, and every new number has a definition.
+
+- **Store reports.**
+  - traffic: `byQrLocation`.
+  - funnel: `new_visitors`, `returning_visitors`, `abandonReasons` (session end reason) and
+    `abandonedAt` (last screen), for carts that ended unpaid.
+  - sales: `byCategory`.
+  - products: `notFound` and `notIncluded` barcodes, with their counts.
+  - exit_loss: `byChecker` and `byReason`.
+  - payments: `failureReasons` (Paystack's gateway response, or "Abandoned"); refunds paid and
+    chargebacks opened and lost.
+  - shoppers: `ratings`, `average_rating`, `byRating` and the latest 20 `comments`.
+  - support: `byCategory`, and `byBranch` with median first reply.
+- **Comments (lead, 7 Dec 2026): shown with the store label.** That is a name if the shopper
+  consented to share with this store, otherwise their masked number, and "Guest" for guests. The
+  shopper id never leaves the API, and a manager sees their own branches' comments only.
+- **"What stands out" (lead, 7 Dec 2026: simple fixed rules).** Every report now has `insights`.
+  Each report's headline figures (`HEADLINES` in `@skipa/domain/reports`) are compared with the
+  previous period of the same length. A note is written for a change of 10% or more, largest
+  first, at most 3. Counts under 5 in the earlier period are skipped, and rates show both values.
+  Each note has a good or bad tone.
+- **Platform reports.**
+  - growth: `active_shoppers`, `cross_store_shoppers`, `registered_shoppers` (from identity, which
+    owns `pii.*`), `week2_retention`, and weekly `cohorts` by the week of a shopper's first paid
+    visit. Retention is in growth's totals rather than a new report, so the report list is
+    unchanged.
+  - conversion: `byNetwork` (from the app events' network type) and `byBrowser`.
+  - revenue: `byChannel`, `skipa_cost_kobo` (refunds and lost chargebacks with Skipa liability),
+    `pilot_sales_kobo`.
+  - product_health: p75 page load, scan and payment confirmation from the event plan's timing
+    properties, `errors_per_100_sessions` (shopper app), `pos_sync_success_rate`.
+  - store_comparison: `stores`, with sales, sessions, conversion, rating and mismatch rate.
+    `adoptionPct` is null: Skipa has no till transaction counts to measure it against, as on the
+    stores list.
+  - loss: every pilot store's `categories` for the last full week, with `storeName` (the
+    repository's loss rows now take any scope); `checkerAlerts`, and `byStore` (checks, flagged,
+    random and mismatch rates, median seconds from paying to exit).
+- Tests: unit tests cover the insight rules; integration tests cover every new breakdown, the
+  comment labels and branch scope, and the insights against the previous day.

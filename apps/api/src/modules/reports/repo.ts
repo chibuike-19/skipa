@@ -31,11 +31,11 @@ function bucket(column: SQL, w: Window): SQL {
   return sql`to_char(date_trunc(${w.granularity}::text, ${column} AT TIME ZONE 'Africa/Lagos'), ${format}::text)`;
 }
 
-function within(column: SQL, w: Window): SQL {
+export function within(column: SQL, w: Window): SQL {
   return sql`${column} >= ${ts(w.start)} AND ${column} < ${ts(w.endExclusive)}`;
 }
 
-function scoped(s: Scope, orgColumn: SQL, branchColumn: SQL | null): SQL {
+export function scoped(s: Scope, orgColumn: SQL, branchColumn: SQL | null): SQL {
   const org = s.organisationId === null ? sql`true` : sql`${orgColumn} = ${s.organisationId}::uuid`;
   const branch =
     s.branchIds === null || branchColumn === null
@@ -49,7 +49,7 @@ async function points(tx: Tx, query: SQL): Promise<Point[]> {
   return result.rows.map((r) => ({ x: r.x, key: r.key, y: Number(r.y) }));
 }
 
-async function numbers(tx: Tx, query: SQL): Promise<Record<string, number | null>> {
+export async function numbers(tx: Tx, query: SQL): Promise<Record<string, number | null>> {
   const result = await tx.execute<Record<string, string | number | null>>(query);
   const row = result.rows[0] ?? {};
   return Object.fromEntries(
@@ -57,7 +57,7 @@ async function numbers(tx: Tx, query: SQL): Promise<Record<string, number | null
   );
 }
 
-const PAID = sql`o.status NOT IN ('created', 'pending', 'failed')`;
+export const PAID = sql`o.status NOT IN ('created', 'pending', 'failed')`;
 
 // ---- store reports (13.3) --------------------------------------------------------------------------
 
@@ -250,7 +250,7 @@ export async function support(tx: Tx, s: Scope, w: Window) {
 
 // ---- platform reports (13.4) -----------------------------------------------------------------------
 
-const ALL: Scope = { organisationId: null, branchIds: null };
+export const ALL: Scope = { organisationId: null, branchIds: null };
 
 async function eventCounts(tx: Tx, w: Window, names: Record<string, string>) {
   const keys = Object.entries(names);
@@ -418,13 +418,9 @@ export async function insertCount(tx: Tx, row: typeof lossCounts.$inferInsert) {
  * Per branch and category in scope, the weeks' counts and the latest baseline, for the loss report
  * (weeks from `firstWeek` to `lastWeek`).
  */
-export async function lossRows(
-  tx: Tx,
-  s: Scope & { organisationId: string },
-  firstWeek: string,
-  lastWeek: string,
-) {
+export async function lossRows(tx: Tx, s: Scope, firstWeek: string, lastWeek: string) {
   const result = await tx.execute<{
+    organisation_name: string;
     branch_id: string;
     branch_name: string;
     category_id: string;
@@ -443,12 +439,14 @@ export async function lossRows(
       UNION
       SELECT branch_id, category_id FROM loss_baselines
        WHERE ${scoped(s, sql`organisation_id`, sql`branch_id`)})
-    SELECT k.branch_id, b.name AS branch_name, k.category_id, c.name AS category_name,
+    SELECT og.name AS organisation_name, k.branch_id, b.name AS branch_name, k.category_id,
+           c.name AS category_name,
            lc.week_start::text AS week_start, lc.loss_kobo, lc.skipa_sales_kobo,
            bl.loss_kobo AS baseline_loss, bl.sales_kobo AS baseline_sales,
            bl.agreed_margin_bps AS margin_bps
       FROM keys k
       JOIN branches b ON b.id = k.branch_id
+      JOIN organisations og ON og.id = b.organisation_id
       JOIN categories c ON c.id = k.category_id
       LEFT JOIN loss_counts lc ON lc.branch_id = k.branch_id AND lc.category_id = k.category_id
            AND lc.week_start BETWEEN ${firstWeek}::date AND ${lastWeek}::date
@@ -456,9 +454,10 @@ export async function lossRows(
         SELECT loss_kobo, sales_kobo, agreed_margin_bps FROM loss_baselines x
          WHERE x.branch_id = k.branch_id AND x.category_id = k.category_id
          ORDER BY x.created_at DESC LIMIT 1) bl ON true
-     ORDER BY b.name, c.name, lc.week_start`);
+     ORDER BY og.name, b.name, c.name, lc.week_start`);
   const n = (v: string | null) => (v === null ? null : Number(v));
   return result.rows.map((r) => ({
+    organisationName: r.organisation_name,
     branchId: r.branch_id,
     branchName: r.branch_name,
     categoryId: r.category_id,
