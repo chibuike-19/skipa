@@ -2038,3 +2038,56 @@ F5 gaps 1–4 and 7, gap 22 (typed error details) and gaps 71–73.
 
 Gaps 5 and 6 (who is in the store now, the activity feed) need a new read model. They come in a
 later batch.
+
+## 2026-12-07 (frontend gaps, batch 2)
+
+### Store list contract gaps: refunds, chargebacks, exit checks, tickets, receipts (contract-change)
+
+Additive. Closes frontend gaps 8–11, 13–19, 21, 39, 41, 81 and 85, plus part of 38.
+
+- **Shopper label for store staff (lead, 7 Dec 2026).** A registered shopper whose latest
+  `store_profile_sharing` consent for this store is a yes shows as first name and initial
+  ("Ngozi A."). Any other registered shopper shows as their masked number
+  ("Shopper · 803 \*\*\* 1180"), a guest as "Guest", and a deleted account as "Former shopper".
+  The label is on `Refund`, `Ticket` and `ReceiptListItem`, in store views only; the super admin
+  lists stay masked (RB-05). Built in identity (`shopper-label.ts`, `storeShopperLabelsIn`),
+  because only identity may read `pii.*`.
+  **Nothing records `store_profile_sharing` consent yet**: no endpoint or screen lets a shopper
+  agree. So every registered shopper shows as a masked number until that flow exists. It belongs
+  with gap 62. The older `shopperLabelsIn` used by the store Shoppers list still names every
+  shopper whether or not they consented (gap 62, next batch).
+- `Refund`: `branchId`, `approvedAt` on every view. On the store list also `branchName`,
+  `shopperLabel` and `findings` (Paystack charges that succeeded, the latest exit result).
+- `Dispute`: `createdAt`, `organisationId`, `storeName`, `branchId`, `branchName`.
+  `listStoreDisputes` takes `branchId`, and a branch that isn't yours gets AUTH-005.
+- `ExitCheck`: `checkerId` and `paidAt`. `CheckerSignal.metrics` now lists its keys
+  (`flaggedChecks`, `mismatchRateBps`, `branchMismatchRateBps`, `medianDurationMs`,
+  `largeBaskets`, `notWeighed`); the API sends only those.
+- `Ticket`: `subject` (first shopper message, 80 characters), `lastMessagePreview` (120),
+  `firstRepliedAt`, `escalatedAt`, `escalatedToHeadOfficeAt`, `shopperLabel`. `context` is now
+  `TicketContext`, which lists the HP-08 snapshot's fields; extra keys are still allowed.
+  `escalateTicket` takes an optional `{ reason?, note? }`. Both go into the internal note, the
+  SUPP-002 alert and the audit entry. An empty body still works.
+- `ReceiptListItem`: `orderId`, `exitResult` (the latest check's result; `waiting` for a flagged
+  basket not yet checked), `shopperLabel`. On the store list's first page,
+  `PageReceiptListItem.totals` gives `{ count, totalKobo }` for every receipt the filters match.
+- `resendInvite` and `cancelInvite` document the 400 the API already sends.
+- Mock validator: an optional request body may be left out, as OpenAPI says
+  (`packages/mocks/scripts/contract.ts`).
+- Tests: unit tests for the label; integration tests for the refund list fields, chargeback
+  fields and branch filter, the exit log's checker and paid time, typed signal figures, ticket
+  fields and escalation with a reason, receipt totals and labels (including the consent turning
+  a label from masked number to name and back).
+
+#### For the frontend agent
+
+- Mock tickets write the chat transcript and payments with keys the API doesn't use. The API
+  writes `chatTranscript[] { from, text }` and `payments[] { reference, channel, status,
+amountKobo, createdAt }`. Mock checker signals use other metric names. The contract allows
+  extra keys so the fixtures still pass, but the screens should read the documented keys.
+
+#### Not in this batch
+
+- Gap 40 (search receipts by phone): it needs a lookup by phone HMAC for store staff, which is
+  a data-protection decision. Gap 87 (evidence upload attempts): it needs new columns.
+- Gaps 12 and 42 need no change or come with later work (payout account, check-in device).

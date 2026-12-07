@@ -141,7 +141,7 @@ export function supportRoutes(support: SupportService) {
       ),
     );
     addRoute(app, 'escalateTicket', { preHandler: store('support.escalate') }, (request) =>
-      support.escalate(staff(request), ticketParam(request)),
+      support.escalate(staff(request), ticketParam(request), request.body ?? {}),
     );
 
     // Store FAQs (HP-02): every store role reads; head office edits.

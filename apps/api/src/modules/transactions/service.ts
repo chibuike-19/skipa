@@ -61,6 +61,20 @@ function bad(field: string, message: string) {
   return new AppError('SYS-400', { message, details: { field } });
 }
 
+/**
+ * What happened at the exit, for the list (gap 39): the check's result, "waiting" while a flagged
+ * basket has not been checked, else nothing to show.
+ */
+function exitResultOf(r: {
+  exitResult: string | null;
+  flagged: boolean;
+  status: string;
+}): 'clear' | 'match' | 'mismatch' | 'invalid' | 'abandoned' | 'waiting' | null {
+  if (r.exitResult !== null) return r.exitResult as 'clear';
+  if (r.status === 'exited') return 'clear';
+  return r.flagged && r.status === 'paid' ? 'waiting' : null;
+}
+
 export class TransactionsService {
   private readonly deps: TransactionsDeps;
 
@@ -122,7 +136,11 @@ export class TransactionsService {
     };
   }
 
-  private page(rows: Awaited<ReturnType<typeof repo.receipts>>, limit: number) {
+  private page(
+    rows: Awaited<ReturnType<typeof repo.receipts>>,
+    limit: number,
+    labelOf?: (shopperId: string | null) => string,
+  ) {
     const data = rows.slice(0, limit);
     const last = data.at(-1);
     return {
@@ -137,8 +155,12 @@ export class TransactionsService {
         itemCount: r.itemCount,
         ...(r.channel !== null && { channel: r.channel }),
         flagged: r.flagged,
-        // Stores never see the shopper's phone here (RB-05); the super admin needs a grant.
+        orderId: r.orderId,
+        exitResult: exitResultOf(r),
+        // The phone itself is never listed; stores get the label instead (lead, 7 Dec 2026), and
+        // the super admin needs a grant to see more (RB-05).
         phoneMasked: null,
+        ...(labelOf && { shopperLabel: labelOf(r.shopperId) }),
       })),
       nextCursor:
         rows.length > limit && last
@@ -177,11 +199,23 @@ export class TransactionsService {
   async storeList(actor: StaffIdentity, query: ListQuery) {
     const scope = this.storeScope(actor, query.branchId);
     const filter = this.filter(query, scope);
-    const rows = await this.deps.db.withScopedTx(
+    const firstPage = query.cursor === undefined || query.cursor === '';
+    const { rows, labelOf, totals } = await this.deps.db.withScopedTx(
       { organisationIds: [scope.organisationId] },
-      (tx) => repo.receipts(tx, filter),
+      async (tx) => {
+        const found = await repo.receipts(tx, filter);
+        return {
+          rows: found,
+          labelOf: await this.deps.identity.storeShopperLabelsIn(
+            tx,
+            scope.organisationId,
+            found.map((r) => r.shopperId),
+          ),
+          totals: firstPage ? await repo.receiptTotals(tx, filter) : undefined,
+        };
+      },
     );
-    return this.page(rows, filter.limit - 1);
+    return { ...this.page(rows, filter.limit - 1, labelOf), ...(totals && { totals }) };
   }
 
   // ---- traces (11.3, SA-06, SD-02, CS-01) -----------------------------------------------------

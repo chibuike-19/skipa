@@ -1020,3 +1020,32 @@ export async function shopperNames(tx: Tx, ids: readonly string[]) {
     .from(shoppersInPii)
     .where(inArray(shoppersInPii.id, [...ids]));
 }
+
+/**
+ * What store staff may know of these shoppers (see shopper-label.ts): name, masked number,
+ * status, and whether their latest store_profile_sharing consent for this store is a yes (ST-09).
+ */
+export async function labelSources(tx: Tx, organisationId: string, shopperIds: readonly string[]) {
+  if (shopperIds.length === 0) return [];
+  const result = await tx.execute<{
+    id: string;
+    name: string;
+    phone_masked: string;
+    status: string;
+    shared: boolean | null;
+  }>(sql`
+    SELECT s.id, s.name, s.phone_masked, s.status,
+           (SELECT c.granted FROM pii.consents c
+             WHERE c.shopper_id = s.id AND c.kind = 'store_profile_sharing'
+               AND c.organisation_id = ${organisationId}::uuid
+             ORDER BY c.recorded_at DESC LIMIT 1) AS shared
+      FROM pii.shoppers s
+     WHERE s.id = ANY(${`{${[...new Set(shopperIds)].join(',')}}`}::uuid[])`);
+  return result.rows.map((r) => ({
+    id: r.id,
+    name: r.name,
+    phoneMasked: r.phone_masked,
+    status: r.status,
+    sharedWithStore: r.shared === true,
+  }));
+}

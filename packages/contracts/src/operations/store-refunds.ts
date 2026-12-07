@@ -387,6 +387,14 @@ export const storeRefundsOperations = [
         $ref: '#/components/parameters/RequestId',
       },
       {
+        name: 'branchId',
+        in: 'query',
+        required: false,
+        description:
+          'One branch (the branch chosen in the top bar); omit for every branch you see.',
+        schema: z.uuid(),
+      },
+      {
         name: 'status',
         in: 'query',
         required: false,

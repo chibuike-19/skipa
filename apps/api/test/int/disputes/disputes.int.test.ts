@@ -415,6 +415,29 @@ describe('lists, re-send and the reserve', () => {
       status: 'open',
       liability: 'store',
     });
+    // Gaps 9, 11, 85: the store, branch and raised date, and the branch filter.
+    const row = mine.json<{ data: Record<string, unknown>[] }>().data.find((d) => d.id === id);
+    const { branch_id: branchId, name } = await one<{ branch_id: string; name: string }>(
+      `SELECT o.branch_id, b.name FROM orders o JOIN branches b ON b.id = o.branch_id
+        WHERE o.id = $1`,
+      [r.orderId],
+    );
+    expect(row).toMatchObject({ branchId, branchName: name });
+    expect(typeof row?.createdAt).toBe('string');
+    expect(typeof row?.storeName).toBe('string');
+    const oneBranch = await h.get(
+      `/v1/store/disputes?branchId=${branchId}`,
+      await signedIn(ids.manager, 'store'),
+    );
+    expect(oneBranch.json<{ data: Dispute[] }>().data.map((d) => d.id)).toContain(id);
+    expect(
+      (
+        await h.get(
+          `/v1/store/disputes?branchId=${branchId}`,
+          await signedIn(ids.otherManager, 'store'),
+        )
+      ).statusCode,
+    ).toBe(403);
     const theirs = await h.get('/v1/store/disputes', await signedIn(ids.otherManager, 'store'));
     expect(theirs.json<{ data: Dispute[] }>().data.map((d) => d.id)).not.toContain(id);
     expect(

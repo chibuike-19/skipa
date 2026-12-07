@@ -159,8 +159,17 @@ beforeAll(async () => {
 });
 
 type Page = {
-  data: { id: string; receiptNumber: string; totalKobo: number; channel?: string }[];
+  data: {
+    id: string;
+    receiptNumber: string;
+    totalKobo: number;
+    channel?: string;
+    orderId?: string;
+    exitResult?: string | null;
+    shopperLabel?: string;
+  }[];
   nextCursor: string | null;
+  totals?: { count: number; totalKobo: number };
 };
 
 describe('receipt lists (SD-05, 11.1)', () => {
@@ -172,6 +181,39 @@ describe('receipt lists (SD-05, 11.1)', () => {
       `R${tag}-3`,
     ]);
     expect(all.data[0]).toMatchObject({ channel: 'card', storeName: `Org tx-${tag}` });
+    // Gaps 39, 41, 81 and the shopper label (lead, 7 Dec 2026).
+    expect(all.totals).toEqual({ count: 3, totalKobo: 380_000 });
+    const byNumber = (page: Page, n: number) =>
+      page.data.find((r) => r.receiptNumber === `R${tag}-${String(n)}`);
+    expect(byNumber(all, 1)).toMatchObject({
+      orderId: fx.order,
+      exitResult: 'clear',
+      shopperLabel: 'Shopper · 805 *** 0000',
+    });
+    expect(byNumber(all, 3)?.shopperLabel).toBe('Guest');
+    // Once the shopper shares their profile with this store, staff see first name and initial.
+    await h.sql.query(
+      `INSERT INTO pii.consents (shopper_id, kind, organisation_id, notice_version, granted)
+       VALUES ($1, 'store_profile_sharing', $2, 'v1', true)`,
+      [fx.shopper, fx.org],
+    );
+    expect(byNumber((await h.get('/v1/store/receipts', ho)).json<Page>(), 1)?.shopperLabel).toBe(
+      'Chidi O.',
+    );
+    await h.sql.query(
+      `INSERT INTO pii.consents (shopper_id, kind, organisation_id, notice_version, granted)
+       VALUES ($1, 'store_profile_sharing', $2, 'v1', false)`,
+      [fx.shopper, fx.org],
+    );
+    expect(byNumber((await h.get('/v1/store/receipts', ho)).json<Page>(), 1)?.shopperLabel).toBe(
+      'Shopper · 805 *** 0000',
+    );
+    // The super admin's list carries no label (RB-05 masks personal data there).
+    expect(
+      (await h.get('/v1/admin/transactions', admin))
+        .json<Page>()
+        .data.some((r) => r.shopperLabel !== undefined),
+    ).toBe(false);
     const mine = (await h.get('/v1/store/receipts', manager)).json<Page>();
     expect(mine.data.map((r) => r.receiptNumber).sort()).toEqual([`R${tag}-1`, `R${tag}-2`]);
     expect((await h.get(`/v1/store/receipts?branchId=${fx.ik}`, manager)).statusCode).toBe(403);
@@ -188,6 +230,7 @@ describe('receipt lists (SD-05, 11.1)', () => {
       await h.get(`/v1/store/receipts?limit=2&cursor=${first.nextCursor ?? ''}`, ho)
     ).json<Page>();
     expect(second.data).toHaveLength(1);
+    expect(second.totals).toBeUndefined();
     expect(second.nextCursor).toBeNull();
     expect((await h.get('/v1/store/receipts', otherHo)).json<Page>().data).toEqual([]);
   });

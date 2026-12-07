@@ -204,5 +204,12 @@ describe('unusual checker patterns (EX-08)', () => {
       flaggedChecks: 100,
       mismatchRateBps: 0,
     });
+    // Gap 13: typed figures, one set per signal.
+    expect(
+      Object.keys(
+        signals.find((s) => s.userId === fast.id && s.signal === 'large_basket_not_weighed')
+          ?.metrics ?? {},
+      ).sort(),
+    ).toEqual(['largeBaskets', 'notWeighed']);
   });
 });

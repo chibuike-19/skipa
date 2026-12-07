@@ -33,7 +33,7 @@ interface OperationObject {
   operationId: string;
   tags?: string[];
   parameters?: { $ref?: string; name?: string; in?: string; required?: boolean }[];
-  requestBody?: { content?: Record<string, MediaType> };
+  requestBody?: { required?: boolean; content?: Record<string, MediaType> };
   responses: Record<string, ResponseObject>;
 }
 export interface Spec {
@@ -175,6 +175,8 @@ export async function createValidator(spec?: Spec): Promise<ContractValidator> {
       if (entry.op.requestBody?.content?.['application/json'] === undefined) {
         return body === undefined ? [] : [`${operationId} takes no JSON body`];
       }
+      // An optional body may be left out (OpenAPI requestBody.required defaults to false).
+      if (body === undefined && entry.op.requestBody.required !== true) return [];
       const fn = compile(
         `/paths/${esc(entry.info.path)}/${entry.info.method}/requestBody/content/application~1json/schema`,
       );

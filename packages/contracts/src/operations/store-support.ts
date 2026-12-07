@@ -9,6 +9,7 @@ import {
   FaqInputSchema,
   PageTicketSchema,
   TicketSchema,
+  TicketEscalateSchema,
   TicketPatchSchema,
 } from '../schemas/components.ts';
 
@@ -238,6 +239,15 @@ export const storeSupportOperations = [
         schema: z.uuid(),
       },
     ],
+    requestBody: {
+      required: false,
+      description: 'What went wrong and a note for Skipa; optional so older clients still work.',
+      content: {
+        'application/json': {
+          schema: TicketEscalateSchema,
+        },
+      },
+    },
     responses: {
       '200': {
         description: 'OK',

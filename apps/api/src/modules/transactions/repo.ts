@@ -22,23 +22,7 @@ export interface ReceiptFilter {
   limit: number;
 }
 
-/** Receipts newest first, by store, branch, text (receipt, order or payment ref), status and more. */
-export async function receipts(tx: Tx, f: ReceiptFilter) {
-  const like = f.q === null ? null : `${f.q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
-  const result = await tx.execute<{
-    id: string;
-    receipt_number: string;
-    store_name: string;
-    branch_name: string;
-    issued_at: Date | string;
-    total_kobo: string;
-    status: string;
-    item_count: number;
-    channel: string | null;
-    flagged: boolean | null;
-  }>(sql`
-    SELECT r.id, r.receipt_number, og.name AS store_name, b.name AS branch_name, r.issued_at,
-           o.total_kobo, o.status, o.item_count, a.channel AS channel, p.flagged
+const RECEIPTS_FROM = sql`
       FROM receipts r
       JOIN orders o ON o.id = r.order_id
       JOIN branches b ON b.id = r.branch_id
@@ -46,8 +30,12 @@ export async function receipts(tx: Tx, f: ReceiptFilter) {
       LEFT JOIN LATERAL (
         SELECT coalesce(channel_paid, channel_requested) AS channel, reference
           FROM payment_attempts WHERE order_id = o.id AND status = 'success' LIMIT 1) a ON true
-      LEFT JOIN exit_plans p ON p.order_id = o.id
-     WHERE (${f.organisationId}::uuid IS NULL OR r.organisation_id = ${f.organisationId}::uuid)
+      LEFT JOIN exit_plans p ON p.order_id = o.id`;
+
+/** The list's filters, without the cursor (totals use them too). */
+function receiptsWhere(f: ReceiptFilter) {
+  const like = f.q === null ? null : `${f.q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+  return sql`(${f.organisationId}::uuid IS NULL OR r.organisation_id = ${f.organisationId}::uuid)
        AND (${f.branchIds === null} OR r.branch_id = ANY(${uuids(f.branchIds ?? [])}))
        AND (${like}::text IS NULL OR r.receipt_number ILIKE ${like} OR o.order_number ILIKE ${like}
             OR a.reference ILIKE ${like})
@@ -58,7 +46,34 @@ export async function receipts(tx: Tx, f: ReceiptFilter) {
        AND (${f.from?.toISOString() ?? null}::timestamptz IS NULL
             OR r.issued_at >= ${f.from?.toISOString() ?? null}::timestamptz)
        AND (${f.to?.toISOString() ?? null}::timestamptz IS NULL
-            OR r.issued_at < ${f.to?.toISOString() ?? null}::timestamptz)
+            OR r.issued_at < ${f.to?.toISOString() ?? null}::timestamptz)`;
+}
+
+/** Receipts newest first, by store, branch, text (receipt, order or payment ref), status and more. */
+export async function receipts(tx: Tx, f: ReceiptFilter) {
+  const result = await tx.execute<{
+    id: string;
+    order_id: string;
+    shopper_id: string | null;
+    receipt_number: string;
+    store_name: string;
+    branch_name: string;
+    issued_at: Date | string;
+    total_kobo: string;
+    status: string;
+    item_count: number;
+    channel: string | null;
+    flagged: boolean | null;
+    exit_result: string | null;
+  }>(sql`
+    SELECT r.id, o.id AS order_id, o.shopper_id, r.receipt_number, og.name AS store_name,
+           b.name AS branch_name, r.issued_at, o.total_kobo, o.status, o.item_count,
+           a.channel AS channel, p.flagged,
+           (SELECT e.result FROM exit_checks e
+             WHERE e.order_id = o.id AND e.result IS NOT NULL
+             ORDER BY e.started_at DESC LIMIT 1) AS exit_result
+      ${RECEIPTS_FROM}
+     WHERE ${receiptsWhere(f)}
        AND (${f.before === null}
             OR (r.issued_at, r.id) < (${f.before?.issuedAt.toISOString() ?? null}::timestamptz,
                                       ${f.before?.id ?? null}::uuid))
@@ -66,6 +81,8 @@ export async function receipts(tx: Tx, f: ReceiptFilter) {
      LIMIT ${f.limit}`);
   return result.rows.map((r) => ({
     id: r.id,
+    orderId: r.order_id,
+    shopperId: r.shopper_id,
     receiptNumber: r.receipt_number,
     storeName: r.store_name,
     branchName: r.branch_name,
@@ -75,7 +92,17 @@ export async function receipts(tx: Tx, f: ReceiptFilter) {
     itemCount: r.item_count,
     channel: r.channel,
     flagged: r.flagged ?? false,
+    exitResult: r.exit_result,
   }));
+}
+
+/** Count and value of every receipt the filters match (the list's first page, gap 41). */
+export async function receiptTotals(tx: Tx, f: ReceiptFilter) {
+  const result = await tx.execute<{ n: number; total: string }>(sql`
+    SELECT count(*)::int AS n, coalesce(sum(o.total_kobo), 0) AS total
+      ${RECEIPTS_FROM}
+     WHERE ${receiptsWhere(f)}`);
+  return { count: result.rows[0]?.n ?? 0, totalKobo: Number(result.rows[0]?.total ?? 0) };
 }
 
 /** Who a receipt belongs to (for scoping a store's trace). */

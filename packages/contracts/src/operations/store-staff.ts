@@ -153,6 +153,9 @@ export const storeStaffOperations = [
           },
         },
       },
+      '400': {
+        $ref: '#/components/responses/E400',
+      },
       '401': {
         $ref: '#/components/responses/E401',
       },
@@ -206,6 +209,9 @@ export const storeStaffOperations = [
             $ref: '#/components/headers/RequestId',
           },
         },
+      },
+      '400': {
+        $ref: '#/components/responses/E400',
       },
       '401': {
         $ref: '#/components/responses/E401',

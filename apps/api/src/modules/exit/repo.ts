@@ -296,6 +296,8 @@ export type LogRow = {
   actual_weight_grams: number | null;
   notes: string | null;
   checker_name: string;
+  checker_user_id: string;
+  paid_at: string | null;
   started_at: string;
   completed_at: string | null;
   duration_ms: number | null;
@@ -304,10 +306,12 @@ export type LogRow = {
 const LOG_SELECT = sql`
   SELECT c.id, c.branch_id, r.receipt_number, c.decision, c.result, c.random_check,
          c.flag_reasons, c.expected_weight_grams, c.actual_weight_grams, c.notes,
-         u.name AS checker_name, c.started_at, c.completed_at, c.duration_ms
+         u.name AS checker_name, c.checker_user_id, o.paid_at, c.started_at, c.completed_at,
+         c.duration_ms
     FROM exit_checks c
     JOIN users u ON u.id = c.checker_user_id
-    LEFT JOIN receipts r ON r.id = c.receipt_id`;
+    LEFT JOIN receipts r ON r.id = c.receipt_id
+    LEFT JOIN orders o ON o.id = c.order_id`;
 
 export async function checkView(tx: Tx, id: string) {
   const result = await tx.execute<LogRow>(sql`${LOG_SELECT} WHERE c.id = ${id}`);

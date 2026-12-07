@@ -137,18 +137,30 @@ export type TicketListRow = {
   created_at: Date | string;
   last_message_at: Date | string | null;
   last_author: string | null;
+  last_body: string | null;
+  subject: string | null;
+  shopper_id: string | null;
+  organisation_id: string;
+  escalated_to_platform_at: Date | string | null;
+  escalated_to_head_office_at: Date | string | null;
 };
 
 const LIST_SELECT = sql`
   SELECT t.id, t.ticket_number, t.status, t.category, t.branch_id, og.name AS store_name,
          t.order_id, t.context_snapshot, t.first_reply_due_at, t.first_replied_at, t.resolved_at,
-         t.rating, t.created_at, m.created_at AS last_message_at, m.author_type AS last_author
+         t.rating, t.created_at, m.created_at AS last_message_at, m.author_type AS last_author,
+         m.body AS last_body, f.body AS subject, t.shopper_id, t.organisation_id, t.escalated_to_platform_at,
+         t.escalated_to_head_office_at
     FROM support_tickets t
     JOIN organisations og ON og.id = t.organisation_id
     LEFT JOIN LATERAL (
-      SELECT created_at, author_type FROM support_messages
+      SELECT created_at, author_type, body FROM support_messages
        WHERE ticket_id = t.id AND internal_note = false
-       ORDER BY created_at DESC, id DESC LIMIT 1) m ON true`;
+       ORDER BY created_at DESC, id DESC LIMIT 1) m ON true
+    LEFT JOIN LATERAL (
+      SELECT body FROM support_messages
+       WHERE ticket_id = t.id AND author_type = 'shopper'
+       ORDER BY created_at, id LIMIT 1) f ON true`;
 
 export async function ticketView(tx: Tx, id: string) {
   const result = await tx.execute<TicketListRow>(sql`${LIST_SELECT} WHERE t.id = ${id}`);

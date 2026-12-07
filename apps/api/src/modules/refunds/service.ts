@@ -273,8 +273,30 @@ export class RefundsService {
             });
       const page = rows.slice(0, DEFAULT_PAGE);
       const last = page.at(-1);
+      // The branch, the shopper as staff may see them, and what Skipa saw (gaps 8–10).
+      const context = await repo.storeContext(
+        tx,
+        page.map((r) => r.id),
+      );
+      const labelOf = await this.deps.identity.storeShopperLabelsIn(
+        tx,
+        actor.organisationId ?? '',
+        [...context.values()].map((c) => c.shopperId),
+      );
       return {
-        data: await Promise.all(page.map((r) => this.toView(tx, r))),
+        data: await Promise.all(
+          page.map(async (r) => {
+            const c = context.get(r.id);
+            return {
+              ...(await this.toView(tx, r)),
+              ...(c && {
+                branchName: c.branchName,
+                shopperLabel: labelOf(c.shopperId),
+                findings: { successfulCharges: c.successfulCharges, exitResult: c.exitResult },
+              }),
+            };
+          }),
+        ),
         nextCursor: rows.length > DEFAULT_PAGE && last ? encodeCursor(last) : null,
       };
     });
@@ -748,6 +770,8 @@ export class RefundsService {
       paidAt: r.paidAt?.toISOString() ?? null,
       recordedByName: r.recordedBy === null ? null : (names.get(r.recordedBy) ?? null),
       ticketId: r.supportTicketId,
+      branchId: r.branchId,
+      approvedAt: r.approvedAt?.toISOString() ?? null,
     };
   }
 

@@ -38,6 +38,7 @@ import { newTotpSecret, otpauthUrl, base32Encode, verifyTotp } from '../../platf
 import type { ServerAnalytics } from '../analytics/service.ts';
 import type { NotificationsService } from '../notifications/service.ts';
 import * as repo from './repo.ts';
+import { shopperLabel } from './shopper-label.ts';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -978,6 +979,22 @@ export class IdentityService {
   }
 
   /** Where a shopper's receipts may be emailed (SH-21), inside the caller's transaction. */
+  /**
+   * Labels for store staff (refunds, tickets, receipts): a function from shopper id (null for a
+   * guest) to "Ngozi A.", "Shopper · 803 *** 1180" or "Guest". See shopper-label.ts.
+   */
+  async storeShopperLabelsIn(
+    tx: Tx,
+    organisationId: string,
+    shopperIds: readonly (string | null)[],
+  ): Promise<(shopperId: string | null) => string> {
+    const ids = shopperIds.filter((id): id is string => id !== null);
+    const sources = new Map(
+      (await repo.labelSources(tx, organisationId, ids)).map((s) => [s.id, s]),
+    );
+    return (id) => shopperLabel(id === null ? undefined : sources.get(id));
+  }
+
   async receiptEmailIn(tx: Tx, shopperId: string) {
     const row = await repo.shopperProfile(tx, shopperId);
     if (row?.status !== 'active') return undefined;

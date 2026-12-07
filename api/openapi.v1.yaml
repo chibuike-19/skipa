@@ -3189,6 +3189,13 @@ paths:
       - cookie: []
       parameters:
       - "$ref": "#/components/parameters/RequestId"
+      - name: branchId
+        in: query
+        required: false
+        description: "One branch (the branch chosen in the top bar); omit for every branch you see."
+        schema:
+          type: string
+          format: uuid
       - name: status
         in: query
         required: false
@@ -3383,6 +3390,13 @@ paths:
         schema:
           type: string
           format: uuid
+      requestBody:
+        required: false
+        description: "What went wrong and a note for Skipa; optional so older clients still work."
+        content:
+          "application/json":
+            schema:
+              "$ref": "#/components/schemas/TicketEscalate"
       responses:
         "200":
           description: OK
@@ -4095,6 +4109,8 @@ paths:
           headers:
             X-Request-Id:
               "$ref": "#/components/headers/RequestId"
+        "400":
+          "$ref": "#/components/responses/E400"
         "401":
           "$ref": "#/components/responses/E401"
         "403":
@@ -4133,6 +4149,8 @@ paths:
           headers:
             X-Request-Id:
               "$ref": "#/components/headers/RequestId"
+        "400":
+          "$ref": "#/components/responses/E400"
         "401":
           "$ref": "#/components/responses/E401"
         "403":
@@ -9144,6 +9162,38 @@ components:
           - type: string
             format: uuid
           - type: "null"
+        branchId:
+          type: string
+          format: uuid
+        branchName:
+          type: string
+        approvedAt:
+          oneOf:
+          - type: string
+            format: date-time
+          - type: "null"
+        shopperLabel:
+          type: string
+        findings:
+          type: object
+          additionalProperties: false
+          properties:
+            successfulCharges:
+              type: integer
+              description: "Paystack charges that succeeded for the order (2 or more: charged twice)."
+            exitResult:
+              oneOf:
+              - type: string
+                enum:
+                - clear
+                - match
+                - mismatch
+                - invalid
+                - abandoned
+              - type: "null"
+          required:
+          - successfulCharges
+          - exitResult
       required:
       - id
       - orderId
@@ -9281,6 +9331,22 @@ components:
           oneOf:
           - type: string
           - type: "null"
+        orderId:
+          type: string
+          format: uuid
+        exitResult:
+          oneOf:
+          - type: string
+            enum:
+            - clear
+            - match
+            - mismatch
+            - invalid
+            - abandoned
+            - waiting
+          - type: "null"
+        shopperLabel:
+          type: string
       required:
       - id
       - receiptNumber
@@ -9533,6 +9599,14 @@ components:
           - type: "null"
         checkerName:
           type: string
+        checkerId:
+          type: string
+          format: uuid
+        paidAt:
+          oneOf:
+          - type: string
+            format: date-time
+          - type: "null"
         startedAt:
           type: string
           format: date-time
@@ -9722,6 +9796,19 @@ components:
           oneOf:
           - type: string
           - type: "null"
+        createdAt:
+          type: string
+          format: date-time
+        organisationId:
+          type: string
+          format: uuid
+        storeName:
+          type: string
+        branchId:
+          type: string
+          format: uuid
+        branchName:
+          type: string
       required:
       - id
       - orderId
@@ -9904,6 +9991,100 @@ components:
       - category
       - message
       - clientRequestId
+    TicketContext:
+      type: object
+      properties:
+        capturedAt:
+          type: string
+          format: date-time
+        category:
+          type: string
+        appVersion:
+          oneOf:
+          - type: string
+          - type: "null"
+        deviceId:
+          oneOf:
+          - type: string
+            format: uuid
+          - type: "null"
+        registered:
+          type: boolean
+        order:
+          oneOf:
+          - type: object
+            properties:
+              orderNumber:
+                type: string
+              status:
+                type: string
+              totalKobo:
+                type: integer
+                minimum: 0
+                format: int64
+                description: "Amount in kobo (₦1 = 100 kobo)."
+              itemCount:
+                type: integer
+              paidAt:
+                oneOf:
+                - type: string
+                  format: date-time
+                - type: "null"
+              receiptNumber:
+                oneOf:
+                - type: string
+                - type: "null"
+              payments:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    reference:
+                      type: string
+                    channel:
+                      oneOf:
+                      - type: string
+                      - type: "null"
+                    status:
+                      type: string
+                    amountKobo:
+                      type: integer
+                      minimum: 0
+                      format: int64
+                      description: "Amount in kobo (₦1 = 100 kobo)."
+                    createdAt:
+                      type: string
+                      format: date-time
+              refund:
+                oneOf:
+                - type: object
+                  properties:
+                    status:
+                      type: string
+                    amountKobo:
+                      type: integer
+                      minimum: 0
+                      format: int64
+                      description: "Amount in kobo (₦1 = 100 kobo)."
+                - type: "null"
+          - type: "null"
+        chatTranscript:
+          type: array
+          items:
+            type: object
+            properties:
+              from:
+                type: string
+                enum:
+                - shopper
+                - bot
+              text:
+                type: string
+        recentRequestIds:
+          type: array
+          items:
+            type: string
+      description: "HP-08: what the shopper's app saw when the ticket was opened. Written once; no contact details."
     Ticket:
       type: object
       additionalProperties: false
@@ -9933,8 +10114,7 @@ components:
             format: uuid
           - type: "null"
         context:
-          type: object
-          description: HP-08 snapshot (store view only).
+          "$ref": "#/components/schemas/TicketContext"
         firstReplyDueAt:
           type: string
           format: date-time
@@ -9955,6 +10135,29 @@ components:
           oneOf:
           - type: integer
           - type: "null"
+        subject:
+          type: string
+        lastMessagePreview:
+          oneOf:
+          - type: string
+          - type: "null"
+        firstRepliedAt:
+          oneOf:
+          - type: string
+            format: date-time
+          - type: "null"
+        escalatedAt:
+          oneOf:
+          - type: string
+            format: date-time
+          - type: "null"
+        escalatedToHeadOfficeAt:
+          oneOf:
+          - type: string
+            format: date-time
+          - type: "null"
+        shopperLabel:
+          type: string
       required:
       - id
       - ticketNumber
@@ -9962,6 +10165,16 @@ components:
       - category
       - branchId
       - createdAt
+    TicketEscalate:
+      type: object
+      additionalProperties: false
+      properties:
+        reason:
+          type: string
+          maxLength: 200
+        note:
+          type: string
+          maxLength: 1000
     TicketMessage:
       type: object
       additionalProperties: false
@@ -10559,6 +10772,20 @@ components:
           - large_basket_not_weighed
         metrics:
           type: object
+          properties:
+            flaggedChecks:
+              type: integer
+            mismatchRateBps:
+              type: integer
+            branchMismatchRateBps:
+              type: integer
+            medianDurationMs:
+              type: integer
+            largeBaskets:
+              type: integer
+            notWeighed:
+              type: integer
+          description: "The figures behind the signal; which keys depends on the signal."
         windowEnd:
           type: string
           format: date-time
@@ -12634,6 +12861,20 @@ components:
           oneOf:
           - type: string
           - type: "null"
+        totals:
+          type: object
+          additionalProperties: false
+          properties:
+            count:
+              type: integer
+            totalKobo:
+              type: integer
+              minimum: 0
+              format: int64
+              description: "Amount in kobo (₦1 = 100 kobo)."
+          required:
+          - count
+          - totalKobo
       required:
       - data
       - nextCursor

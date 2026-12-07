@@ -7,7 +7,7 @@ import { addRoute } from '../../platform/route.ts';
 import type { DisputesService } from './service.ts';
 
 const staff = (request: FastifyRequest) => request.auth.user as StaffIdentity;
-type ListQuery = { status?: string; cursor?: string };
+type ListQuery = { status?: string; cursor?: string; branchId?: string };
 
 export function disputeRoutes(disputes: DisputesService) {
   return (app: FastifyInstance): Promise<void> => {

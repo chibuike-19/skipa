@@ -94,6 +94,16 @@ const SIGNAL_WINDOW_DAYS = 30;
 
 const noCheck = () => new AppError('EXIT-003', { message: 'no open check with this id' });
 
+/** The figures a checker signal may carry (CheckerSignal.metrics). */
+const SIGNAL_METRICS = [
+  'flaggedChecks',
+  'mismatchRateBps',
+  'branchMismatchRateBps',
+  'medianDurationMs',
+  'largeBaskets',
+  'notWeighed',
+] as const;
+
 export class ExitService {
   /** Stars for the visit (ST-01); attached once the stars module exists. */
   stars: { queueAwardIn(tx: Tx, orderId: string): Promise<void> } | undefined;
@@ -671,6 +681,8 @@ export class ExitService {
       actualWeightGrams: r.actual_weight_grams,
       notes: r.notes,
       checkerName: r.checker_name,
+      checkerId: r.checker_user_id,
+      paidAt: r.paid_at === null ? null : new Date(r.paid_at).toISOString(),
       startedAt: new Date(r.started_at).toISOString(),
       completedAt: r.completed_at === null ? null : new Date(r.completed_at).toISOString(),
       durationMs: r.duration_ms,
@@ -1057,7 +1069,12 @@ export class ExitService {
       userId: r.user_id,
       name: r.name,
       signal: r.signal,
-      metrics: r.metrics,
+      metrics: Object.fromEntries(
+        SIGNAL_METRICS.flatMap((k) => {
+          const v = r.metrics[k];
+          return typeof v === 'number' ? [[k, Math.round(v)]] : [];
+        }),
+      ),
       windowEnd: new Date(r.window_end).toISOString(),
     }));
   }

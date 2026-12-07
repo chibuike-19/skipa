@@ -437,17 +437,25 @@ export class DisputesService {
   /** GET /v1/store/disputes: the actor's branches (head office: all). */
   async listForStore(
     actor: StaffIdentity,
-    query: { status?: string | undefined; cursor?: string | undefined },
+    query: {
+      status?: string | undefined;
+      cursor?: string | undefined;
+      branchId?: string | undefined;
+    },
   ) {
     const organisationId = actor.organisationId;
     if (organisationId === null) throw new AppError('AUTH-005', { message: 'no organisation' });
     return this.deps.db.withPlatformTx(async (tx) => {
-      const branchIds =
+      const mine =
         actor.role === 'head_office_admin'
           ? await this.deps.tenancy.branchIdsOfOrganisationIn(tx, organisationId)
           : [...actor.branchIds];
+      const one = query.branchId === undefined || query.branchId === '' ? null : query.branchId;
+      if (one !== null && !mine.includes(one))
+        throw new AppError('AUTH-005', { message: 'not your branch' });
+      const branchIds = one === null ? mine : [one];
       if (branchIds.length === 0) return { data: [], nextCursor: null };
-      return this.page(tx, { branchIds, ...query });
+      return this.page(tx, { branchIds, status: query.status, cursor: query.cursor });
     });
   }
 
@@ -669,6 +677,11 @@ function toView(r: repo.ListRow) {
       r.evidence_submitted_at === null ? null : new Date(r.evidence_submitted_at).toISOString(),
     liability: r.liability,
     category: r.category,
+    createdAt: new Date(r.created_at).toISOString(),
+    organisationId: r.organisation_id,
+    storeName: r.store_name,
+    branchId: r.branch_id,
+    branchName: r.branch_name,
   };
 }
 
