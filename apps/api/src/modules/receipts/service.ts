@@ -377,6 +377,16 @@ export class ReceiptsService {
     if (!r) throw noReceipt();
     const lines = await repo.receiptLines(tx, r.order_id);
     const naira = (k: string | number) => formatNaira(kobo(Number(k)));
+    const brand = await this.deps.tenancy.brandFor(tx, r.organisation_id, r.store_name);
+    const firstName =
+      recipient.type === 'shopper' && recipient.id !== null
+        ? ((await this.deps.identity.receiptEmailIn(tx, recipient.id))?.firstName ?? null)
+        : null;
+    const method = METHOD_LABEL[r.channel ?? ''] ?? 'Card';
+    const issuedAt = `${formatWatDate(r.issued_at)}, ${formatWatTime(r.issued_at)}`;
+    // The exit window only while it is still open and unused; the button shows the live state.
+    const exitOpen = r.exit_token_used_at === null && this.now() < r.exit_valid_until;
+    const footer = typeof brand.receiptFooter === 'string' ? brand.receiptFooter : null;
     const notificationId = await this.deps.notifications.sendEmail(tx, {
       to,
       destinationMasked: maskEmail(to),
@@ -387,13 +397,38 @@ export class ReceiptsService {
         storeName: r.store_name,
         branchName: r.branch_name,
         receiptNumber: r.receipt_number,
-        issuedAt: `${formatWatDate(r.issued_at)}, ${formatWatTime(r.issued_at)}`,
+        issuedAt,
         lines: lines
           .map((l) => `${String(l.quantity)} × ${l.name}  ${naira(l.line_total_kobo)}`)
           .join('\n'),
         total: naira(r.total_kobo),
-        paymentMethod: METHOD_LABEL[r.channel ?? ''] ?? 'Card',
+        paymentMethod: method,
         link: `${this.deps.shopperAppUrl.replace(/\/$/, '')}/receipts/${r.id}`,
+      },
+      extras: {
+        brand: { name: brand.displayName, primary: brand.primary, onPrimary: brand.onPrimary },
+        shopperFirstName: firstName,
+        items: lines.map((l) => ({
+          name: l.name,
+          detail: `${String(l.quantity)} × ${naira(l.unit_price_kobo)}`,
+          amount: naira(l.line_total_kobo),
+        })),
+        rows: [
+          { label: 'Receipt number', value: r.receipt_number, ref: true },
+          { label: 'Date', value: issuedAt },
+          {
+            label: 'Paid with',
+            // Card last four only (EM-F00 "Minimum personal data").
+            value: r.card_last4 === null ? method : `${method} ending ${r.card_last4}`,
+          },
+          ...(r.paystack_reference === null
+            ? []
+            : [{ label: 'Paystack reference', value: r.paystack_reference, ref: true }]),
+          { label: 'Till', value: 'Skipa' },
+        ],
+        ...(exitOpen && { exitValidUntil: formatWatTime(r.exit_valid_until) }),
+        storeNote: footer,
+        receiptTrigger: trigger,
       },
       recipient,
       organisationId: r.organisation_id,

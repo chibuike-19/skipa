@@ -23,6 +23,8 @@ import type { PiiCrypto } from '../../platform/crypto.ts';
 import type { Database, Tx } from '../../platform/db.ts';
 import { AppError } from '../../platform/errors.ts';
 import type { Enqueuer } from '../../platform/queue.ts';
+import { customEmail, designEmail, type EmailExtras, type EmailSender } from './email-designs.ts';
+import { renderEmailHtml } from './email-layout.ts';
 import * as repo from './repo.ts';
 import {
   BUILT_IN_TEMPLATES,
@@ -36,6 +38,10 @@ export interface SealedMessage {
   to: string;
   subject: string | null;
   text: string;
+  /** The designed HTML part (email only; older sealed jobs have none). */
+  html?: string | null;
+  sender?: EmailSender;
+  headers?: Record<string, string>;
 }
 
 export interface MessageInput {
@@ -45,6 +51,8 @@ export interface MessageInput {
   templateKey: TemplateKey;
   params: Readonly<Record<string, string>>;
   recipient: { type: repo.RecipientType; id: string | null };
+  /** Structured data only the HTML part shows (receipt lines, the store's brand, figures). */
+  extras?: EmailExtras;
   organisationId?: string | null;
   related?: { type: string; id: string };
 }
@@ -60,6 +68,30 @@ const STATUS_FILTERS: Record<string, readonly string[]> = {
   resolved: ['resolved'],
   all: ['open', 'acknowledged', 'resolved'],
 };
+
+/**
+ * The HTML part, sender and headers of an email: the template's design, or a super admin's own
+ * wording in the same frame when they published a version (NT-03).
+ */
+export function emailParts(
+  input: Pick<MessageInput, 'templateKey' | 'params' | 'extras'>,
+  message: { subject: string | null; text: string },
+  custom: boolean,
+): Pick<SealedMessage, 'html' | 'sender' | 'headers'> {
+  const subject = message.subject ?? '';
+  const designed = custom
+    ? customEmail(input.templateKey, input.params, input.extras ?? {}, {
+        subject,
+        text: message.text,
+      })
+    : designEmail(input.templateKey, input.params, input.extras);
+  if (designed === null) return { html: null };
+  return {
+    html: renderEmailHtml(designed.doc, subject),
+    sender: designed.sender,
+    ...(designed.headers && { headers: designed.headers }),
+  };
+}
 
 export function sealContext(notificationId: string) {
   return `notification:${notificationId}`;
@@ -153,15 +185,25 @@ export class NotificationsService {
     priority: repo.Priority,
     input: MessageInput,
   ): Promise<string> {
-    const template =
-      (await repo.activeTemplate(tx, input.templateKey, channel)) ??
-      builtInTemplate(input.templateKey, channel);
+    const saved = await repo.activeTemplate(tx, input.templateKey, channel);
+    const template = saved ?? builtInTemplate(input.templateKey, channel);
     if (!template) throw new Error(`no ${channel} template ${input.templateKey}`);
     const message: SealedMessage = {
       to: input.to,
       subject: template.subject === null ? null : render(template.subject, input.params),
       text: render(template.body, input.params),
     };
+    if (channel === 'email') {
+      // Staff emails name the store in the header ("Adunni Mart · Lekki Phase 1", EM-F02).
+      const extras: EmailExtras = { ...input.extras };
+      if (
+        extras.organisationName === undefined &&
+        extras.brand === undefined &&
+        input.organisationId
+      )
+        extras.organisationName = await repo.organisationName(tx, input.organisationId);
+      Object.assign(message, emailParts({ ...input, extras }, message, saved !== undefined));
+    }
     const id = await repo.insertNotification(tx, {
       organisationId: input.organisationId ?? null,
       recipientType: input.recipient.type,

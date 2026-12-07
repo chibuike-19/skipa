@@ -41,7 +41,7 @@ export const BUILT_IN_TEMPLATES = [
   t(
     'admin_code',
     'email',
-    'Your Skipa admin sign-in code',
+    'Your super admin sign-in code',
     [
       'Your Skipa admin sign-in code is {{code}}.',
       '',
@@ -53,7 +53,7 @@ export const BUILT_IN_TEMPLATES = [
   t(
     'staff_invite',
     'email',
-    "You're invited to {{organisationName}} on Skipa",
+    '{{inviterName}} invited you to {{organisationName}} on Skipa',
     [
       'Hello {{name}},',
       '',
@@ -69,7 +69,7 @@ export const BUILT_IN_TEMPLATES = [
   t(
     'admin_new_device',
     'email',
-    'New sign-in to your Skipa admin account',
+    'New sign-in to Skipa super admin',
     [
       'Your Skipa admin account was signed in to from a new device on {{when}} (WAT).',
       '',
@@ -84,7 +84,7 @@ export const BUILT_IN_TEMPLATES = [
   t(
     'receipt',
     'email',
-    'Your receipt from {{storeName}} · {{receiptNumber}}',
+    'Your receipt from {{storeName}} · {{total}}',
     [
       'Thank you for shopping at {{storeName}}, {{branchName}}.',
       '',
@@ -120,7 +120,7 @@ export const BUILT_IN_TEMPLATES = [
   t(
     'refund_update',
     'email',
-    'Your refund at {{storeName}} · {{receiptNumber}}',
+    '{{status}} · {{amount}} at {{storeName}}',
     [
       '{{headline}}',
       '',
@@ -147,34 +147,44 @@ export const BUILT_IN_TEMPLATES = [
       'Skipa',
     ].join('\n'),
   ),
+  // SD-07, SD-Email "weekly": pilot stores, head office only.
   t(
     'weekly_loss',
     'email',
-    'Loss report · week of {{week}} · {{over}} over',
+    'Pilot loss report · {{weekRange}} · {{change}}',
     [
       'Hello {{name}},',
       '',
-      'Last week against your baselines (loss rate, allowed = baseline + margin):',
+      '{{headline}}.',
       '',
-      '{{lines}}',
+      '{{figures}}',
       '',
-      'See the report: {{link}}',
+      'Open the full report: {{link}}',
+      '',
+      'Change which emails you get: {{settingsLink}}',
       '',
       'Skipa',
     ].join('\n'),
   ),
+  // SD-06, SD-Email "daily".
   t(
     'daily_summary',
     'email',
-    'Skipa today · {{date}}',
+    'Today at {{storeName}} · {{total}} through Skipa',
     [
       'Hello {{name}},',
       '',
-      'Here is today at your branches:',
+      '{{headline}}.',
       '',
+      '{{figures}}',
+      '',
+      'By branch:',
       '{{lines}}',
       '',
-      'Open the dashboard: {{link}}',
+      "Open today's dashboard: {{link}}",
+      '',
+      "Figures come from Skipa's records and match your receipts and payouts.",
+      'Change which emails you get: {{settingsLink}}',
       '',
       'Skipa',
     ].join('\n'),
@@ -208,7 +218,7 @@ export const BUILT_IN_TEMPLATES = [
   t(
     'refund_head_office',
     'email',
-    'Refund waiting for head office · {{receiptNumber}}',
+    'Refund of {{amount}} needs your approval · {{branchName}}',
     [
       'Hello {{name}},',
       '',
@@ -256,7 +266,7 @@ export const BUILT_IN_TEMPLATES = [
   t(
     'chargeback_raised',
     'email',
-    'Chargeback raised · {{receiptNumber}}',
+    'Chargeback raised · {{amount}} · {{receiptNumber}}',
     [
       'Hello {{name}},',
       '',

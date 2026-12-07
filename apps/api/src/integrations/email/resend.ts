@@ -12,6 +12,28 @@ export interface ResendOptions {
   fetch?: Fetch;
 }
 
+/**
+ * The From header for a message: the design's display name and local part on the configured
+ * sender's domain ("Adunni Mart via Skipa <receipts@skipa.ng>"). Resend's shared test domain only
+ * sends from the exact configured address, so there only the name changes.
+ */
+export function fromHeader(configured: string, sender: EmailMessage['sender']): string {
+  if (!sender) return configured;
+  const address =
+    /<([^<>@\s]+@([^<>@\s]+))>\s*$/.exec(configured) ??
+    /^\s*([^<>@\s]+@([^<>@\s]+))\s*$/.exec(configured);
+  if (!address?.[1] || !address[2]) return configured;
+  const domain = address[2].toLowerCase();
+  const local = /^[a-z0-9._-]{1,64}$/i.test(sender.local) ? sender.local : null;
+  const email = domain === 'resend.dev' || local === null ? address[1] : `${local}@${domain}`;
+  // A display name never carries quotes, angle brackets or line breaks into the header.
+  const name = sender.name
+    .replace(/["<>\\\r\n]/g, '')
+    .trim()
+    .slice(0, 80);
+  return name === '' ? email : `"${name}" <${email}>`;
+}
+
 export class ResendEmail implements EmailProvider {
   readonly name = 'resend';
   private readonly options: ResendOptions;
@@ -33,10 +55,12 @@ export class ResendEmail implements EmailProvider {
           'Idempotency-Key': message.idempotencyKey,
         },
         body: JSON.stringify({
-          from: this.options.from,
+          from: fromHeader(this.options.from, message.sender),
           to: [message.to],
           subject: message.subject,
           text: message.text,
+          ...(typeof message.html === 'string' && { html: message.html }),
+          ...(message.headers && { headers: message.headers }),
         }),
       },
     );

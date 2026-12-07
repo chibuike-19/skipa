@@ -234,10 +234,19 @@ describe('email and rating (SH-21, SH-24)', () => {
       `SELECT receipt_number FROM receipts WHERE id = $1`,
       [receiptId],
     );
-    expect(message?.subject).toContain(receipt_number);
+    expect(message?.subject).toMatch(/^Your receipt from .+ · ₦800$/);
+    expect(message?.text).toContain(receipt_number);
     expect(message?.text).toContain('2 × Malt drink 33 cl');
     expect(message?.text).toContain('₦800');
     expect(message?.text).toContain(`https://shop.skipa.test/receipts/${receiptId}`);
+    // EM-01: the designed HTML part, from the store via Skipa, thanking a guest without a name.
+    expect(message?.html).toContain('Thanks for shopping. You’ve paid ₦800.');
+    expect(message?.html).toContain('Malt drink 33 cl');
+    expect(message?.html).toContain(receipt_number);
+    expect(message?.html).toContain(`href="https://shop.skipa.test/receipts/${receiptId}"`);
+    expect(message?.html).toContain('exit code valid until');
+    expect(message?.sender?.name).toMatch(/ via Skipa$/);
+    expect(message?.sender?.local).toBe('receipts');
     const delivery = await one<{ trigger: string; destination_masked: string }>(
       `SELECT trigger, destination_masked FROM receipt_deliveries WHERE receipt_id = $1`,
       [receiptId],

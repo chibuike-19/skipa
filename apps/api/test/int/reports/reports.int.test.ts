@@ -347,6 +347,21 @@ describe('loss programme (SD-07, CT-08, D-21)', () => {
       [fx.org, fx.lk, fx.category, LAST_WEEK],
     );
     expect(await h.modules.reporting.sendWeeklyLoss(fx.org)).toBe(1);
+    // SD-Email "weekly": loss against baseline, tiles and categories in the HTML part.
+    const [ho] = (
+      await h.sql.query<{ email: string }>(
+        `SELECT email FROM users WHERE organisation_id = $1 AND role = 'head_office_admin'
+           AND status = 'active'`,
+        [fx.org],
+      )
+    ).rows;
+    const message = await h.lastMessage(ho?.email ?? '');
+    expect(message?.subject).toMatch(
+      /^Pilot loss report · \d{1,2}( [A-Z][a-z]{2})?–\d{1,2} [A-Z][a-z]{2} · /,
+    );
+    expect(message?.html).toContain('Loss this week');
+    expect(message?.html).toContain('Loss per category vs baseline');
+    expect(message?.text).not.toContain('OVER');
     await h.sql.query(`DELETE FROM pgboss.job WHERE name = 'reports.weekly_loss'`);
     await h.modules.reporting.scheduleWeeklyLoss();
     const queued = await one<{ n: number }>(

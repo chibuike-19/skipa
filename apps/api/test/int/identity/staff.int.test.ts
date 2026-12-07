@@ -239,7 +239,7 @@ describe('super admin (SA-01, NF-27, D-23)', () => {
   it('ac-SA-01: signs in by email to the admin app, 30-minute idle timeout', async () => {
     const tolu = await admin();
     const { verify, message } = await signIn(tolu.email, { app: 'admin' });
-    expect(message?.subject).toBe('Your Skipa admin sign-in code');
+    expect(message?.subject).toBe('Your super admin sign-in code');
     expect(verify.json()).toMatchObject({ surface: 'admin', secondStepRequired: false });
     const token = tokenOf(verify);
     h.clock.advance(31 * 60_000);
@@ -255,7 +255,7 @@ describe('super admin (SA-01, NF-27, D-23)', () => {
     const tolu = await admin();
     await signIn(tolu.email, { app: 'admin' });
     const notice = await h.lastMessage(tolu.email);
-    expect(notice?.subject).toBe('New sign-in to your Skipa admin account');
+    expect(notice?.subject).toBe('New sign-in to Skipa super admin');
     const { rows } = await h.sql.query<{ new_device: boolean }>(
       `SELECT new_device FROM audit.admin_sign_ins WHERE user_id = $1`,
       [tolu.id],

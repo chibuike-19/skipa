@@ -1931,3 +1931,79 @@ deploys are manual.
   once with `{ platform: 'web', appVersion: '<app>@<version>' }`, keep the token, send it with the
   sign-in calls and after. Worth making the mocks reject `requestOtp`/`verifyOtp` without the
   header so this is caught locally.
+
+## 2026-12-07
+
+### HTML emails from the canvas (15 Emails EM-F00–F03, SD-Email; review 2026-12-03)
+
+Every email now has a designed HTML part beside its plain-text part. The lead added the email
+designs to the canvas (`EmailSpec`, `EmailBoard`, `EmailT`, `SD-Email`).
+
+- **Layout** (`notifications/email-layout.ts`): one 600 px single column built from tables with
+  inline styles and the tokens.css v1.1 colours written out. Below 480 px the rows stack and the
+  button goes full width (EM-01m, EM-11m). It has three headers: the store's brand on shopper
+  emails (D-13, with "Powered by Skipa"), Skipa indigo with the wordmark on staff and account
+  emails, and red for critical alerts only. Status callouts always use Skipa's fixed colours, with
+  a mark and a title (BR-06). There is a hidden preview line. Every value is escaped and only
+  http(s) links are used.
+- **Designs** (`notifications/email-designs.ts`): one per template. The receipt has the lines,
+  total, exit window (only while it is open) and card last four, and thanks the shopper by first
+  name only when they are signed in. There are designs for the three refund decisions, the
+  support reply as a quote, codes in a box (never in the subject or preview), and the staff alerts
+  EM-12 to EM-17. The super admin code, new-device notice and critical alert use the security and
+  alert senders. The canvas has no design for `exit_offline`, `refund_requested`,
+  `refund_record_reminder` or `branding_reset`, so they use the staff alert style.
+- **Super admin wording wins** (NT-03): when a template has a published custom version, its text
+  goes into the same frame (header, footer, links made clickable) instead of the built-in design.
+- **Senders** (EM-F00 catalogue): "Adunni Mart via Skipa" `<receipts@>` / `<help@>`, "Skipa"
+  `<team@>`, "Skipa alerts" `<alerts@>`, "Skipa for Adunni Mart" `<reports@>`, "Skipa security"
+  `<security@>`. The domain always comes from `EMAIL_FROM` (`skipa.ng` is verified in Resend).
+  On Resend's test domain only the name changes. Names are cleaned so they cannot add headers.
+- **List-Unsubscribe** on emails people can switch off (NT-04). It points to the dashboard's
+  Settings → Notifications. Critical kinds have none.
+- **Daily summary** (review findings 4–8): the subject is "Today at Adunni Mart · ₦3,412,800
+  through Skipa". It has the day's total and four figures: sales against the same weekday last
+  week, shoppers and the share returning, exit checks with flags and mismatches, and refunds
+  waiting for this person (a manager: requested; head office: requested and awaiting head office).
+  Then the top 3 products, the 2 busiest hours (WAT), and each branch with its open problem named
+  in red.
+- **Pilot loss report** (findings 9–13): the subject is "Pilot loss report · 16–22 Nov · loss
+  down 31% on baseline". It has four figures: loss against baseline, the agreed margin and
+  whether the store is inside it, mismatches out of flagged baskets, and skipped flagged checks.
+  Each category reads "1.2% (was 0.9%)", marked when over its allowance (no capitals).
+  Uncounted categories say "Not counted yet: enter it in the report". "Worth a look" covers
+  categories over their allowance and checker patterns.
+- New subjects as the canvas writes them: receipt with its total, the refund decision, "X
+  invited you to Y on Skipa", "Refund of ₦32,600 needs your approval · Lekki Phase 1",
+  "Chargeback raised · amount · receipt", "Your super admin sign-in code", "New sign-in to Skipa
+  super admin". Old placeholders are still filled, so custom versions saved earlier keep working.
+- Tests: 26 unit tests (escaping, link safety, every design renders, codes kept out of the
+  preview, brand and sender, AD-07 wording, List-Unsubscribe, custom wording, From header
+  injection, summary figures, loss email). Integration tests now check the HTML of the receipt,
+  daily summary and loss report. All 602 API tests pass. Screenshots at 600 and 375 px were
+  compared with the canvas.
+
+#### Where the canvas and the AD disagree (the AD wins, as the brief says)
+
+- EM-10 note "Exit checkers get an SMS invite": every role is invited by email (AD-04).
+- EM-22 "Also by SMS to the on-call number": alerts are never sent by SMS (AD-05). The email is
+  only Telegram's fallback.
+- EM-02 and EM-04 "We're sending it back to your card", "Paystack confirms the refund": the store
+  pays and records it (AD-07). The emails say "The store pays refunds itself, not through Skipa"
+  and show the recorded method, date and reference.
+- EM-05 "Same reply also… by SMS": Support tab and email only (AD-03).
+
+#### Not in this change
+
+- **Logos:** headers show the store's name as text, not its logo. Brand images are WebP, which
+  Outlook does not show, and the canvas asks for PNG at 2×. Next: `branding.process_asset` also
+  writes a PNG copy of the wide logo for emails.
+- EM-06 "Your data is ready": data requests do not send an email yet (the shopper downloads in
+  the app). EM-14 "Exit checks worth a look": checker signals show on the dashboard only. Both
+  wait until those flows send email.
+- No "Sign out everywhere" link on the new-device notice (there is no endpoint for it) and no
+  device or place rows on sign-in codes (we do not look up locations).
+- No web fonts: loading Inter from Google would tell Google whenever someone opens an email.
+  Clients that have Inter use it; the others use Arial.
+- Gmail, Outlook and Apple Mail rendering (including dark mode) is still to be checked on staging
+  with real sends.

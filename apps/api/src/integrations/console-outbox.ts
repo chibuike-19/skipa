@@ -6,6 +6,9 @@ export interface ConsoleMessage {
   to: string;
   subject?: string;
   text: string;
+  html?: string;
+  from?: string;
+  headers?: Record<string, string>;
   at: Date;
 }
 
