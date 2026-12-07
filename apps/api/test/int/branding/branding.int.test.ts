@@ -109,6 +109,7 @@ describe('brand images (BR-05)', () => {
     expect(res.statusCode).toBe(201);
     const asset = res.json<Asset>();
     expect(asset.bytes).toBeLessThanOrEqual(50_000);
+    expect((asset as Asset & { fileName: string | null }).fileName).toBe('image.png');
     expect(asset.width).toBeLessThanOrEqual(512);
     expect(asset.url).toMatch(
       new RegExp(`^https://assets\\.skipa\\.test/o/${fx.org}/logo-square\\.[0-9a-f]{12}\\.webp$`),
@@ -176,6 +177,16 @@ describe('draft, contrast and publish (BR-02–04)', () => {
       accentSubtle: '#FEF8E6',
       welcomeMessage: 'Skip the queue at Adunni Mart.',
     });
+    // Gaps 48, 49: who saved it and when, and the image as uploaded.
+    const details = draft as Version & {
+      updatedAt: string;
+      updatedByName: string | null;
+      images: { logoSquare: { assetId: string; fileName: string; bytes: number } | null };
+    };
+    expect(details.updatedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    expect(typeof details.updatedByName).toBe('string');
+    expect(details.images.logoSquare).toMatchObject({ assetId: logo, fileName: 'image.png' });
+    expect(details.images.logoSquare?.bytes).toBeGreaterThan(0);
     // Saving again edits the same draft.
     const again = (await put({ ...ADUNNI, logoSquareAssetId: logo })).json<Version>();
     expect(again).toMatchObject({ id: draftId, version: 1 });

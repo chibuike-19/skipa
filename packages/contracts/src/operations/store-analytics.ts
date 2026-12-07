@@ -187,6 +187,12 @@ export const storeAnalyticsOperations = [
         required: false,
         schema: z.string(),
       },
+      {
+        name: 'branchId',
+        in: 'query',
+        required: false,
+        schema: z.uuid(),
+      },
     ],
     responses: {
       '200': {

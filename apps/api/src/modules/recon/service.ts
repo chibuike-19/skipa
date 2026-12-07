@@ -572,6 +572,32 @@ export class ReconService {
       posOk: i.posOk,
       paystackOk: i.paystackOk,
       liability: (i.liability ?? null) as 'store' | 'skipa' | null,
+      branchId: i.branchId,
+      branchName: i.branchName,
+      businessDate: i.businessDate,
+    };
+  }
+
+  /** GET /v1/store/reconciliation/summary: the last 30 days, and Skipa's fees this month. */
+  async summary(actor: StaffIdentity, query: { branchId?: string }) {
+    const organisationId = this.organisationOf(actor);
+    const branches = this.branchScope(actor, query.branchId);
+    const now = this.now();
+    const since = new Date(now.getTime() - 30 * 86_400_000);
+    const monthStart = `${watDate(now).slice(0, 7)}-01`;
+    const s = await this.deps.db.withScopedTx({ organisationIds: [organisationId] }, (tx) =>
+      repo.summary(tx, organisationId, { branchIds: branches, since, monthStart }),
+    );
+    return {
+      from: since.toISOString(),
+      orders: s.orders,
+      matchedFirstTime: s.orders - s.withItems,
+      matchedFirstTimeBps:
+        s.orders === 0 ? null : Math.floor(((s.orders - s.withItems) * 10_000) / s.orders),
+      openItems: s.openItems,
+      // The fee is the whole store's, as on the payout report: head office only.
+      skipaFeesThisMonthKobo: actor.role === 'head_office_admin' ? s.skipaFeesKobo : null,
+      month: monthStart.slice(0, 7),
     };
   }
 

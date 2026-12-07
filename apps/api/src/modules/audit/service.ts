@@ -3,7 +3,7 @@
 import { parseWatDate, startOfWatDay, addWatDays, TimeError } from '@skipa/domain/time';
 
 import type { StaffIdentity } from '../../platform/auth.ts';
-import type { Database } from '../../platform/db.ts';
+import type { Database, Tx } from '../../platform/db.ts';
 import { AppError } from '../../platform/errors.ts';
 import * as repo from './repo.ts';
 
@@ -17,11 +17,22 @@ type Query = {
   cursor?: string;
 };
 
+/** Store-view shopper labels (identity): name if they consented to this store, else masked. */
+interface Labels {
+  storeShopperLabelsIn(
+    tx: Tx,
+    organisationId: string,
+    shopperIds: readonly (string | null)[],
+  ): Promise<(shopperId: string | null) => string>;
+}
+
 export class AuditService {
   private readonly db: Database;
+  private readonly labels: Labels | undefined;
 
-  constructor(deps: { db: Database }) {
+  constructor(deps: { db: Database; labels?: Labels }) {
     this.db = deps.db;
+    this.labels = deps.labels;
   }
 
   private cursor(cursor: string | undefined) {
@@ -114,9 +125,29 @@ export class AuditService {
     const organisationId = actor.organisationId;
     if (organisationId === null) throw new AppError('AUTH-005');
     return this.page(
-      await this.db.withPlatformTx((tx) =>
-        repo.adminAccessLog(tx, organisationId, this.cursor(cursor), PAGE + 1),
-      ),
+      await this.db.withPlatformTx(async (tx) => {
+        const rows = await repo.adminAccessLog(tx, organisationId, this.cursor(cursor), PAGE + 1);
+        // What was opened (lead, 7 Dec 2026): a shopper by the store label rule, an order by
+        // its number, every shopper as such; view-as sessions name no one.
+        const label = this.labels
+          ? await this.labels.storeShopperLabelsIn(
+              tx,
+              organisationId,
+              rows.filter((r) => r.subjectType === 'shopper').map((r) => r.subjectId),
+            )
+          : undefined;
+        return rows.map(({ subjectId, orderNumber, ...r }) => ({
+          ...r,
+          subjectLabel:
+            r.subjectType === 'shopper'
+              ? (label?.(subjectId) ?? null)
+              : r.subjectType === 'order'
+                ? orderNumber
+                : r.subjectType === 'organisation_shoppers'
+                  ? 'All shoppers'
+                  : null,
+        }));
+      }),
     );
   }
 }

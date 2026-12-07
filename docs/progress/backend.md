@@ -2148,3 +2148,57 @@ errors[] }` once processed (the first 20 bad rows).
   Telegram, never SMS.
 - Gap 26 (a different answer per branch) and gap 37 (sign preview as PNG): not started. 26 needs
   a new table, and 37 a renderer, so both wait for a design decision.
+
+## 2026-12-07 (frontend gaps, batch 4)
+
+### Reconciliation, exports, branding, shoppers and data request gaps (contract-change)
+
+Additive: 2 operations and 3 schemas (191 operations, 159 schemas), and migration 0017. Closes
+frontend gaps 43, 44, 45, 46, 48, 49, 61, 64, 65, 66, 67, 69 and 70; gap 47 needed nothing.
+
+- **Reconciliation.**
+  - `getPayoutReport` documents its 400.
+  - New `GET /v1/store/reconciliation/summary?branchId=` covers the last 30 days: `orders`,
+    `matchedFirstTime`, `matchedFirstTimeBps` (orders that never had an unmatched item) and
+    `openItems`. It also gives `skipaFeesThisMonthKobo`, from this month's payout reports; head
+    office only, as on the payout report.
+  - `ReconItem` adds `branchId`, `branchName` and `businessDate`.
+  - `PayoutReport` adds `bankName` and `paidOutOn`, the day Paystack paid out. Paystack doesn't
+    give the time the bank credited it, so the canvas's "10:14" can't be shown.
+  - Gap 47 already works: `createExport` takes `dataset: 'reconciliation'`.
+- **Exports.** New `GET /v1/store/exports` (`PageExport`). Head office sees all of the store's
+  exports, and a manager sees their own. Exports Skipa made for the store aren't listed. `Export`
+  adds `filters`, `completedAt`, `expiresAt` and, on the list, `requestedByName`. `status` is
+  already `expired` once the 24-hour link has lapsed.
+- **Branding (migration 0017).** New columns `branding_versions.updated_at` and `updated_by` are
+  set on every draft save; `brand_assets.file_name` keeps the uploaded name, cleaned to its last
+  path part, printable characters and 200 at most.
+  - `BrandingVersion` adds `updatedAt`, `updatedByName` and
+    `images { logoSquare, logoWide, cover }` (`BrandImage`: `assetId`, `url`, `fileName`, `bytes`).
+  - `UploadedAsset` adds `fileName`.
+- **Shoppers.** `listStoreShoppers` takes `branchId`, and a branch that isn't yours gets
+  AUTH-005. On the first page, `summary` adds: `shoppers`, `newThisWeek`, `repeat30dPct`,
+  `starsIssuedThisMonth`, `avgVisits90d`, and `byStars` (0-4, 5-9, 10-19, 20+; each `range` can be
+  passed back as `starRange`).
+- **Data requests and Skipa's access (lead, 7 Dec 2026: the store label rule).** These follow
+  the rule from batch 2: a name if the shopper consented to share with this store, otherwise
+  their masked number.
+  - `DataRequest` on the store list adds `createdAt`, `completedAt` and `shopperLabel`. The label
+    reads "Former shopper" once the account is deleted.
+  - `AdminAccessEntry` adds `subjectLabel`: the shopper by the same label, an order by its number,
+    "All shoppers", or null for a view-as session.
+  - Identity supplies the labels to privacy and audit (`labels` dependency), since only identity
+    reads `pii.*`.
+- Platform: the transactions service now takes the shared clock.
+- Tests: integration tests cover the recon summary, item fields, payout bank and the 400; the
+  export list and its scope; draft editor, time and image names; shopper figures, star ranges and
+  branch filter; data request labels and dates; and access log labels.
+
+#### Not in this batch (lead, 7 Dec 2026)
+
+- **Gaps 62 and 63 (consented-only Shoppers list, masked phone): left as they are for now.** The
+  store list still names every paying shopper, which the architecture (ST-09) says should be
+  consented ones only, and there is still no way for a shopper to give that consent.
+- **Gap 68 (store approves deletions, reviews files, resends links): declined.** Skipa handles
+  requests itself within 30 days, and the store page stays read-only.
+- Gap 50 (a brand per branch) and gap 51 (social links in the editor) need a design first.

@@ -1042,6 +1042,12 @@ export const DataRequestSchema = named(
     status: z.enum(['received', 'in_progress', 'completed', 'rejected']),
     dueAt: z.iso.datetime(),
     downloadUrl: z.string().nullable().optional(),
+    createdAt: z.iso.datetime().optional(),
+    completedAt: z.iso.datetime().nullable().optional(),
+    shopperLabel: z.string().optional().meta({
+      description:
+        'Store list only: name if they consented to this store, else masked number; "Former shopper" once deleted.',
+    }),
   }),
 );
 
@@ -1561,6 +1567,16 @@ export const ContrastReportSchema = named(
   }),
 );
 
+export const BrandImageSchema = named(
+  'BrandImage',
+  z.strictObject({
+    assetId: z.uuid().nullable(),
+    url: z.string(),
+    fileName: z.string().nullable().meta({ description: 'As uploaded; null for older images.' }),
+    bytes: z.int().nullable(),
+  }),
+);
+
 export const BrandingVersionSchema = named(
   'BrandingVersion',
   z.strictObject({
@@ -1572,6 +1588,19 @@ export const BrandingVersionSchema = named(
     contrast: ContrastReportSchema,
     publishedAt: z.iso.datetime().nullable().optional(),
     publishedByName: z.string().nullable().optional(),
+    updatedAt: z.iso
+      .datetime()
+      .optional()
+      .meta({ description: 'Last saved (a draft: last edit).' }),
+    updatedByName: z.string().nullable().optional(),
+    images: z
+      .strictObject({
+        logoSquare: BrandImageSchema.nullable(),
+        logoWide: BrandImageSchema.nullable(),
+        cover: BrandImageSchema.nullable(),
+      })
+      .optional()
+      .meta({ description: 'The images in use, with what the editor shows after a reload.' }),
     // Added in SKP-40 for the super admin list (BR-09): whose branding this is.
     organisationId: z.uuid().optional(),
     storeName: z.string().optional(),
@@ -1586,6 +1615,7 @@ export const UploadedAssetSchema = named(
     bytes: z.int(),
     width: z.int().optional(),
     height: z.int().optional(),
+    fileName: z.string().nullable().optional(),
   }),
 );
 
@@ -1620,6 +1650,27 @@ export const ReconItemSchema = named(
     posOk: z.boolean(),
     paystackOk: z.boolean(),
     liability: z.enum(['store', 'skipa']).nullable().optional(),
+    branchId: z.uuid().nullable().optional().meta({ description: 'Null for a store-wide item.' }),
+    branchName: z.string().nullable().optional(),
+    businessDate: z.iso.date().optional(),
+  }),
+);
+
+export const ReconSummarySchema = named(
+  'ReconSummary',
+  z.strictObject({
+    from: z.iso.datetime(),
+    orders: z.int().meta({ description: 'Paid baskets in the last 30 days.' }),
+    matchedFirstTime: z.int().meta({ description: 'Of those, never an unmatched item.' }),
+    matchedFirstTimeBps: z
+      .int()
+      .nullable()
+      .meta({ description: 'The share, in basis points (9970 = 99.7%); null with no baskets.' }),
+    openItems: z.int(),
+    month: z.string().meta({ description: 'YYYY-MM (WAT).' }),
+    skipaFeesThisMonthKobo: kobo
+      .nullable()
+      .meta({ description: "Skipa's fee on this month's payout reports; head office only." }),
   }),
 );
 
@@ -1643,6 +1694,10 @@ export const PayoutReportSchema = named(
     refundsPaidByStoreKobo: kobo,
     status: z.enum(['tied', 'mismatch', 'awaiting_payout']),
     bankLast4: z.string().nullable().optional(),
+    bankName: z.string().nullable().optional(),
+    paidOutOn: z.iso.date().nullable().optional().meta({
+      description: 'The day Paystack paid it out. Paystack does not give the bank credit time.',
+    }),
   }),
 );
 
@@ -1786,6 +1841,22 @@ export const ExportSchema = named(
     rowCount: z.int().nullable().optional(),
     downloadUrl: z.string().nullable().optional(),
     createdAt: z.iso.datetime(),
+    filters: z.looseObject({}).optional().meta({ description: 'As asked: from, to, branchIds.' }),
+    completedAt: z.iso.datetime().nullable().optional(),
+    expiresAt: z.iso
+      .datetime()
+      .nullable()
+      .optional()
+      .meta({ description: 'The download link works until then (24 hours).' }),
+    requestedByName: z.string().nullable().optional().meta({ description: 'Store list only.' }),
+  }),
+);
+
+export const PageExportSchema = named(
+  'PageExport',
+  z.strictObject({
+    data: z.array(ExportSchema),
+    nextCursor: z.string().nullable(),
   }),
 );
 
@@ -1812,6 +1883,10 @@ export const AdminAccessEntrySchema = named(
     id: z.uuid(),
     adminName: z.string(),
     subjectType: z.string().optional(),
+    subjectLabel: z.string().nullable().optional().meta({
+      description:
+        'What was opened: a shopper (name if they consented to this store, else masked number), an order number, or "All shoppers".',
+    }),
     reason: z.string(),
     grantedAt: z.iso.datetime(),
   }),
@@ -2314,6 +2389,25 @@ export const PageShopperForStoreSchema = named(
   z.strictObject({
     data: z.array(ShopperForStoreSchema),
     nextCursor: z.string().nullable(),
+    summary: z
+      .strictObject({
+        shoppers: z.int(),
+        newThisWeek: z.int().meta({ description: 'First paid visit in the last 7 days.' }),
+        repeat30dPct: z
+          .int()
+          .nullable()
+          .meta({ description: 'Of shoppers seen in 30 days, the share who came back.' }),
+        starsIssuedThisMonth: z.int(),
+        avgVisits90d: z.number().nullable().meta({ description: 'One decimal place.' }),
+        byStars: z.array(
+          z.strictObject({
+            range: z.string().meta({ description: 'Pass it as starRange to filter.' }),
+            shoppers: z.int(),
+          }),
+        ),
+      })
+      .optional()
+      .meta({ description: 'On the first page only (no cursor), for every shopper in view.' }),
   }),
 );
 

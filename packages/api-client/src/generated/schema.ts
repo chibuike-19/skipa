@@ -2437,7 +2437,11 @@ export type paths = {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * The store's exports: when, who, what, rows, format, and whether the link still works
+         * @description PRD: SD-05, RB-07. Auth: store_manager (their own) or head_office_admin (all).
+         */
+        get: operations["listStoreExports"];
         put?: never;
         /**
          * CSV/Excel export (async, logged)
@@ -2936,6 +2940,26 @@ export type paths = {
          * @description PRD: PO-05. Auth: store_manager or head_office_admin (branch-scoped).
          */
         post: operations["retryPosting"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/store/reconciliation/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Matched first time over 30 days, open items, and Skipa fees this month
+         * @description PRD: PO-07, PO-08. Auth: store_manager or head_office_admin (branch-scoped).
+         */
+        get: operations["getReconSummary"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3489,6 +3513,7 @@ export type components = {
             /** Format: uuid */
             id: string;
             reason: string;
+            subjectLabel?: string | null;
             subjectType?: string;
         };
         Alert: {
@@ -3644,6 +3669,13 @@ export type components = {
             supportFirstReplyMinutes?: number;
             weightToleranceBps?: number;
         };
+        BrandImage: {
+            assetId: string | null;
+            bytes: number | null;
+            /** @description As uploaded; null for older images. */
+            fileName: string | null;
+            url: string;
+        };
         BrandingDraft: {
             accentColor: string;
             coverAssetId?: string | null;
@@ -3662,6 +3694,11 @@ export type components = {
             draft: components["schemas"]["BrandingDraft"];
             /** Format: uuid */
             id: string;
+            images?: {
+                cover: components["schemas"]["BrandImage"] | null;
+                logoSquare: components["schemas"]["BrandImage"] | null;
+                logoWide: components["schemas"]["BrandImage"] | null;
+            };
             /** Format: uuid */
             organisationId?: string;
             publishedAt?: string | null;
@@ -3670,6 +3707,9 @@ export type components = {
             status: "draft" | "published" | "superseded";
             storeName?: string;
             tokens: components["schemas"]["BrandTokens"];
+            /** Format: date-time */
+            updatedAt?: string;
+            updatedByName?: string | null;
             version: number;
         };
         BrandTokens: {
@@ -3877,11 +3917,15 @@ export type components = {
             sessionId: string;
         };
         DataRequest: {
+            completedAt?: string | null;
+            /** Format: date-time */
+            createdAt?: string;
             downloadUrl?: string | null;
             /** Format: date-time */
             dueAt: string;
             /** Format: uuid */
             id: string;
+            shopperLabel?: string;
             /** @enum {string} */
             status: "received" | "in_progress" | "completed" | "rejected";
             /** @enum {string} */
@@ -4039,13 +4083,17 @@ export type components = {
             receiptNumber?: string;
         };
         Export: {
+            completedAt?: string | null;
             /** Format: date-time */
             createdAt: string;
             dataset: string;
             downloadUrl?: string | null;
+            expiresAt?: string | null;
+            filters?: Record<string, never>;
             format: string;
             /** Format: uuid */
             id: string;
+            requestedByName?: string | null;
             rowCount?: number | null;
             /** @enum {string} */
             status: "queued" | "running" | "ready" | "failed" | "expired";
@@ -4386,6 +4434,10 @@ export type components = {
             data: components["schemas"]["ExitCheck"][];
             nextCursor: string | null;
         };
+        PageExport: {
+            data: components["schemas"]["Export"][];
+            nextCursor: string | null;
+        };
         PageOrganisation: {
             data: components["schemas"]["Organisation"][];
             nextCursor: string | null;
@@ -4421,6 +4473,21 @@ export type components = {
         PageShopperForStore: {
             data: components["schemas"]["ShopperForStore"][];
             nextCursor: string | null;
+            summary?: {
+                /** @description One decimal place. */
+                avgVisits90d: number | null;
+                byStars: {
+                    /** @description Pass it as starRange to filter. */
+                    range: string;
+                    shoppers: number;
+                }[];
+                /** @description First paid visit in the last 7 days. */
+                newThisWeek: number;
+                /** @description Of shoppers seen in 30 days, the share who came back. */
+                repeat30dPct: number | null;
+                shoppers: number;
+                starsIssuedThisMonth: number;
+            };
         };
         PageTicket: {
             data: components["schemas"]["Ticket"][];
@@ -4461,6 +4528,7 @@ export type components = {
         };
         PayoutReport: {
             bankLast4?: string | null;
+            bankName?: string | null;
             /**
              * Format: int64
              * @description Amount in kobo (₦1 = 100 kobo).
@@ -4468,6 +4536,7 @@ export type components = {
             chargebacksKobo: number;
             /** Format: date */
             date: string;
+            paidOutOn?: string | null;
             /**
              * Format: int64
              * @description Amount in kobo (₦1 = 100 kobo).
@@ -4766,6 +4835,10 @@ export type components = {
              * @description Amount in kobo (₦1 = 100 kobo).
              */
             amountKobo?: number;
+            branchId?: string | null;
+            branchName?: string | null;
+            /** Format: date */
+            businessDate?: string;
             cause: string;
             detail: string;
             /** Format: uuid */
@@ -4783,6 +4856,21 @@ export type components = {
         };
         ReconResolve: {
             reason: string;
+        };
+        ReconSummary: {
+            /** Format: date-time */
+            from: string;
+            /** @description Of those, never an unmatched item. */
+            matchedFirstTime: number;
+            /** @description The share, in basis points (9970 = 99.7%); null with no baskets. */
+            matchedFirstTimeBps: number | null;
+            /** @description YYYY-MM (WAT). */
+            month: string;
+            openItems: number;
+            /** @description Paid baskets in the last 30 days. */
+            orders: number;
+            /** @description Skipa's fee on this month's payout reports; head office only. */
+            skipaFeesThisMonthKobo: number | null;
         };
         Refund: {
             /**
@@ -5316,6 +5404,7 @@ export type components = {
             /** Format: uuid */
             assetId: string;
             bytes: number;
+            fileName?: string | null;
             height?: number;
             url: string;
             width?: number;
@@ -9851,6 +9940,37 @@ export interface operations {
             500: components["responses"]["E500"];
         };
     };
+    listStoreExports: {
+        parameters: {
+            query?: {
+                cursor?: string;
+            };
+            header?: {
+                /** @description Optional client-generated ID; the edge generates one if absent (ER-03). */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageExport"];
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            403: components["responses"]["E403"];
+            429: components["responses"]["E429"];
+            500: components["responses"]["E500"];
+        };
+    };
     createExport: {
         parameters: {
             query?: never;
@@ -10232,6 +10352,7 @@ export interface operations {
                     "application/json": components["schemas"]["PayoutReport"];
                 };
             };
+            400: components["responses"]["E400"];
             401: components["responses"]["E401"];
             403: components["responses"]["E403"];
             404: components["responses"]["E404"];
@@ -10771,6 +10892,37 @@ export interface operations {
             500: components["responses"]["E500"];
         };
     };
+    getReconSummary: {
+        parameters: {
+            query?: {
+                branchId?: string;
+            };
+            header?: {
+                /** @description Optional client-generated ID; the edge generates one if absent (ER-03). */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReconSummary"];
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            403: components["responses"]["E403"];
+            429: components["responses"]["E429"];
+            500: components["responses"]["E500"];
+        };
+    };
     listRefunds: {
         parameters: {
             query?: {
@@ -10995,6 +11147,7 @@ export interface operations {
     listStoreShoppers: {
         parameters: {
             query?: {
+                branchId?: string;
                 cursor?: string;
                 starRange?: string;
             };

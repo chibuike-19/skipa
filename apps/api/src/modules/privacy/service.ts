@@ -29,6 +29,14 @@ export interface PrivacyDeps {
   crypto: PiiCrypto;
   logger: Logger;
   filesDir: string;
+  /** Store-view shopper labels (identity): name if they consented to this store, else masked. */
+  labels?: {
+    storeShopperLabelsIn(
+      tx: Tx,
+      organisationId: string,
+      shopperIds: readonly (string | null)[],
+    ): Promise<(shopperId: string | null) => string>;
+  };
   alerts: {
     raiseAlertIn(
       tx: Tx,
@@ -144,8 +152,25 @@ export class PrivacyService {
 
   /** GET /v1/store/data-requests (head office): requests from shoppers who had visited the store. */
   async listForStore(organisationId: string) {
-    const rows = await this.deps.db.withPlatformTx((tx) => repo.storeRequests(tx, organisationId));
-    return rows.map((r) => this.out(r, false));
+    return this.deps.db.withPlatformTx(async (tx) => {
+      const rows = await repo.storeRequests(tx, organisationId);
+      // Lead, 7 Dec 2026: the store label rule; a deleted account reads "Former shopper".
+      const label = this.deps.labels
+        ? await this.deps.labels.storeShopperLabelsIn(
+            tx,
+            organisationId,
+            rows.map((r) => r.shopperId),
+          )
+        : undefined;
+      return rows.map((r) => ({
+        ...this.out(r, false),
+        createdAt: r.createdAt.toISOString(),
+        completedAt: r.completedAt?.toISOString() ?? null,
+        ...(label && {
+          shopperLabel: r.shopperId === null ? 'Former shopper' : label(r.shopperId),
+        }),
+      }));
+    });
   }
 
   // ---- privacy.process_requests (hourly) -------------------------------------------------------

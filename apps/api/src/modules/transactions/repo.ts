@@ -263,3 +263,75 @@ export async function visitedStores(tx: Tx, shopperId: string) {
     }))
     .sort((a, b) => b.lastVisitAt.getTime() - a.lastVisitAt.getTime());
 }
+
+/** Star ranges on the store's Shoppers page; each `range` is a valid `starRange` filter. */
+export const STAR_RANGES = [
+  { range: '0-4', min: 0, max: 4 },
+  { range: '5-9', min: 5, max: 9 },
+  { range: '10-19', min: 10, max: 19 },
+  { range: '20+', min: 20, max: null },
+] as const;
+
+/** ST-09 page figures over the same shoppers as the list (the store's, or some branches'). */
+export async function storeShopperFigures(
+  tx: Tx,
+  f: { organisationId: string; branchIds: readonly string[] | null; now: Date; monthStart: string },
+) {
+  const now = f.now.toISOString();
+  const result = await tx.execute<{
+    shoppers: number;
+    new_this_week: number;
+    active_30d: number;
+    repeat_30d: number;
+    active_90d: number;
+    visits_90d: number;
+    stars_month: number;
+    r0: number;
+    r1: number;
+    r2: number;
+    r3: number;
+  }>(sql`
+    WITH paid AS (
+      SELECT o.shopper_id, o.paid_at FROM orders o
+       WHERE o.organisation_id = ${f.organisationId} AND o.shopper_id IS NOT NULL AND ${PAID}
+         AND (${f.branchIds === null} OR o.branch_id = ANY(${uuids(f.branchIds ?? [])}))),
+    per AS (
+      SELECT shopper_id, min(paid_at) AS first_at,
+             count(*) FILTER (WHERE paid_at >= ${now}::timestamptz - interval '30 days') AS v30,
+             count(*) FILTER (WHERE paid_at >= ${now}::timestamptz - interval '90 days') AS v90
+        FROM paid GROUP BY shopper_id),
+    stars AS (
+      SELECT shopper_id, sum(delta)::int AS stars FROM star_ledger
+       WHERE organisation_id = ${f.organisationId} GROUP BY shopper_id),
+    ranked AS (
+      SELECT p.*, coalesce(s.stars, 0) AS stars FROM per p LEFT JOIN stars s USING (shopper_id))
+    SELECT count(*)::int AS shoppers,
+           count(*) FILTER (WHERE first_at >= ${now}::timestamptz - interval '7 days')::int AS new_this_week,
+           count(*) FILTER (WHERE v30 > 0)::int AS active_30d,
+           count(*) FILTER (WHERE v30 > 1)::int AS repeat_30d,
+           count(*) FILTER (WHERE v90 > 0)::int AS active_90d,
+           coalesce(sum(v90), 0)::int AS visits_90d,
+           (SELECT coalesce(sum(l.delta), 0)::int FROM star_ledger l
+              LEFT JOIN orders o ON o.id = l.order_id
+             WHERE l.organisation_id = ${f.organisationId} AND l.delta > 0
+               AND l.award_date_wat >= ${f.monthStart}::date
+               AND (${f.branchIds === null} OR o.branch_id = ANY(${uuids(f.branchIds ?? [])})))
+             AS stars_month,
+           count(*) FILTER (WHERE stars <= 4)::int AS r0,
+           count(*) FILTER (WHERE stars BETWEEN 5 AND 9)::int AS r1,
+           count(*) FILTER (WHERE stars BETWEEN 10 AND 19)::int AS r2,
+           count(*) FILTER (WHERE stars >= 20)::int AS r3
+      FROM ranked`);
+  const r = result.rows[0];
+  const counts = [r?.r0 ?? 0, r?.r1 ?? 0, r?.r2 ?? 0, r?.r3 ?? 0];
+  return {
+    shoppers: r?.shoppers ?? 0,
+    newThisWeek: r?.new_this_week ?? 0,
+    active30d: r?.active_30d ?? 0,
+    repeat30d: r?.repeat_30d ?? 0,
+    active90d: r?.active_90d ?? 0,
+    visits90d: r?.visits_90d ?? 0,
+    starsIssuedThisMonth: r?.stars_month ?? 0,
+    byStars: STAR_RANGES.map((s, i) => ({ range: s.range, shoppers: counts[i] ?? 0 })),
+  };
+}

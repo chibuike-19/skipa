@@ -13,6 +13,7 @@ import {
   ReconItemSchema,
   ReconResolveSchema,
   ShiftCloseSchema,
+  ReconSummarySchema,
 } from '../schemas/components.ts';
 
 export const storeReconciliationOperations = [
@@ -314,6 +315,9 @@ export const storeReconciliationOperations = [
             schema: PayoutReportSchema,
           },
         },
+      },
+      '400': {
+        $ref: '#/components/responses/E400',
       },
       '401': {
         $ref: '#/components/responses/E401',
@@ -658,6 +662,62 @@ export const storeReconciliationOperations = [
       },
       '409': {
         $ref: '#/components/responses/E409',
+      },
+      '429': {
+        $ref: '#/components/responses/E429',
+      },
+      '500': {
+        $ref: '#/components/responses/E500',
+      },
+    },
+  }),
+  defineOperation('get', '/v1/store/reconciliation/summary', {
+    operationId: 'getReconSummary',
+    tags: ['Store · Reconciliation'],
+    summary: 'Matched first time over 30 days, open items, and Skipa fees this month',
+    description: 'PRD: PO-07, PO-08. Auth: store_manager or head_office_admin (branch-scoped).',
+    'x-prd': ['PO-07', 'PO-08'],
+    security: [
+      {
+        bearer: [],
+      },
+      {
+        cookie: [],
+      },
+    ],
+    parameters: [
+      {
+        $ref: '#/components/parameters/RequestId',
+      },
+      {
+        name: 'branchId',
+        in: 'query',
+        required: false,
+        schema: z.uuid(),
+      },
+    ],
+    responses: {
+      '200': {
+        description: 'OK',
+        headers: {
+          'X-Request-Id': {
+            $ref: '#/components/headers/RequestId',
+          },
+        },
+        content: {
+          'application/json': {
+            schema: ReconSummarySchema,
+          },
+        },
+      },
+      '400': {
+        $ref: '#/components/responses/E400',
+      },
+      '401': {
+        $ref: '#/components/responses/E401',
+      },
+      '403': {
+        $ref: '#/components/responses/E403',
       },
       '429': {
         $ref: '#/components/responses/E429',

@@ -18,6 +18,7 @@ import * as repo from './repo.ts';
 
 const LINK_MS = 24 * 60 * 60 * 1000;
 const MAX_ROWS = 100_000;
+const PAGE_SIZE = 50;
 /** Datasets only the Skipa team exports (every store at once). */
 const PLATFORM_ONLY = new Set(['transactions', 'stores']);
 /** Datasets a store's head office may export, but not its managers. */
@@ -112,6 +113,32 @@ export class ExportsService {
       rowCount: row.rowCount,
       downloadUrl: row.status === 'ready' && !expired ? `/v1/exports/${row.id}/download` : null,
       createdAt: row.createdAt.toISOString(),
+      filters: row.filters as Record<string, unknown>,
+      completedAt: row.completedAt?.toISOString() ?? null,
+      expiresAt: row.expiresAt?.toISOString() ?? null,
+    };
+  }
+
+  /** GET /v1/store/exports: head office sees every one of the store's, a manager their own. */
+  async storeList(actor: StaffIdentity, cursor: string | undefined) {
+    const organisationId = actor.organisationId;
+    if (organisationId === null) throw new AppError('AUTH-005');
+    const before = cursor ? Buffer.from(cursor, 'base64url').toString('utf8') : null;
+    if (before !== null && !/^[0-9a-f-]{36}$/.test(before)) throw bad('cursor', 'bad cursor');
+    const rows = await this.deps.db.withPlatformTx((tx) =>
+      repo.storeExports(tx, {
+        organisationId,
+        requestedBy: actor.role === 'head_office_admin' ? null : actor.id,
+        before,
+        limit: PAGE_SIZE + 1,
+      }),
+    );
+    const page = rows.slice(0, PAGE_SIZE);
+    const last = page.at(-1);
+    return {
+      data: page.map((r) => ({ ...this.out(r), requestedByName: r.requestedByName })),
+      nextCursor:
+        rows.length > PAGE_SIZE && last ? Buffer.from(last.id).toString('base64url') : null,
     };
   }
 

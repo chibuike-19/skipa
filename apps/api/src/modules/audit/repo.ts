@@ -90,15 +90,19 @@ export async function adminAccessLog(
     id: string;
     admin_name: string | null;
     subject_type: string;
+    subject_id: string | null;
+    order_number: string | null;
     reason: string;
     granted_at: Date | string;
   }>(sql`
     SELECT * FROM (
-      SELECT g.id, u.name AS admin_name, g.subject_type, g.reason, g.granted_at
+      SELECT g.id, u.name AS admin_name, g.subject_type, g.subject_id, o.order_number, g.reason,
+             g.granted_at
         FROM audit.personal_data_access g LEFT JOIN users u ON u.id = g.admin_user_id
+        LEFT JOIN orders o ON g.subject_type = 'order' AND o.id = g.subject_id
        WHERE g.organisation_id = ${organisationId}
       UNION ALL
-      SELECT a.id, u.name, 'view_as', coalesce(a.reason, ''), a.occurred_at
+      SELECT a.id, u.name, 'view_as', NULL::uuid, NULL::text, coalesce(a.reason, ''), a.occurred_at
         FROM audit.audit_log a LEFT JOIN users u ON u.id = a.actor_id
        WHERE a.organisation_id = ${organisationId} AND a.action = 'admin.view_as') x
      WHERE (${before}::uuid IS NULL OR x.id < ${before}::uuid)
@@ -108,6 +112,8 @@ export async function adminAccessLog(
     id: r.id,
     adminName: r.admin_name ?? 'Skipa',
     subjectType: r.subject_type,
+    subjectId: r.subject_id,
+    orderNumber: r.order_number,
     reason: r.reason,
     grantedAt: new Date(r.granted_at).toISOString(),
   }));

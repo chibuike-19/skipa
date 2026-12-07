@@ -1,6 +1,6 @@
 // Only this file touches the exports table. The datasets read other modules' tables (never write
 // them) and carry no personal data: shoppers appear by a reference, staff by name (SD-05, SA-07).
-import { and, eq, sql, type SQL } from 'drizzle-orm';
+import { and, eq, inArray, sql, type SQL } from 'drizzle-orm';
 
 import { auditLogInAudit, exports as exportsTable } from '../../db/schema.ts';
 import type { Tx } from '../../platform/db.ts';
@@ -319,5 +319,42 @@ export async function insertAudit(
     reason: null,
     requestId: row.requestId,
     ipHash: row.ipHash,
+  });
+}
+
+/** A store's own exports (asked for by its staff), newest first; one person's when `requestedBy`. */
+export async function storeExports(
+  tx: Tx,
+  filter: {
+    organisationId: string;
+    requestedBy: string | null;
+    before: string | null;
+    limit: number;
+  },
+) {
+  const result = await tx.execute<{ id: string; requested_by_name: string | null }>(sql`
+    SELECT e.id, u.name AS requested_by_name
+      FROM exports e JOIN users u ON u.id = e.requested_by
+     WHERE e.organisation_id = ${filter.organisationId}::uuid
+       AND u.organisation_id = ${filter.organisationId}::uuid
+       AND (${filter.requestedBy}::uuid IS NULL OR e.requested_by = ${filter.requestedBy}::uuid)
+       AND (${filter.before}::uuid IS NULL OR e.id < ${filter.before}::uuid)
+     ORDER BY e.id DESC
+     LIMIT ${filter.limit}`);
+  const ids = result.rows.map((r) => r.id);
+  if (ids.length === 0) return [];
+  const rows = await tx.select().from(exportsTable).where(inArray(exportsTable.id, ids));
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  return result.rows.flatMap((r) => {
+    const row = byId.get(r.id);
+    return row
+      ? [
+          {
+            ...row,
+            requesterOrganisationId: filter.organisationId,
+            requestedByName: r.requested_by_name,
+          },
+        ]
+      : [];
   });
 }

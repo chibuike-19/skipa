@@ -49,6 +49,7 @@ export function brandingRoutes(branding: BrandingService, devAssets?: LocalAsset
       if (!Buffer.isBuffer(request.body))
         throw new AppError('SYS-400', { message: 'send the image as multipart/form-data' });
       let file: Buffer;
+      let fileName: string | null;
       let kind: string | undefined;
       try {
         const parts = parseMultipart(request.body, boundaryOf(request.headers['content-type']));
@@ -56,6 +57,7 @@ export function brandingRoutes(branding: BrandingService, devAssets?: LocalAsset
         const [only] = files;
         if (!only || files.length > 1) throw new MultipartError('expected exactly one "file" part');
         file = only.data;
+        fileName = only.filename;
         kind = parts
           .find((p) => p.field === 'kind')
           ?.data.toString('utf8')
@@ -68,7 +70,7 @@ export function brandingRoutes(branding: BrandingService, devAssets?: LocalAsset
           });
         throw error;
       }
-      const asset = await branding.uploadAsset(context(request), kind, file);
+      const asset = await branding.uploadAsset(context(request), kind, file, fileName);
       reply.code(201);
       return asset;
     });
