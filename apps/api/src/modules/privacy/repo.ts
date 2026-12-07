@@ -558,3 +558,10 @@ export async function insertAudit(
     ipHash: null,
   });
 }
+
+/** Help chat questions after 30 days (HP-15; lead, 7 Dec 2026). */
+export async function purgeHelpQuestions(tx: Tx, now: Date) {
+  const result = await tx.execute(sql`
+    DELETE FROM help_questions WHERE asked_at < ${iso(now)}::timestamptz - interval '30 days'`);
+  return result.rowCount ?? 0;
+}

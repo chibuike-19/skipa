@@ -12,6 +12,12 @@ function context(request: FastifyRequest) {
   return { actor, ip: request.ip };
 }
 
+/** The optional `{ reason }` body of a removal (RB-04): trimmed, null when empty. */
+function reasonOf(body: unknown): string | null {
+  const reason = (body as { reason?: unknown } | undefined)?.reason;
+  return typeof reason === 'string' && reason.trim() !== '' ? reason.trim() : null;
+}
+
 export function staffRoutes(staff: StaffService) {
   return (app: FastifyInstance): Promise<void> => {
     const guard = [requireSession({ surfaces: ['store'] }), requirePermission('staff.invite')];
@@ -50,7 +56,7 @@ export function staffRoutes(staff: StaffService) {
 
     addRoute(app, 'cancelInvite', { preHandler: guard }, async (request, reply) => {
       const { userId } = request.params as { userId: string };
-      await staff.cancelInvite(context(request), userId);
+      await staff.cancelInvite(context(request), userId, reasonOf(request.body));
       return reply.code(204).send();
     });
 
@@ -62,7 +68,18 @@ export function staffRoutes(staff: StaffService) {
 
     addRoute(app, 'removeStaff', { preHandler: guard }, async (request, reply) => {
       const { userId } = request.params as { userId: string };
-      await staff.remove(context(request), userId);
+      await staff.remove(context(request), userId, reasonOf(request.body));
+      return reply.code(204).send();
+    });
+
+    addRoute(app, 'listStaffSessions', { preHandler: guard }, (request) => {
+      const { userId } = request.params as { userId: string };
+      return staff.sessionsOf(context(request), userId);
+    });
+
+    addRoute(app, 'endStaffSession', { preHandler: guard }, async (request, reply) => {
+      const { userId, sessionId } = request.params as { userId: string; sessionId: string };
+      await staff.endSession(context(request), userId, sessionId, reasonOf(request.body));
       return reply.code(204).send();
     });
     return Promise.resolve();

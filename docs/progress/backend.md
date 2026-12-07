@@ -2091,3 +2091,60 @@ amountKobo, createdAt }`. Mock checker signals use other metric names. The contr
 - Gap 40 (search receipts by phone): it needs a lookup by phone HMAC for store staff, which is
   a data-protection decision. Gap 87 (evidence upload attempts): it needs new columns.
 - Gaps 12 and 42 need no change or come with later work (payout account, check-in device).
+
+## 2026-12-07 (frontend gaps, batch 3)
+
+### Staff, catalogue, help and settings contract gaps (contract-change)
+
+Additive: 7 operations and 5 schemas (189 operations, 156 schemas). Closes frontend gaps 20, 23,
+24, 25, 27, 29, 30, 31, 32, 33, 34 and 35.
+
+- **Help chat questions (lead, 7 Dec 2026).** New table `help_questions` (migration 0016, RLS by
+  organisation). When a shopper asks the help chat a question at a branch, the API stores which
+  answer matched, or none. It never stores the shopper or their account, only the device that
+  asked. Text is kept **only for unmatched questions**, scrubbed first (`question-scrub.ts`
+  removes phone, card and account numbers of 7+ digits, emails and links; at most 300
+  characters). The nightly retention purge deletes rows after **30 days**.
+  - `matchFaq` returns `questionId` at a store. `POST /v1/help/questions/{questionId}/feedback`
+    `{ helped }` takes the shopper's "Did this help?" from the device that asked. The first
+    answer counts, and an unmatched question gets 409.
+  - `Faq.askedCount` and `helpedPct` on the store list cover 30 days. `helpedPct` is null when
+    nobody answered.
+  - `GET /v1/store/faqs/unmatched?from=&branchId=` lists unmatched questions, grouped (case and
+    punctuation ignored), most asked first, top 50. The default is 7 days, and 30 at most.
+  - `POST /v1/store/faqs/match` lets staff try the help chat: same answer, nothing stored.
+- **Staff.** `GET /v1/store/staff/{userId}/sessions` (reuses `SessionInfo`) and
+  `DELETE /v1/store/staff/{userId}/sessions/{sessionId}` sign one device out without suspending
+  the person. The revoke reason is `ended_by_manager`, audited as `staff.session.end`.
+  `removeStaff`, `cancelInvite` and session sign-out take an optional `{ reason }` (`StaffRemoval`)
+  that goes into the audit log. The same rule applies: managers act only on the staff they manage.
+- **Catalogue.** `Category.readiness` adds `total`, `variablePrice` and `soldByWeight` (the
+  buckets add up to `total`). `Category.branches[].hasBaseline` (CT-08). `listProducts?readiness=`
+  takes several values comma-separated, or `not_ready` for what the product itself lacks: the
+  scanner's "not ready" (missing barcode or weight, sold by weight, variable price).
+  `GET /v1/store/pos-files/{posFileId}` returns the file with `result { applied, rejected,
+errors[] }` once processed (the first 20 bad rows).
+- **Settings.** `LiveSnapshot.branches[]` adds `lastSwitch { offAt, onAt, byName, reason }` (from
+  the audit log; null if never switched off) and `randomChecks7d { checked, baskets }`. They sit
+  on the live snapshot, not `BranchSettings`, because `BranchSettings` is also the PATCH body.
+  `GET /v1/store/branches/{branchId}/payment-channels` gives each channel's finished `attempts`,
+  `successPct` and `sharePct` of paid baskets over 7 days.
+- Platform: a route whose request body is optional (`required: false`) now accepts no body. Until
+  now `escalateTicket` needed `{}`.
+- Tests: unit tests for scrubbing. Integration tests cover:
+  - questions, feedback, usage, unmatched list, test match, 30-day purge;
+  - staff sessions and reasons;
+  - readiness totals and filters, baselines, file result and its isolation;
+  - last switch and random checks;
+  - payment channel figures and isolation;
+  - `help_questions` in the RLS table list.
+
+#### Not in this batch
+
+- Gap 28 (price threshold per category): the threshold is a branch setting
+  (`BranchSettings.priceThresholdKobo`, CT-03 rule), the same for every category. The column
+  should show the branch value.
+- Gap 36 (SMS alerts on preferences): declined. AD-05 sends staff alerts by dashboard, email and
+  Telegram, never SMS.
+- Gap 26 (a different answer per branch) and gap 37 (sign preview as PNG): not started. 26 needs
+  a new table, and 37 a renderer, so both wait for a design decision.

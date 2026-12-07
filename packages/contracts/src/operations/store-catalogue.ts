@@ -303,6 +303,8 @@ export const storeCatalogueOperations = [
         name: 'readiness',
         in: 'query',
         required: false,
+        description:
+          'One readiness or several, comma-separated (missing_weight,missing_barcode). not_ready means what the product itself lacks: missing_barcode, missing_weight, sold_by_weight, variable_price.',
         schema: z.string(),
       },
       {
@@ -587,6 +589,62 @@ export const storeCatalogueOperations = [
       },
       '409': {
         $ref: '#/components/responses/E409',
+      },
+      '429': {
+        $ref: '#/components/responses/E429',
+      },
+      '500': {
+        $ref: '#/components/responses/E500',
+      },
+    },
+  }),
+  defineOperation('get', '/v1/store/pos-files/{posFileId}', {
+    operationId: 'getPosFile',
+    tags: ['Store · Catalogue'],
+    summary: 'An uploaded file and, once processed, its result',
+    description: 'PRD: CT-07. Auth: store_manager or head_office_admin.',
+    'x-prd': ['CT-07'],
+    security: [
+      {
+        bearer: [],
+      },
+      {
+        cookie: [],
+      },
+    ],
+    parameters: [
+      {
+        $ref: '#/components/parameters/RequestId',
+      },
+      {
+        name: 'posFileId',
+        in: 'path',
+        required: true,
+        schema: z.uuid(),
+      },
+    ],
+    responses: {
+      '200': {
+        description: 'OK',
+        headers: {
+          'X-Request-Id': {
+            $ref: '#/components/headers/RequestId',
+          },
+        },
+        content: {
+          'application/json': {
+            schema: PosFileSchema,
+          },
+        },
+      },
+      '401': {
+        $ref: '#/components/responses/E401',
+      },
+      '403': {
+        $ref: '#/components/responses/E403',
+      },
+      '404': {
+        $ref: '#/components/responses/E404',
       },
       '429': {
         $ref: '#/components/responses/E429',

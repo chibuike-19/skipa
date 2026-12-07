@@ -487,7 +487,11 @@ export class StaffService {
     });
   }
 
-  async cancelInvite(context: ActorContext, userId: string): Promise<void> {
+  async cancelInvite(
+    context: ActorContext,
+    userId: string,
+    reason: string | null = null,
+  ): Promise<void> {
     const { actor } = context;
     const organisationId = this.organisationOf(actor);
     const now = this.now();
@@ -506,7 +510,7 @@ export class StaffService {
         user.id,
         { status: 'pending' },
         { status: 'removed' },
-        null,
+        reason,
       );
     });
   }
@@ -574,7 +578,7 @@ export class StaffService {
     });
   }
 
-  async remove(context: ActorContext, userId: string): Promise<void> {
+  async remove(context: ActorContext, userId: string, reason: string | null = null): Promise<void> {
     const { actor } = context;
     const organisationId = this.organisationOf(actor);
     if (userId === actor.id)
@@ -597,7 +601,58 @@ export class StaffService {
           branchIds: user.branchIds,
         },
         { status: 'removed' },
-        null,
+        reason,
+      );
+    });
+  }
+
+  // ---- sessions of someone you manage (RB-03, RB-04) ------------------------------------------
+
+  /** GET /v1/store/staff/{userId}/sessions: their signed-in devices, newest activity first. */
+  async sessionsOf(context: ActorContext, userId: string) {
+    const { actor } = context;
+    const organisationId = this.organisationOf(actor);
+    const now = this.now();
+    const rows = await this.scoped(organisationId, async (tx) => {
+      const user = await this.target(tx, actor, organisationId, userId);
+      return repo.activeUserSessions(tx, user.id, now);
+    });
+    return rows.map((r) => ({
+      id: r.id,
+      surface: r.surface,
+      createdAt: r.createdAt.toISOString(),
+      lastSeenAt: r.lastSeenAt.toISOString(),
+      userAgent: r.userAgent,
+      current: false,
+    }));
+  }
+
+  /** DELETE /v1/store/staff/{userId}/sessions/{sessionId}: sign one device out, logged. */
+  async endSession(
+    context: ActorContext,
+    userId: string,
+    sessionId: string,
+    reason: string | null,
+  ): Promise<void> {
+    const { actor } = context;
+    const organisationId = this.organisationOf(actor);
+    const now = this.now();
+    await this.scoped(organisationId, async (tx) => {
+      const user = await this.target(tx, actor, organisationId, userId);
+      const session = (await repo.activeUserSessions(tx, user.id, now)).find(
+        (s) => s.id === sessionId,
+      );
+      if (!session) throw new AppError('SYS-404', { message: 'no such session' });
+      await repo.revokeSession(tx, session.id, 'ended_by_manager', now);
+      await this.audit(
+        tx,
+        context,
+        organisationId,
+        'staff.session.end',
+        user.id,
+        { sessionId: session.id, surface: session.surface },
+        { revoked: true },
+        reason,
       );
     });
   }

@@ -464,3 +464,78 @@ export async function insertAudit(
 ) {
   await tx.insert(auditLogInAudit).values({ actorType: 'user', ipHash: null, ...row });
 }
+
+// ---- help questions (HP-15; lead, 7 Dec 2026) -------------------------------------------------
+
+export async function insertHelpQuestion(
+  tx: Tx,
+  row: {
+    organisationId: string;
+    branchId: string | null;
+    deviceId: string | null;
+    faqId: string | null;
+    matched: boolean;
+    questionScrubbed: string | null;
+    now: Date;
+  },
+) {
+  const result = await tx.execute<{ id: string }>(sql`
+    INSERT INTO help_questions (organisation_id, branch_id, device_id, faq_id, matched,
+                                question_scrubbed, asked_at)
+    VALUES (${row.organisationId}, ${row.branchId}, ${row.deviceId}, ${row.faqId}, ${row.matched},
+            ${row.questionScrubbed}, ${row.now.toISOString()}::timestamptz)
+    RETURNING id`);
+  const id = result.rows[0]?.id;
+  if (id === undefined) throw new Error('help question not written');
+  return id;
+}
+
+/** Once, by the device that asked, for an answered question: did it help? */
+export async function recordHelped(
+  tx: Tx,
+  row: { id: string; deviceId: string; helped: boolean; now: Date },
+) {
+  const result = await tx.execute(sql`
+    UPDATE help_questions SET helped = ${row.helped}, answered_at = ${row.now.toISOString()}::timestamptz
+     WHERE id = ${row.id}::uuid AND device_id = ${row.deviceId}::uuid AND matched
+       AND helped IS NULL`);
+  return (result.rowCount ?? 0) > 0;
+}
+
+export async function helpQuestionOwner(tx: Tx, id: string) {
+  const result = await tx.execute<{ device_id: string | null; matched: boolean }>(sql`
+    SELECT device_id, matched FROM help_questions WHERE id = ${id}::uuid`);
+  return result.rows[0];
+}
+
+/** Per FAQ since `since`: times shown, times said to help, times answered yes or no. */
+export async function faqUsage(tx: Tx, organisationId: string, since: Date) {
+  const result = await tx.execute<{ faq_id: string; asked: number; helped: number; rated: number }>(
+    sql`
+    SELECT faq_id, count(*)::int AS asked,
+           count(*) FILTER (WHERE helped)::int AS helped,
+           count(*) FILTER (WHERE helped IS NOT NULL)::int AS rated
+      FROM help_questions
+     WHERE organisation_id = ${organisationId}::uuid AND faq_id IS NOT NULL
+       AND asked_at >= ${since.toISOString()}::timestamptz
+     GROUP BY faq_id`,
+  );
+  return new Map(result.rows.map((r) => [r.faq_id, r]));
+}
+
+/** Unmatched questions since `since` (the store's, or some branches'), newest first. */
+export async function unmatchedQuestions(
+  tx: Tx,
+  filter: { organisationId: string; branchIds: readonly string[] | null; since: Date },
+) {
+  const result = await tx.execute<{ question_scrubbed: string; asked_at: Date | string }>(sql`
+    SELECT question_scrubbed, asked_at FROM help_questions
+     WHERE organisation_id = ${filter.organisationId}::uuid AND NOT matched
+       AND question_scrubbed IS NOT NULL
+       AND asked_at >= ${filter.since.toISOString()}::timestamptz
+       AND (${filter.branchIds === null}
+            OR branch_id = ANY(${`{${(filter.branchIds ?? []).join(',')}}`}::uuid[]))
+     ORDER BY asked_at DESC
+     LIMIT 5000`);
+  return result.rows.map((r) => ({ question: r.question_scrubbed, askedAt: new Date(r.asked_at) }));
+}

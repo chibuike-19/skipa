@@ -758,3 +758,15 @@ export async function insertPlatformAudit(
     .insert(auditLogInAudit)
     .values({ actorType: 'user', branchId: null, ipHash: null, ...row });
 }
+
+/** Finished payment attempts at a branch since `since`, by channel (PY-11 settings figures). */
+export async function paymentChannelCounts(tx: Tx, branchId: string, since: Date) {
+  const result = await tx.execute<{ channel: string; finished: number; paid: number }>(sql`
+    SELECT p.channel_requested AS channel,
+           count(*) FILTER (WHERE p.status IN ('success', 'failed', 'abandoned'))::int AS finished,
+           count(*) FILTER (WHERE p.status = 'success')::int AS paid
+      FROM payment_attempts p JOIN orders o ON o.id = p.order_id
+     WHERE o.branch_id = ${branchId}::uuid AND p.created_at >= ${since.toISOString()}::timestamptz
+     GROUP BY p.channel_requested`);
+  return result.rows;
+}

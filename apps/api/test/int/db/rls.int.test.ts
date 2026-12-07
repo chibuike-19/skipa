@@ -23,6 +23,7 @@ const RLS_TABLES = [
   'exit_devices',
   'exit_plans',
   'financial_adjustments',
+  'help_questions', // 0016: help chat questions (lead, 7 Dec 2026)
   'loss_baselines',
   'loss_counts',
   'order_items',

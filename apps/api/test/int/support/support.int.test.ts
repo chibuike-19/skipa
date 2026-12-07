@@ -296,6 +296,93 @@ describe('the help chat (HP-01, HP-04, HP-05, HP-15)', () => {
     expect(nosy.paymentState).toBeNull();
   });
 
+  it('HP-15: the store sees how often an answer was used, whether it helped, and what went unmatched', async () => {
+    const ho = await signedIn(ids.headOffice, 'store');
+    const faq = (
+      await h.post(
+        '/v1/store/faqs',
+        { question: `Is there parking ${tag}`, answer: 'Yes, at the back.', keywords: ['parking'] },
+        ho,
+      )
+    ).json<{ id: string }>();
+    const a = await h.device();
+    const b = await h.device();
+    const first = (await ask(a, { query: 'is there parking?' })).json<
+      Match & { questionId: string }
+    >();
+    expect(first).toMatchObject({ matched: true, faqId: faq.id });
+    const second = (await ask(b, { query: 'where is parking' })).json<
+      Match & { questionId: string }
+    >();
+    const feedback = (device: string, id: string, helped: boolean) =>
+      h.post(`/v1/help/questions/${id}/feedback`, { helped }, dev(device));
+    expect((await feedback(a, first.questionId, true)).statusCode).toBe(204);
+    // Only the asking phone, once: a second answer is ignored, another phone is not found.
+    expect((await feedback(a, first.questionId, false)).statusCode).toBe(204);
+    expect((await feedback(a, second.questionId, true)).statusCode).toBe(404);
+    expect((await feedback(b, second.questionId, false)).statusCode).toBe(204);
+
+    // Unmatched questions keep their words without the phone number; the same question once.
+    const unmatched = `do you sell cooking gas ${tag}`;
+    const asked = (
+      await ask(a, { query: `Do you sell cooking gas ${tag}? call 0803 118 1180` })
+    ).json<Match & { questionId: string }>();
+    expect(asked.matched).toBe(false);
+    expect((await feedback(a, asked.questionId, true)).statusCode).toBe(409);
+    await ask(b, { query: `do you sell cooking GAS ${tag}? call 0803 118 1180` });
+    const stored = await one<{ q: string }>(
+      `SELECT question_scrubbed AS q FROM help_questions WHERE id = $1`,
+      [asked.questionId],
+    );
+    expect(stored.q).not.toContain('0803');
+
+    const listed = (await h.get('/v1/store/faqs', ho)).json<
+      { id: string; askedCount?: number; helpedPct?: number | null }[]
+    >();
+    expect(listed.find((f) => f.id === faq.id)).toMatchObject({ askedCount: 2, helpedPct: 50 });
+
+    const manager = await signedIn(ids.manager, 'store');
+    const res = await h.get('/v1/store/faqs/unmatched', manager);
+    expect(res.statusCode).toBe(200);
+    const row = res
+      .json<{ data: { question: string; count: number }[] }>()
+      .data.find((q) => q.question.toLowerCase().startsWith(unmatched));
+    expect(row).toMatchObject({ count: 2 });
+    expect(row?.question).toContain('[number]');
+    const other = await signedIn(ids.otherHeadOffice, 'store');
+    const theirs = (await h.get('/v1/store/faqs/unmatched', other)).json<{
+      data: { question: string }[];
+    }>();
+    expect(theirs.data.some((q) => q.question.includes(tag))).toBe(false);
+    expect((await h.get('/v1/store/faqs/unmatched?from=7-12-2026', manager)).statusCode).toBe(400);
+
+    // Testing from the dashboard answers the same way and records nothing.
+    const before = await one<{ n: number }>(
+      `SELECT count(*)::int AS n FROM help_questions WHERE organisation_id = $1`,
+      [fx.org],
+    );
+    const tried = await h.post('/v1/store/faqs/match', { query: 'is there parking?' }, manager);
+    expect(tried.statusCode).toBe(200);
+    expect(tried.json<Match>()).toMatchObject({ matched: true, faqId: faq.id, questionId: null });
+    const after = await one<{ n: number }>(
+      `SELECT count(*)::int AS n FROM help_questions WHERE organisation_id = $1`,
+      [fx.org],
+    );
+    expect(after.n).toBe(before.n);
+
+    // Kept 30 days (lead, 7 Dec 2026).
+    await h.sql.query(
+      `UPDATE help_questions SET asked_at = asked_at - interval '31 days' WHERE id = $1`,
+      [asked.questionId],
+    );
+    await h.modules.privacy.retentionPurge();
+    const gone = await one<{ n: number }>(
+      `SELECT count(*)::int AS n FROM help_questions WHERE id = $1`,
+      [asked.questionId],
+    );
+    expect(gone.n).toBe(0);
+  });
+
   it('suggests FAQs for the screen', async () => {
     const device = await h.device();
     const res = await h.get(`/v1/help/faqs?screen=store&branchId=${fx.branch}`, dev(device));

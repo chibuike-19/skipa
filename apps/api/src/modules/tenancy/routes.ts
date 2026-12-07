@@ -37,6 +37,10 @@ export function tenancyRoutes(tenancy: TenancyService) {
       tenancy.settings(context(request).actor, branchParam(request)),
     );
 
+    addRoute(app, 'getPaymentChannelStats', { preHandler: guard }, (request) =>
+      tenancy.paymentChannels(context(request).actor, branchParam(request)),
+    );
+
     addRoute(app, 'updateBranchSettings', { preHandler: guard }, (request) => {
       const body = request.body as { settings: Partial<SettingValues>; reason: string };
       return tenancy.updateSettings(context(request), branchParam(request), body);

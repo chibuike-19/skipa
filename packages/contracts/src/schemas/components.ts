@@ -773,6 +773,10 @@ export const FaqMatchSchema = named(
     answer: z.string().nullable().optional(),
     confidence: z.number(),
     offerSupport: z.boolean(),
+    questionId: z.uuid().nullable().optional().meta({
+      description:
+        'At a store: send it with POST /v1/help/questions/{questionId}/feedback when the shopper says whether the answer helped.',
+    }),
     paymentState: z
       .enum([
         'created',
@@ -804,6 +808,36 @@ export const FaqSchema = named(
     orderStates: z.array(z.string()).optional(),
     offerSupport: z.boolean().optional(),
     active: z.boolean().optional(),
+    askedCount: z.int().optional().meta({
+      description: 'Store list: times the help chat gave this answer at the store in 30 days.',
+    }),
+    helpedPct: z.int().nullable().optional().meta({
+      description:
+        'Store list: of the shoppers who said whether it helped in 30 days, the share who said yes; null when nobody said.',
+    }),
+  }),
+);
+
+export const HelpFeedbackSchema = named('HelpFeedback', z.strictObject({ helped: z.boolean() }));
+
+export const FaqTestMatchSchema = named(
+  'FaqTestMatch',
+  z.strictObject({ query: z.string().max(300) }),
+);
+
+export const UnmatchedQuestionsSchema = named(
+  'UnmatchedQuestions',
+  z.strictObject({
+    from: z.iso.datetime(),
+    data: z.array(
+      z.strictObject({
+        question: z.string().meta({
+          description: 'As asked, with phone numbers, emails, links and long numbers removed.',
+        }),
+        count: z.int(),
+        lastAskedAt: z.iso.datetime(),
+      }),
+    ),
   }),
 );
 
@@ -1126,6 +1160,24 @@ export const LiveSnapshotSchema = named(
           mismatches: z.int(),
           posSync: z.enum(['ok', 'failing', 'not_connected']),
           openAlerts: z.int(),
+          lastSwitch: z
+            .strictObject({
+              offAt: z.iso.datetime(),
+              onAt: z.iso.datetime().nullable().meta({ description: 'Null while still off.' }),
+              byName: z.string().nullable(),
+              reason: z.string().nullable(),
+            })
+            .nullable()
+            .optional()
+            .meta({
+              description: 'The latest time Skipa was switched off here, and back on (SD-03).',
+            }),
+          randomChecks7d: z
+            .strictObject({
+              checked: z.int().meta({ description: 'Random full checks done in 7 days.' }),
+              baskets: z.int().meta({ description: 'Paid baskets in 7 days.' }),
+            })
+            .optional(),
         }),
       )
       .optional()
@@ -1220,6 +1272,9 @@ export const CategorySchema = named(
         branchId: z.uuid(),
         active: z.boolean(),
         activatedAt: z.iso.datetime().nullable().optional(),
+        hasBaseline: z.boolean().optional().meta({
+          description: 'A loss baseline is recorded for this category at this branch (CT-08).',
+        }),
       }),
     ),
     readiness: z
@@ -1229,6 +1284,9 @@ export const CategorySchema = named(
         missingBarcode: z.int(),
         outOfStock: z.int(),
         tillOnly: z.int(),
+        variablePrice: z.int().optional(),
+        soldByWeight: z.int().optional(),
+        total: z.int().optional().meta({ description: 'Every product in the category.' }),
       })
       .optional(),
   }),
@@ -1331,6 +1389,17 @@ export const LossCountSchema = named(
   }),
 );
 
+export const StaffRemovalSchema = named(
+  'StaffRemoval',
+  z.strictObject({
+    reason: z
+      .string()
+      .max(500)
+      .optional()
+      .meta({ description: 'Why (RB-04): kept in the audit log.' }),
+  }),
+);
+
 export const StaffMemberSchema = named(
   'StaffMember',
   z.strictObject({
@@ -1396,6 +1465,21 @@ export const BranchSettingsSchema = named(
     channelCardEnabled: z.boolean().optional(),
     channelTransferEnabled: z.boolean().optional(),
     channelUssdEnabled: z.boolean().optional(),
+  }),
+);
+
+export const PaymentChannelStatsSchema = named(
+  'PaymentChannelStats',
+  z.strictObject({
+    from: z.iso.datetime(),
+    channels: z.array(
+      z.strictObject({
+        channel: z.enum(['card', 'bank_transfer', 'ussd']),
+        attempts: z.int().meta({ description: 'Payments started that finished, paid or not.' }),
+        successPct: z.int().nullable().meta({ description: 'Paid of those; null with none.' }),
+        sharePct: z.int().meta({ description: 'Share of all paid baskets.' }),
+      }),
+    ),
   }),
 );
 
@@ -1622,6 +1706,15 @@ export const PosFileSchema = named(
     rowCount: z.int().optional(),
     createdAt: z.iso.datetime(),
     downloadUrl: z.string().nullable().optional(),
+    result: z
+      .strictObject({
+        applied: z.int(),
+        rejected: z.int(),
+        errors: z.array(z.string()).meta({ description: 'The first 20 bad rows, by line.' }),
+      })
+      .nullable()
+      .optional()
+      .meta({ description: 'Once processed or rejected: how many rows applied.' }),
   }),
 );
 

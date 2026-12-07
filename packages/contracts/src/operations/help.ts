@@ -4,7 +4,12 @@
 import { z } from 'zod';
 
 import { defineOperation } from '../openapi/operation.ts';
-import { FaqSchema, FaqMatchSchema, FaqMatchRequestSchema } from '../schemas/components.ts';
+import {
+  FaqSchema,
+  FaqMatchSchema,
+  FaqMatchRequestSchema,
+  HelpFeedbackSchema,
+} from '../schemas/components.ts';
 
 export const helpOperations = [
   defineOperation('get', '/v1/help/faqs', {
@@ -119,6 +124,65 @@ export const helpOperations = [
       },
       '403': {
         $ref: '#/components/responses/E403',
+      },
+      '409': {
+        $ref: '#/components/responses/E409',
+      },
+      '429': {
+        $ref: '#/components/responses/E429',
+      },
+      '500': {
+        $ref: '#/components/responses/E500',
+      },
+    },
+  }),
+  defineOperation('post', '/v1/help/questions/{questionId}/feedback', {
+    operationId: 'sendHelpFeedback',
+    tags: ['Help'],
+    summary: 'Say whether a help chat answer helped',
+    description: 'PRD: HP-15. Auth: device token (the device that asked).',
+    'x-prd': ['HP-15'],
+    security: [
+      {
+        deviceToken: [],
+      },
+    ],
+    parameters: [
+      {
+        $ref: '#/components/parameters/RequestId',
+      },
+      {
+        name: 'questionId',
+        in: 'path',
+        required: true,
+        schema: z.uuid(),
+      },
+    ],
+    requestBody: {
+      required: true,
+      content: {
+        'application/json': {
+          schema: HelpFeedbackSchema,
+        },
+      },
+    },
+    responses: {
+      '204': {
+        description: 'No content',
+        headers: {
+          'X-Request-Id': {
+            $ref: '#/components/headers/RequestId',
+          },
+        },
+      },
+      '400': {
+        $ref: '#/components/responses/E400',
+      },
+      '401': {
+        $ref: '#/components/responses/E401',
+      },
+      '404': {
+        $ref: '#/components/responses/E404',
       },
       '409': {
         $ref: '#/components/responses/E409',

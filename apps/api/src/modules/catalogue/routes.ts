@@ -93,6 +93,11 @@ export function catalogueRoutes(catalogue: CatalogueService) {
       return catalogue.updateProduct(context(request), productId, body);
     });
 
+    addRoute(app, 'getPosFile', { preHandler: guard }, (request) => {
+      const { posFileId } = request.params as { posFileId: string };
+      return catalogue.posFile(context(request).actor, posFileId);
+    });
+
     addRoute(app, 'importWeights', { preHandler: guard }, async (request, reply) => {
       if (!Buffer.isBuffer(request.body))
         throw new AppError('SYS-400', { message: 'send the file as multipart/form-data' });

@@ -3799,3 +3799,63 @@ export const rateLimitCounters = pgTable(
     index('rate_limit_counters_reset_idx').using('btree', table.resetAt.asc().nullsLast()),
   ],
 );
+
+// db/migrations/0016_help_questions.sql: help chat questions at a store (HP-15).
+export const helpQuestions = pgTable(
+  'help_questions',
+  {
+    id: uuid()
+      .default(sql`uuidv7()`)
+      .primaryKey()
+      .notNull(),
+    organisationId: uuid('organisation_id').notNull(),
+    branchId: uuid('branch_id'),
+    deviceId: uuid('device_id'),
+    faqId: uuid('faq_id'),
+    matched: boolean().notNull(),
+    questionScrubbed: text('question_scrubbed'),
+    helped: boolean(),
+    answeredAt: timestamp('answered_at', { withTimezone: true, mode: 'date' }),
+    askedAt: timestamp('asked_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('help_questions_org_idx').using(
+      'btree',
+      table.organisationId.asc().nullsLast(),
+      table.askedAt.desc().nullsFirst(),
+    ),
+    index('help_questions_faq_idx')
+      .using('btree', table.faqId.asc().nullsLast(), table.askedAt.desc().nullsFirst())
+      .where(sql`(faq_id IS NOT NULL)`),
+    foreignKey({
+      columns: [table.organisationId],
+      foreignColumns: [organisations.id],
+      name: 'help_questions_organisation_id_fkey',
+    }),
+    foreignKey({
+      columns: [table.branchId],
+      foreignColumns: [branches.id],
+      name: 'help_questions_branch_id_fkey',
+    }),
+    foreignKey({
+      columns: [table.deviceId],
+      foreignColumns: [devices.id],
+      name: 'help_questions_device_id_fkey',
+    }),
+    foreignKey({
+      columns: [table.faqId],
+      foreignColumns: [faqs.id],
+      name: 'help_questions_faq_id_fkey',
+    }),
+    pgPolicy('tenant_isolation', {
+      as: 'permissive',
+      for: 'all',
+      to: ['public'],
+      using: sql`(organisation_id = ANY ((string_to_array(current_setting('app.org_ids'::text, true), ','::text))::uuid[]))`,
+      withCheck: sql`(organisation_id = ANY ((string_to_array(current_setting('app.org_ids'::text, true), ','::text))::uuid[]))`,
+    }),
+    check('help_questions_question_scrubbed_check', sql`char_length(question_scrubbed) <= 300`),
+    check('help_questions_check', sql`(matched OR (faq_id IS NULL))`),
+    check('help_questions_check1', sql`((NOT matched) OR (question_scrubbed IS NULL))`),
+  ],
+);

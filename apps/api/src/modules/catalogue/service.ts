@@ -105,6 +105,41 @@ function decodeCursor(cursor: string | undefined) {
   throw invalid('cursor', 'invalid', 'invalid cursor');
 }
 
+/**
+ * What an inbound file's import did, read back from its status and error detail ("N applied, M
+ * rejected. line 2: …; line 9: …"). Null while it waits.
+ */
+function posFileResult(row: { status: string; rowCount: number; errorDetail: string | null }) {
+  if (row.status !== 'processed' && row.status !== 'rejected') return null;
+  if (row.errorDetail === null)
+    return row.status === 'processed'
+      ? { applied: row.rowCount, rejected: 0, errors: [] }
+      : { applied: 0, rejected: row.rowCount, errors: [] };
+  const counts = /^(\d+) applied, (\d+) rejected\.\s*(.*)$/s.exec(row.errorDetail);
+  if (!counts) return { applied: 0, rejected: row.rowCount, errors: [row.errorDetail] };
+  const rest = counts[3] ?? '';
+  return {
+    applied: Number(counts[1]),
+    rejected: Number(counts[2]),
+    errors: rest === '' ? [] : rest.split('; '),
+  };
+}
+
+/**
+ * `?readiness=`: one value, several comma-separated, or not_ready for what the product itself
+ * lacks before it can sell (the scanner's "not ready": no barcode or weight, by weight, variable).
+ */
+function readinessFilter(text: string | undefined): (r: Readiness) => boolean {
+  const values = new Set(
+    (text ?? '')
+      .split(',')
+      .map((v) => v.trim())
+      .filter((v) => v !== ''),
+  );
+  if (values.size === 0) return () => true;
+  return (r) => values.has(r) || (values.has('not_ready') && catalogueStatus(r) === 'not_ready');
+}
+
 export class CatalogueService {
   private readonly deps: CatalogueDeps;
   private readonly now: () => Date;
@@ -196,6 +231,7 @@ export class CatalogueService {
     const branchIds = await this.branchesOf(tx, actor, organisationId);
     const list = await repo.listCategories(tx, organisationId);
     const toggles = await repo.branchCategoryRows(tx, organisationId);
+    const baselines = await repo.baselinePairs(tx, organisationId);
     const productRows = await repo.readinessRows(tx, organisationId);
     const stock = await repo.branchPrices(
       tx,
@@ -204,15 +240,27 @@ export class CatalogueService {
     );
     const outOfStock = new Set(stock.filter((x) => x.stockQty === 0).map((x) => x.productId));
     return list.map((c) => {
-      const counts = { ready: 0, missingWeight: 0, missingBarcode: 0, outOfStock: 0, tillOnly: 0 };
+      const counts = {
+        ready: 0,
+        missingWeight: 0,
+        missingBarcode: 0,
+        outOfStock: 0,
+        tillOnly: 0,
+        variablePrice: 0,
+        soldByWeight: 0,
+        total: 0,
+      };
       for (const p of productRows) {
         if (p.categoryId !== c.id) continue;
+        counts.total++;
         // Product-level readiness; branch switches and prices show per branch.
         const r = readiness({ ...p, categoryActive: true, priceStale: false });
         if (r === 'ready') counts.ready++;
         else if (r === 'missing_weight') counts.missingWeight++;
         else if (r === 'missing_barcode') counts.missingBarcode++;
         else if (r === 'till_only') counts.tillOnly++;
+        else if (r === 'variable_price') counts.variablePrice++;
+        else if (r === 'sold_by_weight') counts.soldByWeight++;
         if (outOfStock.has(p.id)) counts.outOfStock++;
       }
       return {
@@ -227,6 +275,7 @@ export class CatalogueService {
             branchId,
             active: t?.active ?? false,
             activatedAt: t?.activatedAt?.toISOString() ?? null,
+            hasBaseline: baselines.has(`${branchId}:${c.id}`),
           };
         }),
         readiness: counts,
@@ -484,6 +533,7 @@ export class CatalogueService {
   ) {
     return this.scoped(actor, async (tx, organisationId) => {
       const branchIds = await this.branchesOf(tx, actor, organisationId);
+      const wanted = readinessFilter(query.readiness);
       let after = decodeCursor(query.cursor);
       const out: Awaited<ReturnType<CatalogueService['productOut']>> = [];
       let more = true;
@@ -501,11 +551,7 @@ export class CatalogueService {
         if (last) after = { name: last.name, id: last.id };
         const shaped = await this.productOut(tx, rows, branchIds, organisationId);
         for (const p of shaped) {
-          if (
-            query.readiness === undefined ||
-            query.readiness === '' ||
-            p.readiness === query.readiness
-          ) {
+          if (wanted(p.readiness)) {
             out.push(p);
             if (out.length === PAGE) {
               after = { name: p.name, id: p.id };
@@ -683,7 +729,17 @@ export class CatalogueService {
       rowCount: row.rowCount,
       createdAt: row.createdAt.toISOString(),
       downloadUrl: null,
+      result: posFileResult(row),
     };
+  }
+
+  /** GET /v1/store/pos-files/{posFileId}: the organisation's own file, with its result. */
+  async posFile(actor: StaffIdentity, posFileId: string) {
+    return this.scoped(actor, async (tx, organisationId) => {
+      const row = await repo.posFileById(tx, organisationId, posFileId);
+      if (!row) throw new AppError('SYS-404', { message: 'no such file' });
+      return this.posFileOut(row);
+    });
   }
 
   /** pos.import_file: applies an uploaded file. Bad rows are reported; good rows still apply. */

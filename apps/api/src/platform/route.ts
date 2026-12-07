@@ -70,7 +70,10 @@ export function routeSchema(op: Operation) {
       ),
     );
   };
-  const body = jsonSchemaOf((op.spec.requestBody as { content?: unknown } | undefined)?.content);
+  const requestBody = op.spec.requestBody as { content?: unknown; required?: boolean } | undefined;
+  const json = jsonSchemaOf(requestBody?.content);
+  // An optional body (a removal's reason) may be left out altogether.
+  const body = json && requestBody?.required === false ? json.nullish() : json;
   const response: Record<number, ZodType> = {};
   for (const [status, value] of Object.entries(op.spec.responses)) {
     const code = Number(status);
