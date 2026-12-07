@@ -3353,6 +3353,8 @@ export type components = {
         };
         Alert: {
             body: string;
+            branchId?: string | null;
+            branchName?: string | null;
             code: string;
             /** Format: date-time */
             firstSeenAt: string;
@@ -3789,7 +3791,11 @@ export type components = {
             error: {
                 /** @example PAY-007 */
                 code: string;
-                details?: Record<string, never>;
+                details?: {
+                    attemptsLeft?: number;
+                    field?: string;
+                    reason?: string;
+                };
                 message: string;
                 /** @description Short reference shown to users (ER-08). */
                 requestId: string;
@@ -3979,6 +3985,28 @@ export type components = {
             status: "pending" | "accepted" | "cancelled" | "expired";
         };
         LiveSnapshot: {
+            branches?: {
+                code: string;
+                /** Format: uuid */
+                id: string;
+                mismatches: number;
+                name: string;
+                openAlerts: number;
+                /** @enum {string} */
+                posSync: "ok" | "failing" | "not_connected";
+                receipts: number;
+                /**
+                 * Format: int64
+                 * @description Amount in kobo (₦1 = 100 kobo).
+                 */
+                salesKobo: number;
+                shoppersInStore: number;
+                /** @enum {string} */
+                skipaStatus: "on" | "off";
+                switchedOffAt: string | null;
+                switchedOffByName: string | null;
+                switchedOffReason: string | null;
+            }[];
             exitDevices: {
                 /** Format: uuid */
                 id: string;
@@ -3989,6 +4017,15 @@ export type components = {
             }[];
             needsAction: components["schemas"]["Alert"][];
             paymentsConfirming: number;
+            sameDayLastWeek?: {
+                receipts: number;
+                /**
+                 * Format: int64
+                 * @description Amount in kobo (₦1 = 100 kobo).
+                 */
+                salesKobo: number;
+                shoppers: number;
+            };
             shoppersInStore: number;
             today: {
                 exitChecks: number;
@@ -4825,11 +4862,15 @@ export type components = {
             id: string;
             name: string;
             organisationId: string | null;
+            organisationName?: string | null;
             permissions: string[];
             /** @enum {string} */
             plan?: "pilot" | "paid";
             /** @enum {string} */
             role: "exit_checker" | "store_manager" | "head_office_admin" | "super_admin" | "support_agent";
+            /** @enum {string} */
+            secondStep?: "not_required" | "pending" | "passed";
+            secondStepEnrolled?: boolean;
         };
         StaffMember: {
             activeSessions?: number;
@@ -8737,6 +8778,8 @@ export interface operations {
     listStoreAlerts: {
         parameters: {
             query?: {
+                /** @description One branch: its alerts and store-wide ones (the branch chosen in the top bar). */
+                branchId?: string;
                 cursor?: string;
                 status?: string;
             };

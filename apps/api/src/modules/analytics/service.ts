@@ -21,6 +21,9 @@ import { AppError } from '../../platform/errors.ts';
 import type { Logger } from '../../platform/logger.ts';
 import * as repo from './repo.ts';
 
+/** Lagos keeps one offset all year, so last week's same time is exactly 7 × 24 h earlier. */
+const WEEK_MS = 7 * 24 * 3_600_000;
+
 /** Server events and their properties come from the shared tracking plan (AD §9.1). */
 export type ServerEvent = ServerEventName;
 type Value = string | number | boolean | null;
@@ -253,6 +256,31 @@ export class AnalyticsService {
     now: Date,
   ) {
     const t = await repo.today(tx, scope, day, now);
+    const organisationId = scope.organisationId;
+    // Store pages compare with the same weekday last week up to this time of day, and list the
+    // branches in view; the platform overview has neither.
+    const store =
+      organisationId === null
+        ? undefined
+        : {
+            lastWeek: await repo.today(
+              tx,
+              scope,
+              {
+                start: new Date(day.start.getTime() - WEEK_MS),
+                endExclusive: new Date(
+                  Math.min(now.getTime(), day.endExclusive.getTime()) - WEEK_MS,
+                ),
+              },
+              now,
+            ),
+            branches: await repo.branchRows(
+              tx,
+              { organisationId, branchIds: scope.branchIds },
+              day,
+              now,
+            ),
+          };
     return {
       needsAction: await repo.needsAction(tx, scope),
       today: {
@@ -265,6 +293,14 @@ export class AnalyticsService {
       shoppersInStore: t.shoppersInStore,
       paymentsConfirming: t.paymentsConfirming,
       exitDevices: await repo.exitDevices(tx, scope, now),
+      ...(store && {
+        sameDayLastWeek: {
+          salesKobo: store.lastWeek.salesKobo,
+          receipts: store.lastWeek.receipts,
+          shoppers: store.lastWeek.shoppers,
+        },
+        branches: store.branches,
+      }),
     };
   }
 }

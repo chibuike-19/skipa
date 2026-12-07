@@ -76,6 +76,8 @@ describe('staff sign-in by email code (RB-02, AD-04)', () => {
       branchIds: [fx.branch],
       plan: 'pilot',
     });
+    expect(typeof me.json<{ organisationName: unknown }>().organisationName).toBe('string');
+    expect(me.json()).not.toHaveProperty('secondStep');
     const { name: branchName } = (
       await h.sql.query<{ name: string }>(`SELECT name FROM branches WHERE id = $1`, [fx.branch])
     ).rows[0] ?? { name: '' };
@@ -281,7 +283,14 @@ describe('super admin (SA-01, NF-27, D-23)', () => {
       expect(verify.json()).toMatchObject({ secondStepRequired: true });
       const token = tokenOf(verify);
       const blocked = await h.get('/v1/auth/sessions', bearer(token, 'admin'));
-      expect(blocked.json()).toMatchObject({ error: { code: 'AUTH-009' } });
+      expect(blocked.json()).toMatchObject({
+        error: { code: 'AUTH-009', details: { reason: 'required' } },
+      });
+      expect((await h.get('/v1/auth/session', bearer(token, 'admin'))).json()).toMatchObject({
+        organisationName: null,
+        secondStep: 'pending',
+        secondStepEnrolled: false,
+      });
 
       const enrol = await h.post('/v1/auth/second-step/enrol', undefined, bearer(token, 'admin'));
       expect(enrol.statusCode).toBe(200);
@@ -296,7 +305,9 @@ describe('super admin (SA-01, NF-27, D-23)', () => {
         { code: '000000' },
         bearer(token, 'admin'),
       );
-      expect(wrong.json()).toMatchObject({ error: { code: 'AUTH-009' } });
+      expect(wrong.json()).toMatchObject({
+        error: { code: 'AUTH-009', details: { reason: 'wrong_code', attemptsLeft: 4 } },
+      });
 
       const secret = base32Decode(secretBase32);
       const ok = await h.post(
@@ -307,6 +318,10 @@ describe('super admin (SA-01, NF-27, D-23)', () => {
       expect(ok.statusCode).toBe(200);
       expect(ok.json()).toMatchObject({ token, surface: 'admin', secondStepRequired: false });
       expect((await h.get('/v1/auth/sessions', bearer(token, 'admin'))).statusCode).toBe(200);
+      expect((await h.get('/v1/auth/session', bearer(token, 'admin'))).json()).toMatchObject({
+        secondStep: 'passed',
+        secondStepEnrolled: true,
+      });
     } finally {
       if (inserted === 1)
         await h.sql.query(`DELETE FROM feature_flags WHERE key = 'superadmin_second_step'`);
@@ -325,7 +340,10 @@ describe('super admin (SA-01, NF-27, D-23)', () => {
     const tolu = await admin();
     const token = tokenOf((await signIn(tolu.email, { app: 'admin' })).verify);
     const res = await h.post('/v1/auth/second-step/enrol', undefined, bearer(token, 'admin'));
-    expect(res.json()).toMatchObject({ error: { code: 'AUTH-009' } });
+    expect(res.json()).toMatchObject({ error: { code: 'AUTH-009', details: { reason: 'off' } } });
+    expect((await h.get('/v1/auth/session', bearer(token, 'admin'))).json()).toMatchObject({
+      secondStep: 'not_required',
+    });
   });
 });
 

@@ -105,6 +105,88 @@ export async function today(
   };
 }
 
+/**
+ * One row per branch in view for the store live page (SD-01, SD-03): its Skipa switch, who
+ * switched it off and why, and today so far. POS sync is failing when the store's connection is
+ * failing or a POS alert is open for the branch or the whole store.
+ */
+export async function branchRows(
+  tx: Tx,
+  scope: { organisationId: string; branchIds: readonly string[] | null },
+  day: Range,
+  now: Date,
+) {
+  const result = await tx.execute<{
+    id: string;
+    name: string;
+    code: string;
+    skipa_enabled: boolean;
+    switched_off_at: Date | string | null;
+    switched_off_by_name: string | null;
+    switched_off_reason: string | null;
+    in_store: number;
+    sales: string;
+    receipts: number;
+    mismatches: number;
+    pos_status: string | null;
+    pos_alerts: number;
+    open_alerts: number;
+  }>(sql`
+    SELECT b.id, b.name, b.code, b.skipa_enabled, b.switched_off_at, u.name AS switched_off_by_name,
+           b.switched_off_reason,
+           (SELECT count(*)::int FROM shopping_sessions s
+             WHERE s.branch_id = b.id AND s.status IN ('active', 'checkout')
+               AND s.last_activity_at >= ${ts(new Date(now.getTime() - 30 * 60_000))}) AS in_store,
+           (SELECT coalesce(sum(total_kobo), 0) FROM orders o
+             WHERE o.branch_id = b.id AND o.paid_at >= ${ts(day.start)}
+               AND o.paid_at < ${ts(day.endExclusive)}
+               AND o.status NOT IN ('created', 'pending', 'failed')) AS sales,
+           (SELECT count(*)::int FROM orders o
+             WHERE o.branch_id = b.id AND o.paid_at >= ${ts(day.start)}
+               AND o.paid_at < ${ts(day.endExclusive)}
+               AND o.status NOT IN ('created', 'pending', 'failed')) AS receipts,
+           (SELECT count(*)::int FROM exit_checks e
+             WHERE e.branch_id = b.id AND e.result = 'mismatch'
+               AND e.completed_at >= ${ts(day.start)}
+               AND e.completed_at < ${ts(day.endExclusive)}) AS mismatches,
+           pc.status AS pos_status,
+           (SELECT count(*)::int FROM alerts a
+             WHERE a.organisation_id = b.organisation_id AND a.status = 'open'
+               AND a.code LIKE 'POS-%' AND (a.branch_id IS NULL OR a.branch_id = b.id)) AS pos_alerts,
+           (SELECT count(*)::int FROM alerts a
+             WHERE a.organisation_id = b.organisation_id AND a.status = 'open'
+               AND a.branch_id = b.id) AS open_alerts
+      FROM branches b
+      LEFT JOIN users u ON u.id = b.switched_off_by
+      LEFT JOIN pos_connections pc ON pc.organisation_id = b.organisation_id
+     WHERE b.organisation_id = ${scope.organisationId}::uuid AND b.status <> 'ended'
+       AND ${scope.branchIds === null ? sql`true` : sql`b.id = ANY(${uuids(scope.branchIds)})`}
+     ORDER BY b.name`);
+  return result.rows.map((r) => ({
+    id: r.id,
+    name: r.name,
+    code: r.code,
+    skipaStatus: r.skipa_enabled ? ('on' as const) : ('off' as const),
+    switchedOffAt:
+      r.skipa_enabled || r.switched_off_at === null
+        ? null
+        : new Date(r.switched_off_at).toISOString(),
+    switchedOffByName: r.skipa_enabled ? null : r.switched_off_by_name,
+    switchedOffReason: r.skipa_enabled ? null : r.switched_off_reason,
+    shoppersInStore: r.in_store,
+    salesKobo: Number(r.sales),
+    receipts: r.receipts,
+    mismatches: r.mismatches,
+    posSync:
+      r.pos_status === null || r.pos_status === 'disabled'
+        ? ('not_connected' as const)
+        : r.pos_status === 'failing' || r.pos_alerts > 0
+          ? ('failing' as const)
+          : ('ok' as const),
+    openAlerts: r.open_alerts,
+  }));
+}
+
 /** Exit phones: a store's (optionally some branches'), or the platform's offline ones. */
 export async function exitDevices(
   tx: Tx,
@@ -153,19 +235,22 @@ export async function needsAction(
     occurrences: number;
     first_seen_at: Date | string;
     last_seen_at: Date | string;
+    branch_id: string | null;
+    branch_name: string | null;
   }>(sql`
-    SELECT id, severity, code, title, body, link_path, status, occurrences, first_seen_at,
-           last_seen_at
-      FROM alerts
-     WHERE status = 'open' AND ${
+    SELECT a.id, a.severity, a.code, a.title, a.body, a.link_path, a.status, a.occurrences,
+           a.first_seen_at, a.last_seen_at, a.branch_id, b.name AS branch_name
+      FROM alerts a LEFT JOIN branches b ON b.id = a.branch_id
+     WHERE a.status = 'open' AND ${
        scope.organisationId === null
-         ? sql`scope = 'platform' AND severity IN ('critical', 'high')`
-         : sql`scope IN ('organisation', 'branch') AND organisation_id = ${scope.organisationId}::uuid
-               AND (${scope.branchIds === null} OR branch_id IS NULL
-                    OR branch_id = ANY(${uuids(scope.branchIds ?? [])}))`
+         ? sql`a.scope = 'platform' AND a.severity IN ('critical', 'high')`
+         : sql`a.scope IN ('organisation', 'branch')
+               AND a.organisation_id = ${scope.organisationId}::uuid
+               AND (${scope.branchIds === null} OR a.branch_id IS NULL
+                    OR a.branch_id = ANY(${uuids(scope.branchIds ?? [])}))`
      }
-     ORDER BY CASE severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'store' THEN 2
-                            WHEN 'medium' THEN 3 ELSE 4 END, last_seen_at DESC
+     ORDER BY CASE a.severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'store' THEN 2
+                              WHEN 'medium' THEN 3 ELSE 4 END, a.last_seen_at DESC
      LIMIT 20`);
   return result.rows.map((r) => ({
     id: r.id,
@@ -178,6 +263,8 @@ export async function needsAction(
     occurrences: r.occurrences,
     firstSeenAt: new Date(r.first_seen_at).toISOString(),
     lastSeenAt: new Date(r.last_seen_at).toISOString(),
+    branchId: r.branch_id,
+    branchName: r.branch_name,
   }));
 }
 

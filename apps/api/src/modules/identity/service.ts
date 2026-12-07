@@ -330,7 +330,12 @@ export class IdentityService {
           const locked =
             wrong >= OTP_POLICY.wrongCodesBeforeLock ||
             challenge.attempts + 1 >= challenge.maxAttempts;
-          return { error: new AppError(locked ? 'AUTH-004' : 'AUTH-002') };
+          if (locked) return { error: new AppError('AUTH-004') };
+          const attemptsLeft = Math.min(
+            OTP_POLICY.wrongCodesBeforeLock - wrong,
+            challenge.maxAttempts - (challenge.attempts + 1),
+          );
+          return { error: new AppError('AUTH-002', { details: { attemptsLeft } }) };
         }
         await repo.consumeChallenge(tx, challenge.id, now);
         await counters.clear(lockKey);
@@ -706,14 +711,27 @@ export class IdentityService {
     });
   }
 
-  async staffMe(user: StaffIdentity) {
-    const { organisation, branches } = await this.deps.db.withPlatformTx(async (tx) => ({
-      organisation:
-        user.organisationId === null
-          ? undefined
-          : await repo.organisationSummary(tx, user.organisationId),
-      branches: await repo.branchLabels(tx, user.branchIds),
-    }));
+  /**
+   * GET /v1/auth/session. A super admin also learns whether this session still has the second
+   * step to pass and whether they have set up an authenticator (SA-01).
+   */
+  async staffMe(user: StaffIdentity, secondStepPending = false) {
+    const { organisation, branches, secondStep } = await this.deps.db.withPlatformTx(
+      async (tx) => ({
+        organisation:
+          user.organisationId === null
+            ? undefined
+            : await repo.organisationSummary(tx, user.organisationId),
+        branches: await repo.branchLabels(tx, user.branchIds),
+        secondStep:
+          user.role === 'super_admin'
+            ? {
+                required: await repo.isFlagEnabled(tx, SECOND_STEP_FLAG),
+                enrolled: ((await repo.totpSecret(tx, user.id))?.enrolledAt ?? null) !== null,
+              }
+            : undefined,
+      }),
+    );
     return {
       id: user.id,
       name: user.name,
@@ -724,6 +742,15 @@ export class IdentityService {
       branches,
       permissions: [...user.permissions],
       ...(organisation && { plan: organisation.plan as 'pilot' | 'paid' }),
+      organisationName: organisation?.name ?? null,
+      ...(secondStep && {
+        secondStep: !secondStep.required
+          ? ('not_required' as const)
+          : secondStepPending
+            ? ('pending' as const)
+            : ('passed' as const),
+        secondStepEnrolled: secondStep.enrolled,
+      }),
     };
   }
 
@@ -765,11 +792,17 @@ export class IdentityService {
     const now = this.now();
     return this.deps.db.withPlatformTx(async (tx) => {
       if (!(await repo.isFlagEnabled(tx, SECOND_STEP_FLAG)))
-        throw new AppError('AUTH-009', { message: 'second step is switched off' });
+        throw new AppError('AUTH-009', {
+          message: 'second step is switched off',
+          details: { reason: 'off' },
+        });
       const current = await repo.totpSecret(tx, user.id);
       // Once enrolled, only a session that has passed the second step may replace the secret.
       if (current !== undefined && current.enrolledAt !== null && !sessionSecondStepPassed)
-        throw new AppError('AUTH-009', { message: 'already enrolled; pass the second step first' });
+        throw new AppError('AUTH-009', {
+          message: 'already enrolled; pass the second step first',
+          details: { reason: 'already_enrolled' },
+        });
       const secret = newTotpSecret();
       await repo.setTotpSecret(
         tx,
@@ -794,7 +827,11 @@ export class IdentityService {
       throw new AppError('AUTH-004');
     const ok = await this.deps.db.withPlatformTx(async (tx) => {
       const stored = await repo.totpSecret(tx, user.id);
-      if (!stored?.secret) throw new AppError('AUTH-009', { message: 'not enrolled' });
+      if (!stored?.secret)
+        throw new AppError('AUTH-009', {
+          message: 'not enrolled',
+          details: { reason: 'not_enrolled' },
+        });
       const secret = Buffer.from(
         this.deps.totpCrypto.decrypt(stored.secret, `totp:${user.id}`),
         'hex',
@@ -806,7 +843,11 @@ export class IdentityService {
     });
     if (!ok) {
       const wrong = await this.deps.counters.hit(lockKey, OTP_POLICY.lockMs);
-      throw new AppError(wrong >= OTP_POLICY.wrongCodesBeforeLock ? 'AUTH-004' : 'AUTH-009');
+      if (wrong >= OTP_POLICY.wrongCodesBeforeLock) throw new AppError('AUTH-004');
+      throw new AppError('AUTH-009', {
+        message: 'wrong authenticator code',
+        details: { reason: 'wrong_code', attemptsLeft: OTP_POLICY.wrongCodesBeforeLock - wrong },
+      });
     }
     await this.deps.counters.clear(lockKey);
     return {

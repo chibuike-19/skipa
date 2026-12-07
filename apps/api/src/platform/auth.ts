@@ -237,7 +237,10 @@ export function requireStaff(options: { allowSecondStepPending?: boolean } = {})
     await session(request);
     if (!request.auth.user) throw new AppError('AUTH-001', { message: 'staff session required' });
     if (request.auth.secondStepPending === true && options.allowSecondStepPending !== true) {
-      throw new AppError('AUTH-009', { message: 'second step required' });
+      throw new AppError('AUTH-009', {
+        message: 'second step required',
+        details: { reason: 'required' },
+      });
     }
   };
 }

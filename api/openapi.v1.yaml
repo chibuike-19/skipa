@@ -2613,6 +2613,13 @@ paths:
       - cookie: []
       parameters:
       - "$ref": "#/components/parameters/RequestId"
+      - name: branchId
+        in: query
+        required: false
+        description: "One branch: its alerts and store-wide ones (the branch chosen in the top bar)."
+        schema:
+          type: string
+          format: uuid
       - name: status
         in: query
         required: false
@@ -8232,6 +8239,13 @@ components:
               description: Short reference shown to users (ER-08).
             details:
               type: object
+              properties:
+                field:
+                  type: string
+                reason:
+                  type: string
+                attemptsLeft:
+                  type: integer
           required:
           - code
           - message
@@ -8493,6 +8507,18 @@ components:
           enum:
           - pilot
           - paid
+        organisationName:
+          oneOf:
+          - type: string
+          - type: "null"
+        secondStep:
+          type: string
+          enum:
+          - not_required
+          - pending
+          - passed
+        secondStepEnrolled:
+          type: boolean
       required:
       - id
       - name
@@ -10450,6 +10476,15 @@ components:
         lastSeenAt:
           type: string
           format: date-time
+        branchId:
+          oneOf:
+          - type: string
+            format: uuid
+          - type: "null"
+        branchName:
+          oneOf:
+          - type: string
+          - type: "null"
       required:
       - id
       - severity
@@ -10518,6 +10553,87 @@ components:
             - id
             - label
             - status
+        sameDayLastWeek:
+          type: object
+          additionalProperties: false
+          properties:
+            salesKobo:
+              type: integer
+              minimum: 0
+              format: int64
+              description: "Amount in kobo (₦1 = 100 kobo)."
+            receipts:
+              type: integer
+            shoppers:
+              type: integer
+          required:
+          - salesKobo
+          - receipts
+          - shoppers
+        branches:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              id:
+                type: string
+                format: uuid
+              name:
+                type: string
+              code:
+                type: string
+              skipaStatus:
+                type: string
+                enum:
+                - "on"
+                - "off"
+              switchedOffAt:
+                oneOf:
+                - type: string
+                  format: date-time
+                - type: "null"
+              switchedOffByName:
+                oneOf:
+                - type: string
+                - type: "null"
+              switchedOffReason:
+                oneOf:
+                - type: string
+                - type: "null"
+              shoppersInStore:
+                type: integer
+              salesKobo:
+                type: integer
+                minimum: 0
+                format: int64
+                description: "Amount in kobo (₦1 = 100 kobo)."
+              receipts:
+                type: integer
+              mismatches:
+                type: integer
+              posSync:
+                type: string
+                enum:
+                - ok
+                - failing
+                - not_connected
+              openAlerts:
+                type: integer
+            required:
+            - id
+            - name
+            - code
+            - skipaStatus
+            - switchedOffAt
+            - switchedOffByName
+            - switchedOffReason
+            - shoppersInStore
+            - salesKobo
+            - receipts
+            - mismatches
+            - posSync
+            - openAlerts
       required:
       - needsAction
       - today

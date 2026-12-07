@@ -128,7 +128,7 @@ export function identityRoutes(identity: IdentityService) {
     });
 
     addRoute(app, 'getSession', { preHandler: pendingOk }, async (request) =>
-      identity.staffMe(staffUser(request).user),
+      identity.staffMe(staffUser(request).user, request.auth.secondStepPending === true),
     );
 
     addRoute(app, 'signOut', {}, async (request, reply) => {

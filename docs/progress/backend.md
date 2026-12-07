@@ -2008,6 +2008,37 @@ designs to the canvas (`EmailSpec`, `EmailBoard`, `EmailT`, `SD-Email`).
 - Gmail, Outlook and Apple Mail rendering (including dark mode) is still to be checked on staging
   with real sends.
 
+## 2026-12-07 (frontend gaps, batch 1)
+
+### Store dashboard and sign-in contract gaps (contract-change)
+
+Additive only. Closes these gaps from the frontend agent's list in `docs/progress/frontend.md`:
+F5 gaps 1–4 and 7, gap 22 (typed error details) and gaps 71–73.
+
+- `LiveSnapshot.branches[]` (store pages; the platform overview has none): each branch in view
+  with its Skipa switch (`skipaStatus` from the staff switch), when it was switched off, who
+  switched it and why. Also today's shoppers in store, sales, receipts and mismatches, POS sync
+  (`ok`, `failing`, `not_connected`) and open alerts. This gives the top bar chip and the
+  "Skipa is off at Lekki Phase 1 since 14:58" banner. Head office gets one row per branch.
+- `LiveSnapshot.sameDayLastWeek` (`salesKobo`, `receipts`, `shoppers`): the same weekday last
+  week up to the same time of day, for "12% more than last Saturday".
+- `Alert.branchId` and `Alert.branchName` on Needs action and the alert centre. `listStoreAlerts`
+  takes a `branchId` (that branch plus store-wide alerts; a manager gets AUTH-005 for a branch
+  that isn't theirs), so the bell can follow the top bar.
+- `StaffMe.organisationName` ("for Adunni Mart"). For super admins, `StaffMe.secondStep`
+  (`not_required`, `pending` or `passed`) and `secondStepEnrolled`.
+- `Error.details` lists its known keys: `field`, `reason` and `attemptsLeft`; other keys are still
+  allowed. AUTH-009 now carries `details.reason`: `required`, `wrong_code` (with `attemptsLeft`),
+  `not_enrolled`, `already_enrolled` or `off`. AUTH-002 carries `attemptsLeft`.
+- Tests: live view branch rows, last week, the switched-off branch, the alert branch and filter;
+  the session's organisation name and second-step states; tries left on shopper codes and
+  authenticator codes.
+
+#### Still open from F5 part 2
+
+Gaps 5 and 6 (who is in the store now, the activity feed) need a new read model. They come in a
+later batch.
+
 ## 2026-12-07 (frontend gaps, batch 2)
 
 ### Store list contract gaps: refunds, chargebacks, exit checks, tickets, receipts (contract-change)

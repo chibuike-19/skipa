@@ -223,8 +223,71 @@ describe('live view and overview (SD-01, SD-04, SA-02)', () => {
       [fx.org, fx.lk, `live-lk-${tag}`, fx.ik, `live-ik-${tag}`],
     );
 
+    // Last week, same weekday and earlier in the day: counted for the comparison.
+    await h.sql.query(
+      `INSERT INTO orders (organisation_id, branch_id, device_id, order_number, status, item_count,
+         total_kobo, platform_fee_bps, platform_fee_kobo, idempotency_key, paid_at)
+       VALUES ($1, $2, $3, $4, 'paid', 1, 50000, 0, 0, $4, $5)`,
+      [
+        fx.org,
+        fx.lk,
+        fx.device,
+        `LIVE-${tag}-lw`,
+        new Date(now.getTime() - 7 * 86_400_000 - 60_000),
+      ],
+    );
+    const switches = await h.sql.query<{ id: string; skipa_enabled: boolean }>(
+      `SELECT id, skipa_enabled FROM branches WHERE id = ANY($1::uuid[])`,
+      [[fx.lk, fx.ik]],
+    );
+    await h.sql.query(`UPDATE branches SET skipa_enabled = true WHERE id = $1`, [fx.lk]);
+    await h.sql.query(
+      `UPDATE branches SET skipa_enabled = false, switched_off_at = $2,
+         switched_off_reason = 'POS down' WHERE id = $1`,
+      [fx.ik, now],
+    );
+
     const all = await h.get('/v1/store/live', ho);
     expect(all.statusCode).toBe(200);
+    const view = all.json<{
+      sameDayLastWeek: { salesKobo: number; receipts: number };
+      branches: Record<string, unknown>[];
+      needsAction: { title: string; branchId: string | null; branchName: string | null }[];
+    }>();
+    expect(view.sameDayLastWeek).toMatchObject({ salesKobo: 50_000, receipts: 1 });
+    // SD-01 gaps 1–2: each branch with its switch and today so far.
+    const lk = view.branches.find((b) => b.id === fx.lk);
+    const ik = view.branches.find((b) => b.id === fx.ik);
+    expect(lk).toMatchObject({
+      skipaStatus: 'on',
+      switchedOffAt: null,
+      salesKobo: 250_000,
+      receipts: 1,
+      shoppersInStore: 1,
+      openAlerts: 1,
+    });
+    expect(ik).toMatchObject({
+      skipaStatus: 'off',
+      switchedOffAt: now.toISOString(),
+      switchedOffReason: 'POS down',
+      salesKobo: 100_000,
+    });
+    // Gap 4: alerts name their branch.
+    const ikAlert = view.needsAction.find((a) => a.title === 'Mismatch at IK');
+    expect(ikAlert?.branchId).toBe(fx.ik);
+    expect(ikAlert?.branchName).toBe(ik?.name);
+    const ikAlerts = (await h.get(`/v1/store/alerts?branchId=${fx.ik}`, ho)).json<{
+      data: { title: string }[];
+    }>();
+    expect(ikAlerts.data.map((a) => a.title)).toContain('Mismatch at IK');
+    expect(ikAlerts.data.map((a) => a.title)).not.toContain('Mismatch at LK');
+    expect((await h.get(`/v1/store/alerts?branchId=${fx.ik}`, manager)).statusCode).toBe(403);
+    for (const b of switches.rows)
+      await h.sql.query(
+        `UPDATE branches SET skipa_enabled = $2, switched_off_at = NULL,
+           switched_off_reason = NULL WHERE id = $1`,
+        [b.id, b.skipa_enabled],
+      );
     expect(all.json()).toMatchObject({
       today: { salesKobo: 350_000, receipts: 2, shoppers: 1, exitChecks: 0, mismatches: 0 },
       shoppersInStore: 1,
@@ -235,8 +298,10 @@ describe('live view and overview (SD-01, SD-04, SA-02)', () => {
     const mine = (await h.get('/v1/store/live', manager)).json<{
       today: { salesKobo: number };
       needsAction: { title: string }[];
+      branches: { id: string }[];
     }>();
     expect(mine.today.salesKobo).toBe(250_000);
+    expect(mine.branches.map((b) => b.id)).toEqual([fx.lk]);
     expect(mine.needsAction.map((a) => a.title)).toEqual(['Mismatch at LK']);
     expect((await h.get(`/v1/store/live?branchId=${fx.ik}`, manager)).statusCode).toBe(403);
     expect(
@@ -251,6 +316,7 @@ describe('live view and overview (SD-01, SD-04, SA-02)', () => {
 
     const overview = await h.get('/v1/admin/overview', admin);
     expect(overview.statusCode).toBe(200);
+    expect(overview.json()).not.toHaveProperty('branches');
     expect(overview.json<{ today: { receipts: number } }>().today.receipts).toBeGreaterThanOrEqual(
       2,
     );

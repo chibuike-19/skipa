@@ -9,7 +9,10 @@ function subjectOf(request: FastifyRequest): TourSubject {
   const { user, deviceId, sessionError } = request.auth;
   if (user) {
     if (request.auth.secondStepPending === true)
-      throw new AppError('AUTH-009', { message: 'second step required' });
+      throw new AppError('AUTH-009', {
+        message: 'second step required',
+        details: { reason: 'required' },
+      });
     return { type: 'user', id: user.id };
   }
   if (deviceId !== undefined) return { type: 'device', id: deviceId };
