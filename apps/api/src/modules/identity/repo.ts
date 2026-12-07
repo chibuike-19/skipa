@@ -1057,3 +1057,115 @@ export async function labelSources(tx: Tx, organisationId: string, shopperIds: r
     sharedWithStore: r.shared === true,
   }));
 }
+
+const PAID_ORDER = sql`o.status NOT IN ('created', 'pending', 'failed')`;
+
+/** The shopper detail's figures (frontend gap 84): no names of stores, so no grant is needed. */
+export async function adminShopperFigures(tx: Tx, id: string) {
+  const result = await tx.execute<{
+    last_visit_at: string | null;
+    total_spent: string;
+    open_refunds: number;
+    devices: number;
+    notice_version: string | null;
+  }>(sql`
+    SELECT
+      (SELECT to_char(max(ss.started_at) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+         FROM shopping_sessions ss WHERE ss.shopper_id = ${id}) AS last_visit_at,
+      (SELECT coalesce(sum(o.total_kobo), 0) FROM orders o
+        WHERE o.shopper_id = ${id} AND ${PAID_ORDER}) AS total_spent,
+      (SELECT count(*)::int FROM refunds r JOIN orders o ON o.id = r.order_id
+        WHERE o.shopper_id = ${id}
+          AND r.status IN ('requested', 'awaiting_head_office', 'approved')) AS open_refunds,
+      (SELECT count(DISTINCT x.device_id)::int FROM (
+          SELECT device_id FROM shopping_sessions WHERE shopper_id = ${id}
+          UNION SELECT device_id FROM orders WHERE shopper_id = ${id}) x) AS devices,
+      (SELECT c.notice_version FROM pii.consents c
+        WHERE c.shopper_id = ${id} AND c.kind = 'privacy_notice' AND c.granted
+        ORDER BY c.recorded_at DESC LIMIT 1) AS notice_version`);
+  const r = result.rows[0];
+  return {
+    lastVisitAt: r?.last_visit_at ?? null,
+    totalSpentKobo: Number(r?.total_spent ?? 0),
+    openRefunds: r?.open_refunds ?? 0,
+    devices: r?.devices ?? 0,
+    privacyNoticeVersion: r?.notice_version ?? null,
+  };
+}
+
+/** Each store the shopper paid at: visits, stars there, whether they share their profile (gap 84). */
+export async function adminShopperStores(tx: Tx, id: string) {
+  const result = await tx.execute<{
+    organisation_id: string;
+    name: string;
+    visits: number;
+    spent: string;
+    last_paid_at: string;
+    stars: number;
+    shares: boolean | null;
+  }>(sql`
+    SELECT og.id AS organisation_id, og.name, count(*)::int AS visits, sum(o.total_kobo) AS spent,
+           to_char(max(o.paid_at) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS last_paid_at,
+           (SELECT coalesce(sum(l.delta), 0)::int FROM star_ledger l
+             WHERE l.shopper_id = ${id} AND l.organisation_id = og.id) AS stars,
+           (SELECT c.granted FROM pii.consents c
+             WHERE c.shopper_id = ${id} AND c.kind = 'store_profile_sharing'
+               AND c.organisation_id = og.id
+             ORDER BY c.recorded_at DESC LIMIT 1) AS shares
+      FROM orders o JOIN organisations og ON og.id = o.organisation_id
+     WHERE o.shopper_id = ${id} AND ${PAID_ORDER}
+     GROUP BY og.id, og.name ORDER BY max(o.paid_at) DESC`);
+  return result.rows.map((r) => ({
+    organisationId: r.organisation_id,
+    name: r.name,
+    visits: r.visits,
+    spentKobo: Number(r.spent),
+    lastPaidAt: r.last_paid_at,
+    stars: r.stars,
+    sharesProfile: r.shares === true,
+  }));
+}
+
+/** A shopper's receipts across stores, newest first (gap 84; the service checks the grant). */
+export async function adminShopperOrders(
+  tx: Tx,
+  id: string,
+  before: { issuedAt: Date; id: string } | null,
+  limit: number,
+) {
+  const result = await tx.execute<{
+    id: string;
+    order_id: string;
+    receipt_number: string;
+    store_name: string;
+    branch_name: string;
+    issued_at: Date | string;
+    total_kobo: string;
+    status: string;
+    item_count: number;
+    channel: string | null;
+  }>(sql`
+    SELECT r.id, o.id AS order_id, r.receipt_number, og.name AS store_name, b.name AS branch_name,
+           r.issued_at, o.total_kobo, o.status, o.item_count,
+           (SELECT coalesce(a.channel_paid, a.channel_requested) FROM payment_attempts a
+             WHERE a.order_id = o.id AND a.status = 'success' LIMIT 1) AS channel
+      FROM receipts r JOIN orders o ON o.id = r.order_id
+      JOIN branches b ON b.id = r.branch_id JOIN organisations og ON og.id = r.organisation_id
+     WHERE o.shopper_id = ${id}
+       AND (${before === null}
+            OR (r.issued_at, r.id) < (${before?.issuedAt.toISOString() ?? null}::timestamptz,
+                                      ${before?.id ?? null}::uuid))
+     ORDER BY r.issued_at DESC, r.id DESC LIMIT ${limit}`);
+  return result.rows.map((r) => ({
+    id: r.id,
+    orderId: r.order_id,
+    receiptNumber: r.receipt_number,
+    storeName: r.store_name,
+    branchName: r.branch_name,
+    issuedAt: new Date(r.issued_at),
+    totalKobo: Number(r.total_kobo),
+    status: r.status,
+    itemCount: r.item_count,
+    channel: r.channel,
+  }));
+}

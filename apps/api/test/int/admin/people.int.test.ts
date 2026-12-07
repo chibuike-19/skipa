@@ -139,6 +139,39 @@ describe('shoppers and the reason gate (RB-05)', () => {
       })
     ).json<Shopper>();
     expect(unmasked).toMatchObject({ name: 'Chidi Okafor', phone: PHONE });
+    // Gap 84: the figures always; the stores and their consents, and the orders, with the grant.
+    expect(unmasked).toMatchObject({
+      totalSpentKobo: 10_000,
+      openRefunds: 0,
+      devices: 1,
+      lastVisitAt: null,
+      privacyNoticeVersion: null,
+      stores: [
+        expect.objectContaining({
+          organisationId: fx.org,
+          visits: 1,
+          spentKobo: 10_000,
+          stars: 0,
+          sharesProfile: false,
+        }) as unknown,
+      ],
+    });
+    const plain = (await h.get(`/v1/admin/shoppers/${fx.shopper}`, admin)).json<Shopper>();
+    expect(plain).toMatchObject({ totalSpentKobo: 10_000, stores: null });
+    const ordersUrl = `/v1/admin/shoppers/${fx.shopper}/orders`;
+    expect((await h.get(ordersUrl, admin)).statusCode).toBe(403);
+    const orders = await h.get(ordersUrl, { ...admin, 'x-skipa-access-grant': grantToken });
+    expect(orders.statusCode).toBe(200);
+    expect(orders.json()).toEqual({
+      data: [
+        expect.objectContaining({
+          receiptNumber: `RC-PPL-${tag}`,
+          totalKobo: 10_000,
+          status: 'paid',
+        }) as unknown,
+      ],
+      nextCursor: null,
+    });
     // The grant is this admin's only, and only for this shopper.
     expect(
       (

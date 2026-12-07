@@ -190,12 +190,69 @@ export class PeopleAdmin {
     });
   }
 
-  /** GET /v1/admin/shoppers/{id}: unmasked only with a grant for this shopper. */
+  /**
+   * GET /v1/admin/shoppers/{id}: unmasked only with a grant for this shopper. The figures (last
+   * visit, spend, open refunds, devices, notice version) are always there; which stores and their
+   * consents, like the name and phone, only with the grant (gap 84, RB-05).
+   */
   async get(actor: StaffIdentity, grantToken: string | undefined, id: string) {
     return this.deps.db.withPlatformTx(async (tx) => {
       const shopper = await repo.adminShopper(tx, id);
       if (!shopper) throw new AppError('SYS-404', { message: 'no such shopper' });
-      return this.shopperOut(shopper, this.covers(await this.grantIn(tx, actor, grantToken), id));
+      const unmasked = this.covers(await this.grantIn(tx, actor, grantToken), id);
+      return {
+        ...this.shopperOut(shopper, unmasked),
+        ...(await repo.adminShopperFigures(tx, id)),
+        stores: unmasked ? await repo.adminShopperStores(tx, id) : null,
+      };
+    });
+  }
+
+  /** GET /v1/admin/shoppers/{id}/orders (gap 84): receipts across stores, with a grant only. */
+  async orders(
+    actor: StaffIdentity,
+    grantToken: string | undefined,
+    id: string,
+    cursor: string | undefined,
+  ) {
+    let before: { issuedAt: Date; id: string } | null = null;
+    if (cursor) {
+      try {
+        const { t, i } = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')) as {
+          t: string;
+          i: string;
+        };
+        const issuedAt = new Date(t);
+        if (Number.isNaN(issuedAt.getTime()) || !/^[0-9a-f-]{36}$/.test(i)) throw new Error('bad');
+        before = { issuedAt, id: i };
+      } catch {
+        throw new AppError('SYS-400', { message: 'bad cursor', details: { field: 'cursor' } });
+      }
+    }
+    return this.deps.db.withPlatformTx(async (tx) => {
+      if (!this.covers(await this.grantIn(tx, actor, grantToken), id))
+        throw new AppError('AUTH-005', {
+          message: 'a personal data access grant for this shopper is needed (X-Skipa-Access-Grant)',
+        });
+      if (!(await repo.adminShopper(tx, id)))
+        throw new AppError('SYS-404', { message: 'no such shopper' });
+      const rows = await repo.adminShopperOrders(tx, id, before, PAGE + 1);
+      const data = rows.slice(0, PAGE);
+      const last = data.at(-1);
+      return {
+        data: data.map(({ channel, ...r }) => ({
+          ...r,
+          issuedAt: r.issuedAt.toISOString(),
+          status: r.status as 'paid',
+          ...(channel !== null && { channel }),
+        })),
+        nextCursor:
+          rows.length > PAGE && last
+            ? Buffer.from(JSON.stringify({ t: last.issuedAt.toISOString(), i: last.id })).toString(
+                'base64url',
+              )
+            : null,
+      };
     });
   }
 

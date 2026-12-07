@@ -65,14 +65,20 @@ export async function receipts(tx: Tx, f: ReceiptFilter) {
     channel: string | null;
     flagged: boolean | null;
     exit_result: string | null;
+    pos_status: string | null;
+    pos_attempts: number | null;
+    charged_twice: boolean;
   }>(sql`
     SELECT r.id, o.id AS order_id, o.shopper_id, r.receipt_number, og.name AS store_name,
            b.name AS branch_name, r.issued_at, o.total_kobo, o.status, o.item_count,
            a.channel AS channel, p.flagged,
            (SELECT e.result FROM exit_checks e
              WHERE e.order_id = o.id AND e.result IS NOT NULL
-             ORDER BY e.started_at DESC LIMIT 1) AS exit_result
+             ORDER BY e.started_at DESC LIMIT 1) AS exit_result,
+           pp.status AS pos_status, pp.attempts AS pos_attempts,
+           EXISTS (SELECT 1 FROM stray_charges sc WHERE sc.order_id = o.id) AS charged_twice
       ${RECEIPTS_FROM}
+      LEFT JOIN pos_postings pp ON pp.idempotency_key = 'sale:' || o.id::text
      WHERE ${receiptsWhere(f)}
        AND (${f.before === null}
             OR (r.issued_at, r.id) < (${f.before?.issuedAt.toISOString() ?? null}::timestamptz,
@@ -93,6 +99,9 @@ export async function receipts(tx: Tx, f: ReceiptFilter) {
     channel: r.channel,
     flagged: r.flagged ?? false,
     exitResult: r.exit_result,
+    posStatus: r.pos_status,
+    posAttempts: r.pos_attempts ?? 0,
+    chargedTwice: r.charged_twice,
   }));
 }
 
@@ -132,8 +141,10 @@ export async function history(tx: Tx, orderId: string) {
     actor_type: string;
     actor_name: string | null;
     reason: string | null;
+    request_id: string | null;
   }>(sql`
-    SELECT h.created_at, h.from_status, h.to_status, h.actor_type, u.name AS actor_name, h.reason
+    SELECT h.created_at, h.from_status, h.to_status, h.actor_type, u.name AS actor_name, h.reason,
+           h.request_id
       FROM order_status_history h LEFT JOIN users u ON u.id = h.actor_id
      WHERE h.order_id = ${orderId}
      ORDER BY h.created_at, h.id`);
@@ -142,6 +153,7 @@ export async function history(tx: Tx, orderId: string) {
     toStatus: r.to_status,
     actor: r.actor_name ?? r.actor_type,
     reason: r.reason,
+    requestId: r.request_id,
   }));
 }
 
@@ -191,13 +203,28 @@ export async function salePosting(tx: Tx, orderId: string) {
 
 /** The payout report for the WAT day the order was paid, once one exists. */
 export async function payoutOf(tx: Tx, orderId: string) {
-  const result = await tx.execute<{ date: string; payout_kobo: string }>(sql`
-    SELECT p.business_date::text AS date, p.payout_kobo
+  const result = await tx.execute<{
+    date: string;
+    payout_kobo: string;
+    batch_kobo: string | null;
+    settled_on: string | null;
+  }>(sql`
+    SELECT p.business_date::text AS date, p.payout_kobo, s.total_amount_kobo AS batch_kobo,
+           s.settlement_date::text AS settled_on
       FROM orders o JOIN payout_reports p ON p.organisation_id = o.organisation_id
        AND p.business_date = (o.paid_at AT TIME ZONE 'Africa/Lagos')::date
+      LEFT JOIN paystack_settlements s ON s.id = p.settlement_id
      WHERE o.id = ${orderId}`);
   const r = result.rows[0];
-  return r ? { date: r.date, payoutKobo: Number(r.payout_kobo) } : null;
+  return r
+    ? {
+        date: r.date,
+        payoutKobo: Number(r.payout_kobo),
+        // The Paystack payout this day's sales went out in (gap 83); null until settled.
+        batchKobo: r.batch_kobo === null ? null : Number(r.batch_kobo),
+        settledOn: r.settled_on,
+      }
+    : null;
 }
 
 /** ST-09: the store's registered shoppers by visits, with the stars they hold there. */
@@ -334,4 +361,40 @@ export async function storeShopperFigures(
     starsIssuedThisMonth: r?.stars_month ?? 0,
     byStars: STAR_RANGES.map((s, i) => ({ range: s.range, shoppers: counts[i] ?? 0 })),
   };
+}
+
+/** Where the sale started (gap 83): the check-in, its branch and device, and the cart's length. */
+export async function checkInOf(tx: Tx, orderId: string) {
+  const result = await tx.execute<{
+    at: Date | string;
+    branch_name: string;
+    entry_point: string;
+    platform: string;
+    browser: string | null;
+    app_version: string;
+    cart_minutes: string;
+    item_count: number;
+  }>(sql`
+    SELECT ss.started_at AS at, b.name AS branch_name, ss.entry_point, d.platform, d.browser,
+           d.app_version,
+           round(extract(epoch FROM o.created_at - ss.started_at) / 60) AS cart_minutes,
+           o.item_count
+      FROM orders o
+      JOIN shopping_sessions ss ON ss.id = o.session_id
+      JOIN branches b ON b.id = ss.branch_id
+      JOIN devices d ON d.id = ss.device_id
+     WHERE o.id = ${orderId}`);
+  const r = result.rows[0];
+  return r
+    ? {
+        checkIn: {
+          at: new Date(r.at).toISOString(),
+          branchName: r.branch_name,
+          entryPoint: r.entry_point,
+          device: [r.platform, r.browser].filter(Boolean).join(' · '),
+          appVersion: r.app_version,
+        },
+        cart: { items: r.item_count, minutes: Math.max(0, Number(r.cart_minutes)) },
+      }
+    : { checkIn: null, cart: null };
 }

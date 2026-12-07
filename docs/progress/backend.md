@@ -2292,3 +2292,36 @@ configuration, users).
   name), sorted and cached for a day per process. The Paystack client gains `listBanks`.
 - Tests: integration tests cover the overview's rows and switch state, the branch list, the store
   list figures, the bank cache, and the onboarding contacts, validation, staging test and detail.
+
+## 2026-12-07 (frontend gaps, batch 7: super admin transactions and shoppers)
+
+### Transaction list, trace detail and shopper detail (contract-change)
+
+Additive: 1 operation and no new schemas (now 194 operations and 164 schemas), and no migration.
+Closes frontend gaps 81–84. Gap 81 already worked: `ReceiptListItem.orderId` came in batch 2.
+
+- **Transaction list (82).**
+  - `listTransactions` takes `channel`.
+  - Each item adds `paymentState`: `charged_twice` when Paystack took a second payment for the
+    order (a stray charge), otherwise `confirmed`.
+  - Each item also adds `posPostingStatus` (`exported`: in the end-of-day file) and
+    `posAttempts`.
+  - The list is receipts, which exist only once an order is paid, so a payment still verifying
+    never appears in it. A list of unpaid orders would be a new endpoint.
+- **Trace (83).**
+  - `ReceiptTrace` adds `requestId`, the request that created the order, for the API logs. Each
+    timeline step has its own `requestId`.
+  - It also adds `checkIn` (when, branch, entry point, device as "web · chrome", app version) and
+    `cart` (items, and minutes from check-in to the order).
+  - `payout` adds `batchKobo` and `settledOn`, from the Paystack settlement the day went out in.
+  - `Dispute` adds `reference` (Paystack's dispute ID) and `resolvedAt`.
+- **Shopper detail (84).** Personal data stays behind the grant (RB-05).
+  - Any admin sees `lastVisitAt`, `totalSpentKobo`, `openRefunds`, `devices` and
+    `privacyNoticeVersion`.
+  - `stores` (which stores, visits, spend, stars there and whether the profile is shared with each)
+    shows only with a grant for that shopper, like the name and phone; it is null otherwise.
+  - New `GET /v1/admin/shoppers/{id}/orders` lists the shopper's receipts across stores. It is
+    refused with AUTH-005 without that grant.
+- Tests: integration tests cover the stray charge and failed posting on the list, the channel
+  filter, the trace's check-in, cart, request ID and payout batch, and the shopper figures, stores
+  and orders with and without a grant.

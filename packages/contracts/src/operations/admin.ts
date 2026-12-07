@@ -1192,6 +1192,12 @@ export const adminOperations = [
         schema: z.string(),
       },
       {
+        name: 'channel',
+        in: 'query',
+        required: false,
+        schema: z.enum(['card', 'bank_transfer', 'ussd']),
+      },
+      {
         name: 'cursor',
         in: 'query',
         required: false,
@@ -3307,6 +3313,72 @@ export const adminOperations = [
       },
       '503': {
         $ref: '#/components/responses/E503',
+      },
+    },
+  }),
+  defineOperation('get', '/v1/admin/shoppers/{shopperId}/orders', {
+    operationId: 'listShopperOrders',
+    tags: ['Admin'],
+    summary: "A shopper's receipts across stores",
+    description:
+      'PRD: RB-05, 11.1. Auth: super_admin, support_agent, with a personal data access grant for this shopper (X-Skipa-Access-Grant).',
+    'x-prd': ['RB-05', '11.1'],
+    security: [
+      {
+        bearer: [],
+      },
+      {
+        cookie: [],
+      },
+    ],
+    parameters: [
+      {
+        $ref: '#/components/parameters/RequestId',
+      },
+      {
+        name: 'shopperId',
+        in: 'path',
+        required: true,
+        schema: z.uuid(),
+      },
+      {
+        name: 'cursor',
+        in: 'query',
+        required: false,
+        schema: z.string(),
+      },
+    ],
+    responses: {
+      '200': {
+        description: 'OK',
+        headers: {
+          'X-Request-Id': {
+            $ref: '#/components/headers/RequestId',
+          },
+        },
+        content: {
+          'application/json': {
+            schema: PageReceiptListItemSchema,
+          },
+        },
+      },
+      '400': {
+        $ref: '#/components/responses/E400',
+      },
+      '401': {
+        $ref: '#/components/responses/E401',
+      },
+      '403': {
+        $ref: '#/components/responses/E403',
+      },
+      '404': {
+        $ref: '#/components/responses/E404',
+      },
+      '429': {
+        $ref: '#/components/responses/E429',
+      },
+      '500': {
+        $ref: '#/components/responses/E500',
       },
     },
   }),

@@ -127,6 +127,8 @@ export type ListRow = {
   store_name: string;
   branch_id: string;
   branch_name: string;
+  paystack_dispute_id: string | number;
+  resolved_at: Date | string | null;
 };
 
 /** Store and admin lists, newest first; cursor on (created_at, id). */
@@ -152,7 +154,8 @@ export async function list(
   const result = await tx.execute<ListRow>(sql`
     SELECT d.id, d.order_id, o.order_number, d.amount_kobo, d.status, d.due_at,
            d.evidence_submitted_at, d.liability, d.category, d.created_at, d.organisation_id,
-           og.name AS store_name, o.branch_id, b.name AS branch_name
+           og.name AS store_name, o.branch_id, b.name AS branch_name, d.paystack_dispute_id,
+           d.resolved_at
       FROM disputes d
       JOIN orders o ON o.id = d.order_id
       JOIN organisations og ON og.id = d.organisation_id

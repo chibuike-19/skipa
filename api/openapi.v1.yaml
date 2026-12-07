@@ -7048,6 +7048,15 @@ paths:
         required: false
         schema:
           type: string
+      - name: channel
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - card
+          - bank_transfer
+          - ussd
       - name: cursor
         in: query
         required: false
@@ -8515,6 +8524,54 @@ paths:
           "$ref": "#/components/responses/E500"
         "503":
           "$ref": "#/components/responses/E503"
+  "/v1/admin/shoppers/{shopperId}/orders":
+    get:
+      operationId: listShopperOrders
+      tags:
+      - Admin
+      summary: "A shopper's receipts across stores"
+      description: "PRD: RB-05, 11.1. Auth: super_admin, support_agent, with a personal data access grant for this shopper (X-Skipa-Access-Grant)."
+      x-prd:
+      - RB-05
+      - "11.1"
+      security:
+      - bearer: []
+      - cookie: []
+      parameters:
+      - "$ref": "#/components/parameters/RequestId"
+      - name: shopperId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Request-Id:
+              "$ref": "#/components/headers/RequestId"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/PageReceiptListItem"
+        "400":
+          "$ref": "#/components/responses/E400"
+        "401":
+          "$ref": "#/components/responses/E401"
+        "403":
+          "$ref": "#/components/responses/E403"
+        "404":
+          "$ref": "#/components/responses/E404"
+        "429":
+          "$ref": "#/components/responses/E429"
+        "500":
+          "$ref": "#/components/responses/E500"
 components:
   securitySchemes:
     bearer:
@@ -9831,6 +9888,23 @@ components:
           - type: "null"
         shopperLabel:
           type: string
+        paymentState:
+          type: string
+          enum:
+          - confirmed
+          - charged_twice
+        posPostingStatus:
+          type: string
+          enum:
+          - none
+          - pending
+          - posted
+          - failed
+          - dead
+          - exported
+          - confirmed
+        posAttempts:
+          type: integer
       required:
       - id
       - receiptNumber
@@ -10293,6 +10367,13 @@ components:
           format: uuid
         branchName:
           type: string
+        reference:
+          type: string
+        resolvedAt:
+          oneOf:
+          - type: string
+            format: date-time
+          - type: "null"
       required:
       - id
       - orderId
@@ -11318,6 +11399,52 @@ components:
           "$ref": "#/components/schemas/Receipt"
         order:
           "$ref": "#/components/schemas/Order"
+        requestId:
+          oneOf:
+          - type: string
+          - type: "null"
+        checkIn:
+          oneOf:
+          - type: object
+            additionalProperties: false
+            properties:
+              at:
+                type: string
+                format: date-time
+              branchName:
+                type: string
+              entryPoint:
+                type: string
+                enum:
+                - store_qr
+                - skipa_home_scan
+                - resume
+              device:
+                type: string
+                description: "Platform and browser, e.g. \"web · chrome\"."
+              appVersion:
+                type: string
+            required:
+            - at
+            - branchName
+            - entryPoint
+            - device
+            - appVersion
+          - type: "null"
+        cart:
+          oneOf:
+          - type: object
+            additionalProperties: false
+            properties:
+              items:
+                type: integer
+              minutes:
+                type: integer
+                description: From check-in to the order being created.
+            required:
+            - items
+            - minutes
+          - type: "null"
         timeline:
           type: array
           items:
@@ -11331,6 +11458,10 @@ components:
                 type: string
               actor:
                 type: string
+              requestId:
+                oneOf:
+                - type: string
+                - type: "null"
             required:
             - at
             - label
@@ -11414,6 +11545,18 @@ components:
                 minimum: 0
                 format: int64
                 description: "Amount in kobo (₦1 = 100 kobo)."
+              batchKobo:
+                oneOf:
+                - type: integer
+                  minimum: 0
+                  format: int64
+                  description: "Amount in kobo (₦1 = 100 kobo)."
+                - type: "null"
+              settledOn:
+                oneOf:
+                - type: string
+                  format: date
+                - type: "null"
             required:
             - date
             - payoutKobo
@@ -13418,6 +13561,59 @@ components:
         createdAt:
           type: string
           format: date-time
+        lastVisitAt:
+          oneOf:
+          - type: string
+            format: date-time
+          - type: "null"
+        totalSpentKobo:
+          type: integer
+          minimum: 0
+          format: int64
+          description: "Amount in kobo (₦1 = 100 kobo)."
+        openRefunds:
+          type: integer
+        devices:
+          type: integer
+        privacyNoticeVersion:
+          oneOf:
+          - type: string
+          - type: "null"
+        stores:
+          oneOf:
+          - type: array
+            items:
+              type: object
+              additionalProperties: false
+              properties:
+                organisationId:
+                  type: string
+                  format: uuid
+                name:
+                  type: string
+                visits:
+                  type: integer
+                spentKobo:
+                  type: integer
+                  minimum: 0
+                  format: int64
+                  description: "Amount in kobo (₦1 = 100 kobo)."
+                lastPaidAt:
+                  type: string
+                  format: date-time
+                stars:
+                  type: integer
+                sharesProfile:
+                  type: boolean
+              required:
+              - organisationId
+              - name
+              - visits
+              - spentKobo
+              - lastPaidAt
+              - stars
+              - sharesProfile
+          - type: "null"
       required:
       - id
       - phoneMasked

@@ -162,6 +162,10 @@ export class TransactionsService {
         flagged: r.flagged,
         orderId: r.orderId,
         exitResult: exitResultOf(r),
+        // Gap 82: a second charge for the same order, and the sale's posting to the POS.
+        paymentState: r.chargedTwice ? ('charged_twice' as const) : ('confirmed' as const),
+        posPostingStatus: (r.posStatus ?? 'none') as 'none',
+        posAttempts: r.posAttempts,
         // The phone itself is never listed; stores get the label instead (lead, 7 Dec 2026), and
         // the super admin needs a grant to see more (RB-05).
         phoneMasked: null,
@@ -230,13 +234,20 @@ export class TransactionsService {
     const order = await this.deps.payments.staffOrderView(orderId);
     if (!receipt || !order) throw new AppError('SYS-404', { message: 'no such sale' });
     const payment = await repo.paidAttempt(tx, orderId);
+    const history = await repo.history(tx, orderId);
+    const { checkIn, cart } = await repo.checkInOf(tx, orderId);
     return {
       receipt,
       order,
-      timeline: (await repo.history(tx, orderId)).map((h) => ({
+      // Gap 83: the request that created the order, to find it in the API's logs.
+      requestId: history.find((h) => h.requestId !== null)?.requestId ?? null,
+      checkIn,
+      cart,
+      timeline: history.map((h) => ({
         at: h.at.toISOString(),
         label: STATUS_LABEL[h.toStatus] ?? h.toStatus,
         actor: h.actor,
+        requestId: h.requestId,
       })),
       payment: {
         reference: payment?.reference ?? '',

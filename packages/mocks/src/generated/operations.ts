@@ -113,6 +113,7 @@ export const OPERATIONS = {
   listReconDays: { method: 'get', path: '/v1/store/reconciliation/days', tag: 'Store · Reconciliation', statuses: ['200', '400', '401', '403', '429', '500'], idempotent: false },
   listReconItems: { method: 'get', path: '/v1/store/reconciliation/items', tag: 'Store · Reconciliation', statuses: ['200', '400', '401', '403', '429', '500'], idempotent: false },
   listRefunds: { method: 'get', path: '/v1/store/refunds', tag: 'Store · Refunds', statuses: ['200', '400', '401', '403', '429', '500'], idempotent: false },
+  listShopperOrders: { method: 'get', path: '/v1/admin/shoppers/{shopperId}/orders', tag: 'Admin', statuses: ['200', '400', '401', '403', '404', '429', '500'], idempotent: false },
   listStaff: { method: 'get', path: '/v1/store/staff', tag: 'Store · Staff', statuses: ['200', '401', '403', '429', '500'], idempotent: false },
   listStaffSessions: { method: 'get', path: '/v1/store/staff/{userId}/sessions', tag: 'Store · Staff', statuses: ['200', '401', '403', '404', '429', '500'], idempotent: false },
   listStandardCategories: { method: 'get', path: '/v1/admin/standard-categories', tag: 'Admin', statuses: ['200', '401', '403', '429', '500'], idempotent: false },
