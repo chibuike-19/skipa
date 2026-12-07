@@ -238,15 +238,21 @@ describe('codes (NF-11, AUTH-002/003/004)', () => {
     const c = await code(device, phone, 'shopper_register');
     const wrong = c.code === '000000' ? '111111' : '000000';
     const codes: string[] = [];
+    const left: (number | undefined)[] = [];
     for (let i = 0; i < 5; i++) {
       const res = await h.post(
         '/v1/auth/otp/verify',
         { challengeId: c.challengeId, code: wrong },
         dev(device),
       );
-      codes.push(res.json<{ error: { code: string } }>().error.code);
+      const { error } = res.json<{
+        error: { code: string; details?: { attemptsLeft?: number } };
+      }>();
+      codes.push(error.code);
+      left.push(error.details?.attemptsLeft);
     }
     expect(codes).toEqual(['AUTH-002', 'AUTH-002', 'AUTH-002', 'AUTH-002', 'AUTH-004']);
+    expect(left).toEqual([4, 3, 2, 1, undefined]);
     // Locked: the right code no longer works, and no new code is sent.
     const right = await h.post('/v1/auth/otp/verify', c, dev(device));
     expect(right.json()).toMatchObject({ error: { code: 'AUTH-004' } });

@@ -13,7 +13,7 @@ function actorOf(request: FastifyRequest) {
 }
 
 const alertParam = (request: FastifyRequest) => (request.params as { alertId: string }).alertId;
-type ListQuery = { status?: string; cursor?: string };
+type ListQuery = { status?: string; cursor?: string; branchId?: string };
 
 export function notificationRoutes(notifications: NotificationsService) {
   return (app: FastifyInstance): Promise<void> => {

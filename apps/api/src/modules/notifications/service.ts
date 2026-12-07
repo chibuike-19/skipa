@@ -240,6 +240,8 @@ export class NotificationsService {
       occurrences: a.occurrences,
       firstSeenAt: a.firstSeenAt.toISOString(),
       lastSeenAt: a.lastSeenAt.toISOString(),
+      branchId: a.branchId,
+      branchName: a.branchName,
     };
   }
 
@@ -275,9 +277,15 @@ export class NotificationsService {
    * GET /v1/store/alerts: the organisation's alerts (a manager's: their branches and store-wide),
    * without the non-critical kinds this person switched off on the dashboard (NT-04).
    */
-  async storeAlerts(actor: StaffIdentity, query: { status?: string; cursor?: string }) {
+  async storeAlerts(
+    actor: StaffIdentity,
+    query: { status?: string; cursor?: string; branchId?: string },
+  ) {
     const organisationId = actor.organisationId;
     if (organisationId === null) throw new AppError('AUTH-005');
+    const one = query.branchId === undefined || query.branchId === '' ? null : query.branchId;
+    if (one !== null && actor.role !== 'head_office_admin' && !actor.branchIds.includes(one))
+      throw new AppError('AUTH-005', { message: 'not your branch' });
     const statuses = this.statusFilter(query.status);
     const before = this.cursor(query.cursor);
     return this.database().withScopedTx({ organisationIds: [organisationId] }, async (tx) => {
@@ -290,7 +298,8 @@ export class NotificationsService {
       const rows = await repo.listAlerts(tx, {
         platform: false,
         organisationId,
-        branchIds: actor.role === 'head_office_admin' ? null : actor.branchIds,
+        branchIds:
+          one !== null ? [one] : actor.role === 'head_office_admin' ? null : actor.branchIds,
         statuses,
         excludeCodes,
         before,
