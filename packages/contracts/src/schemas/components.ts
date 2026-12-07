@@ -409,6 +409,24 @@ export const RefundSchema = named(
     paidAt: z.iso.datetime().nullable().optional(),
     recordedByName: z.string().nullable().optional(),
     ticketId: z.uuid().nullable().optional(),
+    branchId: z.uuid().optional(),
+    branchName: z.string().optional(),
+    approvedAt: z.iso.datetime().nullable().optional().meta({
+      description: 'When the refund was approved: the store has 24 h to pay it (PAY-022).',
+    }),
+    shopperLabel: z.string().optional().meta({
+      description:
+        'Store lists only. "Ngozi A." when the shopper shares their profile with this store (ST-09), otherwise "Shopper · 803 *** 1180", or "Guest".',
+    }),
+    findings: z
+      .strictObject({
+        successfulCharges: z.int().meta({
+          description: 'Paystack charges that succeeded for the order (2 or more: charged twice).',
+        }),
+        exitResult: z.enum(['clear', 'match', 'mismatch', 'invalid', 'abandoned']).nullable(),
+      })
+      .optional()
+      .meta({ description: 'Store lists only: what Skipa saw, to help decide.' }),
   }),
 );
 
@@ -469,6 +487,19 @@ export const ReceiptListItemSchema = named(
     channel: z.string().optional(),
     flagged: z.boolean().optional(),
     phoneMasked: z.string().nullable().optional(),
+    orderId: z.uuid().optional().meta({ description: 'For the order trace.' }),
+    exitResult: z
+      .enum(['clear', 'match', 'mismatch', 'invalid', 'abandoned', 'waiting'])
+      .nullable()
+      .optional()
+      .meta({
+        description:
+          "The latest exit check's result; waiting while a flagged basket has not been checked.",
+      }),
+    shopperLabel: z.string().optional().meta({
+      description:
+        'Store lists only. "Ngozi A." when the shopper shares their profile with this store (ST-09), otherwise "Shopper · 803 *** 1180", or "Guest".',
+    }),
   }),
 );
 
@@ -589,6 +620,10 @@ export const ExitCheckSchema = named(
     actualWeightGrams: z.int().nullable().optional(),
     notes: z.string().nullable().optional(),
     checkerName: z.string(),
+    checkerId: z.uuid().optional(),
+    paidAt: z.iso.datetime().nullable().optional().meta({
+      description: 'When the order was paid, for the time from payment to exit.',
+    }),
     startedAt: z.iso.datetime(),
     completedAt: z.iso.datetime().nullable().optional(),
     durationMs: z.int().nullable().optional(),
@@ -686,6 +721,11 @@ export const DisputeSchema = named(
     evidenceSubmittedAt: z.iso.datetime().nullable().optional(),
     liability: z.enum(['store', 'skipa']).optional(),
     category: z.string().nullable().optional(),
+    createdAt: z.iso.datetime().optional().meta({ description: 'When Paystack raised it.' }),
+    organisationId: z.uuid().optional(),
+    storeName: z.string().optional(),
+    branchId: z.uuid().optional(),
+    branchName: z.string().optional(),
   }),
 );
 
@@ -775,6 +815,57 @@ export const TicketCreateSchema = named(
   }),
 );
 
+export const TicketContextSchema = named(
+  'TicketContext',
+  z
+    .looseObject({
+      capturedAt: z.iso.datetime().optional(),
+      category: z.string().optional(),
+      appVersion: z.string().nullable().optional(),
+      deviceId: z.uuid().nullable().optional(),
+      registered: z.boolean().optional(),
+      order: z
+        .looseObject({
+          orderNumber: z.string().optional(),
+          status: z.string().optional(),
+          totalKobo: kobo.optional(),
+          itemCount: z.int().optional(),
+          paidAt: z.iso.datetime().nullable().optional(),
+          receiptNumber: z.string().nullable().optional(),
+          payments: z
+            .array(
+              z.looseObject({
+                reference: z.string().optional(),
+                channel: z.string().nullable().optional(),
+                status: z.string().optional(),
+                amountKobo: kobo.optional(),
+                createdAt: z.iso.datetime().optional(),
+              }),
+            )
+            .optional(),
+          refund: z
+            .looseObject({ status: z.string().optional(), amountKobo: kobo.optional() })
+            .nullable()
+            .optional(),
+        })
+        .nullable()
+        .optional(),
+      chatTranscript: z
+        .array(
+          z.looseObject({
+            from: z.enum(['shopper', 'bot']).optional(),
+            text: z.string().optional(),
+          }),
+        )
+        .optional(),
+      recentRequestIds: z.array(z.string()).optional(),
+    })
+    .meta({
+      description:
+        "HP-08: what the shopper's app saw when the ticket was opened. Written once; no contact details.",
+    }),
+);
+
 export const TicketSchema = named(
   'Ticket',
   z.strictObject({
@@ -785,16 +876,40 @@ export const TicketSchema = named(
     branchId: z.uuid(),
     storeName: z.string().optional(),
     orderId: z.uuid().nullable().optional(),
-    context: z
-      .looseObject({})
-      .meta({ description: 'HP-08 snapshot (store view only).' })
-      .optional(),
+    context: TicketContextSchema.optional().meta({
+      description: 'HP-08 snapshot (store view only).',
+    }),
     firstReplyDueAt: z.iso.datetime().optional(),
     lastMessageAt: z.iso.datetime().optional(),
     unreadForShopper: z.boolean().optional(),
     createdAt: z.iso.datetime(),
     resolvedAt: z.iso.datetime().nullable().optional(),
     rating: z.int().nullable().optional(),
+    subject: z.string().optional().meta({
+      description: "The shopper's first message, shortened to 80 characters.",
+    }),
+    lastMessagePreview: z.string().nullable().optional().meta({
+      description: 'The latest message anyone but an internal note wrote, shortened to 120.',
+    }),
+    firstRepliedAt: z.iso.datetime().nullable().optional(),
+    escalatedAt: z.iso.datetime().nullable().optional().meta({
+      description: 'When the store asked Skipa to look into it (HP-13).',
+    }),
+    escalatedToHeadOfficeAt: z.iso.datetime().nullable().optional().meta({
+      description: 'When a late first reply went to head office (HP-12).',
+    }),
+    shopperLabel: z.string().optional().meta({
+      description:
+        'Store views only. "Ngozi A." when the shopper shares their profile with this store (ST-09), otherwise "Shopper · 803 *** 1180", or "Guest".',
+    }),
+  }),
+);
+
+export const TicketEscalateSchema = named(
+  'TicketEscalate',
+  z.strictObject({
+    reason: z.string().max(200).optional().meta({ description: 'What went wrong.' }),
+    note: z.string().max(1000).optional().meta({ description: 'Note for Skipa.' }),
   }),
 );
 
@@ -1002,7 +1117,28 @@ export const CheckerSignalSchema = named(
     userId: z.uuid(),
     name: z.string(),
     signal: z.enum(['low_mismatch_rate', 'fast_flagged_checks', 'large_basket_not_weighed']),
-    metrics: z.looseObject({}),
+    metrics: z
+      .looseObject({
+        flaggedChecks: z.int().optional().meta({
+          description: 'low_mismatch_rate, fast_flagged_checks: flagged checks in the window.',
+        }),
+        mismatchRateBps: z.int().optional().meta({
+          description: "low_mismatch_rate: this checker's mismatches per flagged check, in bps.",
+        }),
+        branchMismatchRateBps: z.int().optional().meta({
+          description: "low_mismatch_rate: the branch's rate over the same window, in bps.",
+        }),
+        medianDurationMs: z.int().optional().meta({
+          description: 'fast_flagged_checks: median time of a flagged check.',
+        }),
+        largeBaskets: z.int().optional().meta({
+          description: 'large_basket_not_weighed: large baskets checked.',
+        }),
+        notWeighed: z.int().optional().meta({
+          description: 'large_basket_not_weighed: of those, not weighed.',
+        }),
+      })
+      .meta({ description: 'The figures behind the signal; which keys depends on the signal.' }),
     windowEnd: z.iso.datetime(),
   }),
 );
@@ -1954,6 +2090,9 @@ export const PageReceiptListItemSchema = named(
   z.strictObject({
     data: z.array(ReceiptListItemSchema),
     nextCursor: z.string().nullable(),
+    totals: z.strictObject({ count: z.int(), totalKobo: kobo }).optional().meta({
+      description: 'Store list, first page only: every receipt the filters match (all pages).',
+    }),
   }),
 );
 

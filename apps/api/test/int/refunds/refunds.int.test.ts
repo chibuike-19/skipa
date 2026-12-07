@@ -305,6 +305,25 @@ describe('the store decides (PY-07, PY-08)', () => {
     const list = await h.get('/v1/store/refunds', otherManager);
     expect(list.json<{ data: Refund[] }>().data.map((x) => x.id)).not.toContain(refund.id);
   });
+
+  it('lists each refund with its branch, approval time, shopper and what Skipa saw (gaps 8–10)', async () => {
+    const r = await small();
+    const refund = (await ask(r.device, r.receiptId)).json<Refund>();
+    await act(manager, refund.id, 'approve', {});
+    const row = (await h.get('/v1/store/refunds', manager))
+      .json<{ data: Record<string, unknown>[] }>()
+      .data.find((x) => x.id === refund.id);
+    const { name } = await one<{ name: string }>(`SELECT name FROM branches WHERE id = $1`, [
+      fx.branch,
+    ]);
+    expect(row).toMatchObject({
+      branchId: fx.branch,
+      branchName: name,
+      shopperLabel: 'Guest',
+      findings: { successfulCharges: 1, exitResult: null },
+    });
+    expect(typeof row?.approvedAt).toBe('string');
+  });
 });
 
 describe('recording the payment the store made (PY-10, AD-07)', () => {

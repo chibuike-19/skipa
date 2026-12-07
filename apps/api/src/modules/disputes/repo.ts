@@ -123,6 +123,10 @@ export type ListRow = {
   liability: 'store' | 'skipa';
   category: string | null;
   created_at: Date | string;
+  organisation_id: string;
+  store_name: string;
+  branch_id: string;
+  branch_name: string;
 };
 
 /** Store and admin lists, newest first; cursor on (created_at, id). */
@@ -147,9 +151,12 @@ export async function list(
     );
   const result = await tx.execute<ListRow>(sql`
     SELECT d.id, d.order_id, o.order_number, d.amount_kobo, d.status, d.due_at,
-           d.evidence_submitted_at, d.liability, d.category, d.created_at
+           d.evidence_submitted_at, d.liability, d.category, d.created_at, d.organisation_id,
+           og.name AS store_name, o.branch_id, b.name AS branch_name
       FROM disputes d
       JOIN orders o ON o.id = d.order_id
+      JOIN organisations og ON og.id = d.organisation_id
+      JOIN branches b ON b.id = o.branch_id
      WHERE ${sql.join(where, sql` AND `)}
      ORDER BY d.created_at DESC, d.id DESC
      LIMIT ${filter.limit + 1}`);

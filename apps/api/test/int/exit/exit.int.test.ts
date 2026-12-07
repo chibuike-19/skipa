@@ -485,9 +485,18 @@ describe('shift summary, exit log and live stream (EX-06, SD-01, SD-05)', () => 
   it('lists the branch exit log for the manager, filtered and paged', async () => {
     const all = await h.get(`/v1/store/exit-checks?branchId=${fx.branch}`, manager);
     expect(all.statusCode).toBe(200);
-    const everything = all.json<{ data: { id: string; checkerName: string }[] }>().data;
+    const everything = all.json<{
+      data: { id: string; checkerName: string; checkerId?: string; paidAt?: string | null }[];
+    }>().data;
     expect(everything.length).toBeGreaterThanOrEqual(10);
     expect(everything[0]?.checkerName).toBe('Test exit_checker');
+    // Gaps 14–15: who checked (for the checker filter) and when the order was paid.
+    const { id: checkerId } = await one<{ id: string }>(
+      `SELECT checker_user_id AS id FROM exit_checks WHERE id = $1`,
+      [everything[0]?.id],
+    );
+    expect(everything[0]?.checkerId).toBe(checkerId);
+    expect(everything.some((c) => typeof c.paidAt === 'string')).toBe(true);
     // Pages (the contract has no limit parameter; the dashboard pages by 50).
     const { id: managerId } = await one<{ id: string }>(
       `SELECT subject_id AS id FROM sessions WHERE token_hash = sha256($1::bytea)`,

@@ -3679,7 +3679,15 @@ export type components = {
             removeProductIds?: string[];
         };
         CheckerSignal: {
-            metrics: Record<string, never>;
+            /** @description The figures behind the signal; which keys depends on the signal. */
+            metrics: {
+                branchMismatchRateBps?: number;
+                flaggedChecks?: number;
+                largeBaskets?: number;
+                medianDurationMs?: number;
+                mismatchRateBps?: number;
+                notWeighed?: number;
+            };
             name: string;
             /** @enum {string} */
             signal: "low_mismatch_rate" | "fast_flagged_checks" | "large_basket_not_weighed";
@@ -3751,7 +3759,12 @@ export type components = {
              * @description Amount in kobo (₦1 = 100 kobo).
              */
             amountKobo: number;
+            /** Format: uuid */
+            branchId?: string;
+            branchName?: string;
             category?: string | null;
+            /** Format: date-time */
+            createdAt?: string;
             /** Format: date-time */
             dueAt: string;
             evidenceSubmittedAt?: string | null;
@@ -3762,8 +3775,11 @@ export type components = {
             /** Format: uuid */
             orderId: string;
             orderNumber?: string;
+            /** Format: uuid */
+            organisationId?: string;
             /** @enum {string} */
             status: "open" | "evidence_submitted" | "awaiting_bank" | "won" | "lost" | "accepted";
+            storeName?: string;
         };
         EmailReceipt: {
             /** Format: email */
@@ -3800,6 +3816,8 @@ export type components = {
             actualWeightGrams?: number | null;
             /** Format: uuid */
             branchId: string;
+            /** Format: uuid */
+            checkerId?: string;
             checkerName: string;
             completedAt?: string | null;
             /** @enum {string} */
@@ -3810,6 +3828,7 @@ export type components = {
             /** Format: uuid */
             id: string;
             notes?: string | null;
+            paidAt?: string | null;
             randomCheck?: boolean;
             receiptNumber?: string | null;
             result: ("clear" | "match" | "mismatch" | "invalid" | "abandoned") | null;
@@ -4174,6 +4193,14 @@ export type components = {
         PageReceiptListItem: {
             data: components["schemas"]["ReceiptListItem"][];
             nextCursor: string | null;
+            totals?: {
+                count: number;
+                /**
+                 * Format: int64
+                 * @description Amount in kobo (₦1 = 100 kobo).
+                 */
+                totalKobo: number;
+            };
         };
         PageReconItem: {
             data: components["schemas"]["ReconItem"][];
@@ -4415,14 +4442,18 @@ export type components = {
         ReceiptListItem: {
             branchName: string;
             channel?: string;
+            exitResult?: ("clear" | "match" | "mismatch" | "invalid" | "abandoned" | "waiting") | null;
             flagged?: boolean;
             /** Format: uuid */
             id: string;
             /** Format: date-time */
             issuedAt: string;
             itemCount?: number;
+            /** Format: uuid */
+            orderId?: string;
             phoneMasked?: string | null;
             receiptNumber: string;
+            shopperLabel?: string;
             /** @enum {string} */
             status: "created" | "pending" | "paid" | "failed" | "exited" | "refund_requested" | "awaiting_head_office" | "refunded" | "partially_refunded" | "disputed" | "chargeback_won" | "chargeback_lost";
             storeName: string;
@@ -4535,9 +4566,18 @@ export type components = {
              * @description Amount in kobo (₦1 = 100 kobo).
              */
             amountKobo: number;
+            approvedAt?: string | null;
+            /** Format: uuid */
+            branchId?: string;
+            branchName?: string;
             /** Format: date-time */
             createdAt: string;
             declineReason?: string | null;
+            findings?: {
+                exitResult: ("clear" | "match" | "mismatch" | "invalid" | "abandoned") | null;
+                /** @description Paystack charges that succeeded for the order (2 or more: charged twice). */
+                successfulCharges: number;
+            };
             /** Format: uuid */
             id: string;
             needsHeadOffice?: boolean;
@@ -4549,6 +4589,7 @@ export type components = {
             reason: string;
             receiptNumber?: string;
             recordedByName?: string | null;
+            shopperLabel?: string;
             /** @enum {string} */
             status: "requested" | "awaiting_head_office" | "approved" | "declined" | "paid";
             ticketId?: string | null;
@@ -4893,24 +4934,76 @@ export type components = {
             /** Format: uuid */
             branchId: string;
             category: string;
-            /** @description HP-08 snapshot (store view only). */
-            context?: Record<string, never>;
+            context?: components["schemas"]["TicketContext"];
             /** Format: date-time */
             createdAt: string;
+            escalatedAt?: string | null;
+            escalatedToHeadOfficeAt?: string | null;
+            firstRepliedAt?: string | null;
             /** Format: date-time */
             firstReplyDueAt?: string;
             /** Format: uuid */
             id: string;
             /** Format: date-time */
             lastMessageAt?: string;
+            lastMessagePreview?: string | null;
             orderId?: string | null;
             rating?: number | null;
             resolvedAt?: string | null;
+            shopperLabel?: string;
             /** @enum {string} */
             status: "new" | "in_progress" | "waiting_for_shopper" | "resolved";
             storeName?: string;
+            subject?: string;
             ticketNumber: string;
             unreadForShopper?: boolean;
+        };
+        /** @description HP-08: what the shopper's app saw when the ticket was opened. Written once; no contact details. */
+        TicketContext: {
+            appVersion?: string | null;
+            /** Format: date-time */
+            capturedAt?: string;
+            category?: string;
+            chatTranscript?: {
+                /** @enum {string} */
+                from?: "shopper" | "bot";
+                text?: string;
+            }[];
+            deviceId?: string | null;
+            order?: {
+                itemCount?: number;
+                orderNumber?: string;
+                paidAt?: string | null;
+                payments?: {
+                    /**
+                     * Format: int64
+                     * @description Amount in kobo (₦1 = 100 kobo).
+                     */
+                    amountKobo?: number;
+                    channel?: string | null;
+                    /** Format: date-time */
+                    createdAt?: string;
+                    reference?: string;
+                    status?: string;
+                }[];
+                receiptNumber?: string | null;
+                refund?: {
+                    /**
+                     * Format: int64
+                     * @description Amount in kobo (₦1 = 100 kobo).
+                     */
+                    amountKobo?: number;
+                    status?: string;
+                } | null;
+                status?: string;
+                /**
+                 * Format: int64
+                 * @description Amount in kobo (₦1 = 100 kobo).
+                 */
+                totalKobo?: number;
+            } | null;
+            recentRequestIds?: string[];
+            registered?: boolean;
         };
         TicketCreate: {
             /** Format: uuid */
@@ -4932,6 +5025,10 @@ export type components = {
             message: string;
             orderId?: string | null;
             recentRequestIds?: string[];
+        };
+        TicketEscalate: {
+            note?: string;
+            reason?: string;
         };
         TicketMessage: {
             authorName?: string;
@@ -9347,6 +9444,8 @@ export interface operations {
     listStoreDisputes: {
         parameters: {
             query?: {
+                /** @description One branch (the branch chosen in the top bar); omit for every branch you see. */
+                branchId?: string;
                 cursor?: string;
                 status?: string;
             };
@@ -10633,6 +10732,7 @@ export interface operations {
                 };
                 content?: never;
             };
+            400: components["responses"]["E400"];
             401: components["responses"]["E401"];
             403: components["responses"]["E403"];
             404: components["responses"]["E404"];
@@ -10662,6 +10762,7 @@ export interface operations {
                 };
                 content?: never;
             };
+            400: components["responses"]["E400"];
             401: components["responses"]["E401"];
             403: components["responses"]["E403"];
             404: components["responses"]["E404"];
@@ -10820,7 +10921,12 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        /** @description What went wrong and a note for Skipa; optional so older clients still work. */
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["TicketEscalate"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {

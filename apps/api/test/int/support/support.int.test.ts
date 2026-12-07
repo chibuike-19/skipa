@@ -56,6 +56,12 @@ interface Ticket {
   };
   unreadForShopper?: boolean;
   rating?: number | null;
+  subject?: string;
+  lastMessagePreview?: string | null;
+  firstRepliedAt?: string | null;
+  escalatedAt?: string | null;
+  escalatedToHeadOfficeAt?: string | null;
+  shopperLabel?: string;
 }
 interface Message {
   id: string;
@@ -468,8 +474,36 @@ describe('tickets (HP-07–14, 9.3)', () => {
     const late = await h.get('/v1/store/support/tickets?late=true', manager);
     expect(late.json<{ data: Ticket[] }>().data.map((t) => t.id)).toContain(ticket.id);
 
-    const escalated = await h.post(`/v1/store/support/tickets/${ticket.id}/escalate`, {}, manager);
+    // Gaps 17–18: the inbox row has the subject, the last message, the shopper and the timings.
+    const row = late.json<{ data: Ticket[] }>().data.find((t) => t.id === ticket.id);
+    expect(row).toMatchObject({
+      subject: 'Help',
+      lastMessagePreview: 'Help',
+      firstRepliedAt: null,
+      escalatedAt: null,
+      shopperLabel: 'Guest',
+    });
+    expect(row?.escalatedToHeadOfficeAt).not.toBeNull();
+
+    // Gap 19: what went wrong and a note go to Skipa with the escalation.
+    const escalated = await h.post(
+      `/v1/store/support/tickets/${ticket.id}/escalate`,
+      { reason: 'Payment page froze', note: 'Paystack shows success' },
+      manager,
+    );
     expect(escalated.statusCode).toBe(200);
+    expect(escalated.json<Ticket>().escalatedAt).toEqual(expect.stringMatching(/^2\d{3}-/));
+    const internal = await one<{ body: string }>(
+      `SELECT body FROM support_messages WHERE ticket_id = $1 AND author_type = 'system'
+        ORDER BY created_at DESC LIMIT 1`,
+      [ticket.id],
+    );
+    expect(internal.body).toContain('What went wrong: Payment page froze');
+    expect(internal.body).toContain('Note for Skipa: Paystack shows success');
+    // An empty body still works for older clients.
+    expect(
+      (await h.post(`/v1/store/support/tickets/${ticket.id}/escalate`, {}, manager)).statusCode,
+    ).toBe(200);
     const admin = await signedIn(ids.superAdmin, 'admin');
     const all = await h.get('/v1/admin/support/tickets?escalated=true', admin);
     expect(all.json<{ data: Ticket[] }>().data.map((t) => t.id)).toContain(ticket.id);

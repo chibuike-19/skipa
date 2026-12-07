@@ -538,7 +538,13 @@ export class SupportService {
   }
 
   /** POST /v1/store/support/tickets/{id}/escalate (HP-13): a platform fault, to Skipa. */
-  async escalate(actor: StaffIdentity, ticketId: string) {
+  async escalate(
+    actor: StaffIdentity,
+    ticketId: string,
+    input: { reason?: string | undefined; note?: string | undefined } = {},
+  ) {
+    const reason = input.reason?.trim() || null;
+    const note = input.note?.trim() || null;
     const now = this.now();
     await this.deps.db.withPlatformTx(async (tx) => {
       const ticket = await repo.lockTicket(tx, ticketId);
@@ -551,7 +557,11 @@ export class SupportService {
         organisationId: ticket.organisationId,
         authorType: 'system',
         authorId: null,
-        body: `${actor.name} asked Skipa to look into this.`,
+        body: [
+          `${actor.name} asked Skipa to look into this.`,
+          ...(reason !== null ? [`What went wrong: ${reason}`] : []),
+          ...(note !== null ? [`Note for Skipa: ${note}`] : []),
+        ].join('\n'),
         internalNote: true,
         clientMessageId: null,
         now,
@@ -565,7 +575,11 @@ export class SupportService {
           severity: 'high',
           code: 'SUPP-002',
           title: `Store escalated ${ticket.ticketNumber} to Skipa`,
-          body: `${ticket.category} · escalated by ${actor.role.replace('_', ' ')}`,
+          body: [
+            `${ticket.category} · escalated by ${actor.role.replace('_', ' ')}`,
+            ...(reason !== null ? [reason] : []),
+            ...(note !== null ? [note] : []),
+          ].join('\n'),
           linkPath: `/support/${ticket.id}`,
           dedupeKey: `SUPP-002:${ticket.id}`,
         },
@@ -580,8 +594,8 @@ export class SupportService {
         targetType: 'support_ticket',
         targetId: ticket.id,
         before: null,
-        after: { escalatedToPlatformAt: now.toISOString() },
-        reason: null,
+        after: { escalatedToPlatformAt: now.toISOString(), note },
+        reason,
         requestId: currentRequestId() ?? null,
       });
     });
@@ -782,11 +796,14 @@ export class SupportService {
   }
 
   private async page(filter: Parameters<typeof repo.listTickets>[1], forStore: boolean) {
-    const rows = await this.deps.db.withPlatformTx((tx) => repo.listTickets(tx, filter));
+    const { rows, labels } = await this.deps.db.withPlatformTx(async (tx) => {
+      const found = await repo.listTickets(tx, filter);
+      return { rows: found, labels: forStore ? await this.labelsIn(tx, found) : undefined };
+    });
     const page = rows.slice(0, filter.limit);
     const last = page.at(-1);
     return {
-      data: page.map((r) => toTicket(r, forStore)),
+      data: page.map((r) => toTicket(r, forStore, labels)),
       nextCursor:
         rows.length > filter.limit && last
           ? Buffer.from(
@@ -797,9 +814,28 @@ export class SupportService {
   }
 
   private async view(ticketId: string, forStore: boolean) {
-    const row = await this.deps.db.withPlatformTx((tx) => repo.ticketView(tx, ticketId));
-    if (!row) throw noTicket();
-    return toTicket(row, forStore);
+    const found = await this.deps.db.withPlatformTx(async (tx) => {
+      const row = await repo.ticketView(tx, ticketId);
+      if (!row) return undefined;
+      return { row, labels: forStore ? await this.labelsIn(tx, [row]) : undefined };
+    });
+    if (!found) throw noTicket();
+    return toTicket(found.row, forStore, found.labels);
+  }
+
+  /** Shopper labels for store staff (lead, 7 Dec 2026), by ticket id. */
+  private async labelsIn(tx: Tx, rows: readonly repo.TicketListRow[]) {
+    const labels = new Map<string, string>();
+    for (const organisationId of new Set(rows.map((r) => r.organisation_id))) {
+      const mine = rows.filter((r) => r.organisation_id === organisationId);
+      const labelOf = await this.deps.identity.storeShopperLabelsIn(
+        tx,
+        organisationId,
+        mine.map((r) => r.shopper_id),
+      );
+      for (const r of mine) labels.set(r.id, labelOf(r.shopper_id));
+    }
+    return labels;
   }
 
   /** 9.3 AC: the branch inbox hears within seconds (branch and organisation streams). */
@@ -912,7 +948,14 @@ function toFaq(r: repo.FaqRow) {
   };
 }
 
-function toTicket(r: repo.TicketListRow, forStore: boolean) {
+/** "Hello there…": one line, at most `max` characters. */
+function shorten(text: string | null, max: number): string | null {
+  if (text === null) return null;
+  const line = text.replace(/\s+/g, ' ').trim();
+  return line.length <= max ? line : `${line.slice(0, max - 1).trimEnd()}…`;
+}
+
+function toTicket(r: repo.TicketListRow, forStore: boolean, labels?: ReadonlyMap<string, string>) {
   return {
     id: r.id,
     ticketNumber: r.ticket_number,
@@ -929,6 +972,12 @@ function toTicket(r: repo.TicketListRow, forStore: boolean) {
     createdAt: new Date(r.created_at).toISOString(),
     resolvedAt: iso(r.resolved_at),
     rating: r.rating,
+    ...(r.subject !== null && { subject: shorten(r.subject, 80) ?? '' }),
+    lastMessagePreview: shorten(r.last_body, 120),
+    firstRepliedAt: iso(r.first_replied_at),
+    escalatedAt: iso(r.escalated_to_platform_at),
+    escalatedToHeadOfficeAt: iso(r.escalated_to_head_office_at),
+    ...(forStore && labels?.has(r.id) === true && { shopperLabel: labels.get(r.id) ?? 'Guest' }),
   };
 }
 

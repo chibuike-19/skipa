@@ -53,6 +53,15 @@ export interface RefundView {
   paidAt: string | null;
   recordedByName: string | null;
   ticketId: string | null;
+  branchId: string;
+  approvedAt: string | null;
+  /** Store lists only (refunds.list). */
+  branchName?: string;
+  shopperLabel?: string;
+  findings?: {
+    successfulCharges: number;
+    exitResult: 'clear' | 'match' | 'mismatch' | 'invalid' | 'abandoned' | null;
+  };
 }
 
 export interface Caller {

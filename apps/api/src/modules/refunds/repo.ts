@@ -202,3 +202,44 @@ export async function approvedNotRecorded(tx: Tx, approvedBefore: Date) {
     )
     .orderBy(refunds.approvedAt);
 }
+
+/**
+ * For the store's list: per refund, its branch's name, the order's shopper (for the label),
+ * how many Paystack charges succeeded and the latest exit check's result.
+ */
+export async function storeContext(tx: Tx, refundIds: readonly string[]) {
+  if (refundIds.length === 0) return new Map<string, StoreContext>();
+  const result = await tx.execute<{
+    id: string;
+    branch_name: string;
+    shopper_id: string | null;
+    charges: number;
+    exit_result: StoreContext['exitResult'];
+  }>(sql`
+    SELECT r.id, b.name AS branch_name, o.shopper_id,
+           (SELECT count(*)::int FROM payment_attempts a
+             WHERE a.order_id = r.order_id AND a.status = 'success') AS charges,
+           (SELECT e.result FROM exit_checks e
+             WHERE e.order_id = r.order_id AND e.result IS NOT NULL
+             ORDER BY e.started_at DESC LIMIT 1) AS exit_result
+      FROM refunds r JOIN branches b ON b.id = r.branch_id JOIN orders o ON o.id = r.order_id
+     WHERE r.id = ANY(${`{${refundIds.join(',')}}`}::uuid[])`);
+  return new Map(
+    result.rows.map((r) => [
+      r.id,
+      {
+        branchName: r.branch_name,
+        shopperId: r.shopper_id,
+        successfulCharges: r.charges,
+        exitResult: r.exit_result,
+      },
+    ]),
+  );
+}
+
+export interface StoreContext {
+  branchName: string;
+  shopperId: string | null;
+  successfulCharges: number;
+  exitResult: 'clear' | 'match' | 'mismatch' | 'invalid' | 'abandoned' | null;
+}
