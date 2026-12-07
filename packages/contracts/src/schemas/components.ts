@@ -17,7 +17,22 @@ export const ErrorSchema = named(
       message: z.string(),
       userMessage: z.string().meta({ description: 'Plain-English message safe to show (ER-07).' }),
       requestId: z.string().meta({ description: 'Short reference shown to users (ER-08).' }),
-      details: z.looseObject({}).optional(),
+      details: z
+        .looseObject({
+          field: z
+            .string()
+            .optional()
+            .meta({ description: 'The request field the error is about.' }),
+          reason: z.string().optional().meta({
+            description:
+              'Which case of the code it is, e.g. SYS-400 already_invited; AUTH-009 wrong_code, required, not_enrolled, already_enrolled or off.',
+          }),
+          attemptsLeft: z.int().optional().meta({
+            description:
+              'Wrong codes left before the 15-minute lock (AUTH-002, AUTH-009 wrong_code).',
+          }),
+        })
+        .optional(),
     }),
   }),
 );
@@ -150,6 +165,17 @@ export const StaffMeSchema = named(
       }),
     permissions: z.array(z.string()),
     plan: z.enum(['pilot', 'paid']).optional(),
+    organisationName: z.string().nullable().optional().meta({
+      description:
+        'The store\'s name ("for Adunni Mart" under the wordmark, the tour welcome); null for Skipa staff.',
+    }),
+    secondStep: z.enum(['not_required', 'pending', 'passed']).optional().meta({
+      description:
+        'Super admin authenticator step for this session (SA-01): pending until the code is accepted.',
+    }),
+    secondStepEnrolled: z.boolean().optional().meta({
+      description: 'Whether this person has set up an authenticator (super admins only).',
+    }),
   }),
 );
 
@@ -930,6 +956,10 @@ export const AlertSchema = named(
     occurrences: z.int().optional(),
     firstSeenAt: z.iso.datetime(),
     lastSeenAt: z.iso.datetime().optional(),
+    branchId: z.uuid().nullable().optional().meta({
+      description: 'The branch the alert is about; null for store-wide and platform alerts.',
+    }),
+    branchName: z.string().nullable().optional(),
   }),
 );
 
@@ -954,6 +984,40 @@ export const LiveSnapshotSchema = named(
         lastHeartbeatAt: z.iso.datetime().nullable().optional(),
       }),
     ),
+    sameDayLastWeek: z
+      .strictObject({
+        salesKobo: kobo,
+        receipts: z.int(),
+        shoppers: z.int(),
+      })
+      .optional()
+      .meta({
+        description:
+          'The same weekday last week up to the same time of day, for "12% more than last Saturday".',
+      }),
+    branches: z
+      .array(
+        z.strictObject({
+          id: z.uuid(),
+          name: z.string(),
+          code: z.string(),
+          skipaStatus: z.enum(['on', 'off']),
+          switchedOffAt: z.iso.datetime().nullable(),
+          switchedOffByName: z.string().nullable(),
+          switchedOffReason: z.string().nullable(),
+          shoppersInStore: z.int(),
+          salesKobo: kobo,
+          receipts: z.int(),
+          mismatches: z.int(),
+          posSync: z.enum(['ok', 'failing', 'not_connected']),
+          openAlerts: z.int(),
+        }),
+      )
+      .optional()
+      .meta({
+        description:
+          'One row per branch in view (store pages only): its Skipa switch and today so far (SD-01, SD-03).',
+      }),
   }),
 );
 

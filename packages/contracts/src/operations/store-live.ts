@@ -83,6 +83,14 @@ export const storeLiveOperations = [
         $ref: '#/components/parameters/RequestId',
       },
       {
+        name: 'branchId',
+        in: 'query',
+        required: false,
+        description:
+          'One branch: its alerts and store-wide ones (the branch chosen in the top bar).',
+        schema: z.uuid(),
+      },
+      {
         name: 'status',
         in: 'query',
         required: false,

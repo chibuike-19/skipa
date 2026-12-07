@@ -257,6 +257,7 @@ export interface AlertRow {
   telegramStatus: string | null;
   telegramSentAt: Date | null;
   storeName: string | null;
+  branchName: string | null;
 }
 
 type RawAlert = {
@@ -276,6 +277,7 @@ type RawAlert = {
   telegram_status: string | null;
   telegram_sent_at: Date | string | null;
   store_name: string | null;
+  branch_name: string | null;
 };
 
 const alertOut = (r: RawAlert): AlertRow => ({
@@ -295,13 +297,15 @@ const alertOut = (r: RawAlert): AlertRow => ({
   telegramStatus: r.telegram_status,
   telegramSentAt: r.telegram_sent_at === null ? null : new Date(r.telegram_sent_at),
   storeName: r.store_name,
+  branchName: r.branch_name,
 });
 
 const alertSelect = sql`
   SELECT a.id, a.scope, a.organisation_id, a.branch_id, a.severity, a.code, a.title, a.body,
          a.link_path, a.status, a.occurrences, a.first_seen_at, a.last_seen_at, a.telegram_status,
-         a.telegram_sent_at, o.name AS store_name
-    FROM alerts a LEFT JOIN organisations o ON o.id = a.organisation_id`;
+         a.telegram_sent_at, o.name AS store_name, b.name AS branch_name
+    FROM alerts a LEFT JOIN organisations o ON o.id = a.organisation_id
+                  LEFT JOIN branches b ON b.id = a.branch_id`;
 
 export async function alertById(tx: Tx, id: string) {
   const result = await tx.execute<RawAlert>(sql`${alertSelect} WHERE a.id = ${id}`);
