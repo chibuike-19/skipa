@@ -31,6 +31,7 @@ import type { Logger } from '../../platform/logger.ts';
 import type { Enqueuer } from '../../platform/queue.ts';
 import type { IdentityService } from '../identity/service.ts';
 import type { NotificationsService } from '../notifications/service.ts';
+import { lossEmail } from './loss-email.ts';
 import * as repo from './repo.ts';
 
 const LOSS_WEEKS = 8;
@@ -463,22 +464,35 @@ export class ReportsService {
     const week = addWatDays(weekStartOf(watDate(this.now())), -7);
     const first = addWatDays(week, -7 * (LOSS_WEEKS - 1));
     return this.deps.db.withPlatformTx(async (tx) => {
-      const report = this.lossShape(
-        await repo.lossRows(tx, { organisationId, branchIds: null }, first, week),
-        first,
-        week,
-      );
+      const rows = await repo.lossRows(tx, { organisationId, branchIds: null }, first, week);
+      const report = this.lossShape(rows, first, week);
       const counted = report.totals.categories.filter((c) => c.lossKobo !== null);
       if (counted.length === 0) return 0;
       const lines = report.totals.categories
         .map((c) => {
-          const rate = c.lossRateBps === null ? 'no count' : percent(c.lossRateBps);
+          const rate = c.lossRateBps === null ? 'not counted yet' : percent(c.lossRateBps);
           const allowed =
             c.allowedBps === null ? 'no baseline' : `allowed ${percent(c.allowedBps)}`;
           const loss = c.lossKobo === null ? '' : ` (${formatNaira(kobo(c.lossKobo))})`;
-          return `${c.branchName} · ${c.categoryName}: ${rate}${loss}, ${allowed}${c.status === 'over' ? ' · OVER' : ''}`;
+          return `${c.branchName} · ${c.categoryName}: ${rate}${loss}, ${allowed}${c.status === 'over' ? ' · over its allowance' : ''}`;
         })
         .join('\n');
+      const thisWeek = rows.filter((r) => r.weekStart === week || r.weekStart === null);
+      // Every branch and category once, with this week's count when there is one.
+      const byKey = new Map<string, (typeof rows)[number]>();
+      for (const r of rows) {
+        const key = `${r.branchId}|${r.categoryId}`;
+        if (!byKey.has(key)) byKey.set(key, { ...r, lossKobo: null, skipaSalesKobo: null });
+      }
+      for (const r of thisWeek)
+        if (r.weekStart === week) byKey.set(`${r.branchId}|${r.categoryId}`, r);
+      const exits = await repo.weekExitFigures(
+        tx,
+        organisationId,
+        watDayRange(week, addWatDays(week, 6)),
+      );
+      const email = lossEmail([...byKey.values()], exits, week);
+      const storeName = await repo.organisationNameOf(tx, organisationId);
       let sent = 0;
       for (const admin of await this.deps.identity.headOfficeAdminsIn(tx, organisationId)) {
         const id = await this.deps.notifications.sendAlertEmail(tx, {
@@ -488,11 +502,20 @@ export class ReportsService {
           priority: 'bulk',
           params: {
             name: admin.name,
+            storeName,
             week,
+            weekRange: email.weekRange,
+            change: email.change,
+            headline: email.headline,
+            preview: email.preview,
+            when: 'Monday, 08:00',
             over: String(report.totals.over),
+            figures: email.text,
             lines,
             link: `${this.deps.storeAppUrl.replace(/\/$/, '')}/analytics/loss?weekStart=${week}`,
+            settingsLink: `${this.deps.storeAppUrl.replace(/\/$/, '')}/settings?tab=notifications`,
           },
+          extras: { tiles: email.tiles, sections: email.sections },
           recipient: { type: 'user', id: admin.id },
           organisationId,
           related: { type: 'organisation', id: organisationId },

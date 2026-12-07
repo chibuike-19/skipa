@@ -483,3 +483,48 @@ export async function pilotOrganisations(tx: Tx) {
     SELECT id FROM organisations WHERE plan = 'pilot' AND status = 'live' ORDER BY id`);
   return result.rows.map((r) => r.id);
 }
+
+/**
+ * A week of exit checks for the pilot loss email (SD-07): flagged baskets, mismatches, flagged
+ * checks left unfinished (abandoned) and by how many checkers, and checker signals raised (EX-08).
+ */
+export async function weekExitFigures(
+  tx: Tx,
+  organisationId: string,
+  range: { start: Date; endExclusive: Date },
+) {
+  const from = sql`${range.start.toISOString()}::timestamptz`;
+  const to = sql`${range.endExclusive.toISOString()}::timestamptz`;
+  const result = await tx.execute<{
+    flagged: number;
+    mismatches: number;
+    skipped: number;
+    skipped_by: number;
+    signals: number;
+  }>(sql`
+    SELECT
+      count(*) FILTER (WHERE c.decision = 'flagged')::int AS flagged,
+      count(*) FILTER (WHERE c.result = 'mismatch')::int AS mismatches,
+      count(*) FILTER (WHERE c.result = 'abandoned')::int AS skipped,
+      count(DISTINCT c.checker_user_id) FILTER (WHERE c.result = 'abandoned')::int AS skipped_by,
+      (SELECT count(*)::int FROM checker_signals s WHERE s.organisation_id = ${organisationId}
+          AND s.created_at >= ${from} AND s.created_at < ${to}) AS signals
+      FROM exit_checks c
+     WHERE c.organisation_id = ${organisationId}
+       AND c.started_at >= ${from} AND c.started_at < ${to}`);
+  const r = result.rows[0];
+  return {
+    flagged: r?.flagged ?? 0,
+    mismatches: r?.mismatches ?? 0,
+    skipped: r?.skipped ?? 0,
+    skippedBy: r?.skipped_by ?? 0,
+    signals: r?.signals ?? 0,
+  };
+}
+
+export async function organisationNameOf(tx: Tx, organisationId: string) {
+  const result = await tx.execute<{ name: string }>(
+    sql`SELECT name FROM organisations WHERE id = ${organisationId}`,
+  );
+  return result.rows[0]?.name ?? 'your store';
+}

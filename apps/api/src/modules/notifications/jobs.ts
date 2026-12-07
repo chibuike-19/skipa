@@ -271,6 +271,9 @@ export function createNotificationJobs(deps: NotificationJobDeps) {
           to: message.to,
           subject: message.subject ?? '',
           text: message.text,
+          html: message.html ?? null,
+          ...(message.sender && { sender: message.sender }),
+          ...(message.headers && { headers: message.headers }),
           idempotencyKey: notificationId,
         });
         await repo.markSent(tx, notificationId, { ...result, status: 'sent' });
@@ -320,6 +323,7 @@ export function createNotificationJobs(deps: NotificationJobDeps) {
       templateKey: 'platform_alert',
       priority: 'critical',
       params: { title: `${alert.code} · ${alert.title}`, text },
+      extras: { severity: alert.severity },
       recipient: { type: 'platform_group', id: null },
       organisationId: alert.organisationId,
       related: { type: 'alert', id: alert.id },

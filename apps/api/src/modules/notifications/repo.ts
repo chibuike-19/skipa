@@ -575,3 +575,127 @@ export async function branchDay(
     openAlerts: r.open_alerts,
   }));
 }
+
+/**
+ * The daily summary's figures for one person's branches (SD-Email, SD-06): totals, the same
+ * weekday a week before, shoppers and how many came back, exit checks, refunds and the person's
+ * open refund decisions, top products by units and the two busiest hours (WAT) by sales.
+ */
+export async function summaryFigures(
+  tx: Tx,
+  input: {
+    organisationId: string;
+    branchIds: readonly string[];
+    day: { start: Date; endExclusive: Date };
+    lastWeek: { start: Date; endExclusive: Date };
+    /** Refund statuses this person decides on. */
+    waitingStatuses: readonly string[];
+  },
+) {
+  const org = input.organisationId;
+  const branches = sql`${`{${input.branchIds.join(',')}}`}::uuid[]`;
+  const from = sql`${input.day.start.toISOString()}::timestamptz`;
+  const to = sql`${input.day.endExclusive.toISOString()}::timestamptz`;
+  const lwFrom = sql`${input.lastWeek.start.toISOString()}::timestamptz`;
+  const lwTo = sql`${input.lastWeek.endExclusive.toISOString()}::timestamptz`;
+  const sold = sql`('paid','exited','refund_requested','awaiting_head_office','refunded','partially_refunded','disputed','chargeback_won','chargeback_lost')`;
+  const waiting = sql`${`{${input.waitingStatuses.join(',')}}`}::text[]`;
+  const totals = await tx.execute<{
+    receipts: number;
+    amount: string;
+    last_week_receipts: number;
+    last_week_amount: string;
+    shoppers: number;
+    returning: number;
+    checks: number;
+    flagged: number;
+    mismatches: number;
+    refunds: number;
+    waiting: number;
+  }>(sql`
+    WITH paid AS (
+      SELECT o.id, o.total_kobo, coalesce(o.shopper_id, o.device_id) AS who
+        FROM orders o
+       WHERE o.organisation_id = ${org} AND o.branch_id = ANY(${branches})
+         AND o.paid_at >= ${from} AND o.paid_at < ${to} AND o.status IN ${sold})
+    SELECT
+      (SELECT count(*)::int FROM paid) AS receipts,
+      (SELECT coalesce(sum(total_kobo), 0) FROM paid) AS amount,
+      (SELECT count(*)::int FROM orders o WHERE o.organisation_id = ${org}
+          AND o.branch_id = ANY(${branches}) AND o.paid_at >= ${lwFrom} AND o.paid_at < ${lwTo}
+          AND o.status IN ${sold}) AS last_week_receipts,
+      (SELECT coalesce(sum(o.total_kobo), 0) FROM orders o WHERE o.organisation_id = ${org}
+          AND o.branch_id = ANY(${branches}) AND o.paid_at >= ${lwFrom} AND o.paid_at < ${lwTo}
+          AND o.status IN ${sold}) AS last_week_amount,
+      (SELECT count(DISTINCT who)::int FROM paid) AS shoppers,
+      (SELECT count(DISTINCT p.who)::int FROM paid p WHERE EXISTS (
+          SELECT 1 FROM orders o2 WHERE o2.organisation_id = ${org}
+             AND coalesce(o2.shopper_id, o2.device_id) = p.who
+             AND o2.paid_at < ${from} AND o2.status IN ${sold})) AS returning,
+      (SELECT count(*)::int FROM exit_checks c WHERE c.organisation_id = ${org}
+          AND c.branch_id = ANY(${branches}) AND c.decision <> 'invalid'
+          AND c.completed_at >= ${from} AND c.completed_at < ${to}) AS checks,
+      (SELECT count(*)::int FROM exit_checks c WHERE c.organisation_id = ${org}
+          AND c.branch_id = ANY(${branches}) AND c.decision = 'flagged'
+          AND c.completed_at >= ${from} AND c.completed_at < ${to}) AS flagged,
+      (SELECT count(*)::int FROM exit_checks c WHERE c.organisation_id = ${org}
+          AND c.branch_id = ANY(${branches}) AND c.result = 'mismatch'
+          AND c.completed_at >= ${from} AND c.completed_at < ${to}) AS mismatches,
+      (SELECT count(*)::int FROM refunds r WHERE r.organisation_id = ${org}
+          AND r.branch_id = ANY(${branches})
+          AND r.created_at >= ${from} AND r.created_at < ${to}) AS refunds,
+      (SELECT count(*)::int FROM refunds r WHERE r.organisation_id = ${org}
+          AND r.branch_id = ANY(${branches}) AND r.status = ANY(${waiting})) AS waiting`);
+  const products = await tx.execute<{ name: string; units: number }>(sql`
+    SELECT oi.name, sum(oi.quantity)::int AS units
+      FROM order_items oi JOIN orders o ON o.id = oi.order_id
+     WHERE o.organisation_id = ${org} AND o.branch_id = ANY(${branches})
+       AND o.paid_at >= ${from} AND o.paid_at < ${to} AND o.status IN ${sold}
+     GROUP BY oi.product_id, oi.name
+     ORDER BY units DESC, oi.name
+     LIMIT 3`);
+  const hours = await tx.execute<{ hour: number; amount: string }>(sql`
+    SELECT extract(hour FROM o.paid_at AT TIME ZONE 'Africa/Lagos')::int AS hour,
+           sum(o.total_kobo) AS amount
+      FROM orders o
+     WHERE o.organisation_id = ${org} AND o.branch_id = ANY(${branches})
+       AND o.paid_at >= ${from} AND o.paid_at < ${to} AND o.status IN ${sold}
+     GROUP BY 1
+     ORDER BY 2 DESC, 1
+     LIMIT 2`);
+  const t = totals.rows[0];
+  return {
+    receipts: t?.receipts ?? 0,
+    amountKobo: Number(t?.amount ?? 0),
+    lastWeekReceipts: t?.last_week_receipts ?? 0,
+    lastWeekAmountKobo: Number(t?.last_week_amount ?? 0),
+    shoppers: t?.shoppers ?? 0,
+    returning: t?.returning ?? 0,
+    checks: t?.checks ?? 0,
+    flagged: t?.flagged ?? 0,
+    mismatches: t?.mismatches ?? 0,
+    refunds: t?.refunds ?? 0,
+    waiting: t?.waiting ?? 0,
+    topProducts: products.rows.map((r) => ({ name: r.name, units: r.units })),
+    peakHours: hours.rows.map((r) => ({ hour: r.hour, amountKobo: Number(r.amount) })),
+  };
+}
+
+/** Open store alerts per branch, newest first (the summary names a branch's problem, SD-Email). */
+export async function openBranchAlerts(tx: Tx, organisationId: string) {
+  const result = await tx.execute<{ branch_id: string; title: string }>(sql`
+    SELECT branch_id, title FROM alerts
+     WHERE organisation_id = ${organisationId} AND branch_id IS NOT NULL AND status = 'open'
+       AND scope <> 'platform'
+     ORDER BY last_seen_at DESC`);
+  const out = new Map<string, string[]>();
+  for (const r of result.rows) out.set(r.branch_id, [...(out.get(r.branch_id) ?? []), r.title]);
+  return out;
+}
+
+export async function organisationName(tx: Tx, organisationId: string) {
+  const result = await tx.execute<{ name: string }>(
+    sql`SELECT name FROM organisations WHERE id = ${organisationId}`,
+  );
+  return result.rows[0]?.name ?? 'your store';
+}

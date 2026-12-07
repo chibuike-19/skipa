@@ -219,7 +219,9 @@ describe('a chargeback is answered automatically (PY-09)', () => {
       ).n,
     ).toBe(1);
     expect(await orderStatus(r.orderId)).toBe('disputed');
-    expect((await h.lastMessage(headOfficeEmail))?.subject).toMatch(/^Chargeback raised · LK-/);
+    expect((await h.lastMessage(headOfficeEmail))?.subject).toMatch(
+      /^Chargeback raised · ₦[\d,]+ · LK-/,
+    );
 
     // The stored webhook keeps no customer details or messages.
     const stored = await one<{ payload: string }>(
