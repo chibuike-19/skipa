@@ -86,9 +86,16 @@ x86-64, hence `--platform linux/amd64` when building on an Apple-silicon Mac.
   `ssh -L 3000:127.0.0.1:3000 -L 8000:127.0.0.1:8000 deploy@<host>`, then open
   `http://localhost:3000` (user `admin`, password `GRAFANA_ADMIN_PASSWORD`) and
   `http://localhost:8000`.
-- **First GlitchTip user** (sign-up is off):
-  `docker compose -f staging.yaml ... exec glitchtip ./manage.py createsuperuser`, then create the
-  project and put its DSN (host `glitchtip:8000`) in `SENTRY_DSN` in `staging.sops.env`.
+- **GlitchTip on staging** (set up 6 Dec 2026): user `lead@skipa.ng` (password in the lead's
+  `~/.config/skipa/glitchtip-staging-password`), organisation `skipa`, projects `api` (1),
+  `shopper` (2), `exit` (3), `store` (4), `admin` (5). Sign-up is off; more users come from
+  `manage.py createsuperuser` in the container. DSNs use the private host `glitchtip:8000`
+  (`GLITCHTIP_DOMAIN`): the API reports directly and forwards the web apps' reports through
+  `/v1/monitoring/tunnel`; browsers never reach GlitchTip. Where the DSNs live: the API's in
+  `SENTRY_DSN`, the four apps' in `SENTRY_FRONTEND_DSNS` (the tunnel's allow-list) in
+  `staging.sops.env`, and in the repository variables `STAGING_SENTRY_DSN_<APP>` for the app
+  builds. `GLITCHTIP_URL` is `http://localhost:8000/skipa`, so the admin Errors screen's links open
+  through the SSH tunnel above.
 - **Paystack test subaccounts after a fresh seed:** the seed gives each store a placeholder
   subaccount code (`ACCT_seed<store>`) that Paystack rejects, so payments fail with `PAY-002`.
   Create one test-mode subaccount per store with a real, resolvable bank account and

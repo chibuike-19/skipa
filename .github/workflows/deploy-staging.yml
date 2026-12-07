@@ -94,6 +94,8 @@ jobs:
           VITE_RELEASE: ${{ matrix.app }}@0.0.0+${{ github.sha }}
           # Never ship the mock layer, whatever a local .env says.
           VITE_USE_MOCKS: 'false'
+          # Public by design (it is in the bundle); errors go through the API's tunnel to GlitchTip.
+          VITE_SENTRY_DSN: ${{ vars[format('STAGING_SENTRY_DSN_{0}', matrix.app)] }}
         run: pnpm turbo run build --filter=@skipa/${{ matrix.app }}
       - name: Security headers
         run: python3 infra/cloudflare/write_headers.py apps/${{ matrix.app }}/dist "$API_URL"

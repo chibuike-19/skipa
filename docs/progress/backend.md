@@ -1899,6 +1899,12 @@ deploys are manual.
   opens Adunni Mart Lekki with its catalogue). Only console error besides expected 401s: Cloudflare
   Web Analytics injects its beacon, which the CSP blocks; the lead is turning the injection off
   rather than widening the CSP (PostHog is the AD's analytics).
+- **GlitchTip on staging** (6 Dec): organisation `skipa`, projects api, shopper, exit, store,
+  admin; DSNs on the private host `glitchtip:8000` (`GLITCHTIP_DOMAIN`), `CSRF_TRUSTED_ORIGINS`
+  `http://localhost:8000` so the UI works through the SSH tunnel. `SENTRY_DSN`,
+  `SENTRY_FRONTEND_DSNS` and `GLITCHTIP_URL` in `staging.sops.env`; app DSNs as repository
+  variables passed to the builds. Checked: an API event and a browser envelope through the public
+  tunnel both arrive; login through the tunnel works. Not yet: source map upload (ER-12).
 - **Staging payments fixed** (6 Dec): every payment failed with `PAY-002` (Paystack 404 on
   initialize) because the seeded stores carried placeholder subaccount codes that do not exist in
   the Paystack test account. The lead made Adunni's test subaccount in the dashboard; I set its
