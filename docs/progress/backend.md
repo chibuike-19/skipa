@@ -1905,6 +1905,32 @@ deploys are manual.
   `SENTRY_FRONTEND_DSNS` and `GLITCHTIP_URL` in `staging.sops.env`; app DSNs as repository
   variables passed to the builds. Checked: an API event and a browser envelope through the public
   tunnel both arrive; login through the tunnel works. Not yet: source map upload (ER-12).
+- **Staging payments fixed** (6 Dec): every payment failed with `PAY-002` (Paystack 404 on
+  initialize) because the seeded stores carried placeholder subaccount codes that do not exist in
+  the Paystack test account. The lead made Adunni's test subaccount in the dashboard; I set its
+  `percentage_charge` to 0, created Harbour's through the API and pointed both stores at the real
+  codes. Initialize now succeeds for both. Paystack's test bank `001` is refused for subaccounts
+  (findings P17); runbook in `infra/ansible/README.md`. For the frontend agent: the pay screen
+  shows "You're offline" for any unrecognised API error, including `PAY-002`; it should say
+  payments are unavailable instead.
+- **HTML emails (lead, 6 Dec).** Every email is plain text today (templates are text; the Resend
+  client sends no `html`). The canvas has an HTML design only for the store summary emails
+  (SD-Email); the shopper receipt email was never designed. Decided: the lead designs the receipt
+  email on the canvas first and the backend builds it from there. Meanwhile the backend adds HTML
+  support (HTML part plus the plain-text fallback) and builds the summary emails from SD-Email,
+  closing the frontend review's findings (`docs/reviews/2026-12-03-summary-emails.md`). The receipt
+  email can show: store and branch name, receipt number, date and time (WAT), each line (quantity,
+  name, line total), total, payment method, and a link to the receipt and exit code in the app.
+- **For the frontend agent: staff sign-in fails on staging with AUTH-001 "device token required"**
+  (6 Dec, exit app; store and admin are the same). `requestOtp` and `verifyOtp` need a device token
+  for staff too (contract: `security: deviceToken`; the API binds each challenge to the device that
+  asked for it, labels exit devices by it and sends super admins a new-device notice from it). The
+  exit, store and admin apps never call `POST /v1/devices` or send `X-Skipa-Device`; their mocks do
+  not enforce it, so it only shows against the real API. Fix in each staff app as the shopper does
+  (`apps/shopper/src/session.tsx` `ensureDevice` + `X-Skipa-Device` on every request): register
+  once with `{ platform: 'web', appVersion: '<app>@<version>' }`, keep the token, send it with the
+  sign-in calls and after. Worth making the mocks reject `requestOtp`/`verifyOtp` without the
+  header so this is caught locally.
 
 ## 2026-12-07 (frontend gaps, batch 1)
 
