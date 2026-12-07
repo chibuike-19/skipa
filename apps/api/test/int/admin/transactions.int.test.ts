@@ -306,6 +306,44 @@ describe('shoppers (ST-09, SH-30)', () => {
     expect((await h.get('/v1/store/shoppers?starRange=lots', ho)).statusCode).toBe(400);
   });
 
+  it('gives the page’s figures and stars chart, and filters by branch (gaps 64–66)', async () => {
+    const res = (await h.get('/v1/store/shoppers', ho)).json<{
+      summary: {
+        shoppers: number;
+        newThisWeek: number;
+        repeat30dPct: number | null;
+        starsIssuedThisMonth: number;
+        avgVisits90d: number | null;
+        byStars: { range: string; shoppers: number }[];
+      };
+    }>();
+    expect(res.summary).toEqual({
+      shoppers: 1,
+      newThisWeek: 1,
+      repeat30dPct: 100,
+      starsIssuedThisMonth: 3,
+      avgVisits90d: 2,
+      byStars: [
+        { range: '0-4', shoppers: 1 },
+        { range: '5-9', shoppers: 0 },
+        { range: '10-19', shoppers: 0 },
+        { range: '20+', shoppers: 0 },
+      ],
+    });
+    // Every range can be passed back as the filter.
+    for (const b of res.summary.byStars)
+      expect(
+        (await h.get(`/v1/store/shoppers?starRange=${encodeURIComponent(b.range)}`, ho)).statusCode,
+      ).toBe(200);
+    const ik = (await h.get(`/v1/store/shoppers?branchId=${fx.ik}`, ho)).json<{
+      data: unknown[];
+      summary: { shoppers: number };
+    }>();
+    expect(ik.data).toEqual([]);
+    expect(ik.summary.shoppers).toBe(0);
+    expect((await h.get(`/v1/store/shoppers?branchId=${fx.ik}`, manager)).statusCode).toBe(403);
+  });
+
   it('a shopper sees the stores they paid at', async () => {
     const res = await h.get('/v1/me/visited-stores', shopper);
     expect(res.statusCode).toBe(200);

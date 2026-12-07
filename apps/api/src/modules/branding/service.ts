@@ -88,6 +88,14 @@ const optionalText = (value: string | undefined, field: string, max: number) => 
   return text === '' ? null : text;
 };
 
+/** A file name as the uploader's device sent it: the last path part, printable, 200 characters. */
+function cleanFileName(name: string | null): string | null {
+  if (name === null) return null;
+  // Printable characters only (no control characters from the device).
+  const base = (name.split(/[\\/]/).pop() ?? '').replace(/\p{Cc}/gu, '').trim();
+  return base === '' ? null : base.slice(0, 200);
+}
+
 export class BrandingService {
   private readonly deps: BrandingDeps;
 
@@ -117,10 +125,21 @@ export class BrandingService {
     const keys = rows.flatMap((r) =>
       [r.logoSquareKey, r.logoWideKey, r.coverKey].filter((k): k is string => k !== null),
     );
-    const assetIds = new Map(
-      (await repo.assetsByKeys(tx, keys)).map((a) => [a.storageKey, a.id] as const),
+    const assets = new Map(
+      (await repo.assetsByKeys(tx, keys)).map((a) => [a.storageKey, a] as const),
     );
-    const idOf = (key: string | null) => (key === null ? null : (assetIds.get(key) ?? null));
+    const idOf = (key: string | null) => (key === null ? null : (assets.get(key)?.id ?? null));
+    /** The image in a slot, with what the editor shows after a reload (BR-05). */
+    const image = (key: string | null) => {
+      const a = key === null ? undefined : assets.get(key);
+      if (key === null) return null;
+      return {
+        assetId: a?.id ?? null,
+        url: this.url(key) ?? '',
+        fileName: a?.fileName ?? null,
+        bytes: a?.bytes ?? null,
+      };
+    };
     return rows.map((r) => {
       const slots = r.derivedTokens as BrandSlots;
       return {
@@ -154,6 +173,13 @@ export class BrandingService {
         contrast: r.contrastReport as ReturnType<typeof contrastReport>,
         publishedAt: r.publishedAt?.toISOString() ?? null,
         publishedByName: r.publishedByName,
+        updatedAt: (r.updatedAt ?? r.createdAt).toISOString(),
+        updatedByName: r.updatedByName,
+        images: {
+          logoSquare: image(r.logoSquareKey),
+          logoWide: image(r.logoWideKey),
+          cover: image(r.coverKey),
+        },
         ...(storeNames && {
           organisationId: r.organisationId,
           storeName: storeNames.get(r.organisationId) ?? '',
@@ -252,7 +278,7 @@ export class BrandingService {
   ) {
     const draft = await repo.versionWithStatus(tx, organisationId, 'draft');
     if (draft) {
-      await repo.updateDraft(tx, draft.id, columns, actorId);
+      await repo.updateDraft(tx, draft.id, columns, actorId, this.now());
       return draft.id;
     }
     return repo.insertDraft(tx, {
@@ -282,7 +308,12 @@ export class BrandingService {
   // ---- images ----------------------------------------------------------------------------------
 
   /** POST /v1/store/branding/assets (BR-05): re-encoded and stored before the draft uses it. */
-  async uploadAsset(context: Context, kind: string | undefined, file: Buffer) {
+  async uploadAsset(
+    context: Context,
+    kind: string | undefined,
+    file: Buffer,
+    fileName: string | null = null,
+  ) {
     const organisationId = this.orgOf(context.actor);
     if (kind === undefined || !(ASSET_KINDS as readonly string[]).includes(kind))
       throw bad('kind', `kind is ${ASSET_KINDS.join(', ')}`);
@@ -306,6 +337,7 @@ export class BrandingService {
         height: image.height,
         originalBytes: file.length,
         uploadedBy: context.actor.id,
+        fileName: cleanFileName(fileName),
         now: this.now(),
       });
       await this.audit(tx, context, organisationId, 'branding.asset_upload', asset.id, null, {
@@ -319,6 +351,7 @@ export class BrandingService {
         bytes: asset.bytes,
         width: asset.width,
         height: asset.height,
+        fileName: asset.fileName,
       };
     });
   }

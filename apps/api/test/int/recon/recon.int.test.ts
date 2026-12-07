@@ -119,7 +119,7 @@ beforeAll(async () => {
   fx.branch = f.branch;
   await h.sql.query(
     `UPDATE organisations SET paystack_subaccount_code = $2, paystack_subaccount_status = 'active',
-       settlement_account_last4 = '4821' WHERE id = $1`,
+       settlement_account_last4 = '4821', settlement_bank_name = 'GTBank' WHERE id = $1`,
     [f.org, SUBACCOUNT],
   );
   fx.device = (
@@ -409,11 +409,49 @@ describe('reconciliation (PO-07, PO-08, 12.5)', () => {
     );
     expect(report.status).toBe('tied');
     expect(report.skipaFeeKobo).toBe(split.total);
+    // Gap 46: the bank and the day Paystack paid it out.
+    expect(report).toMatchObject({ bankName: 'GTBank', paidOutOn: watDate(h.clock.now()) });
     const day = (await h.get(`/v1/store/reconciliation/days?from=${RECENT}&to=${RECENT}`, ho)).json<
       { status: string; payoutKobo: number }[]
     >();
     expect(day[0]).toMatchObject({ status: 'matched' });
     expect(day[0]?.payoutKobo).toBeGreaterThan(0);
+  });
+
+  it('items name their branch and day; the summary gives the first-time match and fees (gaps 44, 45)', async () => {
+    const late = await items(LATE);
+    const withBranch = late.data.find((i) => (i as { branchId?: string }).branchId === fx.branch);
+    expect(withBranch).toMatchObject({ businessDate: LATE, branchId: fx.branch });
+    expect(typeof (withBranch as { branchName?: string }).branchName).toBe('string');
+
+    const expected = await one<{ orders: number; with_items: number; fees: number }>(
+      `SELECT (SELECT count(*)::int FROM orders WHERE organisation_id = $1
+                 AND status NOT IN ('created', 'pending', 'failed')
+                 AND paid_at >= $2::timestamptz - interval '30 days') AS orders,
+              (SELECT count(DISTINCT subject_id)::int FROM reconciliation_items
+                WHERE organisation_id = $1 AND subject_type = 'order') AS with_items,
+              (SELECT coalesce(sum(skipa_fee_kobo), 0)::int FROM payout_reports
+                WHERE organisation_id = $1 AND business_date >= $3::date) AS fees`,
+      [fx.org, h.clock.now(), `${watDate(h.clock.now()).slice(0, 7)}-01`],
+    );
+    const summary = (await h.get('/v1/store/reconciliation/summary', ho)).json<{
+      orders: number;
+      matchedFirstTime: number;
+      matchedFirstTimeBps: number;
+      openItems: number;
+      skipaFeesThisMonthKobo: number | null;
+    }>();
+    expect(summary.orders).toBe(expected.orders);
+    expect(summary.matchedFirstTime).toBe(expected.orders - expected.with_items);
+    expect(summary.matchedFirstTimeBps).toBe(
+      Math.floor(((expected.orders - expected.with_items) * 10_000) / expected.orders),
+    );
+    expect(summary.skipaFeesThisMonthKobo).toBe(expected.fees);
+    const forManager = (await h.get('/v1/store/reconciliation/summary', manager)).json<{
+      skipaFeesThisMonthKobo: number | null;
+    }>();
+    expect(forManager.skipaFeesThisMonthKobo).toBeNull();
+    expect((await h.get(`/v1/store/payouts/not-a-date`, ho)).statusCode).toBe(400);
   });
 
   it('the 02:00 run queues yesterday and days still open; a failed fetch raises RECON-001', async () => {

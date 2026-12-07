@@ -143,6 +143,43 @@ describe('store exports (SD-05)', () => {
     expect((await h.get(`/v1/exports/${exportId}/download`, manager)).statusCode).toBe(404);
   });
 
+  it('lists the store’s exports: head office all of them, a manager their own (gaps 61, 70)', async () => {
+    type Listed = Export & {
+      format: string;
+      requestedByName: string | null;
+      filters: Record<string, unknown>;
+      expiresAt: string | null;
+      completedAt: string | null;
+    };
+    const all = await h.get('/v1/store/exports', ho);
+    expect(all.statusCode).toBe(200);
+    const list = all.json<{ data: Listed[]; nextCursor: string | null }>().data;
+    expect(list.length).toBeGreaterThanOrEqual(2);
+    const first = list.find((e) => e.id === exportId);
+    expect(first).toMatchObject({
+      dataset: 'receipts',
+      format: 'csv',
+      rowCount: 3,
+      status: 'ready',
+    });
+    expect(typeof first?.requestedByName).toBe('string');
+    expect(first?.expiresAt).not.toBeNull();
+    expect(first?.completedAt).not.toBeNull();
+    const fromManager = list.find((e) => e.id !== exportId);
+    expect(fromManager?.filters).toMatchObject({ branchId: fx.lk });
+
+    const mine = (await h.get('/v1/store/exports', manager)).json<{ data: Listed[] }>().data;
+    expect(mine.map((e) => e.id)).not.toContain(exportId);
+    expect(mine.length).toBeGreaterThanOrEqual(1);
+
+    const other = await staffFixture(h.sql, `exports-other-${tag}`);
+    const otherHo = (await staffSession(h.sql, (await other.user('head_office_admin')).id)).headers;
+    expect((await h.get('/v1/store/exports', otherHo)).json()).toEqual({
+      data: [],
+      nextCursor: null,
+    });
+  });
+
   it('the link stops working after 24 hours', async () => {
     h.clock.advance(25 * 3_600_000);
     await h.sql.query(

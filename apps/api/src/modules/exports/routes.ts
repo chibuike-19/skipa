@@ -38,6 +38,9 @@ export function exportRoutes(exports: ExportsService) {
         return created;
       },
     );
+    addRoute(app, 'listStoreExports', { preHandler: store }, (request) =>
+      exports.storeList(context(request).actor, (request.query as { cursor?: string }).cursor),
+    );
     addRoute(app, 'getExport', { preHandler: store }, (request) =>
       exports.storeGet(context(request).actor, idParam(request)),
     );

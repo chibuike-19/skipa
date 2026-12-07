@@ -1,7 +1,7 @@
 // Transactions (11.1, 11.3, SA-06, SD-02, SD-05, CS-01, ST-09, SH-30): receipt lists for stores and
 // the super admin, the full trace of one sale (receipt, order, history, payment, exit checks, POS,
 // refund, chargebacks, payout), the store's registered shoppers and the stores a shopper visited.
-import { parseWatDate, startOfWatDay, addWatDays, TimeError } from '@skipa/domain/time';
+import { parseWatDate, startOfWatDay, addWatDays, TimeError, watDate } from '@skipa/domain/time';
 
 import type { StaffIdentity } from '../../platform/auth.ts';
 import type { Database, Tx } from '../../platform/db.ts';
@@ -41,6 +41,7 @@ export interface TransactionsDeps {
   disputes: DisputesService;
   identity: IdentityService;
   tenancy: TenancyService;
+  now?: (() => Date) | undefined;
 }
 
 type ListQuery = {
@@ -80,6 +81,10 @@ export class TransactionsService {
 
   constructor(deps: TransactionsDeps) {
     this.deps = deps;
+  }
+
+  private now() {
+    return this.deps.now?.() ?? new Date();
   }
 
   // ---- lists (SD-05, 11.1) --------------------------------------------------------------------
@@ -282,8 +287,11 @@ export class TransactionsService {
    * GET /v1/store/shoppers (ST-09, Q12): registered shoppers by visits, with their stars here.
    * `starRange` is `min-max` or `min+`. Shoppers are named by first name and last initial.
    */
-  async storeShoppers(actor: StaffIdentity, query: { cursor?: string; starRange?: string }) {
-    const scope = this.storeScope(actor, undefined);
+  async storeShoppers(
+    actor: StaffIdentity,
+    query: { cursor?: string; starRange?: string; branchId?: string },
+  ) {
+    const scope = this.storeScope(actor, query.branchId);
     let minStars: number | null = null;
     let maxStars: number | null = null;
     if (query.starRange) {
@@ -307,6 +315,16 @@ export class TransactionsService {
         limit: PAGE + 1,
       });
       const page = rows.slice(0, PAGE);
+      // The page's figures and star chart, on the first page only (like receipt totals).
+      const figures =
+        offset === 0
+          ? await repo.storeShopperFigures(tx, {
+              organisationId: scope.organisationId,
+              branchIds: scope.branchIds,
+              now: this.now(),
+              monthStart: `${watDate(this.now()).slice(0, 7)}-01`,
+            })
+          : undefined;
       const names = await this.deps.identity.shopperLabelsIn(
         tx,
         page.map((r) => r.shopperId),
@@ -322,6 +340,22 @@ export class TransactionsService {
         })),
         nextCursor:
           rows.length > PAGE ? Buffer.from(String(offset + PAGE)).toString('base64url') : null,
+        ...(figures && {
+          summary: {
+            shoppers: figures.shoppers,
+            newThisWeek: figures.newThisWeek,
+            repeat30dPct:
+              figures.active30d === 0
+                ? null
+                : Math.round((figures.repeat30d * 100) / figures.active30d),
+            starsIssuedThisMonth: figures.starsIssuedThisMonth,
+            avgVisits90d:
+              figures.active90d === 0
+                ? null
+                : Math.round((figures.visits90d * 10) / figures.active90d) / 10,
+            byStars: figures.byStars,
+          },
+        }),
       };
     });
   }

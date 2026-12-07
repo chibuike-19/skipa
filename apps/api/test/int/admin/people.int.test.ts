@@ -241,11 +241,16 @@ describe('view as store (SA-03) and the store’s access log (RB-07)', () => {
       admin,
     );
     const access = (await h.get('/v1/store/admin-access-log', ho)).json<{
-      data: { subjectType: string; reason: string; adminName: string }[];
+      data: {
+        subjectType: string;
+        subjectLabel: string | null;
+        reason: string;
+        adminName: string;
+      }[];
     }>();
-    expect(access.data.map((a) => [a.subjectType, a.reason])).toEqual([
-      ['organisation_shoppers', 'Checking a refund dispute'],
-      ['view_as', 'Store reports a wrong total'],
+    expect(access.data.map((a) => [a.subjectType, a.subjectLabel, a.reason])).toEqual([
+      ['organisation_shoppers', 'All shoppers', 'Checking a refund dispute'],
+      ['view_as', null, 'Store reports a wrong total'],
     ]);
   });
 });

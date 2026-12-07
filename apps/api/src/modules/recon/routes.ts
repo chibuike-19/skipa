@@ -66,6 +66,9 @@ export function reconRoutes(recon: ReconService) {
       (request) => recon.platformDays((request.query as { date?: string }).date),
     );
 
+    addRoute(app, 'getReconSummary', { preHandler: store('recon.read') }, (request) =>
+      recon.summary(actorOf(request), request.query as { branchId?: string }),
+    );
     addRoute(app, 'getPayoutReport', { preHandler: store('payouts.read') }, (request) =>
       recon.payoutReport(actorOf(request), (request.params as { date: string }).date),
     );

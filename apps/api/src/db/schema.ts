@@ -2955,8 +2955,15 @@ export const brandingVersions = pgTable(
     publishedBy: uuid('published_by'),
     publishedAt: timestamp('published_at', { withTimezone: true, mode: 'date' }),
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }),
+    updatedBy: uuid('updated_by'),
   },
   (table) => [
+    foreignKey({
+      columns: [table.updatedBy],
+      foreignColumns: [users.id],
+      name: 'branding_versions_updated_by_fkey',
+    }),
     uniqueIndex('branding_one_draft')
       .using('btree', table.organisationId.asc().nullsLast())
       .where(sql`(status = 'draft'::text)`),
@@ -3748,6 +3755,7 @@ export const brandAssets = pgTable(
     height: integer().notNull(),
     originalBytes: integer('original_bytes').notNull(),
     uploadedBy: uuid('uploaded_by'),
+    fileName: text('file_name'),
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
   },
   (table) => [
@@ -3771,6 +3779,7 @@ export const brandAssets = pgTable(
       'brand_assets_kind_check',
       sql`kind = ANY (ARRAY['logo_square'::text, 'logo_wide'::text, 'cover'::text])`,
     ),
+    check('brand_assets_file_name_check', sql`char_length(file_name) <= 200`),
   ],
 );
 

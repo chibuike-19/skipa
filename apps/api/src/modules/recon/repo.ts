@@ -451,11 +451,15 @@ export async function payoutReport(tx: Tx, organisationId: string, date: string)
     refunds_paid_by_store_kobo: string;
     status: 'tied' | 'mismatch' | 'awaiting_payout';
     last4: string | null;
+    bank_name: string | null;
+    settlement_date: string | null;
   }>(sql`
     SELECT p.business_date::text, p.receipts_count, p.sales_kobo, p.paystack_fees_kobo,
            p.skipa_fee_kobo, p.chargebacks_kobo, p.payout_kobo, p.refunds_paid_by_store_kobo,
-           p.status, o.settlement_account_last4 AS last4
+           p.status, o.settlement_account_last4 AS last4, o.settlement_bank_name AS bank_name,
+           s.settlement_date::text AS settlement_date
       FROM payout_reports p JOIN organisations o ON o.id = p.organisation_id
+      LEFT JOIN paystack_settlements s ON s.id = p.settlement_id
      WHERE p.organisation_id = ${organisationId} AND p.business_date = ${date}::date`);
   const r = result.rows[0];
   if (!r) return undefined;
@@ -470,6 +474,9 @@ export async function payoutReport(tx: Tx, organisationId: string, date: string)
     refundsPaidByStoreKobo: Number(r.refunds_paid_by_store_kobo),
     status: r.status,
     bankLast4: r.last4,
+    bankName: r.bank_name,
+    // Paystack gives the day it paid out, not the time the bank credited it.
+    paidOutOn: r.status === 'awaiting_payout' ? null : r.settlement_date,
   };
 }
 
@@ -578,6 +585,7 @@ export interface ItemRow {
   amountKobo: number | null;
   liability: string | null;
   businessDate: string;
+  branchName: string | null;
 }
 
 const itemSelect = sql`
@@ -585,9 +593,10 @@ const itemSelect = sql`
          i.receipt_ok, i.pos_ok, i.paystack_ok, r.business_date::text AS business_date,
          coalesce(rc.receipt_number, sc.reference) AS reference,
          coalesce(o.total_kobo, f.amount_kobo, d.amount_kobo, sc.amount_kobo) AS amount_kobo,
-         coalesce(f.liability, d.liability) AS liability
+         coalesce(f.liability, d.liability) AS liability, b.name AS branch_name
     FROM reconciliation_items i
     JOIN reconciliation_runs r ON r.id = i.run_id
+    LEFT JOIN branches b ON b.id = i.branch_id
     LEFT JOIN orders o ON i.subject_type = 'order' AND o.id = i.subject_id
     LEFT JOIN receipts rc ON i.subject_type = 'order' AND rc.order_id = i.subject_id
     LEFT JOIN refunds f ON i.subject_type = 'refund' AND f.id = i.subject_id
@@ -609,6 +618,7 @@ type RawItem = {
   reference: string | null;
   amount_kobo: string | null;
   liability: string | null;
+  branch_name: string | null;
 };
 
 const itemOut = (r: RawItem): ItemRow => ({
@@ -626,6 +636,7 @@ const itemOut = (r: RawItem): ItemRow => ({
   amountKobo: r.amount_kobo === null ? null : Number(r.amount_kobo),
   liability: r.liability,
   businessDate: r.business_date,
+  branchName: r.branch_name,
 });
 
 export async function listItems(
@@ -856,4 +867,47 @@ export async function platformDay(tx: Tx, date: string, day: Range) {
     reportStatus: r.report_status,
     payoutKobo: r.payout === null ? null : Number(r.payout),
   }));
+}
+
+/**
+ * Store figures for the reconciliation page: paid orders since `since` and how many never had an
+ * item (matched first time), open items now, and Skipa's fee on payout reports since `monthStart`.
+ */
+export async function summary(
+  tx: Tx,
+  organisationId: string,
+  filter: { branchIds: readonly string[] | null; since: Date; monthStart: string },
+) {
+  const branches = filter.branchIds === null ? null : `{${filter.branchIds.join(',')}}`;
+  const result = await tx.execute<{
+    orders: number;
+    with_items: number;
+    open_items: number;
+    fees: string | null;
+  }>(sql`
+    SELECT
+      (SELECT count(*)::int FROM orders o
+        WHERE o.organisation_id = ${organisationId}::uuid
+          AND o.paid_at >= ${filter.since.toISOString()}::timestamptz
+          AND o.status NOT IN ('created', 'pending', 'failed')
+          AND (${branches}::uuid[] IS NULL OR o.branch_id = ANY(${branches}::uuid[]))) AS orders,
+      (SELECT count(DISTINCT o.id)::int FROM orders o
+         JOIN reconciliation_items i ON i.subject_type = 'order' AND i.subject_id = o.id
+        WHERE o.organisation_id = ${organisationId}::uuid
+          AND o.paid_at >= ${filter.since.toISOString()}::timestamptz
+          AND o.status NOT IN ('created', 'pending', 'failed')
+          AND (${branches}::uuid[] IS NULL OR o.branch_id = ANY(${branches}::uuid[]))) AS with_items,
+      (SELECT count(*)::int FROM reconciliation_items i
+        WHERE i.organisation_id = ${organisationId}::uuid AND i.status = 'open'
+          AND (${branches}::uuid[] IS NULL OR i.branch_id = ANY(${branches}::uuid[]))) AS open_items,
+      (SELECT sum(skipa_fee_kobo)::text FROM payout_reports
+        WHERE organisation_id = ${organisationId}::uuid
+          AND business_date >= ${filter.monthStart}::date) AS fees`);
+  const r = result.rows[0];
+  return {
+    orders: r?.orders ?? 0,
+    withItems: r?.with_items ?? 0,
+    openItems: r?.open_items ?? 0,
+    skipaFeesKobo: Number(r?.fees ?? 0),
+  };
 }

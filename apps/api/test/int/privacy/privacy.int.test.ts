@@ -170,10 +170,12 @@ describe('shopper data export (NF-16)', () => {
   it('head office of a visited store sees it, without the file; others do not', async () => {
     const list = await h.get('/v1/store/data-requests', ho);
     expect(list.statusCode).toBe(200);
-    expect(list.json<DataRequest[]>().find((r) => r.id === requestId)).toMatchObject({
-      type: 'export',
-      downloadUrl: null,
-    });
+    const seen = list.json<DataRequest[]>().find((r) => r.id === requestId);
+    expect(seen).toMatchObject({ type: 'export', downloadUrl: null, completedAt: null });
+    // Gap 67 (lead, 7 Dec 2026): who asked, by the store label rule; no consent → masked number.
+    const extra = seen as DataRequest & { shopperLabel: string; createdAt: string };
+    expect(extra.shopperLabel).toMatch(/^Shopper · /);
+    expect(typeof extra.createdAt).toBe('string');
     expect((await h.get('/v1/store/data-requests', manager)).statusCode).toBe(403);
     const other = (await h.get('/v1/store/data-requests', otherHo)).json<DataRequest[]>();
     expect(other.some((r) => r.id === requestId)).toBe(false);
@@ -323,10 +325,13 @@ describe('shopper deletion (NF-16, AD §7.6)', () => {
     // Signed out, and head office still sees the request.
     expect((await h.get('/v1/me/data-requests', headers)).statusCode).toBe(401);
     const store = (await h.get('/v1/store/data-requests', ho)).json<DataRequest[]>();
-    expect(store.find((r) => r.id === requestId)).toMatchObject({
+    const done = store.find((r) => r.id === requestId);
+    expect(done).toMatchObject({
       type: 'delete',
       status: 'completed',
+      shopperLabel: 'Former shopper',
     });
+    expect((done as DataRequest & { completedAt: string | null }).completedAt).not.toBeNull();
   });
 
   it('alerts the Skipa team when a request is 5 days from its deadline (PRIV-001)', async () => {

@@ -15,15 +15,15 @@ describe('generated contract', () => {
     expect(readFileSync(repo('api/openapi.v1.yaml'), 'utf8')).toBe(buildYaml());
   });
 
-  it('has the agreed size: 189 operations, 156 schemas (brief §5; +getExitCheck SKP-22, +downloadPosFile SKP-28, +PosConnectionInput SKP-34, +getAdminExport +downloadExport SKP-37, +downloadDataRequest SKP-38, +TicketContext +TicketEscalate store list gaps; +7 operations +5 schemas settings and catalogue gaps)', () => {
+  it('has the agreed size: 191 operations, 159 schemas (brief §5; +getExitCheck SKP-22, +downloadPosFile SKP-28, +PosConnectionInput SKP-34, +getAdminExport +downloadExport SKP-37, +downloadDataRequest SKP-38, +TicketContext +TicketEscalate store list gaps; +7 operations +5 schemas settings and catalogue gaps; +getReconSummary +listStoreExports +ReconSummary +PageExport +BrandImage records gaps)', () => {
     const doc = buildDocument() as {
       paths: Record<string, object>;
       components: { schemas: object };
     };
     const count = Object.values(doc.paths).reduce((n, item) => n + Object.keys(item).length, 0);
-    expect(count).toBe(189);
-    expect(operations).toHaveLength(189);
-    expect(Object.keys(doc.components.schemas)).toHaveLength(156);
+    expect(count).toBe(191);
+    expect(operations).toHaveLength(191);
+    expect(Object.keys(doc.components.schemas)).toHaveLength(159);
   });
 
   it('every operation lists its PRD IDs, a request-ID parameter and X-Request-Id on responses', () => {

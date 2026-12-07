@@ -120,6 +120,13 @@
       "when": 1765497600000,
       "tag": "0016_help_questions",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1765584000000,
+      "tag": "0017_branding_edit_details",
+      "breakpoints": true
     }
   ]
 }

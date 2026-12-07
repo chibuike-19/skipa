@@ -52,7 +52,7 @@ export function transactionRoutes(transactions: TransactionsService) {
       (request) =>
         transactions.storeShoppers(
           actorOf(request),
-          request.query as { cursor?: string; starRange?: string },
+          request.query as { cursor?: string; starRange?: string; branchId?: string },
         ),
     );
     addRoute(

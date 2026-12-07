@@ -11,7 +11,10 @@ import {
 } from '../../db/schema.ts';
 import type { Tx } from '../../platform/db.ts';
 
-export type VersionRow = typeof brandingVersions.$inferSelect & { publishedByName: string | null };
+export type VersionRow = Omit<typeof brandingVersions.$inferSelect, 'updatedBy'> & {
+  publishedByName: string | null;
+  updatedByName: string | null;
+};
 export type AssetRow = typeof brandAssets.$inferSelect;
 
 /** The columns a draft carries over from the editor (or from a restored version). */
@@ -54,6 +57,10 @@ const versionColumns = {
   publishedAt: brandingVersions.publishedAt,
   createdAt: brandingVersions.createdAt,
   publishedByName: users.name,
+  updatedAt: brandingVersions.updatedAt,
+  updatedByName: sql<
+    string | null
+  >`(SELECT u2.name FROM users u2 WHERE u2.id = ${brandingVersions.updatedBy})`,
 };
 
 function selectVersions(tx: Tx) {
@@ -105,16 +112,29 @@ export async function insertDraft(
      WHERE organisation_id = ${row.organisationId}`);
   const [created] = await tx
     .insert(brandingVersions)
-    .values({ ...values, version: result.rows[0]?.next ?? 1, status: 'draft', createdAt: now })
+    .values({
+      ...values,
+      version: result.rows[0]?.next ?? 1,
+      status: 'draft',
+      createdAt: now,
+      updatedAt: now,
+      updatedBy: row.createdBy,
+    })
     .returning({ id: brandingVersions.id });
   if (!created) throw new Error('draft insert returned no row');
   return created.id;
 }
 
-export async function updateDraft(tx: Tx, id: string, columns: DraftColumns, createdBy: string) {
+export async function updateDraft(
+  tx: Tx,
+  id: string,
+  columns: DraftColumns,
+  createdBy: string,
+  now: Date,
+) {
   await tx
     .update(brandingVersions)
-    .set({ ...columns, createdBy })
+    .set({ ...columns, createdBy, updatedBy: createdBy, updatedAt: now })
     .where(and(eq(brandingVersions.id, id), eq(brandingVersions.status, 'draft')));
 }
 
@@ -175,7 +195,8 @@ export async function insertAsset(
     .values({ ...values, createdAt: now })
     .onConflictDoUpdate({
       target: brandAssets.storageKey,
-      set: { storageKey: sql`EXCLUDED.storage_key` },
+      // The same image again keeps its row; the name is the latest upload's.
+      set: { storageKey: sql`EXCLUDED.storage_key`, fileName: sql`EXCLUDED.file_name` },
     })
     .returning();
   if (!created) throw new Error('asset insert returned no row');

@@ -5398,6 +5398,8 @@ paths:
             "application/json":
               schema:
                 "$ref": "#/components/schemas/PayoutReport"
+        "400":
+          "$ref": "#/components/responses/E400"
         "401":
           "$ref": "#/components/responses/E401"
         "403":
@@ -5654,6 +5656,47 @@ paths:
           "$ref": "#/components/responses/E429"
         "500":
           "$ref": "#/components/responses/E500"
+  "/v1/store/reconciliation/summary":
+    get:
+      operationId: getReconSummary
+      tags:
+      - "Store · Reconciliation"
+      summary: "Matched first time over 30 days, open items, and Skipa fees this month"
+      description: "PRD: PO-07, PO-08. Auth: store_manager or head_office_admin (branch-scoped)."
+      x-prd:
+      - PO-07
+      - PO-08
+      security:
+      - bearer: []
+      - cookie: []
+      parameters:
+      - "$ref": "#/components/parameters/RequestId"
+      - name: branchId
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Request-Id:
+              "$ref": "#/components/headers/RequestId"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ReconSummary"
+        "400":
+          "$ref": "#/components/responses/E400"
+        "401":
+          "$ref": "#/components/responses/E401"
+        "403":
+          "$ref": "#/components/responses/E403"
+        "429":
+          "$ref": "#/components/responses/E429"
+        "500":
+          "$ref": "#/components/responses/E500"
   "/v1/store/analytics/{report}":
     get:
       operationId: getStoreReport
@@ -5793,6 +5836,12 @@ paths:
         required: false
         schema:
           type: string
+      - name: branchId
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
       responses:
         "200":
           description: OK
@@ -5852,6 +5901,45 @@ paths:
           "$ref": "#/components/responses/E403"
         "409":
           "$ref": "#/components/responses/E409"
+        "429":
+          "$ref": "#/components/responses/E429"
+        "500":
+          "$ref": "#/components/responses/E500"
+    get:
+      operationId: listStoreExports
+      tags:
+      - "Store · Data"
+      summary: "The store's exports: when, who, what, rows, format, and whether the link still works"
+      description: "PRD: SD-05, RB-07. Auth: store_manager (their own) or head_office_admin (all)."
+      x-prd:
+      - SD-05
+      - RB-07
+      security:
+      - bearer: []
+      - cookie: []
+      parameters:
+      - "$ref": "#/components/parameters/RequestId"
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Request-Id:
+              "$ref": "#/components/headers/RequestId"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/PageExport"
+        "400":
+          "$ref": "#/components/responses/E400"
+        "401":
+          "$ref": "#/components/responses/E401"
+        "403":
+          "$ref": "#/components/responses/E403"
         "429":
           "$ref": "#/components/responses/E429"
         "500":
@@ -10701,6 +10789,16 @@ components:
           oneOf:
           - type: string
           - type: "null"
+        createdAt:
+          type: string
+          format: date-time
+        completedAt:
+          oneOf:
+          - type: string
+            format: date-time
+          - type: "null"
+        shopperLabel:
+          type: string
       required:
       - id
       - type
@@ -11854,6 +11952,31 @@ components:
       required:
       - passes
       - pairs
+    BrandImage:
+      type: object
+      additionalProperties: false
+      properties:
+        assetId:
+          oneOf:
+          - type: string
+            format: uuid
+          - type: "null"
+        url:
+          type: string
+        fileName:
+          oneOf:
+          - type: string
+          - type: "null"
+          description: "As uploaded; null for older images."
+        bytes:
+          oneOf:
+          - type: integer
+          - type: "null"
+      required:
+      - assetId
+      - url
+      - fileName
+      - bytes
     BrandingVersion:
       type: object
       additionalProperties: false
@@ -11884,6 +12007,33 @@ components:
           oneOf:
           - type: string
           - type: "null"
+        updatedAt:
+          type: string
+          format: date-time
+        updatedByName:
+          oneOf:
+          - type: string
+          - type: "null"
+        images:
+          type: object
+          additionalProperties: false
+          properties:
+            logoSquare:
+              oneOf:
+              - "$ref": "#/components/schemas/BrandImage"
+              - type: "null"
+            logoWide:
+              oneOf:
+              - "$ref": "#/components/schemas/BrandImage"
+              - type: "null"
+            cover:
+              oneOf:
+              - "$ref": "#/components/schemas/BrandImage"
+              - type: "null"
+          required:
+          - logoSquare
+          - logoWide
+          - cover
         organisationId:
           type: string
           format: uuid
@@ -11911,6 +12061,10 @@ components:
           type: integer
         height:
           type: integer
+        fileName:
+          oneOf:
+          - type: string
+          - type: "null"
       required:
       - assetId
       - url
@@ -12004,6 +12158,18 @@ components:
             - store
             - skipa
           - type: "null"
+        branchId:
+          oneOf:
+          - type: string
+            format: uuid
+          - type: "null"
+        branchName:
+          oneOf:
+          - type: string
+          - type: "null"
+        businessDate:
+          type: string
+          format: date
       required:
       - id
       - subjectType
@@ -12014,6 +12180,45 @@ components:
       - receiptOk
       - posOk
       - paystackOk
+    ReconSummary:
+      type: object
+      additionalProperties: false
+      properties:
+        from:
+          type: string
+          format: date-time
+        orders:
+          type: integer
+          description: Paid baskets in the last 30 days.
+        matchedFirstTime:
+          type: integer
+          description: "Of those, never an unmatched item."
+        matchedFirstTimeBps:
+          oneOf:
+          - type: integer
+          - type: "null"
+          description: "The share, in basis points (9970 = 99.7%); null with no baskets."
+        openItems:
+          type: integer
+        month:
+          type: string
+          description: YYYY-MM (WAT).
+        skipaFeesThisMonthKobo:
+          oneOf:
+          - type: integer
+            minimum: 0
+            format: int64
+            description: "Amount in kobo (₦1 = 100 kobo)."
+          - type: "null"
+          description: "Skipa's fee on this month's payout reports; head office only."
+      required:
+      - from
+      - orders
+      - matchedFirstTime
+      - matchedFirstTimeBps
+      - openItems
+      - month
+      - skipaFeesThisMonthKobo
     ReconResolve:
       type: object
       additionalProperties: false
@@ -12071,6 +12276,15 @@ components:
         bankLast4:
           oneOf:
           - type: string
+          - type: "null"
+        bankName:
+          oneOf:
+          - type: string
+          - type: "null"
+        paidOutOn:
+          oneOf:
+          - type: string
+            format: date
           - type: "null"
       required:
       - date
@@ -12404,12 +12618,43 @@ components:
         createdAt:
           type: string
           format: date-time
+        filters:
+          type: object
+        completedAt:
+          oneOf:
+          - type: string
+            format: date-time
+          - type: "null"
+        expiresAt:
+          oneOf:
+          - type: string
+            format: date-time
+          - type: "null"
+        requestedByName:
+          oneOf:
+          - type: string
+          - type: "null"
       required:
       - id
       - status
       - dataset
       - format
       - createdAt
+    PageExport:
+      type: object
+      additionalProperties: false
+      properties:
+        data:
+          type: array
+          items:
+            "$ref": "#/components/schemas/Export"
+        nextCursor:
+          oneOf:
+          - type: string
+          - type: "null"
+      required:
+      - data
+      - nextCursor
     AuditEntry:
       type: object
       additionalProperties: false
@@ -12468,6 +12713,10 @@ components:
           type: string
         subjectType:
           type: string
+        subjectLabel:
+          oneOf:
+          - type: string
+          - type: "null"
         reason:
           type: string
         grantedAt:
@@ -13482,6 +13731,48 @@ components:
           oneOf:
           - type: string
           - type: "null"
+        summary:
+          type: object
+          additionalProperties: false
+          properties:
+            shoppers:
+              type: integer
+            newThisWeek:
+              type: integer
+              description: First paid visit in the last 7 days.
+            repeat30dPct:
+              oneOf:
+              - type: integer
+              - type: "null"
+              description: "Of shoppers seen in 30 days, the share who came back."
+            starsIssuedThisMonth:
+              type: integer
+            avgVisits90d:
+              oneOf:
+              - type: number
+              - type: "null"
+              description: One decimal place.
+            byStars:
+              type: array
+              items:
+                type: object
+                additionalProperties: false
+                properties:
+                  range:
+                    type: string
+                    description: Pass it as starRange to filter.
+                  shoppers:
+                    type: integer
+                required:
+                - range
+                - shoppers
+          required:
+          - shoppers
+          - newThisWeek
+          - repeat30dPct
+          - starsIssuedThisMonth
+          - avgVisits90d
+          - byStars
       required:
       - data
       - nextCursor

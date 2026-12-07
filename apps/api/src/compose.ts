@@ -383,6 +383,7 @@ export function composeModules(deps: {
     filesDir: config.FILES_DIR,
     alerts: notifications,
     exports,
+    labels: identity,
     now: deps.now,
   });
   const storeAdmin = new StoreAdmin({
@@ -460,7 +461,7 @@ export function composeModules(deps: {
       await app.register(reportRoutes(reporting));
       await app.register(storeAdminRoutes({ admin: storeAdmin, catalogue, staff }));
       await app.register(peopleAdminRoutes(new PeopleAdmin({ db, crypto, logger, now: deps.now })));
-      await app.register(auditRoutes(new AuditService({ db })));
+      await app.register(auditRoutes(new AuditService({ db, labels: identity })));
       await app.register(exportRoutes(exports));
       await app.register(privacyRoutes(privacy));
       await app.register(monitoringRoutes(monitoring));
@@ -482,6 +483,7 @@ export function composeModules(deps: {
             disputes,
             identity,
             tenancy,
+            now: deps.now,
           }),
         ),
       );
