@@ -137,16 +137,12 @@ export const en = {
       confirmingDetail: 'Waiting for Paystack to confirm',
       confirmingDef:
         'Payments started in the last 24 hours that Paystack has not yet confirmed or failed.',
-      exits: 'Exit checks today',
-      exitsDetail: (mismatches: number, offline: number) =>
-        [
-          `${String(mismatches)} ${mismatches === 1 ? 'mismatch' : 'mismatches'}`,
-          ...(offline > 0
-            ? [`${String(offline)} exit ${offline === 1 ? 'phone' : 'phones'} offline`]
-            : []),
-        ].join(' · '),
-      exitsDef:
-        'Receipts scanned at the exit since midnight WAT. Mismatch: items not on the receipt.',
+      errors: 'Error rate',
+      errorsValue: (pct: number) => `${pct.toLocaleString('en-NG', { maximumFractionDigits: 1 })}%`,
+      errorsDetail: (alert: number) => `Of check-ins today · alert above ${String(alert)}%`,
+      errorsNone: 'No check-ins yet today',
+      errorsDef:
+        'Shopper app errors per 100 check-ins since midnight WAT. Errors aren’t tied to a session, so this counts errors, not sessions with an error.',
       pos: 'POS sync',
       posValue: (healthy: number, all: number) => `${String(healthy)} of ${String(all)} healthy`,
       posFailing: (names: string) => `Failing: ${names}`,
@@ -156,11 +152,14 @@ export const en = {
     },
     stores: {
       title: 'Stores right now',
-      caption: 'Every store with its plan, branches, sales and POS sync',
+      caption:
+        'Every store with its plan, branches live, shoppers, sales and errors today, and POS sync',
       store: 'Store',
       plan: 'Plan',
-      branches: 'Branches',
-      sales: 'Sales, 30 days',
+      branches: 'Branches live',
+      inStore: 'In store',
+      sales: 'Sales today',
+      errors: 'Error rate',
       sync: 'POS sync',
       status: 'Status',
       pilot: 'Pilot',
@@ -181,7 +180,18 @@ export const en = {
     what: (stores: number, shoppers: number) =>
       `The whole platform: all ${String(stores)} live ${stores === 1 ? 'store' : 'stores'}, ${String(shoppers)} ${shoppers === 1 ? 'shopper' : 'shoppers'} in store`,
     whatLabel: 'What to switch off',
-    oneBranchNote: 'To switch off one branch, open its store under Stores.',
+    platform: 'Every store',
+    oneBranch: 'One branch',
+    oneBranchBody:
+      'One branch of one store. Its shoppers are sent to the tills; other branches carry on.',
+    store: 'Store',
+    storePlaceholder: 'Choose a store',
+    branch: 'Branch',
+    branchPlaceholder: 'Choose a branch',
+    noBranchOn: 'Every branch is already off',
+    whatBranch: (branch: string, store: string) =>
+      `${branch} at ${store}. Switch it back on from the store’s page under Stores.`,
+    confirmBranch: 'Switch off the branch',
     reasonLabel: 'Reason (kept in the audit log)',
     reasonPlaceholder: 'Choose a reason',
     otherLabel: 'Say what happened (at least 10 characters)',
@@ -195,8 +205,8 @@ export const en = {
     confirmLabel: 'Type SWITCH OFF SKIPA to confirm',
     confirmation: 'SWITCH OFF SKIPA',
     confirm: 'Switch off the platform',
-    banner: (time: string, reason: string) =>
-      `Skipa is off for every store since ${time} · ${reason}`,
+    banner: (time: string, reason: string, by: string | null) =>
+      `Skipa is off for every store since ${time} · ${reason}${by === null ? '' : ` · by ${by}`}`,
     bannerBody: 'Shoppers are sent to the tills. Switch it back on once the problem is fixed.',
     onOpen: 'Switch Skipa back on',
     onTitle: 'Switch Skipa back on for every store',
@@ -205,6 +215,8 @@ export const en = {
     onConfirm: 'Switch back on',
     done: {
       off: 'Skipa is off for every store.',
+      branchOff: (branch: string) => `Skipa is off at ${branch}.`,
+      branchOn: (branch: string) => `Skipa is back on at ${branch}.`,
       on: 'Skipa is back on. Branches follow their own switches.',
     },
   },
@@ -319,7 +331,32 @@ export const en = {
       title: 'Branches',
       add: 'Add a branch',
       count: (n: number) => (n === 1 ? '1 branch' : `${String(n)} branches`),
-      note: 'The branch-by-branch view comes with a later update; the store’s own dashboard shows each branch.',
+      loading: 'Loading branches',
+      caption: 'The store’s branches and Skipa’s switch at each',
+      none: 'No branches yet. Add one to start.',
+      columns: {
+        branch: 'Branch',
+        status: 'Status',
+        skipa: 'Skipa',
+        action: 'Switch',
+      },
+      where: (area: string, city: string) => (area === city ? city : `${area}, ${city}`),
+      on: 'On',
+      off: 'Off',
+      offSince: (when: string) => `Off since ${when}`,
+      switchOff: 'Switch off',
+      switchOn: 'Switch on',
+      offTitle: (branch: string) => `Switch Skipa off at ${branch}`,
+      offBody:
+        'Shoppers at this branch are sent to the tills; payments already started finish. The store’s other branches carry on.',
+      onTitle: (branch: string) => `Switch Skipa back on at ${branch}`,
+      onBody: 'Shoppers can check in at this branch again.',
+      offReasons: [
+        'POS posting failing at this branch',
+        'Exit checks can’t be trusted at this branch',
+        'The store asked Skipa to',
+        'Other',
+      ],
     },
     planCard: {
       title: 'Plan and agreement',

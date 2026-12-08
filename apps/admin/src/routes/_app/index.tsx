@@ -44,7 +44,11 @@ function Overview() {
   const o = en.overview;
   const e = en.emergency;
   const canSwitch = staff !== null && hasPermission(staff.role, 'admin.platform_switch');
-  const off = platform?.on === false;
+  // The API's switch state (gap 76), else what this tab switched.
+  const server = live.data?.platform;
+  const off = server === undefined ? platform?.on === false : !server.on;
+  const since = server?.since ?? platform?.at ?? null;
+  const why = server?.reason ?? platform?.reason ?? '';
   const failure = live.error ?? stores.error;
 
   return (
@@ -73,10 +77,7 @@ function Overview() {
         <Feedback
           kind="banner"
           tone="error"
-          title={e.banner(
-            platform.at === undefined ? '—' : watTime(platform.at),
-            platform.reason ?? '',
-          )}
+          title={e.banner(since === null ? '—' : watTime(since), why, server?.by ?? null)}
           body={e.bannerBody}
           {...(canSwitch
             ? {
@@ -113,7 +114,11 @@ function Overview() {
           {stores.data === undefined ? (
             <SkeletonRows rows={4} label={o.loading} />
           ) : (
-            <StoresTable stores={stores.data.data} />
+            <StoresTable
+              stores={stores.data.data}
+              live={live.data?.organisations}
+              alertPct={live.data?.errorRateAlertPct ?? 2}
+            />
           )}
         </>
       )}
@@ -127,9 +132,8 @@ function Overview() {
             }}
             liveStores={(stores.data?.data ?? []).filter(isLive).length}
             inStore={live.data?.shoppersInStore ?? 0}
-            onDone={() => {
-              setFlash(e.done.off);
-            }}
+            stores={(stores.data?.data ?? []).filter(isLive)}
+            onDone={setFlash}
           />
           <SwitchOnDialog
             open={dialog === 'on'}

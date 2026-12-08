@@ -10,6 +10,7 @@ import { api } from '../../api.ts';
 export type LiveSnapshot = Schema<'LiveSnapshot'>;
 export type Alert = Schema<'Alert'>;
 export type Organisation = Schema<'Organisation'>;
+export type OverviewOrganisation = Schema<'OverviewOrganisation'>;
 
 export const overviewQuery = queryOptions({
   queryKey: ['admin', 'overview'] as const,

@@ -4,20 +4,21 @@
 // too. Each request carries an Idempotency-Key made when its dialog opens, so a retry can't act
 // twice.
 //
-// The contract has no read of the platform switch (progress log, gap 76), so the page knows Skipa
-// is off only when it was switched off in this tab. It offers "Emergency switch-off" otherwise;
-// if Skipa is already off the API answers SYS-409 and the page shows the "off" banner.
+// The overview says whether Skipa is on (`platform`, gap 76), and a switch by another super admin
+// arrives as `platform.switched`. What this tab switched is kept too, so the banner shows at once.
 //
-// The canvas also offers "One branch": the admin API has no list of a store's branches to choose
-// from (gap 77), so the dialog switches off the whole platform and says where one branch will be.
+// "One branch" (the canvas's other choice, gap 77) switches off a single branch of any store
+// through POST /v1/admin/branches/{id}/switch, with the same reason and typed confirmation; it is
+// switched back on from the store's page.
 import { ApiError, idempotencyHeader, unwrap } from '@skipa/api-client';
-import { Button, ConfirmDialog, Feedback, SelectField, TextField } from '@skipa/ui';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { Button, ConfirmDialog, Feedback, RadioGroup, SelectField, TextField } from '@skipa/ui';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState, useSyncExternalStore } from 'react';
 
 import { api } from '../../api.ts';
 import { describeError } from '../../errors.tsx';
 import { en } from '../../i18n/en.ts';
+import { branchesQuery } from '../viewas/viewAs.ts';
 
 /** The API's minimum is 10 characters (contract PlatformSwitch.reason). */
 export const REASON_MIN = 10;
@@ -85,7 +86,35 @@ function useSwitch(enabled: boolean) {
   };
 }
 
-function useReason(reasons: readonly string[], initial = '') {
+/** One branch on or off (adminSwitchBranch), with a key made when its dialog opens. */
+export function useBranchSwitch() {
+  const queryClient = useQueryClient();
+  const key = useRef(crypto.randomUUID());
+  const mutation = useMutation({
+    mutationFn: (input: {
+      branchId: string;
+      enabled: boolean;
+      reason: string;
+      confirmation: string;
+    }) =>
+      unwrap(
+        api.POST('/v1/admin/branches/{branchId}/switch', {
+          params: { path: { branchId: input.branchId }, header: idempotencyHeader(key.current) },
+          body: { enabled: input.enabled, reason: input.reason, confirmation: input.confirmation },
+        }),
+      ),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['admin'] }),
+  });
+  return {
+    mutation,
+    reset: () => {
+      key.current = crypto.randomUUID();
+      mutation.reset();
+    },
+  };
+}
+
+export function useReason(reasons: readonly string[], initial = '') {
   const [reason, setReason] = useState(initial);
   const [other, setOther] = useState('');
   const text = reason === en.emergency.other ? other.trim() : reason;
@@ -137,26 +166,63 @@ export function SwitchOffDialog({
   onOpenChange,
   liveStores,
   inStore,
+  stores,
   onDone,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   liveStores: number;
   inStore: number;
-  onDone: () => void;
+  /** Stores whose branches may be switched off one at a time. */
+  stores: readonly { id: string; name: string }[];
+  /** The message to show once done ("Skipa is off at Ikeja GRA."). */
+  onDone: (message: string) => void;
 }) {
   const e = en.emergency;
   const reason = useReason(e.offReasons);
   const [typed, setTyped] = useState('');
-  const { mutation, reset } = useSwitch(false);
+  const [scope, setScope] = useState<'platform' | 'branch'>('platform');
+  const [storeId, setStoreId] = useState('');
+  const [branchId, setBranchId] = useState('');
+  const whole = useSwitch(false);
+  const one = useBranchSwitch();
+  const branches = useQuery({
+    ...branchesQuery(storeId),
+    enabled: open && scope === 'branch' && storeId !== '',
+  });
+  const onBranches = (branches.data ?? []).filter((b) => b.skipaStatus === 'on');
+  const branch = onBranches.find((b) => b.id === branchId);
+  const store = stores.find((x) => x.id === storeId);
+  const mutation = scope === 'platform' ? whole.mutation : one.mutation;
   const confirmed = typed.trim() === e.confirmation;
+  const ready = reason.valid && confirmed && (scope === 'platform' || branch !== undefined);
   const close = (next: boolean) => {
     if (!next) {
       reason.clear();
       setTyped('');
-      reset();
+      setScope('platform');
+      setStoreId('');
+      setBranchId('');
+      whole.reset();
+      one.reset();
     }
     onOpenChange(next);
+  };
+  const submit = () => {
+    const done = (message: string) => () => {
+      close(false);
+      onDone(message);
+    };
+    if (scope === 'platform')
+      whole.mutation.mutate(
+        { reason: reason.text, confirmation: typed.trim() },
+        { onSuccess: done(e.done.off) },
+      );
+    else if (branch !== undefined)
+      one.mutation.mutate(
+        { branchId: branch.id, enabled: false, reason: reason.text, confirmation: typed.trim() },
+        { onSuccess: done(e.done.branchOff(branch.name)) },
+      );
   };
   return (
     <ConfirmDialog
@@ -179,29 +245,72 @@ export function SwitchOffDialog({
           <Button
             variant="destructive"
             icon="power"
-            label={e.confirm}
-            disabled={!reason.valid || !confirmed}
+            label={scope === 'platform' ? e.confirm : e.confirmBranch}
+            disabled={!ready}
             loading={mutation.isPending}
-            onClick={() => {
-              mutation.mutate(
-                { reason: reason.text, confirmation: typed.trim() },
-                {
-                  onSuccess: () => {
-                    close(false);
-                    onDone();
-                  },
-                },
-              );
-            }}
+            onClick={submit}
           />
         </>
       }
     >
-      <div className="flex flex-col gap-2">
-        <span className="t-d-label">{e.whatLabel}</span>
-        <p className="t-d-body m-0 rounded-md bg-sunken px-4 py-3">{e.what(liveStores, inStore)}</p>
-        <span className="t-d-caption text-muted">{e.oneBranchNote}</span>
-      </div>
+      <RadioGroup
+        label={e.whatLabel}
+        value={scope}
+        onValueChange={(v) => {
+          setScope(v === 'branch' ? 'branch' : 'platform');
+        }}
+        options={[
+          { value: 'platform', label: e.platform, description: e.what(liveStores, inStore) },
+          { value: 'branch', label: e.oneBranch, description: e.oneBranchBody },
+        ]}
+      />
+      {scope === 'branch' && (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <SelectField
+            label={e.store}
+            required
+            value={storeId}
+            onChange={(ev) => {
+              setStoreId(ev.target.value);
+              setBranchId('');
+            }}
+          >
+            <option value="" disabled>
+              {e.storePlaceholder}
+            </option>
+            {stores.map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.name}
+              </option>
+            ))}
+          </SelectField>
+          <SelectField
+            label={e.branch}
+            required
+            disabled={storeId === '' || branches.isPending}
+            value={branchId}
+            onChange={(ev) => {
+              setBranchId(ev.target.value);
+            }}
+          >
+            <option value="" disabled>
+              {storeId !== '' && branches.isSuccess && onBranches.length === 0
+                ? e.noBranchOn
+                : e.branchPlaceholder}
+            </option>
+            {onBranches.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.name}
+              </option>
+            ))}
+          </SelectField>
+          {branch !== undefined && store !== undefined && (
+            <p className="t-d-body m-0 rounded-md bg-sunken px-4 py-3 sm:col-span-2">
+              {e.whatBranch(branch.name, store.name)}
+            </p>
+          )}
+        </div>
+      )}
       {reason.fields}
       <TextField
         label={e.confirmLabel}

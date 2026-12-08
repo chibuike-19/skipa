@@ -284,7 +284,10 @@ describe('a store (SA-Stores detail)', () => {
     fill('Area', 'Ikoyi');
     fireEvent.click(within(panel).getByRole('button', { name: 'Add branch' }));
     await screen.findByText('Ikoyi added. It starts switched off, in onboarding.');
-    await screen.findByText('2 branches');
+    // The new branch joins the list, onboarding and switched off.
+    const branches = screen.getByRole('table', { name: /branches and Skipa’s switch/ });
+    const ikoyi = (await within(branches).findByText('Ikoyi')).closest('tr') as HTMLElement;
+    within(ikoyi).getByText('Onboarding');
   });
 });
 

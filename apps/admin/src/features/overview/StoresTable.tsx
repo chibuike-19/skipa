@@ -1,12 +1,12 @@
-// Stores right now (SA-Overview): every store with its plan, branches, sales, POS sync and status.
-// The canvas's per-store "In store", "Sales today", "Error rate" and "Branches live" need figures the
-// store list doesn't send (progress log, gap 75); it shows branches and 30-day sales instead.
+// Stores right now (SA-Overview): every store not ended, with its plan, then the overview's live
+// figures for it (gap 75: branches live, shoppers in store, sales and error rate today), its POS
+// sync from the store list, and its status.
 import { StatusChip, Table, type Status } from '@skipa/ui';
 import { useNavigate } from '@tanstack/react-router';
 
 import { en } from '../../i18n/en.ts';
 import { naira } from '../../lib/format.ts';
-import type { Organisation } from './overview.ts';
+import type { Organisation, OverviewOrganisation } from './overview.ts';
 
 const STATUS: Record<Organisation['status'], Status | null> = {
   pilot: 'pilot',
@@ -25,9 +25,20 @@ const SYNC_TONE = {
 
 const pct = (bps: number) => (bps / 100).toLocaleString('en-NG', { maximumFractionDigits: 2 });
 
-export function StoresTable({ stores }: { stores: Organisation[] }) {
+export function StoresTable({
+  stores,
+  live,
+  alertPct,
+}: {
+  stores: Organisation[];
+  /** The overview's row per store; figures show "—" until it arrives. */
+  live: OverviewOrganisation[] | undefined;
+  alertPct: number;
+}) {
   const navigate = useNavigate();
   const s = en.overview.stores;
+  const row = (o: Organisation) => live?.find((x) => x.id === o.id);
+  const shown = stores.filter((o) => o.status !== 'ended');
   return (
     <section aria-labelledby="stores-title" className="flex flex-col gap-[10px]">
       <h2 id="stores-title" className="t-d-h3 m-0">
@@ -35,7 +46,7 @@ export function StoresTable({ stores }: { stores: Organisation[] }) {
       </h2>
       <Table
         caption={s.caption}
-        rows={stores}
+        rows={shown}
         rowKey={(o) => o.id}
         rowTone={(o) => (o.syncHealth === 'failing' ? 'mismatch' : undefined)}
         onRowClick={(o) => {
@@ -53,13 +64,42 @@ export function StoresTable({ stores }: { stores: Organisation[] }) {
             id: 'branches',
             header: s.branches,
             align: 'right',
-            cell: (o) => String(o.branches ?? 0),
+            cell: (o) => {
+              const r = row(o);
+              return r === undefined
+                ? '—'
+                : `${String(r.branchesLive)} of ${String(o.branches ?? r.branchesLive)}`;
+            },
+          },
+          {
+            id: 'in-store',
+            header: s.inStore,
+            align: 'right',
+            cell: (o) => String(row(o)?.shoppersInStore ?? '—'),
           },
           {
             id: 'sales',
             header: s.sales,
             align: 'right',
-            cell: (o) => <b>{o.sales30dKobo === undefined ? '—' : naira(o.sales30dKobo)}</b>,
+            cell: (o) => {
+              const r = row(o);
+              return <b>{r === undefined ? '—' : naira(r.salesTodayKobo)}</b>;
+            },
+          },
+          {
+            id: 'errors',
+            header: s.errors,
+            align: 'right',
+            cell: (o) => {
+              const pct = row(o)?.errorRatePct ?? null;
+              return pct === null ? (
+                '—'
+              ) : (
+                <span className={pct > alertPct ? 'font-semibold text-status-error-text' : ''}>
+                  {en.overview.kpi.errorsValue(pct)}
+                </span>
+              );
+            },
           },
           {
             id: 'sync',
