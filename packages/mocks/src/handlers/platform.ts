@@ -164,6 +164,8 @@ export const platformMocks: MockDefinition[] = [
       return json({
         ...me,
         ...(surface === 'store' ? { plan: storePlan(auth.storeUser()) } : {}),
+        // The mocks' dashboard is Adunni Mart's; the Skipa team has no store.
+        organisationName: surface === 'store' ? 'Adunni Mart' : null,
         branchIds: [...me.branchIds],
         branches: me.branchIds.flatMap((id) => {
           const seed = branchById(id);

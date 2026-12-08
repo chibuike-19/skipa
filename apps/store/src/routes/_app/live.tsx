@@ -20,6 +20,7 @@ import { liveQuery, storeChannel, useLiveUpdates } from '../../features/live/liv
 import { NeedsAction } from '../../features/live/NeedsAction.tsx';
 import { SwitchOffDialog, SwitchOnDialog, useKnownStatus } from '../../features/live/switch.tsx';
 import { DashboardTour } from '../../features/tour/DashboardTour.tsx';
+import { isViewingAs } from '../../features/viewas/viewAs.ts';
 import { en } from '../../i18n/en.ts';
 import { watDay, watTime } from '../../lib/format.ts';
 import { useStaff } from '../../session.ts';
@@ -145,18 +146,20 @@ function Live() {
         </>
       )}
 
-      <DashboardTour
-        // A replay starts a fresh tour; finishing it clears ?tour=again.
-        key={tour === 'again' ? 'again' : 'first'}
-        staffId={staff.id}
-        firstName={staff.name.split(' ')[0] ?? staff.name}
-        where={where}
-        ready={live.isSuccess}
-        replay={tour === 'again'}
-        onFinished={() => {
-          if (tour === 'again') void navigate({ to: '/live', search: {}, replace: true });
-        }}
-      />
+      {!isViewingAs() && (
+        <DashboardTour
+          // A replay starts a fresh tour; finishing it clears ?tour=again.
+          key={tour === 'again' ? 'again' : 'first'}
+          staffId={staff.id}
+          firstName={staff.name.split(' ')[0] ?? staff.name}
+          where={where}
+          ready={live.isSuccess}
+          replay={tour === 'again'}
+          onFinished={() => {
+            if (tour === 'again') void navigate({ to: '/live', search: {}, replace: true });
+          }}
+        />
+      )}
     </main>
   );
 }

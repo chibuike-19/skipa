@@ -44,7 +44,8 @@ export function BranchScopeProvider({
     () => staff.branches ?? staff.branchIds.map((id) => ({ id, name: id, code: '' })),
     [staff],
   );
-  const canSeeAll = staff.role === 'head_office_admin';
+  // "All branches" only means something with two or more (a store view of one branch has one).
+  const canSeeAll = staff.role === 'head_office_admin' && branches.length > 1;
   const [chosen, setChosen] = useState<string | null>(() => remembered(staff.id));
   const valid = (id: string | null): id is string =>
     id !== null && ((id === ALL && canSeeAll) || branches.some((b) => b.id === id));

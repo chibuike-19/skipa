@@ -97,7 +97,8 @@ function Frame({ staff }: { staff: StaffMe }) {
         currentHref={section}
         compact={narrow}
         renderLink={routerLink}
-        className="sticky top-0 h-dvh shrink-0 overflow-y-auto"
+        // The nav is h-full by default; a page shorter than the window still gets a full-height nav.
+        className="sticky top-0 h-dvh! shrink-0 overflow-y-auto"
       />
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar

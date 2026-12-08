@@ -13,7 +13,7 @@ import {
 } from '@skipa/domain/onboarding';
 
 import { getScenario } from './scenarios.ts';
-import { ORG } from './seed.ts';
+import { BRANCHES, ORG } from './seed.ts';
 
 /** Any other six digits pass, as with the emailed codes (OTP in handlers/platform.ts). */
 export const TOTP = { wrongCode: '000000' } as const;
@@ -376,8 +376,57 @@ function seedOrganisations(): OrgState[] {
 
 let organisations: OrgState[] = seedOrganisations();
 
+/** Branches added in this tab (createBranch): name and area by `orgId:code`. */
+const addedBranches = new Map<string, { name: string; area: string }>();
+
+/** Seeded branches the store mocks don't have (Bode's, Eko Fresh Market). */
+const OTHER_BRANCHES: Record<string, { name: string; area: string }> = {
+  SU: { name: 'Surulere', area: 'Surulere' },
+  YB: { name: 'Yaba', area: 'Yaba' },
+};
+
+/** A stable id for a branch the seed has no id for: the store's and the code's. */
+function branchIdOf(organisationId: string, code: string): string {
+  const seeded = BRANCHES.find(
+    (b) => b.code === code && b.branch.organisationId === organisationId,
+  );
+  if (seeded !== undefined) return seeded.branch.branchId;
+  const hex = code
+    .split('')
+    .map((c) => c.charCodeAt(0).toString(16))
+    .join('');
+  return `0193a1f2-0000-7000-8bb0-${(organisationId.slice(-4) + hex).padEnd(12, '0')}`;
+}
+
+/** listAdminBranches: the store's branches, the seeded ones with their store-mock ids and names. */
+export function adminBranches(organisationId: string) {
+  const o = find(organisationId);
+  if (o === undefined) return undefined;
+  return o.branchCodes.map((code) => {
+    const seeded = BRANCHES.find(
+      (b) => b.code === code && b.branch.organisationId === organisationId,
+    );
+    const named = seeded
+      ? { name: seeded.branch.branchName, area: seeded.branch.area }
+      : (addedBranches.get(`${organisationId}:${code}`) ??
+        OTHER_BRANCHES[code] ?? { name: code, area: code });
+    return {
+      id: branchIdOf(organisationId, code),
+      code,
+      name: named.name,
+      area: named.area,
+      city: 'Lagos',
+      status: o.org.status === 'onboarding' ? ('onboarding' as const) : ('live' as const),
+      skipaStatus: 'on' as const,
+      switchedOffAt: null,
+      switchedOffReason: null,
+    };
+  });
+}
+
 export function resetOrganisations(): void {
   organisations = seedOrganisations();
+  addedBranches.clear();
 }
 
 const find = (id: string): OrgState | undefined => organisations.find((o) => o.org.id === id);
@@ -572,9 +621,13 @@ export function createBranch(
     return { error: 'conflict', message: `this store already has a branch ${input.code}` };
   o.branchCodes.push(input.code);
   o.org.branches += 1;
+  addedBranches.set(`${id}:${input.code}`, {
+    name: (input.name as string).trim(),
+    area: (input.area as string).trim(),
+  });
   return {
     org: o.org,
-    branchId: crypto.randomUUID(),
+    branchId: branchIdOf(id, input.code),
     name: (input.name as string).trim(),
     area: (input.area as string).trim(),
     address: (input.addressLine as string).trim(),

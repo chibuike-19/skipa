@@ -73,6 +73,23 @@ export const en = {
     privacy: 'Data and privacy',
   },
   // DashNav topbar and branch menu; the name menu (SD-22) awaits the lead's sign-off.
+  // SA-ViewAs (SA-03): a Skipa team member viewing the store read-only.
+  viewAs: {
+    banner: (store: string, where: string) => `Viewing as ${store} · ${where} · read only`,
+    allBranches: 'All branches',
+    detail: (name: string, started: string, reason: string) =>
+      reason === ''
+        ? `${name}, Skipa · started ${started} · logged`
+        : `${name}, Skipa · started ${started} · reason “${reason}” · logged`,
+    exit: 'Exit store view',
+    role: 'Skipa · read only',
+    notice: 'Buttons are switched off in store view. Nothing you click changes the store.',
+    opening: 'Opening the store view',
+    endedTitle: 'This store view has ended',
+    endedBody:
+      'Store views last up to an hour. Start a new one from the super admin, or close this tab.',
+    signIn: 'Sign in as store staff',
+  },
   topBar: {
     chooseBranch: 'Choose branch',
     allBranches: 'All branches',
