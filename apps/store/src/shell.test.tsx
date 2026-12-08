@@ -154,7 +154,8 @@ describe('frame (DashNav)', () => {
     expect(localStorage.getItem(`skipa.store.branch.${HEAD_OFFICE.id}`)).toBe(
       HEAD_OFFICE.branchIds[1],
     );
-    await screen.findByRole('button', { name: 'Notifications, 4 need action' });
+    // The bell follows the branch: Ikeja's late ticket and head office's store-wide refund.
+    await screen.findByRole('button', { name: 'Notifications, 2 need action' });
   });
 
   it('the name menu opens notification settings and signs out', async () => {

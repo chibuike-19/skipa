@@ -123,6 +123,11 @@ export const en = {
       sales: (receipts: number) =>
         `Sales today · ${String(receipts)} ${receipts === 1 ? 'receipt' : 'receipts'}`,
       salesDef: 'Sum of Paid receipts since 00:00 WAT, minus refunds. Source: Skipa database.',
+      // The same weekday last week up to the same time (LiveSnapshot.sameDayLastWeek).
+      vsLastWeek: (pct: number, day: string) =>
+        pct === 0
+          ? `Same as last ${day}`
+          : `${String(Math.abs(pct))}% ${pct > 0 ? 'more' : 'less'} than last ${day}`,
       shoppers: 'Shoppers in store',
       shoppersToday: (n: number) => `${String(n)} ${n === 1 ? 'visit' : 'visits'} today`,
       shoppersDef: 'Open sessions with activity in the last 10 minutes.',
@@ -147,6 +152,47 @@ export const en = {
       `Switched off by ${by} (reason: ${reason}). Shoppers are told to pay at the tills; payments already confirming will finish.`,
     offBodyShort: 'Shoppers are told to pay at the tills; payments already confirming will finish.',
     chooseBranch: 'Choose one branch in the top bar to switch Skipa off or on there.',
+    // SD-Live tables and feed.
+    shoppersTitle: (n: number) => `Shoppers in store now · ${String(n)}`,
+    finishingTitle: (paying: number) => `Shoppers finishing up · ${String(paying)} paying`,
+    shoppersCaption: 'Shoppers in store now',
+    shoppersEmpty: 'Nobody is shopping with Skipa right now.',
+    shoppersMore: (shown: number, total: number) =>
+      `Showing the ${String(shown)} longest in store of ${String(total)}`,
+    col: {
+      shopper: 'Shopper',
+      inStore: 'In store',
+      items: 'Items',
+      cart: 'Cart',
+      now: 'Now',
+      branch: 'Branch',
+      skipa: 'Skipa',
+      sales: 'Sales today',
+      mismatches: 'Mismatches',
+      posSync: 'POS sync',
+    },
+    state: { shopping: 'Shopping', paying: 'Paying' },
+    branchesTitle: 'Branches',
+    branchesCaption: 'Every branch today',
+    skipaOn: 'On',
+    skipaOff: 'Switched off',
+    posSync: { ok: 'OK', failing: 'Failing', not_connected: 'Not connected' },
+    feedTitle: 'Live activity',
+    feedEmpty: 'Nothing yet today. Check-ins, payments and exit checks show here as they happen.',
+    feed: {
+      checkIn: (who: string) => `New session · ${who}`,
+      paid: (who: string, amount: string, channel: string, ref: string) =>
+        `${who} paid ${amount} by ${channel}${ref === '' ? '' : ` · ${ref}`}`,
+      exitClear: (who: string) => `${who} cleared at exit`,
+      exitMatch: (who: string) => `${who} matched at exit`,
+      exitMismatch: (ref: string) => `Mismatch at exit · ${ref}`,
+      exitInvalid: (ref: string) => `Receipt not valid at exit · ${ref}`,
+      exitAbandoned: (ref: string) => `Exit check not finished · ${ref}`,
+      refund: (amount: string, reason: string) => `Refund requested · ${amount} · ${reason}`,
+      ticket: (who: string, category: string) => `${who} opened a support ticket · ${category}`,
+      at: (line: string, branch: string) => `${line} · ${branch}`,
+      channel: { card: 'card', bank_transfer: 'transfer', ussd: 'USSD' } as Record<string, string>,
+    },
   },
   // The switch-off Overlay (SD-Settings, SD-03): a logged reason and a 1.5 s hold.
   switching: {

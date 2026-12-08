@@ -75,6 +75,13 @@ function activityAt(branchId: string) {
     reference,
     detail,
   });
+  if (code !== 'LK')
+    // A quieter branch (Ikeja): a payment, a check-in and a ticket, a few minutes apart.
+    return [
+      item(1, 'paid', 4, 'Tunde B.', 1_820_000, `SKP-${code}-03317`, 'ussd'),
+      item(2, 'check_in', 9, 'Guest', null, null, 'store_qr'),
+      item(3, 'ticket', 22, 'Shopper · 816 *** 2201', null, null, 'payment'),
+    ];
   return [
     item(1, 'paid', 1, 'Guest', 895_000, `SKP-${code}-04831`, 'bank_transfer'),
     item(2, 'exit_check', 3, 'Ngozi A.', 3_130_000, `SKP-${code}-04829`, 'clear'),
@@ -82,8 +89,7 @@ function activityAt(branchId: string) {
     item(4, 'exit_check', 11, 'Guest', 1_315_000, `SKP-${code}-04821`, 'mismatch'),
     item(5, 'refund_requested', 13, 'Halima S.', 1_245_000, `SKP-${code}-04815`, 'charged_twice'),
     item(6, 'check_in', 15, 'Guest', null, null, 'store_qr'),
-    item(7, 'ticket', 22, 'Shopper · 816 *** 2201', null, null, 'receipt'),
-    item(8, 'check_in', 26, 'Tunde B.', null, null, 'skipa_home_scan'),
+    item(7, 'check_in', 26, 'Tunde B.', null, null, 'skipa_home_scan'),
   ];
 }
 
