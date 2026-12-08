@@ -400,6 +400,17 @@ export function branchSwitchedOff(branchId: string): boolean {
 }
 
 export const branchSwitch = {
+  /** Who switched a branch off, when and why (the scenario's Lekki: 44 minutes ago). */
+  info(branchId: string): { at: string; by: string; reason: string } | null {
+    const off = state.switchedOff.get(branchId);
+    if (off !== undefined) return off;
+    if (!branchSwitchedOff(branchId)) return null;
+    return {
+      at: new Date(Date.now() - 44 * 60_000).toISOString(),
+      by: STAFF.store.name,
+      reason: 'POS down at the tills',
+    };
+  },
   off(branchId: string, by: string, reason: string): void {
     if (!state.switchedOff.has(branchId))
       state.switchedOff.set(branchId, { at: new Date().toISOString(), by, reason });

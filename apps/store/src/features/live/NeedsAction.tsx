@@ -30,11 +30,27 @@ function look(code: string): { tone: Tone; glyph: Glyph; cta: string; late: bool
   return { tone: 'info', glyph: 'flag', cta: c.view, late: false };
 }
 
+/** On All branches the row says which branch, unless the alert's own words already do. */
+function withBranch(a: Alert, showBranch: boolean): string {
+  const branch = a.branchName;
+  if (!showBranch || typeof branch !== 'string' || a.body.includes(branch)) return a.body;
+  return `${a.body} · ${branch}`;
+}
+
 /** Only paths inside this app: links come from the server, never followed off-site. */
 const internal = (path: string | null | undefined): string | null =>
   typeof path === 'string' && path.startsWith('/') && !path.startsWith('//') ? path : null;
 
-export function NeedsAction({ alerts, now }: { alerts: Alert[]; now: Date }) {
+export function NeedsAction({
+  alerts,
+  now,
+  showBranch = false,
+}: {
+  alerts: Alert[];
+  now: Date;
+  /** All branches: each row says which branch it is about. */
+  showBranch?: boolean;
+}) {
   const navigate = useNavigate();
   const sorted = [...alerts].sort((a, b) => Date.parse(a.firstSeenAt) - Date.parse(b.firstSeenAt));
   return (
@@ -82,7 +98,7 @@ export function NeedsAction({ alerts, now }: { alerts: Alert[]; now: Date }) {
                   <b id={`alert-${a.id}`} className="t-d-label">
                     {a.title}
                   </b>
-                  <span className="t-d-caption text-secondary">{a.body}</span>
+                  <span className="t-d-caption text-secondary">{withBranch(a, showBranch)}</span>
                 </span>
                 <span
                   className={cx(

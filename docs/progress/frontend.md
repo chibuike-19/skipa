@@ -2,6 +2,41 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-12-08 (store gaps, part 1: Live view)
+
+The backend closed the frontend's contract gaps in #104–#115. I'm taking them up screen by screen,
+one PR each: (1) store Live view, (2) store lists, (3) staff, catalogue, help and settings, (4)
+reconciliation, exports, branding, shoppers and privacy, (5) analytics, (6) admin overview, stores,
+onboarding and the second sign-in step, (7) admin transactions and shoppers, (8) admin money, (9)
+admin users, configuration and audit, (10) admin errors and support.
+
+### Done — Live view gaps 1–7 (PR to `main`)
+
+| Gap | Now                                                                                                                                                            | PRD          |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
+| 1   | Whether Skipa is off comes from the snapshot's branch rows: the banner (since when, by whom, why) and "Switch Skipa back on" when the page opens; top bar chip | SD-03        |
+| 2   | Head office's All branches: a row per branch (Skipa on or off, in store, sales today, mismatches, POS sync)                                                    | SD-04        |
+| 3   | "for Adunni Mart" under the wordmark (`StaffMe.organisationName`)                                                                                              | SD-21        |
+| 4   | Needs action names the branch on All branches; the bell counts the branch in the top bar's alerts and the store-wide ones                                      | SD-01, AD-05 |
+| 5   | Shoppers in store now: the 8 longest in store (store label, time in store, items, cart, shopping or paying), with the total; "finishing up" when Skipa is off  | SD-01        |
+| 6   | Live activity beside the table on wide screens: today's newest 10 lines written from the typed items, the last minute highlighted, the branch on All branches  | SD-01        |
+| 7   | Sales tile: "12% more than last Tuesday" against the same weekday last week up to now                                                                          | SD-01        |
+
+Mocks: `getLive` gains `branches[]` and `sameDayLastWeek`; alerts carry `branchId` and
+`branchName`, and `listStoreAlerts` takes `branchId` (AUTH-005 for another branch); new
+`listShoppersNow` and `listLiveActivity` (`since` within 7 days). Tests: store 219 (3 new, 3
+updated for the new behaviour), mocks 62. `mocks:validate`: 14,409 checks, 0 failures, 171 of 210
+operations mocked.
+
+### Decisions made (default, tell me if you want otherwise)
+
+- **A switch made in this tab counts until the snapshot agrees**, then the snapshot speaks again,
+  so the page never flashes the old state after switching.
+- **Shoppers shown: the 8 longest in store**, with "Showing the 8 longest in store of 23"; the
+  activity feed shows the newest 10. Both are a screenful, as on the canvas.
+- **POS sync shows OK, Failing or Not connected** without "2 min ago": the row has no sync time.
+- **The feed is hidden under 1200 px**, as on the canvas.
+
 ## 2026-12-08 (F6 part 8d)
 
 ### Done — F6 part 8d: View as store (PR to `main`)

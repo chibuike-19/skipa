@@ -71,7 +71,9 @@ const needsAction = () => screen.getByRole('region', { name: /Needs action/ });
 describe('Live view (SD-01)', () => {
   it('lists what needs action oldest first, each with its next step', async () => {
     const { router } = await openLive();
-    await screen.findByText('Mismatch at exit · SKP-LK-04821');
+    // The same mismatch is in the activity feed too; Needs action is the list with next steps.
+    await screen.findByRole('region', { name: /Needs action/ });
+    await within(needsAction()).findByText('Mismatch at exit · SKP-LK-04821');
     const rows = within(needsAction())
       .getAllByRole('listitem')
       .map((li) => li.textContent);
@@ -119,6 +121,52 @@ describe('Live view (SD-01)', () => {
     ).toBeTruthy();
   });
 
+  it('shows who is in the store now, today’s activity and sales against last week', async () => {
+    await openLive();
+    await screen.findByRole('heading', { name: 'Shoppers in store now · 23' });
+    const rows = within(screen.getByRole('table', { name: 'Shoppers in store now' }))
+      .getAllByRole('row')
+      .slice(1)
+      .map((r) => r.textContent);
+    // The 8 longest in store; the two paying are Lekki's payments confirming.
+    expect(rows).toHaveLength(8);
+    expect(rows.filter((r) => r.includes('Paying'))).toHaveLength(2);
+    expect(screen.getByText('Showing the 8 longest in store of 23')).toBeTruthy();
+    // Shoppers by the store label only: a name if shared, else a masked number, or Guest.
+    expect(rows.some((r) => r.startsWith('Shopper · 803 *** 1180'))).toBe(true);
+
+    const feed = screen.getByRole('region', { name: 'Live activity' });
+    expect(
+      await within(feed).findByText('Guest paid ₦8,950 by transfer · SKP-LK-04831'),
+    ).toBeTruthy();
+    expect(within(feed).getByText('Ngozi A. cleared at exit')).toBeTruthy();
+    expect(within(feed).getByText('Refund requested · ₦12,450 · charged twice')).toBeTruthy();
+    expect(screen.getByText(/^12% more than last [A-Z][a-z]+day$/)).toBeTruthy();
+  });
+
+  it('head office’s All branches has a row per branch, and every line names its branch', async () => {
+    await openLive(HEAD_OFFICE.email);
+    const table = await screen.findByRole('table', { name: 'Every branch today' });
+    const rowTexts = () =>
+      within(table)
+        .getAllByRole('row')
+        .slice(1)
+        .map((r) => r.textContent);
+    await waitFor(() => {
+      expect(rowTexts()).toHaveLength(2);
+    });
+    const rows = rowTexts();
+    expect(rows[0]).toMatch(/^Lekki Phase 1On23₦1,284,6001OK$/);
+    expect(rows[1]).toMatch(/^Ikeja GRAOn9₦612,3002Failing$/);
+    // No shopper list for all branches: the branch rows stand in for it.
+    expect(screen.queryByRole('table', { name: 'Shoppers in store now' })).toBeNull();
+    await waitFor(() => {
+      expect(within(needsAction()).getByText(/· Ikeja GRA$/)).toBeTruthy();
+    });
+    const feed = screen.getByRole('region', { name: 'Live activity' });
+    expect(within(feed).getAllByText(/· Ikeja GRA$/).length).toBeGreaterThan(0);
+  });
+
   it('nothing to do says so', async () => {
     setScenario('empty-states');
     await openLive();
@@ -164,6 +212,19 @@ describe('switching Skipa off and on (SD-03)', () => {
     expect(requests.find((r) => r.path.endsWith('/switch-on'))?.body).toEqual({
       reason: 'The problem is fixed',
     });
+  });
+
+  it('a branch already off says so when the page opens, with who, when and why', async () => {
+    setScenario('branch-switched-off');
+    await openLive();
+    expect(await screen.findByText(/^Skipa is off at Lekki Phase 1 since \d\d:\d\d$/)).toBeTruthy();
+    expect(
+      screen.getByText(/Switched off by Bisi Kalu \(reason: POS down at the tills\)/),
+    ).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Switch Skipa back on' })).toBeTruthy();
+    // The top bar's chip says so too, and the table shows who is still finishing.
+    expect(screen.getAllByText('Switched off').length).toBeGreaterThan(0);
+    await screen.findByRole('heading', { name: 'Shoppers finishing up · 2 paying' });
   });
 
   it('releasing early sends nothing; "Keep it on" closes without a change', async () => {

@@ -3,9 +3,8 @@
 // carries an Idempotency-Key made when the dialog opens, so a retry can't act twice; the API also
 // ignores a switch to the state a branch is already in.
 //
-// The contract has no read of a branch's on/off state for staff (contract gap, progress log), so
-// the page knows it only from switches made here, in this tab. Until then it offers "Switch off",
-// which is safe when the branch is already off: the answer says it is off and the banner shows.
+// Live view reads each branch's state from the snapshot. A switch made in this tab counts until
+// the next snapshot agrees with it, so the page never shows the old state after a switch.
 import { idempotencyHeader, unwrap, type Schema } from '@skipa/api-client';
 import { Button, ConfirmDialog, Feedback, HoldButton, SelectField, TextField } from '@skipa/ui';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -30,6 +29,12 @@ export const branchStatus = {
   get: (branchId: string): KnownStatus | undefined => known.get(branchId),
   set(branchId: string, status: KnownStatus): void {
     known.set(branchId, status);
+    version += 1;
+    for (const l of listeners) l();
+  },
+  /** The snapshot has caught up with this tab's switch: it speaks for the branch again. */
+  forget(branchId: string): void {
+    if (!known.delete(branchId)) return;
     version += 1;
     for (const l of listeners) l();
   },

@@ -10,6 +10,9 @@ import { api } from '../../api.ts';
 
 export type LiveSnapshot = Schema<'LiveSnapshot'>;
 export type Alert = Schema<'Alert'>;
+export type LiveBranch = NonNullable<LiveSnapshot['branches']>[number];
+export type LiveShopper = Schema<'LiveShoppers'>['data'][number];
+export type ActivityItem = Schema<'LiveActivity'>['data'][number];
 
 export const liveQuery = (branchId: string | null) =>
   queryOptions({
@@ -17,6 +20,32 @@ export const liveQuery = (branchId: string | null) =>
     queryFn: () =>
       unwrap(
         api.GET('/v1/store/live', {
+          params: { query: branchId === null ? {} : { branchId } },
+        }),
+      ),
+    staleTime: 0,
+  });
+
+/** Who is in the store now (SD-Live table): longest in store first, at most 100. */
+export const shoppersNowQuery = (branchId: string | null) =>
+  queryOptions({
+    queryKey: ['store', 'live', 'shoppers', branchId ?? 'all'] as const,
+    queryFn: () =>
+      unwrap(
+        api.GET('/v1/store/live/shoppers', {
+          params: { query: branchId === null ? {} : { branchId } },
+        }),
+      ),
+    staleTime: 0,
+  });
+
+/** Today's activity (SD-Live feed): the newest 50 since the start of today in Lagos. */
+export const activityQuery = (branchId: string | null) =>
+  queryOptions({
+    queryKey: ['store', 'live', 'activity', branchId ?? 'all'] as const,
+    queryFn: () =>
+      unwrap(
+        api.GET('/v1/store/live/activity', {
           params: { query: branchId === null ? {} : { branchId } },
         }),
       ),

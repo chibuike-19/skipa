@@ -20,6 +20,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 
 import { track } from '../analytics.ts';
 import { api } from '../api.ts';
+import { liveQuery } from '../features/live/live.ts';
 import { branchStatus } from '../features/live/switch.tsx';
 import { ALL, BranchScopeProvider, useBranchScope } from '../features/shell/branch.tsx';
 import { ViewAsBanner, ViewAsNotice } from '../features/viewas/Banner.tsx';
@@ -58,12 +59,20 @@ function useNarrow(): boolean {
   );
 }
 
-/** Open alerts for the bell (AD-05); "Needs action" on Live view lists them. */
-export const openAlertsQuery = {
-  queryKey: ['store', 'alerts', 'open'] as const,
-  queryFn: () => unwrap(api.GET('/v1/store/alerts', { params: { query: { status: 'open' } } })),
+/**
+ * Open alerts for the bell (AD-05), for the branch in the top bar (that branch's and the
+ * store-wide ones) or all of the person's; "Needs action" on Live view lists them.
+ */
+export const openAlertsQuery = (branchId: string | null) => ({
+  queryKey: ['store', 'alerts', 'open', branchId ?? 'all'] as const,
+  queryFn: () =>
+    unwrap(
+      api.GET('/v1/store/alerts', {
+        params: { query: { status: 'open', ...(branchId === null ? {} : { branchId }) } },
+      }),
+    ),
   refetchInterval: 30_000,
-};
+});
 
 function Frame({ staff, view }: { staff: StaffMe; view: ViewAs | null }) {
   const signOut = useSignOut();
@@ -78,7 +87,16 @@ function Frame({ staff, view }: { staff: StaffMe; view: ViewAs | null }) {
   const narrow = useNarrow();
   const scope = useBranchScope();
   const section = `/${useLocation({ select: (l) => l.pathname }).split('/')[1] ?? ''}`;
-  const alerts = useQuery(openAlertsQuery);
+  const alerts = useQuery(openAlertsQuery(scope.branchId));
+  // The top bar's chip: whether Skipa is on at the branch in view (none for all branches).
+  const live = useQuery({
+    ...liveQuery(scope.branchId),
+    enabled: scope.branchId !== null,
+    refetchInterval: 30_000,
+  });
+  const branchRow = live.data?.branches?.find((b) => b.id === scope.branchId);
+  const branchLive =
+    branchRow === undefined ? undefined : branchRow.skipaStatus === 'off' ? 'paused' : 'live';
   const alertCount = alerts.data?.data.length ?? 0;
 
   useEffect(() => {
@@ -130,7 +148,7 @@ function Frame({ staff, view }: { staff: StaffMe; view: ViewAs | null }) {
       <div className="flex min-h-dvh">
         <Sidebar
           label={en.nav.label}
-          product={en.nav.product(null)}
+          product={en.nav.product(staff.organisationName ?? null)}
           items={NAV}
           currentHref={section}
           compact={narrow}
@@ -148,6 +166,7 @@ function Frame({ staff, view }: { staff: StaffMe; view: ViewAs | null }) {
               selectedId: scope.branchId ?? ALL,
               onSelect: scope.select,
             }}
+            {...(branchLive === undefined ? {} : { status: branchLive })}
             alerts={{
               count: alertCount,
               label: en.topBar.alerts(alertCount),
