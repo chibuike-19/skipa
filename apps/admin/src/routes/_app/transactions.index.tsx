@@ -1,9 +1,10 @@
 // Transactions (SA-Transactions list, PRD 11.1): every order across all stores, newest first, with
-// its store, time, amount, channel and state. Search, store, state and period go to the API.
+// its store, time, amount, channel, Paystack state (charged twice, chargeback), POS posting (failed
+// with its tries, in the end-of-day file) and state. Search, period, store, state and channel go to
+// the API; a row opens its trace (gaps 81–82).
 //
-// Not shown, for want of contract fields (progress log, gaps 81–82): a row can't open its trace (the
-// list gives the receipt's id, the trace wants the order's), and the list has no Paystack state, POS
-// posting or channel filter. "Export (logged)" comes with exports in a later part.
+// The list is receipts, so a payment still verifying isn't in it (the API lists paid orders only).
+// "Export (logged)" comes with exports in a later part.
 import { Button, SelectField, SkeletonTable, State, StatusChip, Table, TextField } from '@skipa/ui';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
@@ -12,17 +13,49 @@ import { useDeferredValue, useState } from 'react';
 import { ErrorScreen } from '../../errors.tsx';
 import { storesQuery } from '../../features/stores/stores.ts';
 import {
+  CHANNELS,
   ORDER_STATUSES,
   PERIODS,
   STATUS_CHIP,
   transactionsQuery,
+  type Channel,
   type OrderStatus,
   type Period,
+  type TransactionRow,
 } from '../../features/transactions/transactions.ts';
 import { en } from '../../i18n/en.ts';
 import { naira, watDay, watTime } from '../../lib/format.ts';
 
 const t = en.transactions;
+
+function Paystack({ row }: { row: TransactionRow }) {
+  if (row.paymentState === 'charged_twice')
+    return <span className="font-semibold text-status-error-text">{t.paystack.charged_twice}</span>;
+  if (row.status === 'disputed' || row.status.startsWith('chargeback'))
+    return <span className="font-semibold text-status-warning-text">{t.paystack.disputed}</span>;
+  return <span>{t.paystack.verified}</span>;
+}
+
+function Posting({ row }: { row: TransactionRow }) {
+  const attempts = row.posAttempts ?? 1;
+  switch (row.posPostingStatus) {
+    case undefined:
+    case 'none':
+      return <span className="text-muted">{t.pos.none}</span>;
+    case 'failed':
+      return <span className="font-semibold text-status-error-text">{t.pos.failed(attempts)}</span>;
+    case 'dead':
+      return <span className="font-semibold text-status-error-text">{t.pos.dead(attempts)}</span>;
+    case 'pending':
+      return <span className="text-status-pending-text">{t.pos.pending}</span>;
+    case 'posted':
+      return <span>{t.pos.posted}</span>;
+    case 'exported':
+      return <span>{t.pos.exported}</span>;
+    case 'confirmed':
+      return <span>{t.pos.confirmed}</span>;
+  }
+}
 
 /** "14:41" today, "Fri 21 Nov 14:02" before. */
 function when(iso: string, now: Date): string {
@@ -37,6 +70,7 @@ function Transactions() {
   const [period, setPeriod] = useState<Period>('today');
   const [organisationId, setOrganisationId] = useState<string | null>(null);
   const [status, setStatus] = useState<OrderStatus | null>(null);
+  const [channel, setChannel] = useState<Channel | null>(null);
   const stores = useQuery(storesQuery({ q: '', status: null }));
   const list = useInfiniteQuery(
     transactionsQuery({
@@ -44,10 +78,16 @@ function Transactions() {
       ...(q === '' ? {} : { q }),
       ...(organisationId === null ? {} : { organisationId }),
       ...(status === null ? {} : { status }),
+      ...(channel === null ? {} : { channel }),
     }),
   );
   const rows = list.data?.pages.flatMap((p) => p.data) ?? [];
-  const filtered = q !== '' || organisationId !== null || status !== null || period !== 'today';
+  const filtered =
+    q !== '' ||
+    organisationId !== null ||
+    status !== null ||
+    channel !== null ||
+    period !== 'today';
   const now = new Date();
 
   return (
@@ -57,7 +97,7 @@ function Transactions() {
         <span className="t-d-body text-secondary">{t.sub}</span>
       </div>
 
-      <div className="grid gap-3 md:grid-cols-[minmax(0,360px)_repeat(3,minmax(0,180px))]">
+      <div className="grid gap-3 md:grid-cols-[minmax(0,340px)_repeat(4,minmax(0,170px))]">
         <TextField
           kind="search"
           label={t.search}
@@ -108,6 +148,20 @@ function Transactions() {
             </option>
           ))}
         </SelectField>
+        <SelectField
+          label={t.channel}
+          value={channel ?? ''}
+          onChange={(e) => {
+            setChannel(e.target.value === '' ? null : (e.target.value as Channel));
+          }}
+        >
+          <option value="">{t.allChannels}</option>
+          {CHANNELS.map((c) => (
+            <option key={c} value={c}>
+              {t.channels[c]}
+            </option>
+          ))}
+        </SelectField>
       </div>
 
       {list.isError ? (
@@ -124,7 +178,18 @@ function Transactions() {
           rows={rows}
           rowKey={(r) => r.id}
           minWidth={900}
-          rowTone={(r) => (r.flagged === true ? 'mismatch' : undefined)}
+          rowTone={(r) =>
+            r.flagged === true ||
+            r.paymentState === 'charged_twice' ||
+            r.posPostingStatus === 'failed' ||
+            r.posPostingStatus === 'dead'
+              ? 'mismatch'
+              : undefined
+          }
+          onRowClick={(r) => {
+            if (r.orderId !== undefined)
+              void navigate({ to: '/transactions/$orderId', params: { orderId: r.orderId } });
+          }}
           footer={
             <div className="flex items-center justify-between gap-3">
               <span className="t-d-caption text-muted">{t.shown(rows.length)}</span>
@@ -153,6 +218,7 @@ function Transactions() {
                     setPeriod('today');
                     setOrganisationId(null);
                     setStatus(null);
+                    setChannel(null);
                   },
                 }}
               />
@@ -176,20 +242,32 @@ function Transactions() {
             {
               id: 'store',
               header: t.columns.store,
-              cell: (r) => `${r.storeName} ${r.branchName}`,
+              cell: (r) => (
+                <span className="flex flex-col">
+                  <span>{r.storeName}</span>
+                  <span className="t-d-caption text-muted">{r.branchName}</span>
+                </span>
+              ),
             },
             { id: 'time', header: t.columns.time, cell: (r) => when(r.issuedAt, now) },
             {
               id: 'amount',
               header: t.columns.amount,
               align: 'right',
-              cell: (r) => <b>{naira(r.totalKobo)}</b>,
+              // The channel under the amount, to leave room for Paystack and the POS.
+              cell: (r) => (
+                <span className="flex flex-col items-end">
+                  <b>{naira(r.totalKobo)}</b>
+                  {r.channel !== undefined && (
+                    <span className="t-d-caption text-muted">
+                      {t.channels[r.channel] ?? r.channel}
+                    </span>
+                  )}
+                </span>
+              ),
             },
-            {
-              id: 'channel',
-              header: t.columns.channel,
-              cell: (r) => (r.channel === undefined ? '—' : (t.channels[r.channel] ?? r.channel)),
-            },
+            { id: 'paystack', header: t.columns.paystack, cell: (r) => <Paystack row={r} /> },
+            { id: 'pos', header: t.columns.pos, cell: (r) => <Posting row={r} /> },
             {
               id: 'state',
               header: t.columns.state,

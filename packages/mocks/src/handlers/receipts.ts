@@ -10,6 +10,9 @@ import { apiError, json, mock, type MockDefinition } from '../http.ts';
 import { getScenario } from '../scenarios.ts';
 import { storeSales, type MockSale } from '../receipts.ts';
 import { branchById, BRANCHES, HEAD_OFFICE, STAFF } from '../seed.ts';
+
+const IK_BRANCH = BRANCHES[1]?.branch.branchId ?? '';
+const VI_BRANCH = BRANCHES[2]?.branch.branchId ?? '';
 import { auth, storeRefunds } from '../state.ts';
 
 const AS_STORE = { 'X-Skipa-Client': 'store/0.0.0' };
@@ -124,8 +127,35 @@ function nairaOf(q: string): number | null {
   return Math.round(Number(t) * 100);
 }
 
+/** The Ikeja till has been failing since 19:02 (SA-Overview): its recent sales are queued. */
+const IKEJA_FAILING_SINCE_MS = 6 * 60 * 60_000;
+/** Stores whose POS takes an end-of-day file (posMode file): Harbour's Victoria Island and Bode's. */
+const FILE_BRANCHES = new Set([VI_BRANCH]);
+
+/** The POS posting the API would hold for a sale (gap 82): file stores export, Ikeja is failing. */
+export function postingOf(sale: MockSale): {
+  status: 'posted' | 'failed' | 'exported';
+  attempts: number;
+} {
+  if (FILE_BRANCHES.has(sale.branchId)) return { status: 'exported', attempts: 1 };
+  if (sale.branchId === IK_BRANCH && Date.now() - Date.parse(sale.paidAt) < IKEJA_FAILING_SINCE_MS)
+    return { status: 'failed', attempts: 5 };
+  return { status: 'posted', attempts: 1 };
+}
+
+/** Charged twice: a second Paystack payment for the order, as the shopper's refund says (gap 82). */
+const chargedTwice = (sale: MockSale): boolean => linked(sale).refund?.reason === 'charged_twice';
+
+/** Minutes from check-in to the order (gap 83): a few per item, as baskets take. */
+const cartMinutes = (sale: MockSale): number => 4 + sale.itemCount + (sale.itemCount % 5);
+
 export function listItem(sale: MockSale) {
+  const posting = postingOf(sale);
   return {
+    orderId: sale.orderId,
+    paymentState: chargedTwice(sale) ? ('charged_twice' as const) : ('confirmed' as const),
+    posPostingStatus: posting.status,
+    posAttempts: posting.attempts,
     id: sale.receiptId,
     receiptNumber: sale.receiptNumber,
     storeName: branchById(sale.branchId)?.branch.brand.displayName ?? '',
@@ -151,7 +181,9 @@ export function trace(sale: MockSale) {
   const at = (iso: string, seconds: number) =>
     new Date(Date.parse(iso) + seconds * 1000).toISOString();
 
-  const timeline: { at: string; label: string; actor: string }[] = [
+  const posting = postingOf(sale);
+  const requestId = `req_${sale.orderId.slice(-12)}`;
+  const timeline: { at: string; label: string; actor: string; requestId?: string | null }[] = [
     { at: sale.createdAt, label: LABEL.created, actor: 'Shopper' },
     { at: at(sale.paidAt, -9), label: LABEL.pending, actor: 'Shopper' },
     { at: sale.paidAt, label: LABEL.paid, actor: 'Paystack' },
@@ -187,6 +219,12 @@ export function trace(sale: MockSale) {
       });
   }
   timeline.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  // Each step's own request; the shopper's carry the order's request ID (gap 83).
+  timeline.forEach((step, i) => {
+    step.requestId =
+      i === 0 ? requestId : `req_${sale.orderId.slice(-8)}${String(i).padStart(4, '0')}`;
+  });
+  const minutes = cartMinutes(sale);
 
   const brand = branchById(sale.branchId)?.branch.brand;
   return {
@@ -235,6 +273,15 @@ export function trace(sale: MockSale) {
       pendingSince: null,
       pendingTooLong: false,
     },
+    requestId,
+    checkIn: {
+      at: at(sale.createdAt, -minutes * 60),
+      branchName: sale.branchName,
+      entryPoint: 'store_qr',
+      device: 'web · chrome',
+      appVersion: '1.4.2',
+    },
+    cart: { items: sale.itemCount, minutes },
     timeline,
     payment: {
       reference: sale.reference,
@@ -247,10 +294,32 @@ export function trace(sale: MockSale) {
       cardLast4: sale.cardLast4,
     },
     exitChecks: sale.exitChecks,
-    posPosting: { status: 'posted', posReference: sale.posReference, postedAt: at(sale.paidAt, 2) },
+    posPosting:
+      posting.status === 'failed'
+        ? { status: 'failed', posReference: null, postedAt: null }
+        : posting.status === 'exported'
+          ? { status: 'exported', posReference: null, postedAt: null }
+          : { status: 'posted', posReference: sale.posReference, postedAt: at(sale.paidAt, 2) },
     refund: refund ?? null,
-    disputes,
-    payout: settled ? { date: addWatDays(paidDay, 1), payoutKobo: sale.totalKobo - fee } : null,
+    disputes: disputes.map((d) => ({
+      ...d,
+      // Paystack's dispute ID, and when the bank decided (gap 83).
+      reference: `DSP_${d.id.slice(-6)}`,
+      resolvedAt:
+        d.status === 'won' || d.status === 'lost' || d.status === 'accepted' ? d.dueAt : null,
+    })),
+    payout: settled
+      ? {
+          date: addWatDays(paidDay, 1),
+          payoutKobo: sale.totalKobo - fee,
+          // The day's settlement: every sale of the branch that day, less Paystack's fees.
+          batchKobo: storeSales
+            .all()
+            .filter((s) => s.branchId === sale.branchId && watDate(new Date(s.paidAt)) === paidDay)
+            .reduce((n, s) => n + s.totalKobo - feeOf(s.totalKobo), 0),
+          settledOn: addWatDays(paidDay, 1),
+        }
+      : null,
   };
 }
 
@@ -318,7 +387,13 @@ export function salesPage(url: URL, inScope: (sale: MockSale) => boolean, store 
         (qKobo !== null && s.totalKobo === qKobo) ||
         (qLast4 !== null && shopperOf(s).last4 === qLast4),
     )
-    .filter((s) => channel === null || s.channel === channel)
+    // The API's filter says bank_transfer for a transfer.
+    .filter(
+      (s) =>
+        channel === null ||
+        s.channel === channel ||
+        (channel === 'bank_transfer' && s.channel === 'transfer'),
+    )
     .filter((s) => min === null || s.totalKobo >= min)
     .filter((s) => max === null || s.totalKobo <= max)
     .filter((s) => from === null || Date.parse(s.paidAt) >= from.getTime())

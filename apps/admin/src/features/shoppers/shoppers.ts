@@ -43,6 +43,21 @@ export const shopperQuery = (shopperId: string, open: boolean) =>
     gcTime: open ? 0 : 5 * 60_000,
   });
 
+/** The shopper's orders across stores (gap 84): with a grant only (AUTH-005 without). */
+export const shopperOrdersQuery = (shopperId: string) =>
+  queryOptions({
+    queryKey: ['admin', 'shoppers', 'orders', shopperId] as const,
+    queryFn: () =>
+      unwrap(
+        api.GET('/v1/admin/shoppers/{shopperId}/orders', {
+          params: { path: { shopperId } },
+          headers: grantHeader(shopperId),
+        }),
+      ),
+    staleTime: 0,
+    gcTime: 0,
+  });
+
 export function useRequestAccess(shopperId: string) {
   return useMutation({
     mutationFn: (reason: string) =>

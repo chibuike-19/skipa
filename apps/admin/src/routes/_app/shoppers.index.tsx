@@ -1,8 +1,7 @@
 // Shoppers (SA-Shoppers search, PRD 11.1, RB-05): find a shopper by a full phone number or a
 // receipt number. Names and numbers stay masked; opening one asks for a reason first (the gate),
 // which is logged and shown to the head office of each store the shopper uses.
-//
-// The canvas's "Last visit" needs a field the contract doesn't have (progress log, gap 84).
+// Each row has the shopper's last visit (gap 84).
 import { ApiError } from '@skipa/api-client';
 import { Button, Icon, SkeletonTable, State, StatusChip, Table, TextField } from '@skipa/ui';
 import { useQuery } from '@tanstack/react-query';
@@ -130,9 +129,12 @@ function Shoppers() {
             },
             { id: 'stars', header: t.columns.stars, align: 'right', cell: (s) => String(s.stars) },
             {
-              id: 'joined',
-              header: t.columns.joined,
-              cell: (s) => (s.createdAt === undefined ? '—' : watDate(s.createdAt)),
+              id: 'last',
+              header: t.columns.last,
+              cell: (s) =>
+                s.lastVisitAt === undefined || s.lastVisitAt === null
+                  ? t.never
+                  : watDate(s.lastVisitAt),
             },
             {
               id: 'status',
