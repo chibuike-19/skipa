@@ -2,6 +2,45 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-12-08 (store gaps, part 3b: catalogue and FAQs)
+
+The second of part 3's two PRs (3a was staff and settings).
+
+### Done: gaps 24–32 (PR to `main`)
+
+| Gap | Now                                                                                                                                                                                                             |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 24  | FAQs: Asked and Helped columns for the last 30 days. Helped is in red under 60% ("Can I pay with cash?" at 52%) and "—" when nobody has answered "Did this help?" yet                                           |
+| 25  | "Questions the help chat couldn’t match": the last 7 days at the branch in view, most asked first, with the times asked and when last. Head office's "Add an answer" opens the form with the question filled in |
+| 26  | A different answer at one branch: one switch per branch in the FAQ panel opens that branch's answer. The table says "Own answer at N branch(es)"                                                                |
+| 27  | "Test the help chat": ask as a shopper would and see the answer, what it matched and how sure it was. Nothing is saved                                                                                          |
+| 28  | Catalogue: a Price threshold column from the branch's flagging settings, one amount when the branches agree, otherwise each branch's, or "Rule off"                                                             |
+| 29  | A Products column with every product in the category; readiness reads "9 of 14 ready" and adds the variable-price and sold-by-weight counts                                                                     |
+| 30  | An "All not ready" chip on Products to fix (`readiness=not_ready`)                                                                                                                                              |
+| 31  | Switching on at a pilot store asks for the loss baseline only when the branch has none; otherwise the dialog says it's recorded                                                                                 |
+| 32  | After a weights import, the file is read every 0.7 s until checked, then shows rows applied and not applied, with the first errors ("Line 5: weight “ten” isn’t whole grams…")                                  |
+
+Mocks:
+
+- FAQs carry the canvas's usage figures, a topic and branch answers. “What time do you close?” has Ikeja GRA’s own hours.
+- Unmatched questions are seeded and recorded by the help chat's match, with phone numbers, emails and links removed.
+- New mocks: `listUnmatchedQuestions`, `testFaqMatch`, `sendHelpFeedback` and `getPosFile`. A weights file is "received" for 0.5 s, then "processed" with its result.
+- Categories carry `variablePrice`, `soldByWeight`, `total` and `hasBaseline`.
+- `mocks:validate`: 15,561 checks, 0 failures, 179 of 210 operations mocked.
+
+### Decisions made (default, tell me if you want otherwise)
+
+- **Unmatched questions and the test chat sit below the FAQ table**, side by side. Branch managers see their branch's questions but not "Add an answer" (FAQs are head office's).
+- **The test chat asks without a branch**, so it gives the general answer. A note says a branch with its own answer gives that instead.
+- **Branch answers are a switch per branch**, not a branch picker: stores have few branches.
+- **A FAQ's topic is kept** when it's edited. The form doesn't show it, as the canvas doesn't.
+- **The price threshold is one column for every category**, because it's a branch setting, with a note pointing to Settings · Flagging rules.
+
+### Not built
+
+- Weighing a sample to capture a weight (no scale on the web).
+- The shopper app's "Did this help?" is still to wire to `sendHelpFeedback` (mocked here). That comes with the shopper pass.
+
 ## 2026-12-08 (store gaps, part 3a: staff and settings)
 
 Part 3 is two PRs: 3a staff and settings (gaps 20, 23, 33–37), 3b catalogue and FAQs (24–32).

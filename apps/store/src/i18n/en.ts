@@ -864,10 +864,17 @@ export const en = {
     columns: {
       question: 'Question',
       suggested: 'Suggested on',
+      asked: 'Asked',
+      helped: 'Helped',
       support: 'Store support',
       status: 'Status',
       actions: 'Actions',
     },
+    usageNote:
+      'Asked and Helped cover the last 30 days. Helped is the share of shoppers who answered “Did this help?” with yes; under 60% is shown in red.',
+    noAnswers: '—',
+    helpedLow: (pct: number) => `${String(pct)}%, under 60%`,
+    branchOwn: (n: number) => `Own answer at ${String(n)} ${n === 1 ? 'branch' : 'branches'}`,
     everyScreen: 'Every screen',
     ordersOnly: (states: string) => `Orders: ${states}`,
     offersSupport: 'Offered',
@@ -899,6 +906,34 @@ export const en = {
     platform:
       'Skipa looks after the platform answers (how to pay, payments taking long, refunds, privacy, stars). Your answers come first in your store’s help chat.',
     readOnly: 'Head office edits these answers.',
+    unmatched: {
+      title: 'Questions the help chat couldn’t match',
+      where: (place: string) => `Last 7 days · ${place}`,
+      loading: 'Loading questions',
+      none: 'Every question in the last 7 days got an answer.',
+      times: (n: number) => `${String(n)} ${n === 1 ? 'time' : 'times'}`,
+      last: (when: string) => `last ${when}`,
+      add: 'Add an answer',
+      addFor: (q: string) => `Add an answer to “${q}”`,
+      note: 'Only questions nobody’s answer matched are kept, for 30 days, with phone numbers, emails and links removed. Who asked is never kept.',
+    },
+    test: {
+      title: 'Test the help chat',
+      body: 'Ask as a shopper would. You get the answer the help chat would give, with your answers first and then Skipa’s. Nothing is saved.',
+      label: 'Question',
+      placeholder: 'Where do I return something?',
+      ask: 'Ask',
+      error: 'Type a question (up to 300 characters).',
+      matchedYours: (q: string, level: string) =>
+        `Matched: “${q}” (your FAQ) · confidence ${level}`,
+      matchedSkipa: (level: string) => `Matched one of Skipa’s answers · confidence ${level}`,
+      level: { high: 'high', medium: 'medium', low: 'low' },
+      noMatch:
+        'No answer matched. The shopper is offered “Message store support”, and the question is listed above for an answer.',
+      support: 'The shopper can also message store support from here.',
+      general:
+        'Every branch gets this answer here; a branch with its own answer gives that instead.',
+    },
     panel: {
       addTitle: 'Add a question',
       editTitle: 'Edit question',
@@ -913,12 +948,18 @@ export const en = {
       orderStatesHint: 'None ticked: with or without an order.',
       offerSupport: 'Offer “Message store support” with this answer',
       active: 'Show this answer in the help chat',
+      branches: 'A different answer at one branch',
+      branchesHint:
+        'For something that differs by branch, like opening hours. Shoppers at that branch get its answer; everyone else gets the one above.',
+      branchToggle: (branch: string) => `Different answer at ${branch}`,
+      branchAnswer: (branch: string) => `Answer at ${branch}`,
       delete: 'Delete',
       cancel: 'Cancel',
       save: 'Save',
       errors: {
         question: 'Write the question (3 to 300 characters).',
         answer: 'Write the answer (3 to 2,000 characters).',
+        branchAnswer: 'Write this branch’s answer (3 to 2,000 characters).',
       },
     },
     deleteDialog: {
@@ -949,6 +990,9 @@ export const en = {
     kinds: { standard: 'Standard category', custom: 'Custom category' },
     readiness: {
       ready: (n: number) => `${n} ready`,
+      readyOf: (n: number, total: number) => `${n} of ${total} ready`,
+      variablePrice: (n: number) => `${n} variable price`,
+      soldByWeight: (n: number) => `${n} sold by weight`,
       missingWeight: (n: number) => `${n} missing a weight`,
       missingBarcode: (n: number) => `${n} missing a barcode`,
       tillOnly: (n: number) => `${n} till-only`,
@@ -963,9 +1007,17 @@ export const en = {
         category: 'Category',
         at: (branch: string) => `At ${branch}`,
         level: 'Check level',
+        products: 'Products',
         readiness: 'Readiness',
+        threshold: 'Price threshold',
         actions: 'Actions',
       },
+      productCount: (n: number) =>
+        `${n.toLocaleString('en-NG')} ${n === 1 ? 'product' : 'products'}`,
+      thresholdOff: 'Rule off',
+      thresholdAt: (branch: string, amount: string) => `${branch}: ${amount}`,
+      thresholdNote:
+        'The price threshold is a branch setting (Settings · Flagging rules): any product at or above it is flagged at the exit, in every category (CT-03).',
       switchFor: (category: string, branch: string) => `${category} at ${branch}`,
       products: 'Products',
       productsFor: (category: string) => `Products in ${category}`,
@@ -1004,6 +1056,8 @@ export const en = {
       confirm: 'Switch on',
       cancel: 'Cancel',
       logged: (day: string) => `Activation date (${day}) is recorded and logged with your name.`,
+      hasBaseline: (category: string, branch: string) =>
+        `A loss baseline for ${category} at ${branch} is already recorded, so the weekly loss report has what it needs.`,
       errors: {
         reason: 'Say why (at least 3 characters).',
         amount: 'Enter an amount in naira, like 1,250,000.',
@@ -1026,7 +1080,15 @@ export const en = {
       product: (product: string) => `${product} saved.`,
       weight: (product: string) => `Weight saved for ${product}.`,
       imported: (rows: number) =>
-        `File received with ${rows} ${rows === 1 ? 'row' : 'rows'}. Weights apply in a few minutes.`,
+        `File received with ${rows} ${rows === 1 ? 'row' : 'rows'}. Checking it now…`,
+    },
+    importResult: {
+      checking: 'Checking the weights file…',
+      title: (applied: number, rejected: number) =>
+        `Weights file checked: ${applied} ${applied === 1 ? 'row' : 'rows'} applied${rejected > 0 ? `, ${rejected} not applied` : ''}.`,
+      errors: 'Rows not applied (the first 20):',
+      fix: 'Fix these rows in the file and import it again; rows already applied stay as they are.',
+      dismiss: 'Dismiss',
     },
     products: {
       banner: (n: number) =>
@@ -1035,6 +1097,7 @@ export const en = {
       importHint: 'A CSV file with the columns barcode,weight_grams.',
       filtersLabel: 'Show products',
       all: 'All products',
+      notReady: 'All not ready',
       chips: {
         missing_weight: 'Missing weight',
         missing_barcode: 'Missing barcode',

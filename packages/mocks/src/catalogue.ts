@@ -265,11 +265,28 @@ function seedProducts(): MockProduct[] {
 
 // ---------- state ----------
 
+/** A weights import (CT-07) and its outcome: rows applied, rows refused, the first 20 bad rows. */
+export interface WeightFile {
+  id: string;
+  organisationId: string;
+  rowCount: number;
+  createdAt: string;
+  applied: number;
+  rejected: number;
+  errors: string[];
+}
+
+/** How long the mock's import "job" takes before its result can be read. */
+export const WEIGHTS_JOB_MS = 500;
+
+/** readiness= values that mean what the product itself lacks (the scanner's "not ready"). */
+const NOT_READY = ['missing_barcode', 'missing_weight', 'sold_by_weight', 'variable_price'];
+
 const state = {
   categories: new Map<string, MockCategory>(),
   products: new Map<string, MockProduct>(),
   baselines: [] as Baseline[],
-  weightFiles: new Map<string, { id: string; rowCount: number; createdAt: string }>(),
+  weightFiles: new Map<string, WeightFile>(),
 };
 
 export function resetCatalogue(): void {
@@ -304,15 +321,28 @@ function carries(p: MockProduct): boolean {
 }
 
 function categoryOut(c: MockCategory, branchIds: readonly string[]) {
-  const counts = { ready: 0, missingWeight: 0, missingBarcode: 0, outOfStock: 0, tillOnly: 0 };
+  const counts = {
+    ready: 0,
+    missingWeight: 0,
+    missingBarcode: 0,
+    outOfStock: 0,
+    tillOnly: 0,
+    variablePrice: 0,
+    soldByWeight: 0,
+    total: 0,
+  };
   for (const p of state.products.values()) {
     if (p.categoryId !== c.id) continue;
-    // Product-level readiness; branch switches and prices show per branch.
+    // Product-level readiness; branch switches and prices show per branch. The buckets (all but
+    // out of stock, which overlaps them) add up to the total (gap 29).
     const r = readiness({ ...p, categoryActive: true, priceStale: false });
+    counts.total++;
     if (r === 'ready') counts.ready++;
     else if (r === 'missing_weight') counts.missingWeight++;
     else if (r === 'missing_barcode') counts.missingBarcode++;
     else if (r === 'till_only') counts.tillOnly++;
+    else if (r === 'variable_price') counts.variablePrice++;
+    else if (r === 'sold_by_weight') counts.soldByWeight++;
     if (p.prices.some((x) => branchIds.includes(x.branchId) && x.stockQty === 0))
       counts.outOfStock++;
   }
@@ -324,7 +354,13 @@ function categoryOut(c: MockCategory, branchIds: readonly string[]) {
     checkLevelFloor: c.checkLevelFloor,
     branches: branchIds.map((branchId) => {
       const t = c.branches.get(branchId);
-      return { branchId, active: t?.active ?? false, activatedAt: t?.activatedAt ?? null };
+      return {
+        branchId,
+        active: t?.active ?? false,
+        activatedAt: t?.activatedAt ?? null,
+        // Whether a loss baseline is already recorded here (gap 31, CT-08).
+        hasBaseline: state.baselines.some((b) => b.branchId === branchId && b.categoryId === c.id),
+      };
     }),
     readiness: counts,
   };
@@ -494,6 +530,14 @@ export const storeCatalogue = {
     }
     const branchIds = branchesOf(actor);
     const q = query.q?.trim().toLowerCase() ?? '';
+    // One value or several, comma-separated; not_ready for what the product itself lacks (gap 30).
+    const wanted = new Set(
+      (query.readiness ?? '')
+        .split(',')
+        .map((x) => x.trim())
+        .filter((x) => x !== '')
+        .flatMap((x) => (x === 'not_ready' ? NOT_READY : [x])),
+    );
     const all = [...state.products.values()]
       .filter(inOrg(actor))
       .filter((p) => query.categoryId === undefined || p.categoryId === query.categoryId)
@@ -502,12 +546,7 @@ export const storeCatalogue = {
       )
       .sort((a, b) => (a.name === b.name ? a.id.localeCompare(b.id) : a.name < b.name ? -1 : 1))
       .map((p) => productOut(p, branchIds))
-      .filter(
-        (p) =>
-          query.readiness === undefined ||
-          query.readiness === '' ||
-          p.readiness === query.readiness,
-      );
+      .filter((p) => wanted.size === 0 || wanted.has(p.readiness));
     const data = all.slice(offset, offset + PAGE);
     return { data, nextCursor: offset + PAGE < all.length ? `o${offset + PAGE}` : null };
   },
@@ -565,27 +604,42 @@ export const storeCatalogue = {
   },
 
   /** CT-07: barcode,weight_grams rows; the mock applies good rows at once (the API in a job). */
-  importWeights(
-    actor: CatalogueActor,
-    text: string,
-  ): { id: string; rowCount: number; createdAt: string } | CatalogueFailure {
+  importWeights(actor: CatalogueActor, text: string): WeightFile | CatalogueFailure {
     if (text.trim() === '') return { code: 'SYS-400', field: 'file', reason: 'empty' };
     const lines = text.trim().split(/\r?\n/);
     const header = (lines[0] ?? '').split(',').map((h) => h.trim().toLowerCase());
     if (header[0] !== 'barcode' || header[1] !== 'weight_grams')
       return { code: 'SYS-400', field: 'file', reason: 'bad_header' };
     const rows = lines.slice(1).filter((l) => l.trim() !== '');
-    for (const line of rows) {
+    let applied = 0;
+    const errors: string[] = [];
+    rows.forEach((line, i) => {
+      // Line numbers count the header, as a spreadsheet shows them.
+      const at = `Line ${String(i + 2)}`;
       const [barcode = '', grams = ''] = line.split(',').map((x) => x.trim());
       const weight = Number(grams);
-      if (!Number.isInteger(weight) || weight < 1 || weight > MAX_WEIGHT_GRAMS) continue;
-      for (const p of state.products.values())
-        if (inOrg(actor)(p) && p.barcode === barcode) p.weightGrams = weight;
-    }
-    const file = {
+      if (!Number.isInteger(weight) || weight < 1 || weight > MAX_WEIGHT_GRAMS) {
+        errors.push(`${at}: weight “${grams}” isn’t whole grams from 1 to 100,000`);
+        return;
+      }
+      const found = [...state.products.values()].filter(
+        (p) => inOrg(actor)(p) && p.barcode === barcode,
+      );
+      if (found.length === 0) {
+        errors.push(`${at}: no product with barcode ${barcode}`);
+        return;
+      }
+      for (const p of found) p.weightGrams = weight;
+      applied++;
+    });
+    const file: WeightFile = {
       id: crypto.randomUUID(),
+      organisationId: actor.organisationId,
       rowCount: rows.length,
       createdAt: new Date().toISOString(),
+      applied,
+      rejected: rows.length - applied,
+      errors: errors.slice(0, 20),
     };
     state.weightFiles.set(file.id, file);
     return file;
@@ -614,4 +668,10 @@ export const storeCatalogue = {
   },
 
   baselines: (): Baseline[] => state.baselines.map((b) => ({ ...b })),
+
+  /** A weights import in the actor's organisation, for getPosFile. */
+  weightFile(actor: { organisationId: string }, id: string): WeightFile | undefined {
+    const f = state.weightFiles.get(id);
+    return f === undefined || f.organisationId !== actor.organisationId ? undefined : { ...f };
+  },
 };

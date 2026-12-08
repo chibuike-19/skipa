@@ -13,7 +13,7 @@ import {
   type SeedBranch,
 } from '../seed.ts';
 import { auth, branchSwitchedOff, getOrder, issuedReceipts, ticketsOpened } from '../state.ts';
-import { platformFaqs, storeFaqs } from './support.ts';
+import { platformFaqs, shopperFaq, storeFaqs } from './support.ts';
 import { shopperBrand } from '../branding.ts';
 
 const empty = (): boolean => getScenario() === 'empty-states';
@@ -151,10 +151,12 @@ export const homeMocks: MockDefinition[] = [
       const screen = url.searchParams.get('screen');
       const orderId = url.searchParams.get('orderId');
       const orderState = orderId === null ? null : (getOrder(orderId)?.status ?? null);
-      return json([
-        ...(branchId === null ? [] : storeFaqs(branchId, screen, orderState)),
-        ...platformFaqs(screen, orderState),
-      ]);
+      return json(
+        [
+          ...(branchId === null ? [] : storeFaqs(branchId, screen, orderState)),
+          ...platformFaqs(screen, orderState),
+        ].map((f) => shopperFaq(f, branchId)),
+      );
     },
     [
       {},

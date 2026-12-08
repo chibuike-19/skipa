@@ -101,7 +101,16 @@ describe('categories (CT-01, CT-06)', () => {
     expect(alcohol.getAttribute('aria-checked')).toBe('false');
     expect(within(row('Alcoholic drinks')).getByText('Extra checks')).toBeTruthy();
     const food = row('Packaged food');
-    expect(within(food).getByText(/2 missing a weight · 1 missing a barcode/)).toBeTruthy();
+    // Out of every product in the category, variable price and sold by weight included (gap 29).
+    expect(
+      within(food).getByText(
+        /^\d+ of (\d+) ready · 2 missing a weight · 1 missing a barcode · 1 variable price/,
+      ),
+    ).toBeTruthy();
+    expect(within(food).getByText(/^\d+ products$/)).toBeTruthy();
+    // The branch's price threshold (gap 28).
+    expect(within(table).getByRole('columnheader', { name: 'Price threshold' })).toBeTruthy();
+    expect(await within(food).findByText('₦25,000')).toBeTruthy();
     expect(within(food).getByRole('link', { name: 'Fix 3 in Packaged food' })).toBeTruthy();
     expect(within(row('Weekend party pack')).getByText('Custom category')).toBeTruthy();
     // Harbour Grocers' Drinks is not Adunni Mart's.
@@ -178,6 +187,29 @@ describe('categories (CT-01, CT-06)', () => {
     expect(String(baseline.periodStart)).toMatch(/^\d{4}-\d{2}-01$/);
     expect(String(baseline.periodEnd) > String(baseline.periodStart)).toBe(true);
     expect(sent('PUT', `/categories/${ALCOHOL}`)).toHaveLength(1);
+
+    // Off and on again: the baseline is there, so it isn't asked for (gap 31).
+    const alcohol = () => screen.getByRole('switch', { name: 'Alcoholic drinks at Lekki Phase 1' });
+    await waitFor(() => {
+      expect(alcohol().getAttribute('aria-checked')).toBe('true');
+    });
+    fireEvent.click(alcohol());
+    const off = await screen.findByRole('alertdialog');
+    fireEvent.change(within(off).getByLabelText('Why?'), { target: { value: 'Stock count' } });
+    fireEvent.click(within(off).getByRole('button', { name: 'Switch off' }));
+    await screen.findByText('Alcoholic drinks is off at Lekki Phase 1.');
+    await waitFor(() => {
+      expect(alcohol().getAttribute('aria-checked')).toBe('false');
+    });
+    fireEvent.click(alcohol());
+    const again = await screen.findByRole('dialog', {
+      name: 'Switch on Alcoholic drinks at Lekki Phase 1?',
+    });
+    expect(
+      within(again).getByText(/A loss baseline for Alcoholic drinks at Lekki Phase 1 is already/),
+    ).toBeTruthy();
+    expect(within(again).queryByLabelText('Loss in those months (₦)')).toBeNull();
+    expect(within(again).queryByRole('button', { name: 'Add baseline later' })).toBeNull();
   });
 
   it('switches off after a confirmation with a reason', async () => {
@@ -236,8 +268,18 @@ describe('products to fix (CT-05, CT-07)', () => {
     expect(within(row('Palm oil 1 L')).getByText('Missing barcode · fix in POS')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Variable price' }));
     expect(await screen.findByText('Smoked fish (per piece)')).toBeTruthy();
+    // Everything the product itself lacks, in one list (gap 30).
+    fireEvent.click(screen.getByRole('button', { name: 'All not ready' }));
+    await waitFor(() => {
+      expect(screen.getByText('Rice, local 10 kg')).toBeTruthy();
+    });
+    expect(screen.getByText('Palm oil 1 L')).toBeTruthy();
+    expect(screen.getByText('Smoked fish (per piece)')).toBeTruthy();
+    expect(screen.queryByText('Cooking gas regulator')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Missing weight' }));
-    await screen.findByText('Rice, local 10 kg');
+    await waitFor(() => {
+      expect(screen.queryByText('Palm oil 1 L')).toBeNull();
+    });
     fireEvent.change(screen.getByLabelText('Category'), {
       target: { value: '0193a1f2-2222-7000-8000-000000000007' },
     });
@@ -249,15 +291,32 @@ describe('products to fix (CT-05, CT-07)', () => {
     await openProducts();
     await screen.findByText('Rice, local 10 kg');
     const file = new File(
-      [`barcode,weight_grams\n${RICE_BARCODE},10050\n${SPAGHETTI_BARCODE},1010\n`],
+      [
+        `barcode,weight_grams\n${RICE_BARCODE},10050\n${SPAGHETTI_BARCODE},1010\n6150000000000,500\n${RICE_BARCODE},ten\n`,
+      ],
       'weights.csv',
       { type: 'text/csv' },
     );
     fireEvent.change(screen.getByLabelText('Import weights (CSV)', { selector: 'input' }), {
       target: { files: [file] },
     });
-    await screen.findByText('File received with 2 rows. Weights apply in a few minutes.');
+    await screen.findByText('File received with 4 rows. Checking it now…');
     expect(sent('POST', '/v1/store/products/weights-import')).toHaveLength(1);
+    // Read until checked (gap 32): what was applied, and the rows that weren't.
+    const result = await screen.findByText(
+      'Weights file checked: 2 rows applied, 2 not applied.',
+      {},
+      { timeout: 4000 },
+    );
+    const box = result.closest('[role="alert"], [role="status"]') ?? document.body;
+    expect(
+      within(box as HTMLElement).getByText('Line 4: no product with barcode 6150000000000'),
+    ).toBeTruthy();
+    expect(
+      within(box as HTMLElement).getByText(
+        'Line 5: weight “ten” isn’t whole grams from 1 to 100,000',
+      ),
+    ).toBeTruthy();
     await waitFor(() => {
       expect(screen.queryByText('Rice, local 10 kg')).toBeNull();
     });

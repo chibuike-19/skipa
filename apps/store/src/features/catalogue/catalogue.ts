@@ -34,9 +34,20 @@ export const categoriesQuery = () =>
 
 export interface ProductFilter {
   categoryId?: string;
-  readiness?: Readiness;
+  /** One readiness, or not_ready for everything the product itself lacks (gap 30). */
+  readiness?: Readiness | 'not_ready';
   q?: string;
 }
+
+/** A weights import, read until its result is in (gap 32): every 0.7 s while it's processing. */
+export const posFileQuery = (posFileId: string) =>
+  queryOptions({
+    queryKey: [...KEY, 'pos-file', posFileId],
+    queryFn: () =>
+      unwrap(api.GET('/v1/store/pos-files/{posFileId}', { params: { path: { posFileId } } })),
+    refetchInterval: (query) =>
+      query.state.data === undefined || query.state.data.result === null ? 700 : false,
+  });
 
 export const productsQuery = (filter: ProductFilter) =>
   infiniteQueryOptions({

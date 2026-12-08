@@ -1,11 +1,10 @@
 // FAQs (Store-B11, SD-FAQs, HP-02): the store's answers the help chat uses before offering store
 // support, for the whole organisation. Each row: the question with the start of its answer, the
 // screens it is suggested on (and the order states it is for), whether it offers store support,
-// and whether it is on. Head office adds, edits and deletes; managers read.
-//
-// Not shown, for want of contract fields (progress log, F5 gaps): how often each answer was asked
-// and helped, the questions the chat couldn't match, a different answer for one branch, and the
-// canvas's "Test the help chat" panel (matching is a shopper call, device token only).
+// and whether it is on, how often it was given and whether it helped (30 days, gap 24). Below: the
+// questions the chat couldn't match this week, each one a start for a new answer (gap 25), and
+// "Test the help chat" (gap 27). Head office adds, edits and deletes, with a different answer per
+// branch if needed (gap 26); managers read.
 import {
   Button,
   Feedback,
@@ -22,6 +21,9 @@ import { useState } from 'react';
 import { ErrorScreen } from '../../errors.tsx';
 import { FaqPanel } from '../../features/faqs/FaqPanel.tsx';
 import { faqsQuery, type Faq } from '../../features/faqs/faqs.ts';
+import { TestChat, Unmatched } from '../../features/faqs/HelpChat.tsx';
+import { useBranchScope } from '../../features/shell/branch.tsx';
+import { useMinute } from '../../features/shell/clock.ts';
 import { useFlash } from '../../features/shell/flash.ts';
 import { en } from '../../i18n/en.ts';
 import { useStaff } from '../../session.ts';
@@ -43,11 +45,14 @@ function suggestedOn(faq: Faq): string {
 function FaqsPage() {
   const staff = useStaff();
   const faqs = useQuery(faqsQuery());
-  const [open, setOpen] = useState<{ faq: Faq | null } | null>(null);
+  const scope = useBranchScope();
+  const now = useMinute();
+  const [open, setOpen] = useState<{ faq: Faq | null; question?: string } | null>(null);
   const [done, setDone] = useFlash();
 
   if (staff === null) return null;
   const mayEdit = staff.permissions.includes('faqs.update');
+  const place = scope.branchId === null ? en.live.allBranches(scope.branches.length) : scope.name;
 
   const columns: TableColumn<Faq>[] = [
     {
@@ -64,10 +69,36 @@ function FaqsPage() {
       id: 'suggested',
       header: f.columns.suggested,
       cell: (x) => (
-        <span className="t-d-caption inline-block max-w-[220px] whitespace-normal">
-          {suggestedOn(x)}
+        <span className="t-d-caption inline-flex max-w-[220px] flex-col whitespace-normal">
+          <span>{suggestedOn(x)}</span>
+          {(x.branchAnswers ?? []).length > 0 && (
+            <span className="text-muted">{f.branchOwn((x.branchAnswers ?? []).length)}</span>
+          )}
         </span>
       ),
+    },
+    {
+      id: 'asked',
+      header: f.columns.asked,
+      align: 'right',
+      cell: (x) => (
+        <span className="tabular-nums">{(x.askedCount ?? 0).toLocaleString('en-NG')}</span>
+      ),
+    },
+    {
+      id: 'helped',
+      header: f.columns.helped,
+      align: 'right',
+      cell: (x) =>
+        x.helpedPct === null || x.helpedPct === undefined ? (
+          <span className="text-muted">{f.noAnswers}</span>
+        ) : x.helpedPct < 60 ? (
+          <b className="tabular-nums text-status-error-text">
+            {x.helpedPct}%<span className="sr-only">{f.helpedLow(x.helpedPct)}</span>
+          </b>
+        ) : (
+          <span className="tabular-nums">{x.helpedPct}%</span>
+        ),
     },
     {
       id: 'support',
@@ -147,10 +178,26 @@ function FaqsPage() {
                 },
               }
             : {})}
-          minWidth={880}
+          minWidth={1040}
           empty={<State art="inbox" title={f.empty.title} body={f.empty.body} />}
         />
       )}
+      <span className="t-d-caption text-muted">{f.usageNote}</span>
+      <div className="grid items-start gap-4 xl:grid-cols-2">
+        <Unmatched
+          branchId={scope.branchId}
+          place={place}
+          now={now}
+          onAdd={
+            mayEdit
+              ? (question) => {
+                  setOpen({ faq: null, question });
+                }
+              : null
+          }
+        />
+        <TestChat faqs={faqs.data ?? []} />
+      </div>
       <Feedback
         kind="alert"
         tone="info"
@@ -161,6 +208,8 @@ function FaqsPage() {
       {open !== null && (
         <FaqPanel
           faq={open.faq}
+          {...(open.question === undefined ? {} : { question: open.question })}
+          branches={scope.branches}
           onClose={() => {
             setOpen(null);
           }}

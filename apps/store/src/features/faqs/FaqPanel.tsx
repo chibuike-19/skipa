@@ -1,6 +1,7 @@
 // Add or edit a question (SD-FAQs "Edit question"): the question as shoppers ask it, other ways
-// they ask (keywords), the answer, the screens to suggest it on, the order states it is for, and
-// whether it offers store support and is shown at all. Checked with the API's limits first.
+// they ask (keywords), the answer, a different answer at any branch (gap 26), the screens to suggest
+// it on, the order states it is for, and whether it offers store support and is shown at all.
+// Checked with the API's limits first. The PUT replaces the FAQ, so its topic goes back as it was.
 import {
   Button,
   Checkbox,
@@ -24,6 +25,7 @@ import {
   splitKeywords,
   useFaqAction,
   type Faq,
+  type FaqInput,
 } from './faqs.ts';
 
 const f = en.faqs;
@@ -66,15 +68,25 @@ function Choices<T extends string>({
 
 export function FaqPanel({
   faq,
+  question: asked = '',
+  branches,
   onClose,
   onDone,
 }: {
   /** The FAQ to edit, or null to add one. */
   faq: Faq | null;
+  /** A new question's words, from "Add an answer" on an unmatched question. */
+  question?: string;
+  /** The store's branches, for a different answer at one. */
+  branches: readonly { id: string; name: string }[];
   onClose: () => void;
   onDone: (message: string) => void;
 }) {
-  const [question, setQuestion] = useState(faq?.question ?? '');
+  const [question, setQuestion] = useState(faq?.question ?? asked);
+  // Branch ID → its own answer; a branch without one isn't in the map.
+  const [own, setOwn] = useState<Record<string, string>>(() =>
+    Object.fromEntries((faq?.branchAnswers ?? []).map((b) => [b.branchId, b.answer])),
+  );
   const [keywords, setKeywords] = useState((faq?.keywords ?? []).join(', '));
   const [answer, setAnswer] = useState(faq?.answer ?? '');
   // Values the form doesn't offer are kept as they are, since the PUT replaces the whole FAQ.
@@ -86,11 +98,13 @@ export function FaqPanel({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const action = useFaqAction();
   const problem = faqProblem({ question, answer });
+  const badBranch = (id: string) => faqProblem({ question: 'ok?', answer: own[id] ?? '' }).answer;
+  const branchProblem = Object.keys(own).some(badBranch);
 
   const submit = () => {
     setTried(true);
-    if (problem.question || problem.answer) return;
-    const input = {
+    if (problem.question || problem.answer || branchProblem) return;
+    const input: FaqInput = {
       question: question.trim(),
       answer: answer.trim(),
       keywords: splitKeywords(keywords),
@@ -98,6 +112,11 @@ export function FaqPanel({
       orderStates,
       offerSupport,
       active,
+      branchAnswers: Object.entries(own).map(([branchId, text]) => ({
+        branchId,
+        answer: text.trim(),
+      })),
+      ...(faq?.topic === undefined ? {} : { topic: faq.topic }),
     };
     action.mutate(
       faq === null ? { kind: 'create', input } : { kind: 'update', faqId: faq.id, input },
@@ -153,6 +172,44 @@ export function FaqPanel({
             setAnswer(e.target.value);
           }}
         />
+        {branches.length > 1 && (
+          <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
+            <legend className="t-d-label mb-1 p-0">{p.branches}</legend>
+            <span className="t-d-caption text-secondary">{p.branchesHint}</span>
+            {branches.map((b) => {
+              const on = b.id in own;
+              return (
+                <div key={b.id} className="flex flex-col gap-2">
+                  <Toggle
+                    label={p.branchToggle(b.name)}
+                    checked={on}
+                    onCheckedChange={(next) => {
+                      setOwn((current) =>
+                        next
+                          ? { ...current, [b.id]: current[b.id] ?? '' }
+                          : Object.fromEntries(
+                              Object.entries(current).filter(([id]) => id !== b.id),
+                            ),
+                      );
+                    }}
+                  />
+                  {on && (
+                    <TextArea
+                      label={p.branchAnswer(b.name)}
+                      rows={3}
+                      maxLength={ANSWER_MAX}
+                      value={own[b.id] ?? ''}
+                      {...(tried && badBranch(b.id) ? { error: p.errors.branchAnswer } : {})}
+                      onChange={(e) => {
+                        setOwn((current) => ({ ...current, [b.id]: e.target.value }));
+                      }}
+                    />
+                  )}
+                </div>
+              );
+            })}
+          </fieldset>
+        )}
         <Choices
           legend={p.screens}
           hint={p.screensHint}

@@ -11,24 +11,41 @@ import { toFix, type Category } from './catalogue.ts';
 const c = en.catalogue;
 const t = c.categories;
 
+/** Every product in the category (gap 29), or the buckets added up where the API has no total. */
+function totalOf(x: Category): number {
+  const r = x.readiness;
+  if (r === undefined) return 0;
+  return (
+    r.total ??
+    r.ready +
+      r.missingWeight +
+      r.missingBarcode +
+      r.tillOnly +
+      (r.variablePrice ?? 0) +
+      (r.soldByWeight ?? 0)
+  );
+}
+
 function readinessLine(x: Category): string {
   const r = x.readiness;
   if (r === undefined) return '';
+  const total = totalOf(x);
   const parts = [
-    c.readiness.ready(r.ready),
+    c.readiness.readyOf(r.ready, total),
     ...(r.missingWeight > 0 ? [c.readiness.missingWeight(r.missingWeight)] : []),
     ...(r.missingBarcode > 0 ? [c.readiness.missingBarcode(r.missingBarcode)] : []),
+    ...((r.variablePrice ?? 0) > 0 ? [c.readiness.variablePrice(r.variablePrice ?? 0)] : []),
+    ...((r.soldByWeight ?? 0) > 0 ? [c.readiness.soldByWeight(r.soldByWeight ?? 0)] : []),
     ...(r.tillOnly > 0 ? [c.readiness.tillOnly(r.tillOnly)] : []),
     ...(r.outOfStock > 0 ? [c.readiness.outOfStock(r.outOfStock)] : []),
   ];
-  const total = r.ready + r.missingWeight + r.missingBarcode + r.tillOnly;
   return total === 0 ? c.readiness.none : parts.join(' · ');
 }
 
 /** The share of the category that is ready, as a bar (decorative; the text says the same). */
 function ReadyBar({ x }: { x: Category }) {
   const r = x.readiness;
-  const total = r === undefined ? 0 : r.ready + r.missingWeight + r.missingBarcode + r.tillOnly;
+  const total = totalOf(x);
   if (r === undefined || total === 0) return null;
   return (
     <span aria-hidden className="flex h-[6px] w-[160px] overflow-hidden rounded-pill bg-sunken">
@@ -46,8 +63,11 @@ export function CategoryTable({
   branches,
   caption,
   empty,
+  threshold,
   onSwitch,
 }: {
+  /** The price threshold (gap 28): a branch setting, the same for every category. */
+  threshold: string | null;
   categories: Category[];
   /** The branches to show a switch for (one, or every branch for head office). */
   branches: { id: string; name: string }[];
@@ -94,6 +114,12 @@ export function CategoryTable({
         ),
     },
     {
+      id: 'products',
+      header: t.columns.products,
+      align: 'right',
+      cell: (x) => <span className="tabular-nums">{t.productCount(totalOf(x))}</span>,
+    },
+    {
       id: 'readiness',
       header: t.columns.readiness,
       cell: (x) => (
@@ -103,6 +129,19 @@ export function CategoryTable({
         </span>
       ),
     },
+    ...(threshold === null
+      ? []
+      : [
+          {
+            id: 'threshold',
+            header: t.columns.threshold,
+            cell: () => (
+              <span className="t-d-caption inline-block max-w-[160px] whitespace-normal">
+                {threshold}
+              </span>
+            ),
+          },
+        ]),
     {
       id: 'actions',
       header: t.columns.actions,
@@ -146,7 +185,7 @@ export function CategoryTable({
       columns={columns}
       rows={categories}
       rowKey={(x) => x.id}
-      minWidth={880}
+      minWidth={threshold === null ? 980 : 1100}
       empty={empty}
     />
   );
