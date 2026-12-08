@@ -22,6 +22,7 @@ const IKEJA = BRANCHES[1]?.branch.branchId ?? '';
 type User = typeof STAFF.store | typeof HEAD_OFFICE;
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const PAGE = 50;
 const ID = /^[0-9a-f-]{36}$/;
 const bad = (field: string, message: string) => apiError('SYS-400', message, {}, { field });
 
@@ -78,6 +79,7 @@ export const exportMocks: MockDefinition[] = [
         organisationId: u.organisationId,
         platform: false,
         requestedBy: u.id,
+        requestedByName: u.name,
         dataset,
         filters,
         scope: {
@@ -146,6 +148,29 @@ export const exportMocks: MockDefinition[] = [
   ),
 
   mock(
+    'listStoreExports',
+    ({ url }) => {
+      // Head office: every export the store made; a manager: their own (gap 61).
+      if (!auth.isSignedIn('store')) return apiError('AUTH-001');
+      const u = auth.storeUser();
+      const rows =
+        getScenario() === 'empty-states'
+          ? []
+          : storeExports.list(u.organisationId).filter((x) => mayFollow(u, x));
+      const cursor = url.searchParams.get('cursor');
+      const offset = cursor === null ? 0 : /^o\d+$/.test(cursor) ? Number(cursor.slice(1)) : -1;
+      if (offset < 0) return apiError('SYS-400', 'bad cursor', {}, { field: 'cursor' });
+      return json({
+        data: rows
+          .slice(offset, offset + PAGE)
+          .map((x) => ({ ...storeExports.view(x), requestedByName: x.requestedByName })),
+        nextCursor: offset + PAGE < rows.length ? `o${offset + PAGE}` : null,
+      });
+    },
+    [{ signIn: HEAD }, { signIn: MANAGER }, { signIn: HEAD, query: { cursor: 'x' } }],
+  ),
+
+  mock(
     'getExport',
     ({ params }) => {
       if (!auth.isSignedIn('store')) return apiError('AUTH-001');
@@ -169,7 +194,7 @@ export const exportMocks: MockDefinition[] = [
         return apiError('SYS-404', 'no such export');
       if (storeExports.view(row).downloadUrl === null || row.file === null)
         return apiError('SYS-404', 'this export is not ready or its link has expired');
-      return new Response(row.file.body, {
+      return new Response(storeExports.body(row), {
         status: 200,
         headers: {
           'content-type': 'text/csv; charset=utf-8',

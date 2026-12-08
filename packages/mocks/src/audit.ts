@@ -34,6 +34,8 @@ export interface MockAccessEntry {
   organisationId: string;
   adminName: string;
   subjectType: string;
+  /** The shopper (name if they share with the store, else masked number), an order, or null. */
+  subjectLabel: string | null;
   reason: string;
   grantedAt: string;
 }
@@ -45,6 +47,9 @@ export interface MockDataRequest {
   status: 'received' | 'in_progress' | 'completed' | 'rejected';
   createdAt: string;
   dueAt: string;
+  completedAt: string | null;
+  /** By the store label rule: the name if shared with this store, else the masked number. */
+  shopperLabel: string;
 }
 
 const id = (n: number) => `0193a1f2-0000-7000-8000-0000000a${n.toString(16).padStart(4, '0')}`;
@@ -314,6 +319,7 @@ function seedAccess(): MockAccessEntry[] {
       organisationId: ORG.adunni,
       adminName: STAFF.admin.name,
       subjectType: 'shopper',
+      subjectLabel: 'Ngozi Adeyemi',
       reason:
         'Ticket #1042: shopper reported a double charge; checked their receipts against Paystack.',
       grantedAt: ago(DAY + 4 * HOUR),
@@ -323,6 +329,7 @@ function seedAccess(): MockAccessEntry[] {
       organisationId: ORG.adunni,
       adminName: 'Kunle Bello',
       subjectType: 'receipt',
+      subjectLabel: 'SKP-LK-04402',
       reason: 'Chargeback evidence for SKP-LK-04402.',
       grantedAt: ago(10 * DAY),
     },
@@ -331,6 +338,7 @@ function seedAccess(): MockAccessEntry[] {
       organisationId: ORG.adunni,
       adminName: STAFF.admin.name,
       subjectType: 'view_as',
+      subjectLabel: null,
       reason: 'Helping head office set up exit check limits.',
       grantedAt: ago(14 * DAY),
     },
@@ -343,6 +351,8 @@ function seedRequests(): MockDataRequest[] {
     type: MockDataRequest['type'],
     status: MockDataRequest['status'],
     receivedDaysAgo: number,
+    shopperLabel: string,
+    doneDaysAgo: number | null = null,
   ): MockDataRequest => {
     const created = Date.now() - receivedDaysAgo * DAY;
     return {
@@ -352,14 +362,16 @@ function seedRequests(): MockDataRequest[] {
       status,
       createdAt: new Date(created).toISOString(),
       dueAt: new Date(created + 30 * DAY).toISOString(),
+      completedAt: doneDaysAgo === null ? null : ago(doneDaysAgo * DAY),
+      shopperLabel,
     };
   };
   return [
-    r(1, 'export', 'in_progress', 1),
-    r(2, 'delete', 'received', 3),
-    r(3, 'export', 'received', 27),
-    r(4, 'export', 'completed', 44),
-    r(5, 'delete', 'completed', 60),
+    r(1, 'export', 'in_progress', 1, 'Ngozi Adeyemi'),
+    r(2, 'delete', 'received', 3, '+234 803 *** 4521'),
+    r(3, 'export', 'received', 27, 'Tunde Bakare'),
+    r(4, 'export', 'completed', 44, 'Amaka Eze', 41),
+    r(5, 'delete', 'completed', 60, 'Former shopper', 52),
   ];
 }
 

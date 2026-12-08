@@ -53,6 +53,9 @@ export interface MockPayout {
   refundsPaidByStoreKobo: number;
   status: 'tied' | 'mismatch' | 'awaiting_payout';
   bankLast4: string | null;
+  bankName: string | null;
+  /** The day Paystack paid out (gap 46); null until it has. */
+  paidOutOn: WatDate | null;
 }
 
 export interface MockPosFile {
@@ -216,6 +219,8 @@ function seedPayouts(days: BranchDay[], today: WatDate): MockPayout[] {
       // Yesterday's settlement arrives today.
       status: i === 1 ? 'awaiting_payout' : 'tied',
       bankLast4: '2041',
+      bankName: 'GTBank',
+      paidOutOn: i === 1 ? null : addWatDays(date, 1),
     });
   }
   return out;
@@ -317,6 +322,7 @@ export const recon = {
   },
   retried: (): string[] => [...state.retried],
   payout: (date: string): MockPayout | undefined => state.payouts.find((p) => p.date === date),
+  payouts: (): MockPayout[] => state.payouts,
   files: (): MockPosFile[] =>
     [...state.files.values()].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)),
   file: (fileId: string): MockPosFile | undefined => state.files.get(fileId),

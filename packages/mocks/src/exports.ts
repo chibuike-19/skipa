@@ -7,7 +7,7 @@ import { exitLog } from './handlers/store.ts';
 import { storeSales } from './receipts.ts';
 import { recon } from './recon.ts';
 import { storeAudit } from './audit.ts';
-import { branchById, ORG } from './seed.ts';
+import { branchById, BRANCHES, HEAD_OFFICE, ORG, STAFF } from './seed.ts';
 import { storeRefunds, storeSupport } from './state.ts';
 
 export const STORE_DATASETS = [
@@ -261,6 +261,8 @@ export interface MockExport {
   /** Asked for by the Skipa team (admin surface), not by the store. */
   platform: boolean;
   requestedBy: string;
+  /** Who asked, as the list shows them (gap 61). */
+  requestedByName: string;
   dataset: string;
   filters: Record<string, string>;
   scope: ExportScope;
@@ -273,10 +275,67 @@ export interface MockExport {
 }
 
 const LINK_MS = 24 * 60 * 60 * 1000;
+const HOUR = 60 * 60 * 1000;
+const LK = BRANCHES[0]?.branch.branchId ?? '';
+const IK = BRANCHES[1]?.branch.branchId ?? '';
+const MUSA = '0193a1f2-0000-7000-8000-00000000c101';
+
+/**
+ * Adunni Mart's earlier exports, as on the canvas (Data and privacy › Exports): two still within
+ * their 24-hour link, two expired. The row counts are the canvas's; the files hold the mock rows.
+ */
+function seedExports(): MockExport[] {
+  const row = (
+    n: number,
+    hoursAgo: number,
+    by: { id: string; name: string },
+    dataset: string,
+    filters: Record<string, string>,
+    rowCount: number,
+  ): MockExport => {
+    const createdAt = new Date(Date.now() - hoursAgo * HOUR).toISOString();
+    const scope: ExportScope = {
+      branchIds: filters.branchId === undefined ? [LK, IK] : [filters.branchId],
+      from: filters.from ?? null,
+      to: filters.to ?? null,
+    };
+    return {
+      id: `0193a1f2-0000-7000-8000-0000000e1${String(n).padStart(3, '0')}`,
+      organisationId: ORG.adunni,
+      platform: false,
+      requestedBy: by.id,
+      requestedByName: by.name,
+      dataset,
+      filters,
+      scope,
+      createdAt,
+      checks: 2,
+      fail: false,
+      readyAt: new Date(Date.parse(createdAt) + 40_000).toISOString(),
+      // Built at download (body()): the rows read other mock state, not ready at load time.
+      file: { rowCount, body: '' },
+    };
+  };
+  const day = (daysAgo: number) => watDate(new Date(Date.now() - daysAgo * 24 * HOUR));
+  return [
+    row(1, 3, HEAD_OFFICE, 'receipts', { from: day(7), to: day(1) }, 1163),
+    row(
+      2,
+      5,
+      { id: MUSA, name: 'Musa Ibrahim' },
+      'receipts',
+      { from: day(6), to: day(0), branchId: IK },
+      286,
+    ),
+    row(3, 30, STAFF.store, 'exit_checks', { from: day(30), to: day(1), branchId: LK }, 412),
+    row(4, 6 * 24, HEAD_OFFICE, 'shoppers', {}, 1062),
+  ];
+}
+
 let store = new Map<string, MockExport>();
 
 export function resetExports(): void {
-  store = new Map();
+  store = new Map(seedExports().map((x) => [x.id, x]));
 }
 
 export const storeExports = {
@@ -293,6 +352,11 @@ export const storeExports = {
     return row;
   },
   get: (id: string): MockExport | undefined => store.get(id),
+  /** listStoreExports: the store's own, newest first (Skipa's exports for it aren't listed). */
+  list: (organisationId: string): MockExport[] =>
+    [...store.values()]
+      .filter((x) => !x.platform && x.organisationId === organisationId)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
   /** One status check: the build moves on a step (exports.build in the API's queue). */
   advance(row: MockExport): void {
     row.checks += 1;
@@ -324,7 +388,20 @@ export const storeExports = {
       rowCount: row.file?.rowCount ?? null,
       downloadUrl: status === 'ready' ? `/v1/exports/${row.id}/download` : null,
       createdAt: row.createdAt,
+      filters: row.filters,
+      completedAt: row.readyAt,
+      expiresAt:
+        row.readyAt === null ? null : new Date(Date.parse(row.readyAt) + LINK_MS).toISOString(),
     } as const;
+  },
+  /** The file's text; a seeded export's is built from the mock rows on first download. */
+  body(row: MockExport): string {
+    if (row.file === null) return '';
+    if (row.file.body === '') {
+      const dataset = DATASETS[row.dataset];
+      row.file.body = csv([[...(dataset?.columns ?? [])], ...(dataset?.rows(row.scope) ?? [])]);
+    }
+    return row.file.body;
   },
   filename: (row: MockExport) => `skipa-${row.dataset}-${row.createdAt.slice(0, 10)}.csv`,
 };

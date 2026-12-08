@@ -1,6 +1,6 @@
 // Data and privacy (SD-Privacy; RB-04, RB-05, RB-07, NF-16, SD-05): shopper data requests, Skipa
-// staff access to the store's data, the audit log by kind of action, and the export entries in it.
-// Head office only (the API's audit.read and data_requests.read).
+// staff access to the store's data, the audit log by kind of action, and the store's exports. Head
+// office only (the API's audit.read and data_requests.read), but for a manager's own exports.
 import { unwrap, type Schema } from '@skipa/api-client';
 import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query';
 
@@ -9,6 +9,7 @@ import { api } from '../../api.ts';
 export type DataRequest = Schema<'DataRequest'>;
 export type AccessEntry = Schema<'AdminAccessEntry'>;
 export type AuditEntry = Schema<'AuditEntry'>;
+export type StoreExport = Schema<'Export'>;
 
 export const TABS = ['requests', 'access', 'audit', 'exports'] as const;
 export type PrivacyTab = (typeof TABS)[number];
@@ -30,7 +31,9 @@ export type AuditKind = keyof typeof AUDIT_KINDS;
 export const DEADLINE_DAYS = 30;
 const DAY_MS = 86_400_000;
 export const receivedAt = (r: DataRequest): Date =>
-  new Date(new Date(r.dueAt).getTime() - DEADLINE_DAYS * DAY_MS);
+  r.createdAt === undefined
+    ? new Date(new Date(r.dueAt).getTime() - DEADLINE_DAYS * DAY_MS)
+    : new Date(r.createdAt);
 /** Whole days until due (negative when late). */
 export const daysLeft = (r: DataRequest, now: Date): number =>
   Math.ceil((new Date(r.dueAt).getTime() - now.getTime()) / DAY_MS);
@@ -55,6 +58,21 @@ export const accessQuery = () =>
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor,
     staleTime: 60_000,
+  });
+
+/** The store's exports (gap 61): head office every one, a manager their own; newest first. */
+export const exportsListQuery = () =>
+  infiniteQueryOptions({
+    queryKey: ['store', 'exports', 'list'],
+    queryFn: ({ pageParam }) =>
+      unwrap(
+        api.GET('/v1/store/exports', {
+          params: { query: pageParam === null ? {} : { cursor: pageParam } },
+        }),
+      ),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.nextCursor,
+    staleTime: 30_000,
   });
 
 export const auditQuery = (action: string | undefined) =>

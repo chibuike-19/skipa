@@ -1,7 +1,7 @@
 // Data and privacy against the MSW mocks (SD-Privacy; RB-04, RB-05, RB-07, NF-16, SD-05): head
 // office sees shopper requests with their due dates, Skipa's access with reasons, the audit log by
-// kind with before and after, and exports it can download again; a manager is told it's for head
-// office and the API is never asked.
+// kind with before and after, and every export with its rows and file; a manager sees only the
+// exports they made, and the rest of the API is never asked.
 import { HEAD_OFFICE, resetState, STAFF } from '@skipa/mocks';
 import { createMockServer } from '@skipa/mocks/node';
 import { setScenario } from '@skipa/mocks/scenarios';
@@ -71,9 +71,14 @@ describe('data and privacy', () => {
     const deletion = rowOf(table, 'Delete their account');
     expect(within(deletion).getByText(/· 27 days left$/)).toBeTruthy();
     expect(within(deletion).getByText('New')).toBeTruthy();
+    // Who asked (gap 67): a name if they share it with the store, else their masked number.
+    expect(within(deletion).getByText('+234 803 *** 4521')).toBeTruthy();
+    expect(within(rowOf(table, 'Ngozi Adeyemi')).getByText('In progress')).toBeTruthy();
     // Received 27 days ago: due in 3 days, flagged.
     expect(within(table).getByText(/· 3 days left$/)).toBeTruthy();
-    expect(within(table).getAllByText('Done')).toHaveLength(2);
+    // When each was done; a deleted account is a former shopper.
+    expect(within(table).getAllByText(/^Done \d{1,2} [A-Z][a-z]{2}/)).toHaveLength(2);
+    expect(within(rowOf(table, 'Former shopper')).getByText(/^Done /)).toBeTruthy();
   });
 
   it('lists Skipa access with reasons, and the audit log by kind with before and after', async () => {
@@ -81,7 +86,10 @@ describe('data and privacy', () => {
     const access = await screen.findByRole('table', { name: 'Skipa staff access' });
     const ticket = rowOf(access, /^Ticket #1042/);
     expect(within(ticket).getByText('A shopper’s details')).toBeTruthy();
-    expect(within(access).getByText('Your dashboard, as your store')).toBeTruthy();
+    // Whose data (gap 69): the shopper by the store label, or the order.
+    expect(within(ticket).getByText('Ngozi Adeyemi')).toBeTruthy();
+    expect(within(rowOf(access, 'Receipts')).getByText('SKP-LK-04402')).toBeTruthy();
+    expect(within(rowOf(access, 'Your dashboard, as your store')).getByText('—')).toBeTruthy();
 
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'Audit log' }));
     const audit = await screen.findByRole('table', { name: 'Audit log' });
@@ -119,12 +127,29 @@ describe('data and privacy', () => {
     expect(within(refunds).getByText('Approved · Amount: ₦12,450')).toBeTruthy();
   });
 
-  it('logs an export and downloads it again from the Exports tab', async () => {
+  it('lists every export with its rows and file; a new one joins the list', async () => {
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
     await open('/privacy?tab=exports');
-    expect(await screen.findByText('No exports yet')).toBeTruthy();
+    const table = await screen.findByRole('table', { name: 'Exports' });
+    // The store's exports (gap 61), newest first, with rows and format (gap 70).
+    await waitFor(() => {
+      expect(within(table).getAllByRole('row')).toHaveLength(5);
+    });
+    const mine = rowOf(table, /^Receipts · all branches · /);
+    expect(within(mine).getByText(HEAD_OFFICE.name)).toBeTruthy();
+    expect(within(mine).getByText('1,163')).toBeTruthy();
+    expect(within(mine).getByText('CSV')).toBeTruthy();
+    const ikeja = rowOf(table, /^Receipts · Ikeja GRA · /);
+    expect(within(ikeja).getByText('Musa Ibrahim')).toBeTruthy();
+    expect(within(ikeja).getByRole('button', { name: /^Download again: Receipts/ })).toBeTruthy();
+    // Past its 24 hours, the file is gone.
+    const old = rowOf(table, /^Shoppers · all branches · all dates$/);
+    expect(within(old).getByText('Expired')).toBeTruthy();
+    expect(within(old).queryByRole('button')).toBeNull();
+    fireEvent.click(within(mine).getByRole('button', { name: /^Download again: Receipts/ }));
+    expect(await screen.findByText(/^Saved as skipa-receipts-.+\.csv\.$/)).toBeTruthy();
 
-    // Export the audit log from its tab; the export is then in the log.
+    // Export the audit log from its tab; it's then first on the list.
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'Audit log' }));
     await screen.findByRole('table', { name: 'Audit log' });
     fireEvent.click(screen.getByRole('button', { name: 'Export' }));
@@ -135,21 +160,35 @@ describe('data and privacy', () => {
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).toBeNull();
     });
-
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'Exports' }));
-    const table = await screen.findByRole('table', { name: 'Exports' });
-    const row = await within(table).findByText(/^Audit log · all branches · /);
-    const tr = row.closest('tr');
-    if (tr === null) throw new Error('no export row');
+    const after = await screen.findByRole('table', { name: 'Exports' });
+    await waitFor(() => {
+      expect(within(after).getAllByRole('row')).toHaveLength(6);
+    });
+    const tr = within(after).getAllByRole('row')[1];
+    if (tr === undefined) throw new Error('no export row');
+    expect(within(tr).getByText(/^Audit log · all branches · /)).toBeTruthy();
     expect(within(tr).getByText(HEAD_OFFICE.name)).toBeTruthy();
     fireEvent.click(within(tr).getByRole('button', { name: /^Download again: Audit log/ }));
-    expect(await screen.findByText(/^Saved as .+\.csv\.$/)).toBeTruthy();
+    expect(await screen.findByText(/^Saved as skipa-audit_log-.+\.csv\.$/)).toBeTruthy();
   });
 
-  it('tells a manager it is for head office, without asking the API', async () => {
+  it('shows a manager only the exports they made, and asks nothing else', async () => {
     await open('/privacy', STAFF.store.email);
-    expect(screen.getByText('For head office')).toBeTruthy();
+    expect(
+      screen.getByText(
+        'Shopper requests, the Skipa access log and the audit log are for head office. Here are the exports you made.',
+      ),
+    ).toBeTruthy();
     expect(screen.queryByRole('tab')).toBeNull();
+    const table = await screen.findByRole('table', { name: 'Exports' });
+    await waitFor(() => {
+      expect(within(table).getAllByRole('row')).toHaveLength(2);
+    });
+    const row = rowOf(table, /^Exit checks · Lekki Phase 1 · /);
+    expect(within(row).getByText(STAFF.store.name)).toBeTruthy();
+    expect(within(row).getByText('412')).toBeTruthy();
+    expect(within(row).getByText('Expired')).toBeTruthy();
     expect(
       calls.some((u) => /\/v1\/store\/(data-requests|audit-log|admin-access-log)/.test(u.pathname)),
     ).toBe(false);
@@ -161,5 +200,7 @@ describe('data and privacy', () => {
     expect(await screen.findByText('No requests from shoppers')).toBeTruthy();
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'Skipa access log' }));
     expect(await screen.findByText('No one from Skipa has opened your data')).toBeTruthy();
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Exports' }));
+    expect(await screen.findByText('No exports yet')).toBeTruthy();
   });
 });

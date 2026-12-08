@@ -155,6 +155,7 @@ export const adminUsersMocks: MockDefinition[] = [
         organisationId,
         platform: true,
         requestedBy: STAFF.admin.id,
+        requestedByName: STAFF.admin.name,
         dataset,
         filters,
         scope: {

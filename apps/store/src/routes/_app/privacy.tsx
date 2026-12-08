@@ -2,9 +2,10 @@
 // requests and their legal due dates, each time Skipa's team opened the store's data and why, the
 // read-only audit log by kind of action, and every export with a link to download it again.
 //
-// Not shown, for want of contract fields (progress log, F5 gaps): the shopper's name on a request
-// (the store's request list carries none) and the day a request was done; who and what each Skipa
-// access saw beyond its kind; an export's row count and whether its file is still there.
+// A manager sees only the Exports tab, with the exports they made.
+//
+// Not built: approving deletions, reviewing files or resending links (Skipa carries requests out
+// itself, so the page is read-only), and what exactly a Skipa access saw beyond its kind.
 import {
   Button,
   Feedback,
@@ -31,6 +32,7 @@ import {
   auditQuery,
   daysLeft,
   describeValue,
+  exportsListQuery,
   humanise,
   isOpen,
   receivedAt,
@@ -41,6 +43,7 @@ import {
   type AuditKind,
   type DataRequest,
   type PrivacyTab,
+  type StoreExport,
 } from '../../features/privacy/privacy.ts';
 import { useBranchScope } from '../../features/shell/branch.tsx';
 import { en } from '../../i18n/en.ts';
@@ -117,6 +120,11 @@ function Requests({ now }: { now: Date }) {
   const r = p.requests;
   const columns: TableColumn<DataRequest>[] = [
     { id: 'received', header: r.columns.received, cell: (x) => watDate(receivedAt(x)) },
+    {
+      id: 'shopper',
+      header: r.columns.shopper,
+      cell: (x) => <b>{x.shopperLabel ?? '—'}</b>,
+    },
     { id: 'asked', header: r.columns.asked, cell: (x) => <b>{r.types[x.type]}</b> },
     {
       id: 'due',
@@ -134,7 +142,16 @@ function Requests({ now }: { now: Date }) {
     {
       id: 'status',
       header: r.columns.status,
-      cell: (x) => <StatusChip status={REQUEST_CHIP[x.status]} label={r.status[x.status]} />,
+      cell: (x) => (
+        <StatusChip
+          status={REQUEST_CHIP[x.status]}
+          label={
+            x.status === 'completed' && typeof x.completedAt === 'string'
+              ? r.done(watDate(x.completedAt))
+              : r.status[x.status]
+          }
+        />
+      ),
     },
   ];
   return (
@@ -150,7 +167,7 @@ function Requests({ now }: { now: Date }) {
           columns={columns}
           rows={list.data}
           rowKey={(x) => x.id}
-          minWidth={640}
+          minWidth={780}
           empty={<State art="inbox" title={r.none.title} body={r.none.body} />}
         />
       )}
@@ -164,6 +181,7 @@ function Access() {
   const columns: TableColumn<AccessEntry>[] = [
     { id: 'when', header: a.columns.when, cell: (x) => when(x.grantedAt) },
     { id: 'who', header: a.columns.who, cell: (x) => <b>{x.adminName}</b> },
+    { id: 'shopper', header: a.columns.shopper, cell: (x) => x.subjectLabel ?? '—' },
     {
       id: 'what',
       header: a.columns.what,
@@ -180,7 +198,7 @@ function Access() {
         caption={a.caption}
         columns={columns}
         rowKey={(x) => x.id}
-        minWidth={720}
+        minWidth={860}
         empty={<State art="inbox" title={a.none.title} body={a.none.body} />}
       />
     </>
@@ -277,25 +295,15 @@ function Audit({
   );
 }
 
-function Exports() {
+function Exports({ headOffice }: { headOffice: boolean }) {
   const scope = useBranchScope();
-  const list = useInfiniteQuery(auditQuery(AUDIT_KINDS.exports));
+  const list = useInfiniteQuery(exportsListQuery());
   const download = useDownloadExport();
   const e = p.exports;
-  const describe = (x: AuditEntry) => {
-    const after = (x.after ?? {}) as { dataset?: unknown; filters?: unknown };
+  const describe = (x: StoreExport) => {
     const dataset =
-      typeof after.dataset === 'string'
-        ? ((en.exports.datasets as Record<string, string>)[after.dataset] ??
-          humanise(after.dataset))
-        : '—';
-    const f = (
-      typeof after.filters === 'object' && after.filters !== null ? after.filters : {}
-    ) as {
-      branchId?: string;
-      from?: string;
-      to?: string;
-    };
+      (en.exports.datasets as Record<string, string>)[x.dataset] ?? humanise(x.dataset);
+    const f = (x.filters ?? {}) as { branchId?: string; from?: string; to?: string };
     const where =
       f.branchId === undefined
         ? e.allBranches
@@ -306,42 +314,50 @@ function Exports() {
         : rangeLabel(f.from ?? f.to ?? '', f.to ?? f.from ?? '');
     return `${dataset} · ${where} · ${dates}`;
   };
-  const columns: TableColumn<AuditEntry>[] = [
-    { id: 'when', header: e.columns.when, cell: (x) => when(x.occurredAt) },
+  const columns: TableColumn<StoreExport>[] = [
+    { id: 'when', header: e.columns.when, cell: (x) => when(x.createdAt) },
+    { id: 'who', header: e.columns.who, cell: (x) => <b>{x.requestedByName ?? '—'}</b> },
+    { id: 'what', header: e.columns.what, cell: describe },
     {
-      id: 'who',
-      header: e.columns.who,
+      id: 'rows',
+      header: e.columns.rows,
+      align: 'right',
       cell: (x) => (
-        <span className="flex flex-col">
-          <b>{x.actorName}</b>
-          <span className="t-d-caption text-muted">{roleName(x.actorRole)}</span>
+        <span className="tabular-nums">
+          {typeof x.rowCount === 'number' ? x.rowCount.toLocaleString('en-NG') : '—'}
         </span>
       ),
     },
-    { id: 'what', header: e.columns.what, cell: describe },
+    {
+      id: 'format',
+      header: e.columns.format,
+      cell: (x) => e.formats[x.format] ?? x.format.toUpperCase(),
+    },
     {
       id: 'file',
       header: e.columns.file,
       cell: (x) =>
-        x.targetId === null || x.targetId === undefined ? (
-          '—'
-        ) : (
+        x.status === 'ready' ? (
           <Button
             variant="link"
             size="sm"
             label={e.downloadAgain}
             aria-label={e.downloadFor(describe(x))}
-            loading={download.isPending && download.variables === x.targetId}
+            loading={download.isPending && download.variables === x.id}
             onClick={() => {
-              if (typeof x.targetId === 'string') download.mutate(x.targetId);
+              download.mutate(x.id);
             }}
           />
+        ) : (
+          <span className={x.status === 'failed' ? 'text-status-error-text' : 'text-muted'}>
+            {x.status === 'expired' ? e.expired : x.status === 'failed' ? e.failed : e.preparing}
+          </span>
         ),
     },
   ];
   return (
     <>
-      <Intro>{e.intro}</Intro>
+      <Intro>{headOffice ? e.intro : e.managerIntro}</Intro>
       {download.isError && (
         <Feedback kind="alert" tone="error" title={describeError(download.error).body} />
       )}
@@ -355,7 +371,7 @@ function Exports() {
         caption={e.caption}
         columns={columns}
         rowKey={(x) => x.id}
-        minWidth={720}
+        minWidth={820}
         empty={<State art="inbox" title={e.none.title} body={e.none.body} />}
       />
     </>
@@ -399,7 +415,7 @@ function Privacy() {
           />
         );
       case 'exports':
-        return <Exports />;
+        return <Exports headOffice />;
     }
   };
 
@@ -410,7 +426,10 @@ function Privacy() {
         <span className="t-d-body text-secondary">{p.sub}</span>
       </div>
       {!headOffice ? (
-        <State art="off" title={p.headOffice.title} body={p.headOffice.body} />
+        <>
+          <Feedback kind="alert" tone="info" title={p.headOffice.exports} />
+          <Exports headOffice={false} />
+        </>
       ) : (
         <Tabs
           label={p.tabsLabel}

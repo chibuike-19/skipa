@@ -30,6 +30,7 @@ import {
   posFilesQuery,
   posHealthQuery,
   REASON_MIN,
+  summaryQuery,
   RETRYABLE,
   shiftCloseQuery,
   useReconAction,
@@ -97,15 +98,21 @@ function Stat({
 
 export function DailyTab({
   branchId,
+  headOffice,
+  pilot,
   onInvestigate,
   onReport,
 }: {
   branchId: string | null;
+  /** Head office sees the month's Skipa fees in place of the open items. */
+  headOffice: boolean;
+  pilot: boolean;
   onInvestigate: (date: string) => void;
   onReport: (date: string) => void;
 }) {
   const days = useQuery(daysQuery(branchId));
   const health = useQuery(posHealthQuery());
+  const summary = useQuery(summaryQuery(branchId));
   if (days.isError)
     return (
       <ErrorScreen
@@ -116,10 +123,8 @@ export function DailyTab({
     );
   if (days.isPending) return <SkeletonTable label={t.loading} rows={6} />;
   const rows = days.data;
-  // The newest day the check has run for (today's is still open).
-  const checked = rows.filter((d) => d.status !== 'awaiting_payout' || d.unmatched > 0);
   const yesterday = rows[1];
-  const matchedDays = rows.filter((d) => d.status === 'matched').length;
+  const sum = summary.data;
   const open = rows.reduce((n, d) => n + d.unmatched, 0);
   const h = health.data;
 
@@ -219,17 +224,33 @@ export function DailyTab({
           tone={(yesterday?.unmatched ?? 0) > 0 ? 'bad' : 'good'}
         />
         <Stat
-          label={t.stats.days}
-          value={t.stats.daysValue(matchedDays, checked.length)}
-          sub={t.stats.daysSub}
-          tone="good"
+          label={t.stats.month}
+          value={
+            sum === undefined || sum.matchedFirstTimeBps === null
+              ? '—'
+              : t.stats.monthValue(sum.matchedFirstTimeBps)
+          }
+          sub={sum?.matchedFirstTimeBps === null ? t.stats.monthNone : t.stats.monthSub}
+          tone={sum?.matchedFirstTimeBps === null ? 'neutral' : 'good'}
         />
-        <Stat
-          label={t.stats.open}
-          value={open.toLocaleString('en-NG')}
-          sub={t.stats.openSub}
-          tone={open > 0 ? 'bad' : 'neutral'}
-        />
+        {headOffice && branchId === null ? (
+          <Stat
+            label={t.stats.fees}
+            value={
+              typeof sum?.skipaFeesThisMonthKobo === 'number'
+                ? naira(sum.skipaFeesThisMonthKobo)
+                : '—'
+            }
+            sub={pilot ? t.stats.feesPilot : t.stats.feesSub}
+          />
+        ) : (
+          <Stat
+            label={t.stats.open}
+            value={open.toLocaleString('en-NG')}
+            sub={t.stats.openSub}
+            tone={open > 0 ? 'bad' : 'neutral'}
+          />
+        )}
         {h === undefined ? (
           <Stat label={t.stats.pos} value="—" sub="" />
         ) : (
@@ -376,6 +397,14 @@ function ItemCard({
       <span className="flex flex-col pl-4 md:pl-0">
         <span className="t-ref text-[13px]">{ref}</span>
         {item.amountKobo !== undefined && <b className="t-d-label">{naira(item.amountKobo)}</b>}
+        {(typeof item.branchName === 'string' || item.businessDate !== undefined) && (
+          <span className="t-d-caption text-muted">
+            {[
+              item.branchName ?? t.items.wholeStore,
+              ...(item.businessDate === undefined ? [] : [dayLabel(item.businessDate)]),
+            ].join(' · ')}
+          </span>
+        )}
       </span>
       <span className="flex min-w-0 flex-col gap-[6px] pl-4 md:pl-0">
         <span className="flex flex-wrap gap-2">
@@ -612,7 +641,7 @@ function PayoutReportCard({ date }: { date: string }) {
       />
       <Line
         label={p.lines.payout}
-        sub={p.lines.payoutSub(r.bankLast4 ?? null)}
+        sub={p.lines.payoutSub(r.bankLast4 ?? null, r.bankName ?? null)}
         value={naira(r.payoutKobo)}
         total
       />
@@ -624,7 +653,11 @@ function PayoutReportCard({ date }: { date: string }) {
       <Feedback
         kind="alert"
         tone={r.status === 'tied' ? 'success' : r.status === 'mismatch' ? 'error' : 'info'}
-        title={p.status[r.status]}
+        title={
+          r.status === 'tied' && typeof r.paidOutOn === 'string'
+            ? p.status.tiedOn(r.bankName ?? null, dayLabel(r.paidOutOn))
+            : p.status[r.status]
+        }
       />
     </section>
   );
