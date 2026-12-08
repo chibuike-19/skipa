@@ -30,6 +30,8 @@ export const AUDIT_KINDS = {
   staff: 'staff.',
   catalogue: 'catalogue.',
   exports: 'export.',
+  branding: 'branding.',
+  loyalty: 'loyalty.',
 } as const;
 export type AuditKind = keyof typeof AUDIT_KINDS;
 export const isAuditKind = (v: unknown): v is AuditKind =>

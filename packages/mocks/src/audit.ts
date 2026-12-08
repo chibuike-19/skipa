@@ -244,6 +244,66 @@ function seedPlatform(): PlatformAuditEntry[] {
       { key: 'shopper_code', channel: 'sms', version: 2, active: true },
       null,
     ),
+    ...seedBrandingAudit(),
+  ];
+}
+
+const BODES = '0193a1f2-0000-7000-8000-00000000000c';
+
+/** Branding publishes (mocks/branding.ts seeds the versions), as the API's audit log has them (`branding.publish`, SA-Branding). */
+function seedBrandingAudit(): PlatformAuditEntry[] {
+  const head = { name: HEAD_OFFICE.name, role: 'head_office_admin' };
+  const p = (
+    n: number,
+    organisationId: string,
+    at: string,
+    who: { name: string; role: string },
+    before: number | null,
+    after: number,
+    changed: string[],
+  ) => ({
+    id: `0193a1f2-7777-7000-8000-0000000b${n.toString(16).padStart(4, '0')}`,
+    organisationId,
+    occurredAt: at,
+    actorName: who.name,
+    actorRole: who.role,
+    action: 'branding.publish',
+    targetType: 'branding_version',
+    targetId: null,
+    branchId: null,
+    before: before === null ? null : { version: before },
+    after: { version: after, changed },
+    reason: null,
+  });
+  const tolu = { name: 'Tolu Adebayo', role: 'super_admin' };
+  return [
+    p(
+      1,
+      BODES,
+      '2026-11-20T15:02:00.000Z',
+      { name: 'Bode Akinola', role: 'head_office_admin' },
+      null,
+      1,
+      ['displayName', 'primaryColor', 'accentColor', 'welcomeMessage'],
+    ),
+    p(2, ORG.adunni, '2026-11-09T15:40:00.000Z', head, 2, 3, ['primaryColor', 'accentColor']),
+    p(3, ORG.harbour, '2026-11-02T11:20:00.000Z', tolu, null, 1, [
+      'displayName',
+      'primaryColor',
+      'accentColor',
+      'logoSquare',
+      'logoWide',
+      'cover',
+      'welcomeMessage',
+    ]),
+    p(4, ORG.adunni, '2026-10-28T09:12:00.000Z', head, 1, 2, ['logoWide', 'receiptFooter']),
+    p(5, ORG.adunni, '2026-10-20T08:03:00.000Z', tolu, null, 1, [
+      'displayName',
+      'logoSquare',
+      'logoWide',
+      'cover',
+      'welcomeMessage',
+    ]),
   ];
 }
 

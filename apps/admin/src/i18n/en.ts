@@ -1581,6 +1581,8 @@ export const en = {
       staff: 'Store staff',
       catalogue: 'Catalogue',
       exports: 'Exports',
+      branding: 'Branding',
+      loyalty: 'Star rules',
     } satisfies Record<
       | 'flags'
       | 'settings'
@@ -1592,7 +1594,9 @@ export const en = {
       | 'shoppers'
       | 'staff'
       | 'catalogue'
-      | 'exports',
+      | 'exports'
+      | 'branding'
+      | 'loyalty',
       string
     >,
     loading: 'Loading the audit log',
@@ -1633,6 +1637,8 @@ export const en = {
       'export.create': 'Exported data',
       'ticket.escalate': 'Escalated a ticket to Skipa',
       'loyalty.rules': 'Changed star rules',
+      'branding.publish': 'Published branding',
+      'branding.reset': 'Reset branding to the default look',
     } as Record<string, string>,
     shown: (n: number) => (n === 1 ? '1 entry shown' : `${String(n)} entries shown`),
     more: 'Show more',
@@ -1642,6 +1648,127 @@ export const en = {
     empty: 'Nothing in this period',
     emptyBody: 'Privileged actions appear here as they happen.',
     note: 'The log can’t be changed or deleted. Exports are logged too, with who took them and the filters used.',
+  },
+  // SA-Branding (BR-09).
+  branding: {
+    title: 'Branding',
+    sub: 'Every store’s published branding and its history; reset a store to the default look',
+    loading: 'Loading branding',
+    published: (version: number, day: string) => `Version ${String(version)} · published ${day}`,
+    defaultLook: 'Default look',
+    nothingYet: 'Nothing published yet',
+    contrast: (ratio: string) => `Contrast checked · ${ratio} : 1`,
+    noLogo: 'Colours and welcome only · no logo yet',
+    logoAlt: (store: string) => `${store} logo`,
+    history: 'History',
+    historyLabel: (store: string) => `History for ${store}`,
+    reset: 'Reset…',
+    resetLabel: (store: string) => `Reset ${store} to the default look`,
+    changes: 'Recent branding changes, all stores',
+    changesCaption: 'Recent branding changes',
+    columns: { when: 'When', store: 'Store', who: 'Who', change: 'Change', version: 'Version' },
+    who: (name: string, role: string) => `${name} · ${role}`,
+    roles: {
+      head_office_admin: 'head office',
+      store_manager: 'manager',
+      super_admin: 'Skipa',
+      support_agent: 'Skipa support',
+    } as Record<string, string>,
+    firstPublish: (fields: string) => `First branding: ${fields}`,
+    changed: (fields: string) => fields,
+    resetChange: (reason: string | null) =>
+      reason === null ? 'Reset to the default look' : `Reset to the default look: “${reason}”`,
+    nothingChanged: 'Published again, nothing changed',
+    fields: {
+      displayName: 'name',
+      primaryColor: 'brand colour',
+      accentColor: 'accent colour',
+      logoSquare: 'square logo',
+      logoWide: 'wide logo',
+      cover: 'cover image',
+      welcomeMessage: 'welcome',
+      receiptHeader: 'receipt header',
+      receiptFooter: 'receipt footer',
+      socialLinks: 'social links',
+      qrSignDesign: 'QR sign',
+    } as Record<string, string>,
+    version: (v: number) => `v${String(v)}`,
+    resetVersion: (v: number) => `v${String(v)} → default`,
+    empty: 'No branding changes yet',
+    emptyBody: 'Publishes and resets appear here.',
+    changesNote: 'The newest 20. Every change, with draft saves, is in the audit log.',
+    noStores: 'No stores yet',
+    noStoresBody: 'Stores appear here once they are added.',
+    historyTitle: (store: string) => `Branding history · ${store}`,
+    historyEmpty: 'Nothing published yet',
+    historyEmptyBody: 'Shoppers see Skipa’s default look with the store’s name.',
+    close: 'Close',
+    resetDialog: {
+      title: (store: string) => `Reset ${store} to the default look?`,
+      body: (store: string) =>
+        `Shoppers at ${store} will see Skipa’s colours and the ${store} name until head office publishes again. Their versions stay in history and can be restored.`,
+      reason: (store: string) => `Reason (logged, emailed to ${store}’s head office)`,
+      reasonError: 'Give a reason of at least 3 characters.',
+      cancel: 'Cancel',
+      confirm: 'Reset to default',
+      done: (store: string) => `${store} now has the default look.`,
+    },
+    readOnly: 'You can see branding. Resetting a store needs a super admin.',
+  },
+  // SA-Loyalty (ST-02, ST-03, ST-10).
+  loyalty: {
+    title: 'Loyalty',
+    sub: 'Star rules and caps for every store',
+    loading: 'Loading star rules',
+    save: 'Save as new rule version…',
+    rulesTitle: (version: number, since: string | null) =>
+      since === null
+        ? `Star rules · version ${String(version)}`
+        : `Star rules · version ${String(version)} (live since ${since})`,
+    rules: {
+      perVisit: {
+        title: 'Stars per completed visit',
+        hint: 'Paid and, where checked, exited',
+        value: (n: number) => (n === 1 ? '1 star' : `${String(n)} stars`),
+        label: 'Stars per completed visit',
+      },
+      dailyCapPerStore: {
+        title: 'Cap per store per day',
+        hint: 'Stops splitting one basket',
+        value: (n: number) => (n === 1 ? '1 a day' : `${String(n)} a day`),
+        label: 'Rewarded visits per store per day',
+      },
+      bigBasket: { title: 'Bonus for a bigger basket', hint: 'Not in the MVP' },
+      comeBack: { title: 'Bonus for coming back within 7 days', hint: 'Not in the MVP' },
+      claim: {
+        title: 'Guest claim window',
+        hint: 'Register and claim past visits',
+        value: (days: number) => `${String(days)} days`,
+      },
+    },
+    on: 'On',
+    off: 'Off',
+    none: '—',
+    note: 'Changes apply only to orders completed after the new version starts. Stars have no cash value; refunds and lost chargebacks remove them.',
+    tiers: 'Tiers',
+    tiersOff: 'Off in the MVP',
+    tiersNote: 'Tiers are switched on in Phase 2.',
+    referrals: 'Referral programmes',
+    phase2: 'Phase 2',
+    referralsNote: 'Perks, funding and abuse rules arrive with referrals.',
+    dialog: {
+      title: (version: number) => `Save star rules as version ${String(version)}?`,
+      body: 'The new rules start now for every store. Orders already completed keep the stars they earned.',
+      perVisitError: 'Give a whole number from 1 to 10.',
+      dailyCapError: 'Give a whole number from 1 to 10.',
+      unchanged: 'Change a rule first: these are the rules in force.',
+      conflict:
+        'Someone saved new rules a moment ago. Here are the latest; check them and try again.',
+      cancel: 'Cancel',
+      confirm: 'Save version',
+      done: (version: number) => `Star rules version ${String(version)} is live.`,
+    },
+    readOnly: 'You can see the star rules. Changing them needs a super admin.',
   },
   shell: {
     placeholder: 'This section is built later in F6.',

@@ -1,6 +1,7 @@
 // Super admin · Users and roles and the Audit log (SA-Users, SA-Audit: 11.1, RB-04, SA-07), as apps/api
 // identity listUsers, audit platformLog and exports adminCreate/adminGet answer them. Everyone
 // signed in to the admin reads and exports (the API's admin.read); every export is in the log.
+import { getOrganisation } from '../admin.ts';
 import { storeAudit, type PlatformAuditEntry } from '../audit.ts';
 import { storeExports } from '../exports.ts';
 import { apiError, json, mock, readJson, type MockDefinition } from '../http.ts';
@@ -46,9 +47,13 @@ const DATASETS = [
   'stores',
 ];
 
-/** The API's AuditEntry carries no store. */
-function withoutStore(entry: PlatformAuditEntry) {
-  const out: Partial<PlatformAuditEntry> = { ...entry };
+/** The API's AuditEntry names the store (or none for the Skipa team's own settings). */
+function withStore(entry: PlatformAuditEntry) {
+  const out: Partial<PlatformAuditEntry> & { organisationName: string | null } = {
+    ...entry,
+    organisationName:
+      entry.organisationId === null ? null : (getOrganisation(entry.organisationId)?.name ?? null),
+  };
   delete out.organisationId;
   return out;
 }
@@ -103,7 +108,7 @@ export const adminUsersMocks: MockDefinition[] = [
               to: to === null ? null : watStart(to, true),
             });
       return json({
-        data: rows.slice(offset, offset + PAGE).map(withoutStore),
+        data: rows.slice(offset, offset + PAGE).map(withStore),
         nextCursor: rows.length > offset + PAGE ? encode(offset + PAGE) : null,
       } as never);
     },

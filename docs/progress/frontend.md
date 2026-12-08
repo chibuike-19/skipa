@@ -2,6 +2,58 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-12-08 (F6 part 8c)
+
+### Done — F6 part 8c: Branding and Loyalty (PR to `main`)
+
+| Area           | What                                                                                                                                                                  | PRD          |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
+| Branding       | SA-Branding at `/branding`: a card per store in its own published colours (logo, or the name), version and day published, lowest contrast ratio; default look if none | BR-07, BR-09 |
+| Recent changes | The newest 20 publishes and resets across stores: when (WAT), store, who, what changed in words, version                                                              | BR-09        |
+| History        | One store's publishes and resets in a side panel                                                                                                                      | BR-03, BR-09 |
+| Reset          | "Reset…" (admin.stores): a reason (logged, emailed to head office), then the store shows Skipa's colours with its name until head office publishes again              | BR-09        |
+| Loyalty        | SA-Loyalty at `/loyalty`: the star rules in force (version, since when), stars a visit, cap a store a day, guest claim window; bonuses and tiers shown off (MVP)      | ST-02, ST-10 |
+| New version    | "Save as new rule version…" (admin.config): stars a visit and the daily cap, checked with the domain's own rule (1–10), next version number, starts now               | ST-02, ST-03 |
+
+Mocks: `listAllBranding` and `resetBranding` (the store's live version goes to history; shoppers get
+Skipa's colours with the store's name), `getLoyalty` and `saveLoyalty` (versions, the next number
+required, 1–10, bonuses and tiers refused, 409 with `expectedVersion`), as the API's branding and
+stars services. Store publishes and admin resets and rule changes are in the audit log, and the
+seeded publishes are too; `getAuditLog` now names the store (`organisationName`). Bode's
+Supermarket has a published look (colours and welcome, no logo) as on the canvas. The audit log
+filters gain Branding and Star rules. Tests: admin 178 (5 new), mocks 59, store 213, shopper 188,
+exit 127. `mocks:validate`: 13,869 checks, 0 failures, 167 of 210 operations mocked. Budgets: admin
+entry 96.8 KB gz, route chunks 188.2 KB gz. Lint, typecheck, `format:check` and Semgrep clean.
+
+### Decisions made (default, tell me if you want otherwise)
+
+- **History from the audit log** (`branding.publish`, `branding.reset`): the API has no per-store
+  version list for the Skipa team (gap 101). Draft saves aren't shown; they're in the audit log.
+- **A store with its own colours but no logo shows its name** on its colour, not the Skipa
+  wordmark the canvas draws; the wordmark is kept for stores with nothing published. A logo that
+  fails to load falls back to the name too.
+- **The reset reason is free text** (3–300 characters, as the API takes), not the canvas's select.
+- **Rule switches are On/Off chips**, not switches: nothing on the page turns a rule on or off.
+  Bonuses read "Not in the MVP" (the API refuses them); the guest claim window is the domain's 30
+  days.
+- **New rules start now**: the panel doesn't offer a later start (`effectiveFrom`), so the rules
+  shown are always the ones in force.
+
+### Not built, for want of contract fields (to raise with the backend agent)
+
+101. **Branding history for the Skipa team**: a store's versions (as `getBranding` gives head
+     office) for the super admin. Proposal: `GET /v1/admin/organisations/{id}/branding`.
+102. **Loyalty figures and tiers**: "This month" (stars issued, removed by refunds, shoppers with
+     stars) and the tier thresholds (Bronze 10+, Silver 50+, Gold 150+). Proposal: a `month`
+     summary on `getLoyalty`, and `tiers[{name, minStars}]` on `LoyaltyRules`.
+
+### Next
+
+- F6 part 8d: view as store (SA-ViewAs): `startViewAs` in the admin, and the store dashboard
+  reading the read-only token with the banner, AUTH-008 on every button.
+- Then pick up the contract gaps the backend closed on 7–8 Dec (#104–#115) across the store and
+  admin screens.
+
 ## 2026-12-05 (F6 part 8b)
 
 ### Done — F6 part 8b: Users and roles, and the Audit log (PR to `main`)

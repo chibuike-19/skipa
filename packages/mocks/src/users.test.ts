@@ -30,7 +30,8 @@ describe('listUsers', () => {
 describe('platform audit log', () => {
   it('holds every store’s entries and the Skipa team’s, filtered by store and action', () => {
     const none = { organisationId: null, action: null, from: null, to: null };
-    expect(storeAudit.platformList({ ...none, organisationId: ORG.harbour })).toHaveLength(2);
+    // A refund, a plan change and the branding publish.
+    expect(storeAudit.platformList({ ...none, organisationId: ORG.harbour })).toHaveLength(3);
     const storeExportsBefore = storeAudit.list(ORG.adunni, {
       action: 'export.',
       from: null,
