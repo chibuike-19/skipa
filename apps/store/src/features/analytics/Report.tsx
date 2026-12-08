@@ -1,5 +1,6 @@
 // One analytics tab (SD-Analytics): four tiles with each figure's definition (AN-08) and change on
-// the period before, then two charts that can be read as tables. Figures are the API's (AN-10);
+// the period before, the API's "What stands out" notes, then two charts that can be read as tables
+// and the tab's breakdowns (Breakdowns.tsx). Figures are the API's (AN-10);
 // shares and the funnel's drops divide one API total by another.
 import {
   Chart,
@@ -652,6 +653,8 @@ export function ReportPanel({
   report,
   previous,
   loss,
+  notes,
+  breakdowns,
 }: {
   tab: ReportTab;
   period: Period;
@@ -660,6 +663,10 @@ export function ReportPanel({
   previous: Report | undefined;
   /** The pilot loss report, shown above the exit tab's charts. */
   loss?: ReactNode;
+  /** "What stands out", under the tiles. */
+  notes?: ReactNode;
+  /** The tab's breakdowns, under the charts. */
+  breakdowns?: ReactNode;
 }) {
   const ctx: Ctx = { tab, period, range, report, previous };
   const list = tiles(ctx);
@@ -695,11 +702,13 @@ export function ReportPanel({
           );
         })}
       </div>
+      {notes}
       {loss}
       <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-2">
         {first}
         {second}
       </div>
+      {breakdowns}
     </div>
   );
 }

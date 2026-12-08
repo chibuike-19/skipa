@@ -2,6 +2,36 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-12-08 (store gaps, part 5: analytics)
+
+### Done: gaps 52–60 (PR to `main`)
+
+Each tab keeps its four figures and two charts. The API's "What stands out" notes now sit under the figures, and the tab's breakdowns sit under the charts (`features/analytics/Breakdowns.tsx`). Each breakdown is a list of rows, with a count and a share.
+
+| Gap | Tab           | Now                                                                                                                                | PRD   |
+| --- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ----- |
+| 52  | Traffic       | Visits by QR location ("No location set" for a code without one)                                                                   | 13.3  |
+| 53  | Funnel        | Why carts stopped (timed out, left the app, Skipa switched off), where shoppers left (last screen), new and returning visitors     | 13.3  |
+| 54  | Sales         | Sales by category, with items                                                                                                      | 13.3  |
+| 55  | Products      | Barcodes not found (marked "Typed in" when keyed), and products scanned but not sold on Skipa, with why (till-only, category off…) | CT-05 |
+| 56  | Exit and loss | Mismatch rate by checker (over 2% in red, with their checks), mismatches by reason                                                 | EX-09 |
+| 57  | Payments      | Why payments failed (Paystack's reason, or Abandoned); refunds paid, chargebacks opened and lost, with amounts                     | 13.3  |
+| 58  | Shoppers      | Receipt ratings 5 to 1 with the average, and "What shoppers said": the latest comments, with the store label, branch and receipt   | 13.3  |
+| 59  | Support       | Tickets by category, and the median first reply by branch (over 15 minutes in red)                                                 | SU-07 |
+| 60  | All           | "What stands out": up to 3 of the API's notes, green or red edge for good or bad, hidden when there are none                       | AN-09 |
+
+Mocks: every store report carries the new breakdowns, in fixed proportions of its own sums so they add up. They also carry `insights` from `@skipa/domain/reports` `insightsFor`, against the period just before, as the API does.
+
+### Decisions made (default, tell me if you want otherwise)
+
+- **Breakdowns sit under the two existing charts rather than replacing the second one.** The canvas has two panels per tab, and its second is often the breakdown. Adding them keeps every chart the tab already had.
+- **Comments show the store label the API sends** (name, masked number or "Guest"), as the lead decided on 7 Dec.
+
+### Watch
+
+- **"Today" compares two ways.** The tiles compare today with the same day last week (`previousRange`), but the API's notes compare it with the day before ("Check-ins down 62% on the day before"). Both are right by their own rule, but side by side they read oddly. One should change: either the notes use the same day last week for a one-day period (backend), or the tiles use the day before (frontend).
+- Store route chunks are now 245.0 of 250 KB gz. The admin parts don't touch this budget, but any further store work will need each chunk measured on its own (brief §12).
+
 ## 2026-12-08 (store gaps, part 4b: branding and shoppers)
 
 ### Done: gaps 48, 49, 64, 65, 66 (PR to `main`)

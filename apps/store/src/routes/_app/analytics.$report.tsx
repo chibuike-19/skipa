@@ -26,6 +26,7 @@ import {
   type ReportTab,
 } from '../../features/analytics/analytics.ts';
 import { LossSection } from '../../features/analytics/Loss.tsx';
+import { Breakdowns, Notes } from '../../features/analytics/Breakdowns.tsx';
 import { ReportPanel } from '../../features/analytics/Report.tsx';
 import { useBranchScope } from '../../features/shell/branch.tsx';
 import { useFlash } from '../../features/shell/flash.ts';
@@ -88,6 +89,8 @@ function Analytics() {
         range={range}
         report={current.data}
         previous={previous.data}
+        notes={<Notes report={current.data} />}
+        breakdowns={<Breakdowns tab={tab} report={current.data} now={now} />}
         {...(tab === 'exit' && pilot
           ? {
               loss: (
