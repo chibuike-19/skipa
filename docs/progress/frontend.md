@@ -36,13 +36,19 @@ offers "All 1 branches".
   view.") rather than every screen hiding its actions. The note at the bottom says so up front.
 - **Live updates poll** in a store view: the stream authenticates by cookie only.
 - **The admin needs `VITE_STORE_URL`** (the store dashboard's origin; `https://stores.skipa.ng`
-  if unset). Staging needs `https://stores-staging.skipa.ng` in the deploy workflow's admin build
-  env, which is the backend agent's (raised below).
+  if unset). The deploy workflows are the backend agent's: raised below as gap 103.
 - **The banner's "started" is when the tab opened the view**; the token has no start time.
 
-### Raised with the backend agent
+### Not built, for want of config (to raise with the backend agent)
 
-- `deploy-staging.yml`: set `VITE_STORE_URL=https://stores-staging.skipa.ng` for the admin build.
+103. **`VITE_STORE_URL` for the admin build (needs store URL).** "View as store" opens the store
+     dashboard at `${VITE_STORE_URL}/view-as`. The admin build has no store address yet, so it
+     falls back to production (`https://stores.skipa.ng`): on staging, a super admin's store view
+     would open the production store dashboard, where the staging token is refused. Ask: in
+     `.github/workflows/deploy-staging.yml`, set `VITE_STORE_URL: https://stores-staging.skipa.ng`
+     for the admin app (next to `VITE_API_URL`), and `https://stores.skipa.ng` for production when
+     that workflow exists. Locally it is `http://localhost:5175` (`apps/admin/.env.example`).
+     Default until then: the production fallback, so view as store can't be used on staging.
 
 ### Next
 
