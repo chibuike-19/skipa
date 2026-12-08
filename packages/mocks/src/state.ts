@@ -18,6 +18,7 @@ import { apiError, resetIdempotency, setRequestGate } from './http.ts';
 import { resetSales } from './receipts.ts';
 import { resetMoney } from './money.ts';
 import { resetTeam } from './team.ts';
+import { resetOps } from './ops.ts';
 import { resetRecon } from './recon.ts';
 import { resetSettings } from './settings.ts';
 import { getScenario } from './scenarios.ts';
@@ -267,6 +268,7 @@ export function resetState(): void {
   resetConfig();
   resetLoyalty();
   resetTeam();
+  resetOps();
 }
 resetState();
 
@@ -1586,6 +1588,10 @@ export const storeFaqs = {
     };
     state.faqs.set(faq.id, { organisationId, faq });
     return structuredClone(faq);
+  },
+  /** Every FAQ, Skipa's and each store's: the help chat's figures across stores (gap 98). */
+  everyone(): MockFaq[] {
+    return [...state.faqs.values()].map((f) => structuredClone(f.faq));
   },
   remove(organisationId: string, id: string): boolean {
     if (state.faqs.get(id)?.organisationId !== organisationId) return false;

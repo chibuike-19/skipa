@@ -3,6 +3,10 @@
 // store over a window (`from`, the last 7 days by default, at most 366 days back), newest first,
 // with the catalogue's meaning as the message. The seed follows the canvas: a PAY-007 spike at
 // Harbour Grocers while Paystack is slow, Ikeja's POS failing, and the everyday low ones.
+//
+// Gaps 96–97: each row's most common browser, its store's ID and whether it was resolved (and seen
+// again in a later release); the figures (sessions and the error rate per release, events by
+// browser), the newest event of a code, and marking a code resolved in a release.
 import { ERRORS, type ErrorCode } from '@skipa/contracts/errors';
 import { parseWatDate, startOfWatDay, TimeError } from '@skipa/domain/time';
 
@@ -28,6 +32,8 @@ interface SeedError {
   organisationId: string | null;
   severity: Severity;
   release: string;
+  /** The browser most events came from; null for the API's own errors. */
+  browser: string | null;
   /** [minutes ago, events then]. */
   hits: [number, number][];
 }
@@ -38,6 +44,7 @@ const SEED: SeedError[] = [
     organisationId: ORG.harbour,
     severity: 'critical',
     release: 'shopper@1.4.2',
+    browser: 'Chrome 119',
     hits: [
       [1, 61],
       [5, 88],
@@ -50,6 +57,7 @@ const SEED: SeedError[] = [
     organisationId: ORG.adunni,
     severity: 'high',
     release: 'api@1.4.2',
+    browser: null,
     hits: [
       [4, 9],
       [42, 8],
@@ -60,6 +68,7 @@ const SEED: SeedError[] = [
     organisationId: BODES,
     severity: 'medium',
     release: 'shopper@1.4.2',
+    browser: 'Chrome 119',
     hits: [
       [6, 31],
       [180, 21],
@@ -71,6 +80,7 @@ const SEED: SeedError[] = [
     organisationId: null,
     severity: 'medium',
     release: 'api@1.4.2',
+    browser: null,
     hits: [[22, 9]],
   },
   {
@@ -78,6 +88,7 @@ const SEED: SeedError[] = [
     organisationId: null,
     severity: 'low',
     release: 'shopper@1.4.2',
+    browser: 'Safari 17',
     hits: [
       [30, 31],
       [26 * 60, 44],
@@ -88,6 +99,7 @@ const SEED: SeedError[] = [
     organisationId: ORG.adunni,
     severity: 'low',
     release: 'exit@1.4.1',
+    browser: 'Chrome 120',
     hits: [[100, 2]],
   },
   {
@@ -95,6 +107,7 @@ const SEED: SeedError[] = [
     organisationId: ORG.adunni,
     severity: 'medium',
     release: 'shopper@1.4.1',
+    browser: 'Opera Mini 74',
     hits: [[5 * 24 * 60, 12]],
   },
   {
@@ -102,6 +115,7 @@ const SEED: SeedError[] = [
     organisationId: null,
     severity: 'high',
     release: 'api@1.4.1',
+    browser: null,
     hits: [[20 * 24 * 60, 3]],
   },
 ];
@@ -115,6 +129,9 @@ export interface ErrorSummary {
   lastSeenAt: string;
   release: string;
   glitchtipUrl: string | null;
+  browser: string | null;
+  organisationId: string | null;
+  resolution: { release: string; reopened: boolean; resolvedAt: string } | null;
 }
 
 export type OpsFailure = { field: string; message: string };
@@ -149,6 +166,7 @@ export function errorSummaries(
     module: string | null;
     organisationId: string | null;
     release: string | null;
+    browser?: string | null;
   },
   options: { empty?: boolean; now?: Date } = {},
 ): ErrorSummary[] | OpsFailure {
@@ -162,12 +180,14 @@ export function errorSummaries(
   if (organisationId !== null && !UUID.test(organisationId))
     return bad('organisationId', 'organisationId is an id');
   const release = query.release?.trim() || null;
+  const browser = query.browser?.trim().toLowerCase() || null;
   if (options.empty === true) return [];
   const rows: ErrorSummary[] = [];
   for (const e of SEED) {
     if (module !== null && !e.code.startsWith(`${module}-`)) continue;
     if (organisationId !== null && e.organisationId !== organisationId) continue;
     if (release !== null && e.release !== release) continue;
+    if (browser !== null && e.browser?.toLowerCase() !== browser) continue;
     const seen = e.hits
       .map(([ago, n]) => ({ at: now.getTime() - ago * MINUTE, n }))
       .filter((h) => h.at >= from.getTime());
@@ -181,6 +201,9 @@ export function errorSummaries(
       lastSeenAt: new Date(Math.max(...seen.map((h) => h.at))).toISOString(),
       release: e.release,
       glitchtipUrl: `${GLITCHTIP}/issues?query=${encodeURIComponent(`code:${e.code}`)}`,
+      browser: e.browser,
+      organisationId: e.organisationId,
+      resolution: resolutionOf(e.code, e, now),
     });
   }
   return rows.sort(
@@ -218,4 +241,207 @@ export function serviceHealth(): ServiceHealth[] {
       detail: '6 alerts sent, 0 failed (email fallback) in 24 h',
     },
   ];
+}
+
+// ---------- gaps 96–97: figures, one event, resolving ----------
+
+const APP_OF: Record<string, string> = {
+  shopper: 'Shopper web app',
+  store: 'Store dashboard',
+  exit: 'Exit mode',
+  admin: 'Super admin',
+  api: 'API',
+};
+
+/** Web app releases with their sessions over the last 7 days (client_sessions), newest first. */
+const RELEASES: {
+  release: string;
+  daysAgo: number;
+  sessions: number;
+  withError: number;
+}[] = [
+  { release: 'shopper@1.4.2', daysAgo: 18, sessions: 4_210, withError: 51 },
+  { release: 'store@1.4.2', daysAgo: 18, sessions: 880, withError: 4 },
+  { release: 'shopper@1.4.1', daysAgo: 33, sessions: 2_020, withError: 12 },
+  { release: 'exit@1.4.1', daysAgo: 33, sessions: 310, withError: 2 },
+];
+
+const pct = (part: number, whole: number): number | null =>
+  whole === 0 ? null : Math.round((part * 1000) / whole) / 10;
+
+/** getErrorsSummary: sessions and the error rate over the window, per release, and by browser. */
+export function errorsOverview(
+  fromText: string | null,
+  options: { empty?: boolean; now?: Date } = {},
+) {
+  const now = options.now ?? new Date();
+  const from = parseFrom(fromText, now);
+  if ('field' in from) return from;
+  const share =
+    options.empty === true ? 0 : Math.min(1, (now.getTime() - from.getTime()) / (7 * DAY));
+  const rows = errorSummaries(
+    { from: fromText, module: null, organisationId: null, release: null },
+    {
+      ...options,
+      now,
+    },
+  );
+  const list = 'field' in rows ? [] : rows;
+  const releases = RELEASES.map((r) => {
+    const sessions = Math.round(r.sessions * share);
+    const withError = Math.round(r.withError * share);
+    return {
+      release: r.release,
+      firstSeenAt: new Date(now.getTime() - r.daysAgo * DAY).toISOString(),
+      sessions,
+      sessionsWithError: withError,
+      errorRatePct: pct(withError, sessions),
+      events: list.filter((x) => x.release === r.release).reduce((n, x) => n + x.count, 0),
+    };
+  });
+  const sessions = releases.reduce((n, r) => n + r.sessions, 0);
+  const sessionsWithError = releases.reduce((n, r) => n + r.sessionsWithError, 0);
+  const browsers = new Map<string, number>();
+  for (const x of list)
+    if (x.browser !== null) browsers.set(x.browser, (browsers.get(x.browser) ?? 0) + x.count);
+  return {
+    from: from.toISOString(),
+    sessions,
+    sessionsWithError,
+    errorRatePct: pct(sessionsWithError, sessions),
+    errorRateAlertPct: 2,
+    // Null until the uptime monitor is set up (lead, 8 Dec 2026).
+    uptime30dPct: null,
+    releases,
+    byBrowser: [...browsers]
+      .map(([browser, events]) => ({ browser, events }))
+      .sort((a, b) => b.events - a.events || a.browser.localeCompare(b.browser)),
+  };
+}
+
+interface Resolution {
+  release: string;
+  note: string | null;
+  resolvedAt: string;
+  resolvedByName: string | null;
+}
+
+/** error_resolutions, newest per code. SCAN-002 was fixed in 1.4.1 and came back in 1.4.2. */
+const resolutions = new Map<string, Resolution>();
+
+export function resetOps(): void {
+  resolutions.clear();
+  resolutions.set('SCAN-002', {
+    release: 'shopper@1.4.1',
+    note: 'Catalogue sync now retries barcodes with a leading zero.',
+    resolvedAt: new Date(Date.now() - 4 * DAY).toISOString(),
+    resolvedByName: 'Tolu Adebayo',
+  });
+}
+resetOps();
+
+/** Reopened: seen after it was resolved, in another release. */
+function resolutionOf(code: string, e: SeedError, now: Date): ErrorSummary['resolution'] {
+  const r = resolutions.get(code);
+  if (r === undefined) return null;
+  const after = SEED.filter((x) => x.code === code).some(
+    (x) =>
+      x.release !== r.release &&
+      x.hits.some(([ago]) => now.getTime() - ago * MINUTE > Date.parse(r.resolvedAt)),
+  );
+  return {
+    release: r.release,
+    resolvedAt: r.resolvedAt,
+    reopened: after && e.release !== r.release,
+  };
+}
+
+const BRANCH_OF: Record<string, string> = {
+  [ORG.harbour]: 'Victoria Island',
+  [ORG.adunni]: 'Ikeja GRA',
+  [BODES]: 'Wuse 2',
+};
+
+/** What the web apps' tags and contexts say about the newest event of each code. */
+const EVENT_DETAIL: Partial<
+  Record<ErrorCode, { screen: string; device: string | null; role: string | null }>
+> = {
+  'PAY-007': {
+    screen: 'Pay / Confirming payment',
+    device: 'Android 13 · Tecno Spark 10',
+    role: 'shopper',
+  },
+  'POS-010': { screen: 'POST /v1/internal/pos/sales', device: null, role: 'system' },
+  'SCAN-002': { screen: 'Scan', device: 'Android 12 · Samsung A14', role: 'shopper' },
+  'AUTH-003': { screen: 'Sign in / Code', device: 'iOS 17 · iPhone 11', role: 'guest' },
+  'EXIT-004': {
+    screen: 'Exit / Scan receipt',
+    device: 'Android 11 · Exit phone EX-02',
+    role: 'exit_checker',
+  },
+};
+
+const GRAFANA = 'https://grafana.skipa.example/explore';
+const grafana = (query: string) =>
+  `${GRAFANA}?left=${encodeURIComponent(JSON.stringify({ queries: [{ expr: query }] }))}`;
+
+/** getLatestError: the newest indexed event of a code (at a store); null when there is none. */
+export function latestEvent(code: string, organisationId: string | null, now = new Date()) {
+  const candidates = SEED.filter(
+    (e) => e.code === code && (organisationId === null || e.organisationId === organisationId),
+  )
+    .map((e) => ({ e, ago: Math.min(...e.hits.map(([a]) => a)) }))
+    .sort((a, b) => a.ago - b.ago);
+  const first = candidates[0];
+  if (first === undefined) return null;
+  const { e, ago } = first;
+  const detail = EVENT_DETAIL[e.code];
+  const requestId = `req-${e.code.toLowerCase()}-91c044ad`;
+  const r = resolutions.get(code);
+  return {
+    id: `0193a1f2-eeee-7000-8000-${String(SEED.indexOf(e) + 1).padStart(12, '0')}`,
+    code: e.code,
+    message: ERRORS[e.code].meaning,
+    severity: e.severity,
+    app: APP_OF[e.release.split('@')[0] ?? ''] ?? e.release,
+    release: e.release,
+    environment: 'production',
+    occurredAt: new Date(now.getTime() - ago * MINUTE).toISOString(),
+    storeName: e.organisationId === null ? null : (STORE_NAMES[e.organisationId] ?? null),
+    branchName: e.organisationId === null ? null : (BRANCH_OF[e.organisationId] ?? null),
+    screen: detail?.screen ?? null,
+    browser: e.browser,
+    device: detail?.device ?? null,
+    role: detail?.role ?? null,
+    requestId,
+    glitchtipUrl: `${GLITCHTIP}/issues?query=${encodeURIComponent(`code:${e.code}`)}`,
+    logsUrl: grafana(`{app="api"} |= "${requestId}"`),
+    paystackLogsUrl: e.code.startsWith('PAY-')
+      ? grafana(`{app="api", component="paystack"} |= "${requestId}"`)
+      : null,
+    resolution: r === undefined ? null : { ...r },
+  };
+}
+
+/** resolveError: 'unknown' for a code the catalogue doesn't have; the field when the body breaks. */
+export function resolveError(
+  code: string,
+  body: { release?: unknown; note?: unknown },
+  byName: string,
+): Resolution | 'unknown' | OpsFailure {
+  if (!(code in ERRORS)) return 'unknown';
+  const release = typeof body.release === 'string' ? body.release.trim() : '';
+  if (release.length < 1 || release.length > 120) return bad('release', 'release is required');
+  if (body.note !== undefined && body.note !== null && typeof body.note !== 'string')
+    return bad('note', 'note is text');
+  const note = typeof body.note === 'string' ? body.note.trim() : '';
+  if (note.length > 500) return bad('note', 'note is at most 500 characters');
+  const r: Resolution = {
+    release,
+    note: note === '' ? null : note,
+    resolvedAt: new Date().toISOString(),
+    resolvedByName: byName,
+  };
+  resolutions.set(code, r);
+  return r;
 }

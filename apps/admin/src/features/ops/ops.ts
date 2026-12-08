@@ -1,7 +1,12 @@
 // Errors and monitoring, the alert centre and Support for the super admin (Admin-A09; ER-09, ER-11,
 // 14.4, 11.1, HP-02, HP-13). Every figure is the API's: error counts by code and store over a
 // period, service health, platform alerts by state, every store's tickets, and Skipa's own FAQs.
-// Support agents read all of it; acknowledging alerts and editing FAQs need `admin.config`.
+// Support agents read all of it; acknowledging alerts, resolving an error code and editing FAQs
+// need `admin.config`.
+//
+// Gaps 96–98: the sessions' error rate per release and errors by browser, the newest event of a
+// code with its logs, marking a code resolved in a release, support's own figures, a ticket's
+// thread, and each FAQ's topic and use.
 import { ERRORS, type ErrorCode } from '@skipa/contracts/errors';
 import { unwrap, type Schema } from '@skipa/api-client';
 import type { Status } from '@skipa/ui';
@@ -21,6 +26,10 @@ export type Ticket = Schema<'Ticket'>;
 export type Faq = Schema<'Faq'>;
 export type FaqInput = Schema<'FaqInput'>;
 export type Severity = Alert['severity'];
+export type ErrorEvent = Schema<'ErrorEvent'>;
+export type ErrorsOverview = Schema<'ErrorsSummary'>;
+export type TicketMessage = Schema<'TicketMessage'>;
+export type FaqTopic = NonNullable<Faq['topic']>;
 
 // ---- errors (ER-11) ----------------------------------------------------------------------------
 
@@ -44,6 +53,7 @@ export interface ErrorFilter {
   module?: string;
   organisationId?: string;
   release?: string;
+  browser?: string;
 }
 
 export const errorsQuery = (filter: ErrorFilter) =>
@@ -61,6 +71,7 @@ export const errorsQuery = (filter: ErrorFilter) =>
                 ? {}
                 : { organisationId: filter.organisationId }),
               ...(filter.release === undefined ? {} : { release: filter.release }),
+              ...(filter.browser === undefined ? {} : { browser: filter.browser }),
             },
           },
         }),
@@ -68,6 +79,76 @@ export const errorsQuery = (filter: ErrorFilter) =>
     staleTime: 0,
     refetchInterval: 60_000,
   });
+
+/** Sessions and the error rate over the period, per release, and errors by browser (gap 96). */
+export const errorsOverviewQuery = (period: ErrorPeriod) =>
+  queryOptions({
+    queryKey: ['admin', 'errors', 'summary', period] as const,
+    queryFn: () =>
+      unwrap(
+        api.GET('/v1/admin/errors/summary', {
+          params: { query: { from: new Date(Date.now() - SPAN_MS[period]).toISOString() } },
+        }),
+      ),
+    staleTime: 0,
+    refetchInterval: 60_000,
+  });
+
+export interface ReleaseChange {
+  release: string;
+  previous: string;
+  /** Percentage points, newest minus the one before. */
+  points: number;
+  firstSeenAt: string;
+}
+
+/** ER-12: the newest release with sessions against the app's release before it. */
+export function releaseChange(overview: ErrorsOverview | undefined): ReleaseChange | null {
+  const list = [...(overview?.releases ?? [])]
+    .filter((r) => r.errorRatePct !== null)
+    .sort((a, b) => b.firstSeenAt.localeCompare(a.firstSeenAt) || b.sessions - a.sessions);
+  for (const r of list) {
+    const app = r.release.split('@')[0];
+    const before = list.find(
+      (x) => x !== r && x.release.split('@')[0] === app && x.firstSeenAt < r.firstSeenAt,
+    );
+    if (before !== undefined)
+      return {
+        release: r.release,
+        previous: before.release,
+        points: Math.round(((r.errorRatePct ?? 0) - (before.errorRatePct ?? 0)) * 10) / 10,
+        firstSeenAt: r.firstSeenAt,
+      };
+  }
+  return null;
+}
+
+/** The newest event of a code (gap 97); a 404 when none is indexed. */
+export const latestErrorQuery = (code: string) =>
+  queryOptions({
+    queryKey: ['admin', 'errors', 'latest', code] as const,
+    queryFn: () =>
+      unwrap(api.GET('/v1/admin/errors/{code}/latest', { params: { path: { code } } })),
+    staleTime: 0,
+    retry: false,
+  });
+
+/** Mark a code resolved in a release (gap 97); seen again in a later release, it reopens. */
+export function useResolveError(code: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { release: string; note: string | null }) =>
+      unwrap(
+        api.POST('/v1/admin/errors/{code}/resolve', {
+          params: { path: { code } },
+          body: { release: input.release, ...(input.note === null ? {} : { note: input.note }) },
+        }),
+      ),
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: ['admin', 'errors'] });
+    },
+  });
+}
 
 export const healthQuery = queryOptions({
   queryKey: ['admin', 'health'] as const,
@@ -211,6 +292,26 @@ export const ticketsQuery = (escalated: boolean | null) =>
     refetchInterval: 30_000,
   });
 
+/** Open and escalated now; the median first reply and the help chat over 30 days (gap 98). */
+export const supportSummaryQuery = queryOptions({
+  queryKey: ['admin', 'support', 'summary'] as const,
+  queryFn: () => unwrap(api.GET('/v1/admin/support/summary')),
+  staleTime: 0,
+  refetchInterval: 30_000,
+});
+
+/** A ticket and its whole thread, the store's internal notes included (HP-13, gap 98). */
+export const adminTicketQuery = (ticketId: string) =>
+  queryOptions({
+    queryKey: ['admin', 'tickets', 'one', ticketId] as const,
+    queryFn: () =>
+      unwrap(api.GET('/v1/admin/support/tickets/{ticketId}', { params: { path: { ticketId } } })),
+    staleTime: 0,
+  });
+
+/** HP-12's first-reply target, in minutes. */
+export const FIRST_REPLY_TARGET_MINUTES = 15;
+
 export const TICKET_CHIP: Record<Ticket['status'], Status> = {
   new: 'new',
   in_progress: 'in-progress',
@@ -224,29 +325,6 @@ export const pastTarget = (t: Ticket, now: Date): boolean =>
   t.firstReplyDueAt !== undefined &&
   Date.parse(t.firstReplyDueAt) < now.getTime();
 
-export interface TicketFigures {
-  open: number;
-  late: number;
-  escalatedOpen: number;
-  rated: number;
-  rating: number | null;
-}
-
-export function ticketFigures(
-  all: readonly Ticket[],
-  escalated: readonly Ticket[],
-  now: Date,
-): TicketFigures {
-  const ratings = all.map((t) => t.rating).filter((r): r is number => typeof r === 'number');
-  return {
-    open: all.filter((t) => t.status !== 'resolved').length,
-    late: all.filter((t) => pastTarget(t, now)).length,
-    escalatedOpen: escalated.filter((t) => t.status !== 'resolved').length,
-    rated: ratings.length,
-    rating: ratings.length === 0 ? null : ratings.reduce((n, r) => n + r, 0) / ratings.length,
-  };
-}
-
 // ---- platform FAQs (HP-02) ---------------------------------------------------------------------
 
 const FAQS_KEY = ['admin', 'faqs'] as const;
@@ -256,6 +334,17 @@ export const platformFaqsQuery = queryOptions({
   queryFn: () => unwrap(api.GET('/v1/admin/faqs')),
   staleTime: 0,
 });
+
+/** An FAQ's topic: the ticket categories plus account (gap 98). */
+export const FAQ_TOPICS: readonly FaqTopic[] = [
+  'payment',
+  'refund',
+  'wrong_price',
+  'exit',
+  'app',
+  'account',
+  'other',
+];
 
 /** The shopper app's help screens an answer can be suggested on (HelpHost screens). */
 export const HELP_SCREENS = ['scan', 'cart', 'pay', 'confirming', 'receipt', 'refund'] as const;

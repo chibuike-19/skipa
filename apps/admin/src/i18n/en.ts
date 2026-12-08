@@ -1335,7 +1335,7 @@ export const en = {
   // event itself (breadcrumbs, device, request) is in GlitchTip, which each code links to.
   monitoring: {
     title: 'Errors and monitoring',
-    sub: 'Error counts by code and store, service health and open alerts (ER-11)',
+    sub: 'Error rate and counts by area, store, release and browser; service health; open alerts (ER-11)',
     loading: 'Loading errors',
     period: 'Period',
     periods: { day: 'Last 24 hours', week: 'Last 7 days', month: 'Last 30 days' },
@@ -1346,7 +1346,34 @@ export const en = {
     allStores: 'All stores',
     release: 'Release',
     allReleases: 'All releases',
+    browser: 'Browser',
+    allBrowsers: 'All browsers',
+    byBrowser: 'Errors by browser',
+    byBrowserNone: 'No browser errors in this period.',
+    byBrowserEvents: (n: number) => n.toLocaleString('en-NG'),
+    resolvedIn: (release: string) => `Resolved in ${release}`,
+    reopened: (release: string) => `Back after ${release}`,
     figures: {
+      rate: 'Error rate',
+      rateValue: (pct: number) => `${pct.toLocaleString('en-NG', { maximumFractionDigits: 1 })}%`,
+      rateDetail: (sessions: number, alert: number) =>
+        `Of ${sessions.toLocaleString('en-NG')} sessions · alert above ${String(alert)}%`,
+      rateNone: 'No sessions in this period',
+      rateDef:
+        'Web app sessions in the period that had at least one error. Above the line raises an alert (ER-11).',
+      release: (release: string) => `Since ${release}`,
+      releaseNone: 'Since the last release',
+      releaseValue: (points: number) =>
+        `${points > 0 ? '+' : points < 0 ? '−' : ''}${Math.abs(points).toLocaleString('en-NG', { maximumFractionDigits: 1 })} pts`,
+      releaseDetail: (previous: string, day: string) => `Against ${previous} · out ${day}`,
+      releaseNoneDetail: 'Needs two releases of one app',
+      releaseDef:
+        'The error rate of the newest release against the same app’s release before it (ER-12).',
+      uptime: 'Uptime, 30 days',
+      uptimeValue: (pct: number) => `${pct.toLocaleString('en-NG', { maximumFractionDigits: 2 })}%`,
+      uptimeDetail: 'Checked every minute (ER-09)',
+      uptimeNoneDetail: 'Not measured yet: the uptime monitor isn’t set up',
+      uptimeDef: 'Share of minutes the shopper app and API answered in the last 30 days (ER-09).',
       events: 'Errors',
       eventsDetail: (codes: number) => (codes === 1 ? 'Of 1 code' : `Of ${String(codes)} codes`),
       eventsDef: 'Errors recorded in the period, by every app and the API (ER-11).',
@@ -1378,7 +1405,7 @@ export const en = {
     empty: 'No errors',
     emptyBody: 'Nothing has gone wrong in this period.',
     noMatch: 'No errors match',
-    noMatchBody: 'Try another area, store or release.',
+    noMatchBody: 'Try another area, store, release or browser.',
     clear: 'Clear filters',
     health: 'Service health',
     healthLoading: 'Checking services',
@@ -1399,9 +1426,65 @@ export const en = {
     allAlerts: 'All alerts',
     ago: (age: string) => (age === 'Just now' || age === 'Yesterday' ? age : `${age} ago`),
   },
-  // SA-Errors detail: one code across stores. "Mark resolved" and the single event (breadcrumbs,
-  // device, request) aren't in the contract; GlitchTip holds the events.
+  // SA-Errors detail: one code across stores, its newest event with the same request in the logs,
+  // and marking it resolved in a release. The steps before an error stay in GlitchTip.
   errorDetail: {
+    copyId: 'Copy request ID',
+    copied: 'Request ID copied.',
+    resolve: 'Mark resolved',
+    event: 'Newest event',
+    eventLoading: 'Loading the newest event',
+    eventNone: 'No single event is indexed for this code yet; the error tool has them all.',
+    eventRows: {
+      when: 'When',
+      requestId: 'Request ID',
+      store: 'Store',
+      app: 'App',
+      browser: 'Browser',
+      device: 'Device',
+      screen: 'Screen',
+      role: 'Role',
+    },
+    unknown: '—',
+    appValue: (app: string, release: string, env: string) => `${app} · ${release} · ${env}`,
+    storeValue: (store: string, branch: string | null) =>
+      branch === null ? store : `${store} · ${branch}`,
+    roles: {
+      shopper: 'Shopper',
+      guest: 'Guest shopper',
+      exit_checker: 'Exit checker',
+      store_manager: 'Store manager',
+      head_office_admin: 'Head office admin',
+      support_agent: 'Skipa support',
+      super_admin: 'Super admin',
+      system: 'System (no person)',
+    } as Record<string, string>,
+    elsewhere: 'Same request elsewhere',
+    apiLogs: 'API logs',
+    paystackLogs: 'Paystack calls',
+    errorTool: 'Error tool',
+    openLink: 'Open',
+    noLink: 'Not linked',
+    notPayment: 'Not a payment',
+    steps: 'The steps before the error (breadcrumbs) are in the error tool; Skipa keeps no copy.',
+    resolved: (release: string, day: string, by: string | null) =>
+      `Resolved in ${release} on ${day}${by === null ? '' : ` by ${by}`}.`,
+    reopened: (release: string) =>
+      `Marked resolved in ${release}, but it has happened again in a later release.`,
+    resolveDialog: {
+      title: (code: string) => `Mark ${code} resolved`,
+      body: 'Say which release has the fix. If it happens again in a later release, it shows as back.',
+      release: 'Release with the fix',
+      releaseHint: 'For example shopper@1.4.3',
+      note: 'Note (optional)',
+      noteHint: 'What was fixed, for whoever sees it next. Kept in the audit log.',
+      confirm: 'Mark resolved',
+      done: (code: string, release: string) => `${code} marked resolved in ${release}.`,
+      errors: {
+        release: 'Say which release has the fix.',
+        note: 'Keep the note to 500 characters.',
+      },
+    },
     crumb: 'Errors and monitoring',
     sub: (events: string, last: string, releases: string) =>
       `${events} · last seen ${last}${releases === '' ? '' : ` · release ${releases}`}`,
@@ -1506,6 +1589,47 @@ export const en = {
       ratingNone: 'Not rated yet',
       ratingDetail: (n: number) => (n === 1 ? 'From 1 rating' : `From ${String(n)} ratings`),
       ratingDef: 'Average rating shoppers gave resolved tickets, among the newest loaded (HP-14).',
+      openAll: 'Across every store',
+      openAllDef: 'Tickets not resolved yet, at every store (11.1).',
+      escalatedBoth: (n: number) =>
+        n === 0 ? 'None open' : n === 1 ? 'Still open' : `${String(n)} still open`,
+      reply: 'Median first reply',
+      replyValue: (minutes: number) =>
+        minutes < 60
+          ? `${String(minutes)} min`
+          : `${String(Math.floor(minutes / 60))} h ${String(minutes % 60)} min`,
+      replyNone: 'No replies yet',
+      replyDetail: (target: number, ok: boolean) =>
+        ok
+          ? `Stores · target ${String(target)} min`
+          : `Stores · over the ${String(target)} min target`,
+      replyDef:
+        'Half of tickets got the store’s first reply within this time, over the last 30 days (HP-12).',
+      chatbot: 'Solved by help chat',
+      chatbotValue: (pct: number) =>
+        `${pct.toLocaleString('en-NG', { maximumFractionDigits: 0 })}%`,
+      chatbotNone: 'No answers rated yet',
+      chatbotDetail: (n: number) => `Of ${n.toLocaleString('en-NG')} questions, 30 days`,
+      chatbotDef:
+        'Of the help chat’s answers shoppers rated, the share they said helped; no ticket needed (HP-02).',
+    },
+    openLabel: (ticket: string) => `Open ticket ${ticket}`,
+    thread: {
+      loading: 'Loading the conversation',
+      title: (ticket: string) => `Ticket ${ticket}`,
+      sub: (store: string, category: string) => `${store} · ${category}`,
+      escalated: (time: string) => `Escalated to Skipa ${time}`,
+      internal: 'Store note · shopper can’t see',
+      authors: {
+        shopper: 'Shopper',
+        store: 'Store',
+        skipa: 'Skipa',
+        bot: 'Help chat',
+        system: 'Skipa',
+      },
+      empty: 'No messages yet.',
+      note: 'The store answers the shopper; this is read-only here.',
+      trace: 'Trace the order',
     },
     caption: (tab: string) => `Tickets · ${tab}`,
     columns: {
@@ -1538,7 +1662,7 @@ export const en = {
     emptyBody: 'Shoppers’ messages to stores appear here.',
     emptyEscalated: 'Nothing escalated',
     emptyEscalatedBody: 'Stores escalate a ticket to Skipa when it is a platform fault.',
-    note: 'Stores answer their shoppers; the store stays the shopper’s contact even when a ticket is escalated. Read the conversation on the store’s dashboard.',
+    note: 'Stores answer their shoppers; the store stays the shopper’s contact even when a ticket is escalated. Open a ticket to read its conversation.',
   },
   platformFaqs: {
     intro:
@@ -1552,7 +1676,22 @@ export const en = {
       support: 'Offers store support',
       shown: 'Shown',
       action: 'Action',
+      topic: 'Topic',
+      asked: 'Asked, 30 days',
+      helped: 'Helped',
+      notHelped: 'Didn’t help',
     },
+    noTopic: 'No topic',
+    topics: {
+      payment: 'Payments',
+      refund: 'Refunds',
+      wrong_price: 'Prices',
+      exit: 'The exit',
+      app: 'Using the app',
+      account: 'Account and stars',
+      other: 'Other',
+    },
+    helpedValue: (pct: number) => `${String(pct)}%`,
     yes: 'Yes',
     no: 'No',
     shownChip: 'Shown',
@@ -1575,6 +1714,8 @@ export const en = {
       screensHint: 'None ticked means every screen.',
       orderStates: 'Only for orders that are',
       orderStatesHint: 'None ticked means any order, or none.',
+      topic: 'Topic',
+      topicHint: 'Groups the answer with tickets of the same kind.',
       offerSupport: 'Offer to message the store after this answer',
       active: 'Show this answer',
       save: 'Save',

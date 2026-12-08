@@ -1,12 +1,13 @@
 // Support (Admin-A09, SA-Support; 11.1, HP-02, HP-12, HP-13): every store's tickets, newest first;
 // the ones stores escalated to Skipa as platform faults; and Skipa's own FAQs that the help chat
 // uses at every store. Stores answer their shoppers, so tickets are read here; an order opens its
-// trace. A super admin (`admin.config`) adds and edits platform FAQs; support agents read. The tab
+// trace from its thread. A super admin (`admin.config`) adds and edits platform FAQs; support agents read. The tab
 // is in the URL.
 //
-// Not shown, for want of contract fields (progress log, gap 98): a ticket's subject and thread for
-// the super admin, median first reply, what the chatbot solved alone, and each FAQ's topic and use
-// (asked, helped, handed to a store).
+// Gap 98: the API's figures (open and escalated at every store, the median first reply and what
+// the help chat solved over 30 days), each ticket's subject and its whole thread, and each FAQ's
+// topic and use (asked, helped, didn't help). "Handed to a store" isn't counted by the API; "Didn't
+// help" stands in.
 import { hasPermission } from '@skipa/domain/rbac';
 import {
   Button,
@@ -21,23 +22,25 @@ import {
   type TableColumn,
 } from '@skipa/ui';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { createFileRoute, Link, useNavigate } from '@tanstack/react-router';
+import { createFileRoute, useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 
 import { ErrorScreen } from '../../errors.tsx';
 import { FaqPanel } from '../../features/ops/FaqPanel.tsx';
 import {
+  FIRST_REPLY_TARGET_MINUTES,
   isSupportTab,
   pastTarget,
   platformFaqsQuery,
+  supportSummaryQuery,
   SUPPORT_TABS,
   TICKET_CHIP,
-  ticketFigures,
   ticketsQuery,
   type Faq,
   type SupportTab,
   type Ticket,
 } from '../../features/ops/ops.ts';
+import { TicketThread } from '../../features/ops/TicketThread.tsx';
 import { en } from '../../i18n/en.ts';
 import { useFlash } from '../../lib/flash.ts';
 import { age, useMinute, watTime } from '../../lib/format.ts';
@@ -49,40 +52,61 @@ const q = en.platformFaqs;
 
 function Tickets({ tab, now }: { tab: 'all' | 'escalated'; now: Date }) {
   const navigate = useNavigate();
-  const all = useInfiniteQuery(ticketsQuery(null));
-  const escalated = useInfiniteQuery(ticketsQuery(true));
-  const list = tab === 'all' ? all : escalated;
+  const list = useInfiniteQuery(ticketsQuery(tab === 'all' ? null : true));
+  const summary = useQuery(supportSummaryQuery);
+  const [open, setOpen] = useState<Ticket | null>(null);
   const rows = list.data?.pages.flatMap((p) => p.data) ?? [];
-  const allRows = all.data?.pages.flatMap((p) => p.data) ?? [];
-  const escalatedRows = escalated.data?.pages.flatMap((p) => p.data) ?? [];
-  const escalatedIds = new Set(escalatedRows.map((r) => r.id));
-  const f = ticketFigures(allRows, escalatedRows, now);
+  const s = summary.data;
   const k = t.figures;
-  const loading = all.isPending || escalated.isPending;
+  const loading = summary.isPending;
+  const reply = s?.medianFirstReplyMinutes ?? null;
+  const solved = s?.chatbotSolvedPct ?? null;
+  const replyOk = reply === null || reply <= FIRST_REPLY_TARGET_MINUTES;
 
   const columns: TableColumn<Ticket>[] = [
     {
       id: 'ticket',
       header: t.columns.ticket,
-      cell: (r) => <span className="t-ref text-[12px]">{r.ticketNumber}</span>,
+      cell: (r) => (
+        <button
+          type="button"
+          aria-label={t.openLabel(r.ticketNumber)}
+          className="t-ref cursor-pointer border-0 bg-transparent p-0 text-[12px] text-primary underline underline-offset-2"
+          onClick={(e) => {
+            e.stopPropagation();
+            setOpen(r);
+          }}
+        >
+          {r.ticketNumber}
+        </button>
+      ),
     },
     {
       id: 'store',
       header: t.columns.store,
       cell: (r) => (
-        <span className="inline-block max-w-[160px] whitespace-normal">{r.storeName ?? '—'}</span>
+        <span className="inline-block min-w-[120px] max-w-[170px] whitespace-normal">
+          {r.storeName ?? '—'}
+        </span>
       ),
     },
     {
       id: 'subject',
       header: t.columns.subject,
-      cell: (r) => <b className="t-d-label">{t.categories[r.category] ?? r.category}</b>,
+      cell: (r) => (
+        <span className="flex min-w-[180px] max-w-[260px] flex-col whitespace-normal">
+          <b className="t-d-label">{r.subject ?? t.categories[r.category] ?? r.category}</b>
+          {typeof r.subject === 'string' && (
+            <span className="t-d-caption text-muted">{t.categories[r.category] ?? r.category}</span>
+          )}
+        </span>
+      ),
     },
     {
       id: 'escalated',
       header: t.columns.escalated,
       cell: (r) =>
-        escalatedIds.has(r.id) || tab === 'escalated' ? (
+        typeof r.escalatedAt === 'string' || tab === 'escalated' ? (
           <span className="font-semibold text-status-error-text">{t.platformFault}</span>
         ) : (
           <span className="font-semibold text-muted">{t.storeOnly}</span>
@@ -114,24 +138,6 @@ function Tickets({ tab, now }: { tab: 'all' | 'escalated'; now: Date }) {
       header: t.columns.status,
       cell: (r) => <StatusChip status={TICKET_CHIP[r.status]} size="sm" />,
     },
-    {
-      id: 'order',
-      header: t.columns.order,
-      align: 'right',
-      cell: (r) =>
-        typeof r.orderId !== 'string' ? (
-          <span className="text-muted">{t.noOrder}</span>
-        ) : (
-          <Link
-            to="/transactions/$orderId"
-            params={{ orderId: r.orderId }}
-            aria-label={t.traceLabel(r.ticketNumber)}
-            className="t-d-label text-primary underline-offset-2 hover:underline"
-          >
-            {t.trace}
-          </Link>
-        ),
-    },
   ];
 
   if (list.isError)
@@ -151,9 +157,9 @@ function Tickets({ tab, now }: { tab: 'all' | 'escalated'; now: Date }) {
           loading={loading}
           loadingLabel={t.loading}
           label={k.open}
-          value={String(f.open)}
-          delta={{ text: k.openDetail(allRows.length), glyph: 'chat', tone: 'neutral' }}
-          definition={k.openDef}
+          value={s === undefined ? '—' : String(s.open)}
+          delta={{ text: k.openAll, glyph: 'chat', tone: 'neutral' }}
+          definition={k.openAllDef}
           href="/support"
         />
         <Kpi
@@ -161,12 +167,12 @@ function Tickets({ tab, now }: { tab: 'all' | 'escalated'; now: Date }) {
           loading={loading}
           loadingLabel={t.loading}
           label={k.escalated}
-          value={String(f.escalatedOpen)}
-          alert={f.escalatedOpen > 0}
+          value={s === undefined ? '—' : String(s.escalated)}
+          alert={(s?.escalated ?? 0) > 0}
           delta={{
-            text: f.escalatedOpen === 0 ? k.escalatedNone : k.escalatedDetail,
+            text: k.escalatedBoth(s?.escalated ?? 0),
             glyph: 'alert',
-            tone: f.escalatedOpen > 0 ? 'bad' : 'good',
+            tone: (s?.escalated ?? 0) > 0 ? 'bad' : 'good',
           }}
           definition={k.escalatedDef}
           href="/support?tab=escalated"
@@ -175,30 +181,30 @@ function Tickets({ tab, now }: { tab: 'all' | 'escalated'; now: Date }) {
           renderLink={kpiLink}
           loading={loading}
           loadingLabel={t.loading}
-          label={k.late}
-          value={String(f.late)}
-          alert={f.late > 0}
+          label={k.reply}
+          value={reply === null ? '—' : k.replyValue(reply)}
+          alert={!replyOk}
           delta={{
-            text: f.late === 0 ? k.lateNone : k.lateDetail,
+            text: reply === null ? k.replyNone : k.replyDetail(FIRST_REPLY_TARGET_MINUTES, replyOk),
             glyph: 'clock',
-            tone: f.late > 0 ? 'bad' : 'good',
+            tone: reply === null ? 'neutral' : replyOk ? 'good' : 'bad',
           }}
-          definition={k.lateDef}
+          definition={k.replyDef}
           href="/support"
         />
         <Kpi
           renderLink={kpiLink}
           loading={loading}
           loadingLabel={t.loading}
-          label={k.rating}
-          value={f.rating === null ? '—' : k.ratingValue(f.rating)}
+          label={k.chatbot}
+          value={solved === null ? '—' : k.chatbotValue(solved)}
           delta={{
-            text: f.rated === 0 ? k.ratingNone : k.ratingDetail(f.rated),
-            glyph: 'star',
+            text: solved === null || s === undefined ? k.chatbotNone : k.chatbotDetail(s.questions),
+            glyph: 'chat',
             tone: 'neutral',
           }}
-          definition={k.ratingDef}
-          href="/support"
+          definition={k.chatbotDef}
+          href="/support?tab=faqs"
         />
       </div>
       {list.isPending ? (
@@ -209,6 +215,9 @@ function Tickets({ tab, now }: { tab: 'all' | 'escalated'; now: Date }) {
           rows={rows}
           rowKey={(r) => r.id}
           minWidth={960}
+          onRowClick={(r) => {
+            setOpen(r);
+          }}
           rowTone={(r) => (pastTarget(r, now) ? 'mismatch' : undefined)}
           footer={
             <div className="flex items-center justify-between gap-3">
@@ -235,6 +244,14 @@ function Tickets({ tab, now }: { tab: 'all' | 'escalated'; now: Date }) {
         />
       )}
       <span className="t-d-caption text-muted">{t.note}</span>
+      {open !== null && (
+        <TicketThread
+          ticket={open}
+          onClose={() => {
+            setOpen(null);
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -257,18 +274,39 @@ function PlatformFaqs({ canEdit }: { canEdit: boolean }) {
       ),
     },
     {
-      id: 'keywords',
-      header: q.columns.keywords,
-      cell: (f) => (
-        <span className="inline-block max-w-[240px] whitespace-normal text-secondary">
-          {(f.keywords ?? []).join(', ') || '—'}
-        </span>
-      ),
+      id: 'topic',
+      header: q.columns.topic,
+      cell: (f) =>
+        f.topic === undefined || f.topic === null ? (
+          <span className="text-muted">{q.noTopic}</span>
+        ) : (
+          q.topics[f.topic]
+        ),
     },
     {
-      id: 'support',
-      header: q.columns.support,
-      cell: (f) => (f.offerSupport === true ? q.yes : q.no),
+      id: 'asked',
+      header: q.columns.asked,
+      align: 'right',
+      cell: (f) => (f.askedCount ?? 0).toLocaleString('en-NG'),
+    },
+    {
+      id: 'helped',
+      header: q.columns.helped,
+      align: 'right',
+      cell: (f) =>
+        f.helpedPct === undefined || f.helpedPct === null ? (
+          <span className="text-muted">—</span>
+        ) : (
+          <b className={cx(f.helpedPct < 60 && 'text-status-error-text')}>
+            {q.helpedValue(f.helpedPct)}
+          </b>
+        ),
+    },
+    {
+      id: 'notHelped',
+      header: q.columns.notHelped,
+      align: 'right',
+      cell: (f) => (f.notHelpedCount ?? 0).toLocaleString('en-NG'),
     },
     {
       id: 'shown',
@@ -332,7 +370,7 @@ function PlatformFaqs({ canEdit }: { canEdit: boolean }) {
           caption={q.caption}
           rows={faqs.data}
           rowKey={(f) => f.id}
-          minWidth={820}
+          minWidth={900}
           empty={<State art="inbox" title={q.empty} body={q.emptyBody} />}
           columns={columns}
         />
@@ -359,6 +397,7 @@ function Support() {
   const staff = useStaff();
   const canEdit = staff !== null && hasPermission(staff.role, 'admin.config');
   const now = useMinute();
+  const summary = useQuery(supportSummaryQuery);
 
   return (
     <main className="flex flex-col gap-4 px-6 py-5 xl:gap-6 xl:px-10 xl:py-7">
@@ -368,7 +407,13 @@ function Support() {
       </div>
       <Tabs
         label={t.tabsLabel}
-        items={SUPPORT_TABS.map((value) => ({ value, label: t.tabs[value] }))}
+        items={SUPPORT_TABS.map((value) => ({
+          value,
+          label: t.tabs[value],
+          ...(value === 'escalated' && summary.data !== undefined && summary.data.escalated > 0
+            ? { count: summary.data.escalated }
+            : {}),
+        }))}
         value={tab}
         onValueChange={(next) => {
           void navigate({
