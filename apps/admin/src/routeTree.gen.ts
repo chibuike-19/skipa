@@ -16,9 +16,11 @@ import { Route as AppSplatRouteImport } from './routes/_app/$'
 import { Route as AppAlertsRouteImport } from './routes/_app/alerts'
 import { Route as AppAuditRouteImport } from './routes/_app/audit'
 import { Route as AppBillingRouteImport } from './routes/_app/billing'
+import { Route as AppBrandingRouteImport } from './routes/_app/branding'
 import { Route as AppConfigRouteImport } from './routes/_app/config'
 import { Route as AppDisputesRouteImport } from './routes/_app/disputes'
 import { Route as AppLossRouteImport } from './routes/_app/loss'
+import { Route as AppLoyaltyRouteImport } from './routes/_app/loyalty'
 import { Route as AppOnboardingRouteImport } from './routes/_app/onboarding'
 import { Route as AppReconciliationRouteImport } from './routes/_app/reconciliation'
 import { Route as AppSupportRouteImport } from './routes/_app/support'
@@ -71,6 +73,11 @@ const AppBillingRoute = AppBillingRouteImport.update({
   path: '/billing',
   getParentRoute: () => AppRoute,
 } as any)
+const AppBrandingRoute = AppBrandingRouteImport.update({
+  id: '/branding',
+  path: '/branding',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppConfigRoute = AppConfigRouteImport.update({
   id: '/config',
   path: '/config',
@@ -84,6 +91,11 @@ const AppDisputesRoute = AppDisputesRouteImport.update({
 const AppLossRoute = AppLossRouteImport.update({
   id: '/loss',
   path: '/loss',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppLoyaltyRoute = AppLoyaltyRouteImport.update({
+  id: '/loyalty',
+  path: '/loyalty',
   getParentRoute: () => AppRoute,
 } as any)
 const AppOnboardingRoute = AppOnboardingRouteImport.update({
@@ -180,9 +192,11 @@ export interface FileRoutesByFullPath {
   '/alerts': typeof AppAlertsRoute
   '/audit': typeof AppAuditRoute
   '/billing': typeof AppBillingRouteWithChildren
+  '/branding': typeof AppBrandingRoute
   '/config': typeof AppConfigRoute
   '/disputes': typeof AppDisputesRoute
   '/loss': typeof AppLossRoute
+  '/loyalty': typeof AppLoyaltyRoute
   '/onboarding': typeof AppOnboardingRoute
   '/reconciliation': typeof AppReconciliationRoute
   '/support': typeof AppSupportRoute
@@ -206,9 +220,11 @@ export interface FileRoutesByTo {
   '/$': typeof AppSplatRoute
   '/alerts': typeof AppAlertsRoute
   '/audit': typeof AppAuditRoute
+  '/branding': typeof AppBrandingRoute
   '/config': typeof AppConfigRoute
   '/disputes': typeof AppDisputesRoute
   '/loss': typeof AppLossRoute
+  '/loyalty': typeof AppLoyaltyRoute
   '/onboarding': typeof AppOnboardingRoute
   '/reconciliation': typeof AppReconciliationRoute
   '/support': typeof AppSupportRoute
@@ -236,9 +252,11 @@ export interface FileRoutesById {
   '/_app/alerts': typeof AppAlertsRoute
   '/_app/audit': typeof AppAuditRoute
   '/_app/billing': typeof AppBillingRouteWithChildren
+  '/_app/branding': typeof AppBrandingRoute
   '/_app/config': typeof AppConfigRoute
   '/_app/disputes': typeof AppDisputesRoute
   '/_app/loss': typeof AppLossRoute
+  '/_app/loyalty': typeof AppLoyaltyRoute
   '/_app/onboarding': typeof AppOnboardingRoute
   '/_app/reconciliation': typeof AppReconciliationRoute
   '/_app/support': typeof AppSupportRoute
@@ -267,9 +285,11 @@ export interface FileRouteTypes {
     | '/alerts'
     | '/audit'
     | '/billing'
+    | '/branding'
     | '/config'
     | '/disputes'
     | '/loss'
+    | '/loyalty'
     | '/onboarding'
     | '/reconciliation'
     | '/support'
@@ -293,9 +313,11 @@ export interface FileRouteTypes {
     | '/$'
     | '/alerts'
     | '/audit'
+    | '/branding'
     | '/config'
     | '/disputes'
     | '/loss'
+    | '/loyalty'
     | '/onboarding'
     | '/reconciliation'
     | '/support'
@@ -322,9 +344,11 @@ export interface FileRouteTypes {
     | '/_app/alerts'
     | '/_app/audit'
     | '/_app/billing'
+    | '/_app/branding'
     | '/_app/config'
     | '/_app/disputes'
     | '/_app/loss'
+    | '/_app/loyalty'
     | '/_app/onboarding'
     | '/_app/reconciliation'
     | '/_app/support'
@@ -401,6 +425,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppBillingRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/branding': {
+      id: '/_app/branding'
+      path: '/branding'
+      fullPath: '/branding'
+      preLoaderRoute: typeof AppBrandingRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/config': {
       id: '/_app/config'
       path: '/config'
@@ -420,6 +451,13 @@ declare module '@tanstack/react-router' {
       path: '/loss'
       fullPath: '/loss'
       preLoaderRoute: typeof AppLossRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/loyalty': {
+      id: '/_app/loyalty'
+      path: '/loyalty'
+      fullPath: '/loyalty'
+      preLoaderRoute: typeof AppLoyaltyRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/onboarding': {
@@ -565,9 +603,11 @@ interface AppRouteChildren {
   AppAlertsRoute: typeof AppAlertsRoute
   AppAuditRoute: typeof AppAuditRoute
   AppBillingRoute: typeof AppBillingRouteWithChildren
+  AppBrandingRoute: typeof AppBrandingRoute
   AppConfigRoute: typeof AppConfigRoute
   AppDisputesRoute: typeof AppDisputesRoute
   AppLossRoute: typeof AppLossRoute
+  AppLoyaltyRoute: typeof AppLoyaltyRoute
   AppOnboardingRoute: typeof AppOnboardingRoute
   AppReconciliationRoute: typeof AppReconciliationRoute
   AppSupportRoute: typeof AppSupportRoute
@@ -590,9 +630,11 @@ const AppRouteChildren: AppRouteChildren = {
   AppAlertsRoute: AppAlertsRoute,
   AppAuditRoute: AppAuditRoute,
   AppBillingRoute: AppBillingRouteWithChildren,
+  AppBrandingRoute: AppBrandingRoute,
   AppConfigRoute: AppConfigRoute,
   AppDisputesRoute: AppDisputesRoute,
   AppLossRoute: AppLossRoute,
+  AppLoyaltyRoute: AppLoyaltyRoute,
   AppOnboardingRoute: AppOnboardingRoute,
   AppReconciliationRoute: AppReconciliationRoute,
   AppSupportRoute: AppSupportRoute,

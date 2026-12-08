@@ -11,6 +11,7 @@
 import { contrastReport, deriveSlots, isHex, type BrandSlots } from '@skipa/domain/contrast';
 import { hasPermission, type Role } from '@skipa/domain/rbac';
 
+import { storeAudit } from './audit.ts';
 import {
   BRANCHES,
   fixtures,
@@ -219,8 +220,31 @@ function seedVersions(): Version[] {
       publishedAt: '2026-11-02T11:20:00.000Z',
       publishedByName: 'Tolu Adebayo',
     },
+    {
+      // SA-Branding: colours and a welcome, no logo yet. Eko Fresh Market has published nothing.
+      organisationId: BODES,
+      id: version(21),
+      version: 1,
+      status: 'published',
+      displayName: 'Bode’s Supermarket',
+      primaryColor: '#1F5C3A',
+      accentColor: '#E8A317',
+      logoSquare: null,
+      logoWide: null,
+      cover: null,
+      welcomeMessage: 'Welcome to Bode’s! Scan as you shop and skip the queue.',
+      receiptHeader: null,
+      receiptFooter: null,
+      socialLinks: {},
+      qrSignDesign: {},
+      publishedAt: '2026-11-20T15:02:00.000Z',
+      publishedByName: 'Bode Akinola',
+    },
   ];
 }
+
+/** Bode's Supermarket (admin.ts seeds it). */
+const BODES = '0193a1f2-0000-7000-8000-00000000000c';
 
 export function resetBranding(): void {
   state.versions = new Map(seedVersions().map((v) => [v.id, v]));
@@ -287,8 +311,17 @@ const withStatus = (organisationId: string, status: Version['status']) =>
  */
 export function shopperBrand(seed: SeedBranch): SeedBranch['branch']['brand'] {
   const live = withStatus(seed.branch.organisationId, 'published');
-  if (!state.republished.has(seed.branch.organisationId) || live === undefined)
-    return seed.branch.brand;
+  if (!state.republished.has(seed.branch.organisationId)) return seed.branch.brand;
+  // Reset by the Skipa team (BR-09): Skipa's colours with the store's name until head office
+  // publishes again.
+  if (live === undefined)
+    return {
+      ...seed.branch.brand,
+      logoSquareUrl: null,
+      logoWideUrl: null,
+      coverUrl: null,
+      ...deriveSlots(SKIPA_DEFAULT_BRAND.primary, SKIPA_DEFAULT_BRAND.accent),
+    } as unknown as SeedBranch['branch']['brand'];
   return {
     ...tokensOf(live),
     welcomeMessage: live.welcomeMessage ?? '',
@@ -441,6 +474,21 @@ export const storeBranding = {
     };
     state.versions.set(draft.id, published);
     state.republished.add(actor.organisationId);
+    const changed = (Object.keys(columnsOf(draft)) as (keyof Columns)[]).filter(
+      (k) => live === undefined || JSON.stringify(live[k]) !== JSON.stringify(draft[k]),
+    );
+    storeAudit.record({
+      organisationId: actor.organisationId,
+      actorName: actor.name,
+      actorRole: actor.role,
+      action: 'branding.publish',
+      targetType: 'branding_version',
+      targetId: draft.id,
+      branchId: null,
+      before: live === undefined ? null : { version: live.version },
+      after: { version: draft.version, changed: changed.map(fieldName) },
+      reason: null,
+    });
     return view(published);
   },
 
@@ -452,6 +500,57 @@ export const storeBranding = {
     if (source.status === 'draft')
       return { code: 'SYS-409', message: 'that version is already the draft' } as BrandingFailure;
     return view(saveDraftIn(actor.organisationId, columnsOf(source)));
+  },
+};
+
+/** The API's names for what changed (branding/service.ts COMPARED): images by their slot. */
+const fieldName = (k: keyof Columns): string => k;
+
+/**
+ * Super admin (SA-Branding, BR-09), as branding/service.ts listAll and reset: every store's live
+ * version with its name; a reset sends the live version to history (shoppers get Skipa's colours
+ * with the store's name) and is logged with the reason.
+ */
+export const adminBranding = {
+  listAll(names: (organisationId: string) => string | undefined) {
+    return [...state.versions.values()]
+      .filter((v) => v.status === 'published')
+      .sort((a, b) => (b.publishedAt ?? '').localeCompare(a.publishedAt ?? ''))
+      .map((v) => ({
+        ...view(v),
+        organisationId: v.organisationId,
+        storeName: names(v.organisationId) ?? v.displayName,
+      }));
+  },
+
+  reset(
+    organisationId: string,
+    storeName: string,
+    reason: string,
+    actor: { name: string; role: string },
+  ) {
+    const live = withStatus(organisationId, 'published');
+    if (live === undefined)
+      return {
+        code: 'SYS-409',
+        message: 'this store already has the default look',
+      } as BrandingFailure;
+    const superseded: Version = { ...live, status: 'superseded' };
+    state.versions.set(live.id, superseded);
+    state.republished.add(organisationId);
+    storeAudit.recordPlatform({
+      organisationId,
+      actorName: actor.name,
+      actorRole: actor.role,
+      action: 'branding.reset',
+      targetType: 'branding_version',
+      targetId: live.id,
+      branchId: null,
+      before: { version: live.version },
+      after: { status: 'superseded' },
+      reason,
+    });
+    return { ...view(superseded), organisationId, storeName };
   },
 };
 

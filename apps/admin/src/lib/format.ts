@@ -76,3 +76,16 @@ export const phone = (e164: string): string =>
   /^\+234\d{10}$/.test(e164)
     ? `+234 ${e164.slice(4, 7)} ${e164.slice(7, 10)} ${e164.slice(10)}`
     : e164;
+
+const shortDayFormatter = new Intl.DateTimeFormat('en-GB', {
+  day: 'numeric',
+  month: 'short',
+  timeZone: BUSINESS_TZ,
+});
+
+/** An instant's WAT day without the year: "9 Nov". */
+export const watShortDay = (instant: string): string => shortDayFormatter.format(new Date(instant));
+
+/** "20 Nov, 16:02" in WAT. */
+export const watDayTime = (instant: string): string =>
+  `${watShortDay(instant)}, ${watTime(instant)}`;
