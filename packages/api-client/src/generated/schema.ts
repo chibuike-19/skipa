@@ -3134,6 +3134,26 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/v1/store/qr-codes/{qrCodeId}/sign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the printed sign shows, for a preview
+         * @description PRD: SD-08, BR-01. Auth: store_manager or head_office_admin (branch-scoped).
+         */
+        get: operations["getQrSign"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/store/qr-codes/{qrCodeId}/sign.pdf": {
         parameters: {
             query?: never;
@@ -4548,6 +4568,11 @@ export type components = {
             active?: boolean;
             answer: string;
             askedCount?: number;
+            branchAnswers?: {
+                answer: string;
+                /** Format: uuid */
+                branchId: string;
+            }[];
             helpedPct?: number | null;
             /** Format: uuid */
             id: string;
@@ -4562,6 +4587,11 @@ export type components = {
         FaqInput: {
             active?: boolean;
             answer: string;
+            branchAnswers?: {
+                answer: string;
+                /** Format: uuid */
+                branchId: string;
+            }[];
             keywords?: string[];
             offerSupport?: boolean;
             orderStates?: string[];
@@ -5265,6 +5295,23 @@ export type components = {
         };
         QrCodeCreate: {
             locationLabel: string;
+        };
+        QrSign: {
+            branchName: string;
+            code: string;
+            /** @description "Powered by Skipa" (BR-08). */
+            footer: string;
+            heading: string;
+            locationLabel: string;
+            /** @description Text colour on `primary`. */
+            onPrimary: string;
+            /** @description Brand colour behind the store name (#RRGGBB). */
+            primary: string;
+            /** @description The brand name, or the store name with Skipa branding. */
+            storeName: string;
+            subheading: string;
+            /** @description What the QR encodes: draw a standard black-on-white code. */
+            url: string;
         };
         Rating: {
             comment?: string;
@@ -11969,6 +12016,37 @@ export interface operations {
             500: components["responses"]["E500"];
         };
     };
+    getQrSign: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional client-generated ID; the edge generates one if absent (ER-03). */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path: {
+                qrCodeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QrSign"];
+                };
+            };
+            401: components["responses"]["E401"];
+            403: components["responses"]["E403"];
+            404: components["responses"]["E404"];
+            429: components["responses"]["E429"];
+            500: components["responses"]["E500"];
+        };
+    };
     qrSignPdf: {
         parameters: {
             query?: never;
@@ -12011,7 +12089,7 @@ export interface operations {
                 limit?: number;
                 maxKobo?: number;
                 minKobo?: number;
-                /** @description Receipt number or last 4 of phone */
+                /** @description Receipt, order or payment reference (prefix); also an amount in naira (8950, ₦8,950 or 8950.50 matches the total), and exactly 4 digits also match the end of the shopper’s masked phone number. */
                 q?: string;
                 status?: string;
                 /** @description date */

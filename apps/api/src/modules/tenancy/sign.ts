@@ -14,6 +14,13 @@ export interface SignInput {
   onPrimary: string;
 }
 
+/** The sign's fixed words, shared with the on-screen preview (gap 37). */
+export const SIGN_TEXT = {
+  heading: 'Scan to shop with your phone',
+  subheading: 'Scan, pay on your phone, show your receipt at the exit. No queue.',
+  footer: 'Powered by Skipa',
+} as const;
+
 const A4 = { width: 595.28, height: 841.89 };
 const MARGIN = 48;
 
@@ -59,15 +66,11 @@ export async function renderQrSign(input: SignInput): Promise<Buffer> {
     .fillColor('#111111')
     .font('Helvetica-Bold')
     .fontSize(30)
-    .text('Scan to shop with your phone', MARGIN, 186, { width, align: 'center' });
-  doc
-    .font('Helvetica')
-    .fontSize(15)
-    .fillColor('#333333')
-    .text('Scan, pay on your phone, show your receipt at the exit. No queue.', MARGIN, 230, {
-      width,
-      align: 'center',
-    });
+    .text(SIGN_TEXT.heading, MARGIN, 186, { width, align: 'center' });
+  doc.font('Helvetica').fontSize(15).fillColor('#333333').text(SIGN_TEXT.subheading, MARGIN, 230, {
+    width,
+    align: 'center',
+  });
 
   const qrSize = 360;
   doc.image(qrPng, (A4.width - qrSize) / 2, 280, { width: qrSize, height: qrSize });
@@ -86,7 +89,7 @@ export async function renderQrSign(input: SignInput): Promise<Buffer> {
   doc
     .fontSize(11)
     .fillColor('#555555')
-    .text('Powered by Skipa', MARGIN, A4.height - MARGIN - 14, { width, align: 'center' });
+    .text(SIGN_TEXT.footer, MARGIN, A4.height - MARGIN - 14, { width, align: 'center' });
 
   doc.end();
   return done;

@@ -2480,3 +2480,42 @@ both read tables that already exist. Closes frontend gaps 5 and 6 (SD-Live).
   session left out; branch scope for a manager, including a 403 on another branch; and the feed's
   check-in, payment and exit check items in newest-first order. They also check that a bad or
   out-of-range `since` is refused.
+
+## 2026-12-08 (frontend gaps, batch 11: receipt search, branch answers, sign preview)
+
+### One search box, a different answer per branch, and the sign as data (contract-change)
+
+Additive: 1 operation and 1 schema (now 210 operations and 179 schemas), new optional fields, and
+migration 0022_faq_branch_answers. Closes frontend gaps 26, 37 and 40 with the lead's decisions of
+8 Dec 2026.
+
+- **Receipt search in one box (40).** `q` on the store's receipt list (and the super admin's
+  transactions) now also matches:
+  - an amount in naira against the order total: `8950`, `₦8,950` and `8950.50` all work.
+  - exactly 4 digits against the last 4 digits of the shopper's masked number (lead's choice).
+    Stores already see the masked number in the shopper label, so this shows them nothing new. The
+    full number is never searched or shown.
+  - Results stay within the staff member's own store and branches. A guest's receipt has no phone
+    to match.
+- **A different answer at one branch (26).** Store FAQs take an optional
+  `branchAnswers: { branchId, answer }[]`.
+  - Head office sets them on create and update. A list replaces them all, `[]` removes them, and
+    leaving the field out keeps them.
+  - Each branch must be the store's own and appear once, with an answer of 3–2,000 characters.
+    Platform FAQs refuse them.
+  - The help chat (match and suggested) gives a branch's own answer to shoppers at that branch.
+    Shoppers never see the list itself.
+  - New table `faq_branch_answers` is isolated per store like FAQs, deleted with its FAQ, and the
+    change is audited with the FAQ.
+- **Sign preview (37).** New `GET /v1/store/qr-codes/{id}/sign` returns what the PDF sign shows:
+  the QR link and code, store and branch name, location, brand colours, and the sign's fixed words.
+  The words come from the same constants the PDF uses, so the two stay in step. The dashboard draws
+  the preview (lead's choice), and viewing it doesn't count as printing.
+- Tests:
+  - Unit tests for reading amounts and the last 4 digits from `q`.
+  - Integration tests for amount and last-4 search (including another store and the manager's
+    branches).
+  - Branch answers: set, shown at the branch and not at another, swapped in suggestions,
+    validation, kept when omitted and removed with `[]`.
+  - The sign content, which is not counted as printed and gives 404 for an unknown code.
+  - `faq_branch_answers` joins the row-level security table checks.

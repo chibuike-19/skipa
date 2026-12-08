@@ -50,7 +50,8 @@ export const storeReceiptsOperations = [
         in: 'query',
         required: false,
         schema: z.string(),
-        description: 'Receipt number or last 4 of phone',
+        description:
+          'Receipt, order or payment reference (prefix); also an amount in naira (8950, ₦8,950 or 8950.50 matches the total), and exactly 4 digits also match the end of the shopper’s masked phone number.',
       },
       {
         name: 'status',

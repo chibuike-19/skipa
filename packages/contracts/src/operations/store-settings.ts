@@ -13,6 +13,7 @@ import {
   SettingsPatchSchema,
   SwitchOffSchema,
   PaymentChannelStatsSchema,
+  QrSignSchema,
 } from '../schemas/components.ts';
 
 export const storeSettingsOperations = [
@@ -615,6 +616,62 @@ export const storeSettingsOperations = [
         content: {
           'application/json': {
             schema: PaymentChannelStatsSchema,
+          },
+        },
+      },
+      '401': {
+        $ref: '#/components/responses/E401',
+      },
+      '403': {
+        $ref: '#/components/responses/E403',
+      },
+      '404': {
+        $ref: '#/components/responses/E404',
+      },
+      '429': {
+        $ref: '#/components/responses/E429',
+      },
+      '500': {
+        $ref: '#/components/responses/E500',
+      },
+    },
+  }),
+  defineOperation('get', '/v1/store/qr-codes/{qrCodeId}/sign', {
+    operationId: 'getQrSign',
+    tags: ['Store · Settings'],
+    summary: 'What the printed sign shows, for a preview',
+    description: 'PRD: SD-08, BR-01. Auth: store_manager or head_office_admin (branch-scoped).',
+    'x-prd': ['SD-08', 'BR-01'],
+    security: [
+      {
+        bearer: [],
+      },
+      {
+        cookie: [],
+      },
+    ],
+    parameters: [
+      {
+        $ref: '#/components/parameters/RequestId',
+      },
+      {
+        name: 'qrCodeId',
+        in: 'path',
+        required: true,
+        schema: z.uuid(),
+      },
+    ],
+    responses: {
+      '200': {
+        description: 'OK',
+        headers: {
+          'X-Request-Id': {
+            $ref: '#/components/headers/RequestId',
+          },
+        },
+        content: {
+          'application/json': {
+            schema: QrSignSchema,
           },
         },
       },

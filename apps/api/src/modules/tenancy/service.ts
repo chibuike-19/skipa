@@ -20,7 +20,7 @@ import type { Database, Tx } from '../../platform/db.ts';
 import { AppError } from '../../platform/errors.ts';
 import type { ServerAnalytics } from '../analytics/service.ts';
 import * as repo from './repo.ts';
-import { renderQrSign } from './sign.ts';
+import { renderQrSign, SIGN_TEXT, type SignInput } from './sign.ts';
 
 const DAY = 86_400_000;
 
@@ -689,25 +689,48 @@ export class TenancyService {
     return `${this.deps.shopperAppUrl.replace(/\/$/, '')}/q/${code}`;
   }
 
+  /** What a QR code's sign shows, for the actor's own branches. */
+  private async signIn(tx: Tx, actor: StaffIdentity, organisationId: string, qrCodeId: string) {
+    const qr = await repo.lockQrCode(tx, qrCodeId);
+    if (!qr || qr.organisationId !== organisationId)
+      throw new AppError('SYS-404', { message: 'no such QR code' });
+    await this.branchFor(tx, actor, organisationId, qr.branchId);
+    const page = await this.publicPageIn(tx, qr.branchId);
+    const input: SignInput = {
+      url: this.qrUrl(qr.code),
+      code: qr.code,
+      storeName: page.brand.displayName === 'Skipa' ? page.storeName : page.brand.displayName,
+      branchName: page.branchName,
+      locationLabel: qr.locationLabel,
+      primary: page.brand.primary,
+      onPrimary: page.brand.onPrimary,
+    };
+    return { qr, input };
+  }
+
   async qrSign(actor: StaffIdentity, qrCodeId: string): Promise<{ pdf: Buffer; filename: string }> {
     const now = this.now();
     return this.scoped(actor, async (tx, organisationId) => {
-      const qr = await repo.lockQrCode(tx, qrCodeId);
-      if (!qr || qr.organisationId !== organisationId)
-        throw new AppError('SYS-404', { message: 'no such QR code' });
-      await this.branchFor(tx, actor, organisationId, qr.branchId);
-      const page = await this.publicPageIn(tx, qr.branchId);
-      const pdf = await renderQrSign({
-        url: this.qrUrl(qr.code),
-        code: qr.code,
-        storeName: page.brand.displayName === 'Skipa' ? page.storeName : page.brand.displayName,
-        branchName: page.branchName,
-        locationLabel: qr.locationLabel,
-        primary: page.brand.primary,
-        onPrimary: page.brand.onPrimary,
-      });
+      const { qr, input } = await this.signIn(tx, actor, organisationId, qrCodeId);
+      const pdf = await renderQrSign(input);
       await repo.recordSignPrinted(tx, qr.id, now);
       return { pdf, filename: `${qr.code}.pdf` };
+    });
+  }
+
+  /**
+   * GET /v1/store/qr-codes/{id}/sign (gap 37; lead, 8 Dec 2026): what the PDF sign shows, for the
+   * dashboard to draw its preview. Not counted as printed.
+   */
+  async qrSignContent(actor: StaffIdentity, qrCodeId: string) {
+    return this.scoped(actor, async (tx, organisationId) => {
+      const { input } = await this.signIn(tx, actor, organisationId, qrCodeId);
+      return {
+        ...input,
+        heading: SIGN_TEXT.heading,
+        subheading: SIGN_TEXT.subheading,
+        footer: SIGN_TEXT.footer,
+      };
     });
   }
 

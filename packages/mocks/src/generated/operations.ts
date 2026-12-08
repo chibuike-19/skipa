@@ -72,6 +72,7 @@ export const OPERATIONS = {
   getPlatformSettings: { method: 'get', path: '/v1/admin/settings', tag: 'Admin', statuses: ['200', '401', '403', '429', '500'], idempotent: false },
   getPosFile: { method: 'get', path: '/v1/store/pos-files/{posFileId}', tag: 'Store · Catalogue', statuses: ['200', '401', '403', '404', '429', '500'], idempotent: false },
   getPosHealth: { method: 'get', path: '/v1/store/pos/health', tag: 'Store · Reconciliation', statuses: ['200', '401', '403', '429', '500'], idempotent: false },
+  getQrSign: { method: 'get', path: '/v1/store/qr-codes/{qrCodeId}/sign', tag: 'Store · Settings', statuses: ['200', '401', '403', '404', '429', '500'], idempotent: false },
   getReceipt: { method: 'get', path: '/v1/receipts/{receiptId}', tag: 'Receipts', statuses: ['200', '401', '403', '404', '429', '500'], idempotent: false },
   getReceiptTrace: { method: 'get', path: '/v1/store/receipts/{receiptId}', tag: 'Store · Receipts', statuses: ['200', '401', '403', '404', '429', '500'], idempotent: false },
   getReconSummary: { method: 'get', path: '/v1/store/reconciliation/summary', tag: 'Store · Reconciliation', statuses: ['200', '400', '401', '403', '429', '500'], idempotent: false },

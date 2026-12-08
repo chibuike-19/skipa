@@ -12,6 +12,10 @@ export interface ReceiptFilter {
   organisationId: string | null;
   branchIds: readonly string[] | null;
   q: string | null;
+  /** From `q` (gap 40): exactly 4 digits also match the end of the shopper's masked number. */
+  phoneLast4: string | null;
+  /** From `q` (gap 40): a naira amount ("8950", "₦8,950", "8950.50") also matches the total. */
+  qAmountKobo: number | null;
   status: string | null;
   channel: string | null;
   minKobo: number | null;
@@ -38,7 +42,12 @@ function receiptsWhere(f: ReceiptFilter) {
   return sql`(${f.organisationId}::uuid IS NULL OR r.organisation_id = ${f.organisationId}::uuid)
        AND (${f.branchIds === null} OR r.branch_id = ANY(${uuids(f.branchIds ?? [])}))
        AND (${like}::text IS NULL OR r.receipt_number ILIKE ${like} OR o.order_number ILIKE ${like}
-            OR a.reference ILIKE ${like})
+            OR a.reference ILIKE ${like}
+            OR (${f.qAmountKobo}::bigint IS NOT NULL AND o.total_kobo = ${f.qAmountKobo}::bigint)
+            OR (${f.phoneLast4}::text IS NOT NULL AND EXISTS (
+                  SELECT 1 FROM pii.shoppers s
+                   WHERE s.id = o.shopper_id
+                     AND right(regexp_replace(s.phone_masked, '[^0-9]', '', 'g'), 4) = ${f.phoneLast4})))
        AND (${f.status}::text IS NULL OR o.status = ${f.status})
        AND (${f.channel}::text IS NULL OR a.channel = ${f.channel})
        AND (${f.minKobo}::bigint IS NULL OR o.total_kobo >= ${f.minKobo}::bigint)

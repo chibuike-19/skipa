@@ -227,6 +227,85 @@ describe('store FAQs (HP-02)', () => {
   });
 });
 
+describe('a different answer at one branch (gap 26)', () => {
+  it('head office sets branch answers; shoppers at that branch get them', async () => {
+    const ho = await signedIn(ids.headOffice, 'store');
+    const { id: ikeja } = await one<{ id: string }>(
+      `INSERT INTO branches (organisation_id, code, name, address_line, area, status)
+       VALUES ($1, $2, 'Ikeja GRA', '1 Street', 'Ikeja', 'live') RETURNING id`,
+      [fx.org, 'GRA'],
+    );
+    const base = {
+      question: `Where can I leave my bicycle ${tag}`,
+      answer: 'At the bike rack in front.',
+      keywords: ['bicycle', 'bike'],
+      screens: ['store'],
+    };
+    const own = 'At this branch, lock it to the rail by the bank next door.';
+    const created = await h.post(
+      '/v1/store/faqs',
+      { ...base, branchAnswers: [{ branchId: fx.branch, answer: own }] },
+      ho,
+    );
+    expect(created.statusCode).toBe(201);
+    const faq = created.json<{ id: string; branchAnswers: unknown[] }>();
+    expect(faq.branchAnswers).toEqual([{ branchId: fx.branch, answer: own }]);
+
+    const device = await h.device();
+    const here = (
+      await ask(device, { query: `where can I leave my bicycle ${tag}` })
+    ).json<Match>();
+    expect(here).toMatchObject({ faqId: faq.id, answer: own });
+    const there = (
+      await ask(device, { query: `where can I leave my bicycle ${tag}`, branchId: ikeja })
+    ).json<Match>();
+    expect(there).toMatchObject({ faqId: faq.id, answer: 'At the bike rack in front.' });
+    const suggested = (
+      await h.get(`/v1/help/faqs?screen=store&branchId=${fx.branch}`, dev(device))
+    ).json<{ id: string; answer: string; branchAnswers?: unknown }[]>();
+    const shown = suggested.find((f) => f.id === faq.id);
+    expect(shown?.answer).toBe(own);
+    expect(shown).not.toHaveProperty('branchAnswers');
+
+    // Only this store's branches, each once, with a real answer; never on platform FAQs.
+    const other = await staffFixture(h.sql, `support-ba-${tag}`);
+    for (const branchAnswers of [
+      [{ branchId: other.branch, answer: 'Elsewhere.' }],
+      [
+        { branchId: fx.branch, answer: 'One answer.' },
+        { branchId: fx.branch, answer: 'Two answers.' },
+      ],
+      [{ branchId: fx.branch, answer: '  ' }],
+    ]) {
+      const res = await h.put(`/v1/store/faqs/${faq.id}`, { ...base, branchAnswers }, ho);
+      expect(res.statusCode).toBe(400);
+    }
+    const admin = await signedIn(ids.superAdmin, 'admin');
+    expect(
+      (
+        await h.post(
+          '/v1/admin/faqs',
+          { ...base, branchAnswers: [{ branchId: fx.branch, answer: own }] },
+          admin,
+        )
+      ).statusCode,
+    ).toBe(400);
+
+    // Omitted keeps them; an empty list removes them. The store list shows them.
+    await h.put(`/v1/store/faqs/${faq.id}`, { ...base, answer: 'Out front.' }, ho);
+    const listed = async () =>
+      (await h.get('/v1/store/faqs', ho))
+        .json<{ id: string; branchAnswers?: unknown[] }[]>()
+        .find((f) => f.id === faq.id)?.branchAnswers;
+    expect(await listed()).toEqual([{ branchId: fx.branch, answer: own }]);
+    await h.put(`/v1/store/faqs/${faq.id}`, { ...base, branchAnswers: [] }, ho);
+    expect(await listed()).toEqual([]);
+    expect(
+      (await ask(device, { query: `where can I leave my bicycle ${tag}` })).json<Match>().answer,
+    ).toBe('At the bike rack in front.');
+  });
+});
+
 describe('the help chat (HP-01, HP-04, HP-05, HP-15)', () => {
   it('matches a typed question to the store’s FAQ, with synonyms', async () => {
     const ho = await signedIn(ids.headOffice, 'store');

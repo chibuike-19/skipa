@@ -223,6 +223,20 @@ describe('receipt lists (SD-05, 11.1)', () => {
         .data.map((r) => r.totalKobo),
     ).toEqual([250_000]);
     expect((await h.get(`/v1/store/receipts?q=R${tag}-2`, ho)).json<Page>().data).toHaveLength(1);
+    // Gap 40 (lead, 8 Dec 2026): one box also finds an amount, and the last 4 digits of the phone.
+    const found = async (q: string, headers = ho) =>
+      (await h.get(`/v1/store/receipts?q=${encodeURIComponent(q)}`, headers))
+        .json<Page>()
+        .data.map((r) => r.receiptNumber)
+        .sort();
+    expect(await found('900')).toEqual([`R${tag}-2`]);
+    expect(await found('₦2,500')).toEqual([`R${tag}-1`]);
+    expect(await found('400.00')).toEqual([`R${tag}-3`]);
+    expect(await found('0000')).toEqual([`R${tag}-1`, `R${tag}-2`]);
+    expect(await found('1234')).toEqual([]);
+    expect(await found('0000', otherHo)).toEqual([]);
+    // Within the manager's branches only; a guest's receipt has no phone to match.
+    expect(await found('0000', manager)).toEqual([`R${tag}-1`, `R${tag}-2`]);
 
     const first = (await h.get('/v1/store/receipts?limit=2', ho)).json<Page>();
     expect(first.data).toHaveLength(2);
