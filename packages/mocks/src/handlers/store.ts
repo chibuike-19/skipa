@@ -38,15 +38,26 @@ const MANAGER = { surface: 'store', email: STAFF.store.email } as const;
 const HEAD = { surface: 'store', email: HEAD_OFFICE.email } as const;
 
 /** The signed-in dashboard user, or the error the API would answer. */
-function storeUser(): typeof STAFF.store | typeof HEAD_OFFICE | Response {
+export function storeUser(): typeof STAFF.store | typeof HEAD_OFFICE | Response {
   if (!auth.isSignedIn('store')) return apiError('AUTH-001');
   return auth.storeUser();
 }
 
-/** The contract's Alert: the mock's branch scope stays behind. */
-function toAlert(a: StoreAlert): Omit<StoreAlert, 'branchId'> {
-  const { id, code, severity, status, title, body, firstSeenAt, linkPath } = a;
-  return { id, code, severity, status, title, body, firstSeenAt, linkPath: linkPath ?? null };
+/** The contract's Alert, with its branch (null for one about the whole store). */
+function toAlert(a: StoreAlert) {
+  const { id, code, severity, status, title, body, firstSeenAt, linkPath, branchId } = a;
+  return {
+    id,
+    code,
+    severity,
+    status,
+    title,
+    body,
+    firstSeenAt,
+    linkPath: linkPath ?? null,
+    branchId,
+    branchName: branchId === null ? null : (branchById(branchId)?.branch.branchName ?? null),
+  };
 }
 
 const secondsAgo = (s: number): string => new Date(Date.now() - s * 1000).toISOString();
@@ -95,7 +106,7 @@ export const TODAY: Record<
 };
 
 /** The branches a request may see: one in scope, or all of the person's (omitted). */
-function scopeOf(
+export function scopeOf(
   user: typeof STAFF.store | typeof HEAD_OFFICE,
   branchId: string | null,
 ): string[] | Response {
@@ -205,12 +216,15 @@ export const storeMocks: MockDefinition[] = [
       const wanted = (url.searchParams.get('status') ?? 'open').split(',');
       if (wanted.some((s) => !ALERT_STATUSES.has(s)))
         return apiError('SYS-400', 'status must be open, acknowledged or resolved');
+      // One branch: that branch's alerts and the store-wide ones (head office sees those).
+      const scope = scopeOf(user, url.searchParams.get('branchId'));
+      if (scope instanceof Response) return scope;
       const orgWide = user.role === 'head_office_admin';
       const data =
         getScenario() === 'empty-states'
           ? []
           : storeAlerts
-              .list(user.branchIds)
+              .list(scope)
               .filter((a) => (a.branchId !== null || orgWide) && wanted.includes(a.status))
               .map(toAlert);
       return json({ data, nextCursor: null });
@@ -218,6 +232,8 @@ export const storeMocks: MockDefinition[] = [
     [
       { headers: AS_STORE, signIn: MANAGER },
       { headers: AS_STORE, signIn: HEAD, query: { status: 'open,acknowledged' } },
+      { headers: AS_STORE, signIn: HEAD, query: { branchId: IKEJA } },
+      { headers: AS_STORE, signIn: MANAGER, query: { branchId: IKEJA } },
       { headers: AS_STORE },
     ],
   ),
@@ -296,6 +312,40 @@ export const storeMocks: MockDefinition[] = [
               lastHeartbeatAt: secondsAgo(8),
             })),
         needsAction,
+        // The same weekday last week up to this time (canvas: "12% more than last Saturday").
+        sameDayLastWeek: {
+          salesKobo: none ? 0 : Math.round(sum('salesKobo') / 1.12),
+          receipts: none ? 0 : Math.round(sum('receipts') / 1.1),
+          shoppers: none ? 0 : Math.round(sum('shoppers') * 1.05),
+        },
+        branches: seeds.map((b) => {
+          const today = TODAY[b.code];
+          const off = branchSwitch.info(b.branch.branchId);
+          const fig = (k: keyof (typeof TODAY)[string]) => (none ? 0 : (today?.[k] ?? 0));
+          return {
+            id: b.branch.branchId,
+            name: b.branch.branchName,
+            code: b.code,
+            skipaStatus: off === null ? ('on' as const) : ('off' as const),
+            switchedOffAt: off?.at ?? null,
+            switchedOffByName: off?.by ?? null,
+            switchedOffReason: off?.reason ?? null,
+            shoppersInStore: fig('inStore'),
+            salesKobo: fig('salesKobo'),
+            receipts: fig('receipts'),
+            mismatches: fig('mismatches'),
+            // Ikeja's POS sync is the one failing (canvas SD-Live, all branches).
+            posSync: b.code === 'IK' ? ('failing' as const) : ('ok' as const),
+            openAlerts: storeAlerts
+              .list([b.branch.branchId])
+              .filter((a) => a.status === 'open' && a.branchId === b.branch.branchId).length,
+            lastSwitch:
+              off === null
+                ? null
+                : { offAt: off.at, onAt: null, byName: off.by, reason: off.reason },
+            randomChecks7d: { checked: fig('exitChecks') * 2, baskets: fig('receipts') * 7 },
+          };
+        }),
       });
     },
     [
