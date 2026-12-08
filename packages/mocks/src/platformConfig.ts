@@ -24,6 +24,7 @@ export interface MockFlag {
   enabled: boolean;
   rollout: Rollout;
   updatedAt?: string;
+  updatedByName?: string | null;
 }
 
 const DAY = 86_400_000;
@@ -37,6 +38,7 @@ function seedFlags(): MockFlag[] {
       enabled: false,
       rollout: {},
       updatedAt: daysAgo(11),
+      updatedByName: 'Tolu Adebayo',
     },
     {
       key: 'skipa_home',
@@ -44,6 +46,7 @@ function seedFlags(): MockFlag[] {
       enabled: true,
       rollout: {},
       updatedAt: daysAgo(12),
+      updatedByName: 'Tolu Adebayo',
     },
     {
       key: 'first_time_tours',
@@ -51,6 +54,7 @@ function seedFlags(): MockFlag[] {
       enabled: true,
       rollout: { organisationIds: [ORG.adunni], percent: 50 },
       updatedAt: daysAgo(0),
+      updatedByName: 'Tolu Adebayo',
     },
     {
       key: 'connected_exit_scale',
@@ -113,6 +117,12 @@ function seedSettings(): MockSettings {
       cartMaxItems: 30,
       exitWindowMinutes: 30,
       refundHeadOfficeThresholdKobo: 2_000_000,
+      // What a new branch's exit checks start with (gap 99).
+      priceThresholdKobo: 2_500_000,
+      largeBasketItems: 25,
+      randomCheckRatePct: 10,
+      weightToleranceBps: 500,
+      stalePriceHours: 24,
       platformFeeBps: 200,
     },
     timeouts: {
@@ -128,8 +138,24 @@ function seedSettings(): MockSettings {
 }
 
 const isObject = (v: unknown) => typeof v === 'object' && v !== null && !Array.isArray(v);
+/** settings/service.ts: defaults are numbers, and a branch setting within its own limits. */
+const DEFAULT_LIMITS: Record<string, [number, number]> = {
+  randomCheckRatePct: [0, 100],
+  weightToleranceBps: [0, 5_000],
+  largeBasketItems: [1, 500],
+  stalePriceHours: [1, 168],
+  priceThresholdKobo: [0, 100_000_000],
+};
+const defaultsOk = (v: unknown): boolean => {
+  if (!isObject(v)) return false;
+  return Object.entries(v as Record<string, unknown>).every(([k, n]) => {
+    if (typeof n !== 'number' || !Number.isFinite(n)) return false;
+    const limits = DEFAULT_LIMITS[k];
+    return limits === undefined || (Number.isInteger(n) && n >= limits[0] && n <= limits[1]);
+  });
+};
 const SETTING_CHECKS: Record<SettingKey, (v: unknown) => boolean> = {
-  defaults: isObject,
+  defaults: defaultsOk,
   timeouts: isObject,
   emailDailyReserve: (v) => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 100,
   chargebackReserveLowWaterKobo: (v) => Number.isInteger(v) && (v as number) >= 0,
@@ -184,6 +210,9 @@ export interface MockTemplate {
   subject: string | null;
   body: string;
   active: boolean;
+  /** Null for the version built into Skipa. */
+  updatedAt?: string | null;
+  updatedByName?: string | null;
 }
 
 const BUILT_IN: Omit<MockTemplate, 'active'>[] = [
@@ -248,6 +277,8 @@ function seedSaved(): MockTemplate[] {
       subject: null,
       body: 'Skipa code: {{code}}. It expires in 10 minutes. Never share it, even with store staff.',
       active: true,
+      updatedAt: daysAgo(20),
+      updatedByName: 'Tolu Adebayo',
     },
   ];
 }
@@ -289,6 +320,7 @@ export const platformConfig = {
     if (typeof patch.enabled === 'boolean') flag.enabled = patch.enabled;
     if (rollout !== undefined) flag.rollout = rollout;
     flag.updatedAt = new Date().toISOString();
+    flag.updatedByName = 'Tolu Adebayo';
     return structuredClone(flag);
   },
 
@@ -337,10 +369,42 @@ export const platformConfig = {
     return structuredClone(created);
   },
 
+  /**
+   * updateStandardCategory: the name, description or check level, or retire it (`active: false`).
+   * The key never changes.
+   */
+  updateCategory(
+    id: string,
+    input: { name?: unknown; description?: unknown; defaultCheckLevel?: unknown; active?: unknown },
+  ): MockStandardCategory | ConfigFailure | 'not-found' {
+    const found = categories.find((c) => c.id === id);
+    if (found === undefined) return 'not-found';
+    if (input.name !== undefined) {
+      const name = typeof input.name === 'string' ? input.name.trim() : '';
+      if (name.length < 2 || name.length > 60) return bad('name', 'name is 2–60 characters');
+    }
+    if (
+      input.defaultCheckLevel !== undefined &&
+      input.defaultCheckLevel !== 'standard' &&
+      input.defaultCheckLevel !== 'extra'
+    )
+      return bad('defaultCheckLevel', 'defaultCheckLevel is standard or extra');
+    if (input.active !== undefined && typeof input.active !== 'boolean')
+      return bad('active', 'active is true or false');
+    if (typeof input.name === 'string') found.name = input.name.trim();
+    if (typeof input.description === 'string') found.description = input.description.trim();
+    if (input.defaultCheckLevel === 'standard' || input.defaultCheckLevel === 'extra')
+      found.defaultCheckLevel = input.defaultCheckLevel;
+    if (typeof input.active === 'boolean') found.active = input.active;
+    return structuredClone(found);
+  },
+
   /** listTemplates: built-in version 1 and every saved version, newest first per template. */
   templates(): MockTemplate[] {
     const builtIn = BUILT_IN.map((b) => ({
       ...b,
+      updatedAt: null,
+      updatedByName: null,
       active: !saved.some((s) => s.key === b.key && s.channel === b.channel && s.active),
     }));
     return structuredClone([...builtIn, ...saved]).sort(
@@ -379,6 +443,8 @@ export const platformConfig = {
       subject,
       body,
       active,
+      updatedAt: new Date().toISOString(),
+      updatedByName: 'Tolu Adebayo',
     };
     saved.push(row);
     return structuredClone(row);

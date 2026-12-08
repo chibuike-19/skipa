@@ -1,10 +1,9 @@
 // Audit log (Admin-A10, SA-Audit; RB-04, SA-07): every privileged action by anyone, newest first,
 // with who, what, before and after, and why. Filters (period, store, kind of action) are in the URL.
-// "Export (logged)" exports the same period and store through the API, so the export is itself in
-// the log. Skipa team rows are highlighted.
-//
-// Not shown, for want of contract fields (progress log, gap 100): free-text search, each entry's
-// store (rows carry a branch, not a store) and its IP.
+// Search is free text over the action, reason, who, the store and the target type, or a target ID
+// exactly. Each entry shows its store (or Skipa) and the caller's network (masked IP; jobs and older
+// entries have none). "Export (logged)" exports the same period and store through the API, so the
+// export is itself in the log. Skipa team rows are highlighted.
 import {
   Button,
   Feedback,
@@ -12,10 +11,12 @@ import {
   SkeletonTable,
   State,
   Table,
+  TextField,
   type TableColumn,
 } from '@skipa/ui';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
+import { useDeferredValue, useState } from 'react';
 
 import { describeError, ErrorScreen } from '../../errors.tsx';
 import {
@@ -48,17 +49,19 @@ function when(iso: string, now: Date) {
 function Audit() {
   const navigate = useNavigate();
   const search = Route.useSearch();
+  const [typed, setTyped] = useState('');
+  const q = useDeferredValue(typed.trim());
   const filter = {
     period: search.period ?? 'week',
     organisationId: search.store ?? null,
     kind: search.kind ?? null,
   };
   const stores = useQuery(storesQuery({ q: '', status: null }));
-  const list = useInfiniteQuery(auditQuery(filter));
+  const list = useInfiniteQuery(auditQuery({ ...filter, q }));
   const exporting = useAuditExport();
   const rows = list.data?.pages.flatMap((p) => p.data) ?? [];
   const now = new Date();
-  const filtered = search.store !== undefined || search.kind !== undefined;
+  const filtered = search.store !== undefined || search.kind !== undefined || q !== '';
 
   /** Change some filters, keeping the rest as they are in the URL now. */
   const go = (patch: Search) => {
@@ -92,8 +95,19 @@ function Audit() {
           <span className="t-d-caption text-muted">
             {(en.roles as Record<string, string>)[e.actorRole] ?? humanise(e.actorRole)}
           </span>
+          {typeof e.ip === 'string' && <span className="t-d-caption text-muted">{t.ip(e.ip)}</span>}
         </span>
       ),
+    },
+    {
+      id: 'store',
+      header: t.columns.store,
+      cell: (e) =>
+        typeof e.organisationName === 'string' ? (
+          e.organisationName
+        ) : (
+          <span className="font-semibold">{t.skipa}</span>
+        ),
     },
     {
       id: 'action',
@@ -171,7 +185,16 @@ function Audit() {
           }
         />
       )}
-      <div className="grid gap-3 md:grid-cols-3 xl:grid-cols-[repeat(3,minmax(0,220px))]">
+      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-[minmax(0,320px)_repeat(3,minmax(0,200px))]">
+        <TextField
+          kind="search"
+          label={t.search}
+          placeholder={t.searchPlaceholder}
+          value={typed}
+          onChange={(e) => {
+            setTyped(e.target.value);
+          }}
+        />
         <SelectField
           label={t.period}
           value={filter.period}
@@ -253,6 +276,7 @@ function Audit() {
                   label: t.clear,
                   variant: 'secondary',
                   onClick: () => {
+                    setTyped('');
                     go({ store: undefined, kind: undefined });
                   },
                 }}

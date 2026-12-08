@@ -56,12 +56,15 @@ export interface AuditFilter {
   period: AuditPeriod;
   organisationId: string | null;
   kind: AuditKind | null;
+  /** Free text over action, reason, who, store and target type, or a target id exactly. */
+  q?: string;
 }
 
 const query = (f: AuditFilter, now: Date) => ({
   ...auditRange(f.period, now),
   ...(f.organisationId === null ? {} : { organisationId: f.organisationId }),
   ...(f.kind === null ? {} : { action: AUDIT_KINDS[f.kind] }),
+  ...(f.q === undefined || f.q === '' ? {} : { q: f.q }),
 });
 
 export const auditQuery = (f: AuditFilter) =>

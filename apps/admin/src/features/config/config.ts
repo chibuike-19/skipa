@@ -89,7 +89,8 @@ export function useUpdateFlag() {
 
 // ---------- settings ----------
 
-export type Unit = 'naira' | 'count' | 'percent' | 'days' | 'hours' | 'minutes' | 'bps';
+export type Unit =
+  'naira' | 'count' | 'percent' | 'days' | 'hours' | 'minutes' | 'bps' | 'tolerance';
 
 /** The settings the API seeds, with how each is shown and edited. Unknown keys are kept as sent. */
 export const DEFAULT_FIELDS = [
@@ -98,6 +99,12 @@ export const DEFAULT_FIELDS = [
   { key: 'exitWindowMinutes', unit: 'minutes' },
   { key: 'refundHeadOfficeThresholdKobo', unit: 'naira' },
   { key: 'platformFeeBps', unit: 'bps' },
+  // What a new branch's exit checks start with (gap 99); each branch can change its own.
+  { key: 'priceThresholdKobo', unit: 'naira' },
+  { key: 'largeBasketItems', unit: 'count' },
+  { key: 'randomCheckRatePct', unit: 'percent' },
+  { key: 'weightToleranceBps', unit: 'tolerance' },
+  { key: 'stalePriceHours', unit: 'hours' },
 ] as const satisfies readonly { key: string; unit: Unit }[];
 
 export const TIMEOUT_FIELDS = [
@@ -152,7 +159,7 @@ function toSettings(s: Schema<'PlatformSettings'>): Settings {
 export function toInput(unit: Unit, value: number | undefined): string {
   if (value === undefined) return '';
   if (unit === 'naira') return String(value / 100);
-  if (unit === 'bps') return String(value / 100);
+  if (unit === 'bps' || unit === 'tolerance') return String(value / 100);
   return String(value);
 }
 
@@ -162,7 +169,10 @@ export function fromInput(key: string, unit: Unit, text: string): number | null 
   if (!/^\d+(\.\d{1,2})?$/.test(t)) return null;
   const n = Number(t);
   if (unit === 'naira' || unit === 'bps') return Math.round(n * 100);
+  // settings/service.ts: a branch's weight tolerance is at most 50%.
+  if (unit === 'tolerance') return n > 50 ? null : Math.round(n * 100);
   if (!Number.isInteger(n)) return null;
+  if (unit === 'percent' && n > 100) return null;
   // tenancy/admin.ts: the email reserve is 0–100 a day.
   if (key === 'emailDailyReserve' && n > 100) return null;
   return n;
@@ -222,6 +232,23 @@ export function useCreateCategory() {
         api.POST('/v1/admin/standard-categories', {
           // The contract reuses StandardCategory for the body; the API makes the id.
           body: { ...input, id: crypto.randomUUID() },
+        }),
+      ),
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: categoriesQuery.queryKey });
+    },
+  });
+}
+
+/** Change a standard category's name, description or check level, or retire it (never its key). */
+export function useUpdateCategory() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { id: string; patch: Schema<'StandardCategoryPatch'> }) =>
+      unwrap(
+        api.PATCH('/v1/admin/standard-categories/{categoryId}', {
+          params: { path: { categoryId: input.id } },
+          body: input.patch,
         }),
       ),
     onSettled: () => {

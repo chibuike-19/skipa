@@ -182,6 +182,54 @@ export const adminConfigMocks: MockDefinition[] = [
   ),
 
   mock(
+    'updateStandardCategory',
+    async ({ request, params }) => {
+      const denied = adminGate(request);
+      if (denied !== null) return denied;
+      const body = await readJson<Record<string, unknown>>(request);
+      const before = platformConfig.categories().find((c) => c.id === params.categoryId);
+      const out = platformConfig.updateCategory(params.categoryId ?? '', body ?? {});
+      if (out === 'not-found') return apiError('SYS-404', 'no such category');
+      if ('field' in out) return apiError('SYS-400', out.message, {}, { field: out.field });
+      storeAudit.recordPlatform({
+        organisationId: null,
+        actorName: STAFF.admin.name,
+        actorRole: 'super_admin',
+        action: 'standard_category.update',
+        targetType: 'standard_category',
+        targetId: out.id,
+        branchId: null,
+        before: before === undefined ? null : { ...before },
+        after: { ...out },
+        reason: null,
+      });
+      return json(out);
+    },
+    [
+      {
+        ...ADMIN,
+        params: { categoryId: '0193a1f2-0000-7000-8000-0000000c0006' },
+        body: { defaultCheckLevel: 'standard', description: 'Make-up and skincare' },
+      },
+      {
+        ...ADMIN,
+        params: { categoryId: '0193a1f2-0000-7000-8000-0000000c0007' },
+        body: { active: false },
+      },
+      {
+        ...ADMIN,
+        params: { categoryId: '0193a1f2-0000-7000-8000-0000000c0007' },
+        body: { defaultCheckLevel: 'extra', active: true },
+      },
+      {
+        ...ADMIN,
+        params: { categoryId: '0193a1f2-0000-7000-8000-0000000cffff' },
+        body: { active: false },
+      },
+    ],
+  ),
+
+  mock(
     'listTemplates',
     ({ request }) => adminGate(request) ?? json(platformConfig.templates() as never),
     [ADMIN],

@@ -17,6 +17,7 @@ import { resetCatalogue } from './catalogue.ts';
 import { apiError, resetIdempotency, setRequestGate } from './http.ts';
 import { resetSales } from './receipts.ts';
 import { resetMoney } from './money.ts';
+import { resetTeam } from './team.ts';
 import { resetRecon } from './recon.ts';
 import { resetSettings } from './settings.ts';
 import { getScenario } from './scenarios.ts';
@@ -265,6 +266,7 @@ export function resetState(): void {
   resetAdmin();
   resetConfig();
   resetLoyalty();
+  resetTeam();
 }
 resetState();
 

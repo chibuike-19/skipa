@@ -2,6 +2,25 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-12-08 (super admin gaps, part 9: users, configuration and audit)
+
+### Done: gaps 99 and 100 (PR to `main`)
+
+| Gap | Screen          | Now                                                                                                                                                                                                                                              | PRD          |
+| --- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------ |
+| 100 | Users and roles | Tabs "All users", "Skipa team" and "Signed in now" with counts (in the URL), and how many are invited or suspended. A super admin invites a support agent or super admin, and ends someone else's sessions with a reason ("End")                 | 11.1, SA-01  |
+| 100 | Audit log       | Free-text search (action, reason, person, store, or an ID); each entry's store (or Skipa) and the caller's masked IP under who did it                                                                                                            | RB-04, SA-07 |
+| 99  | Configuration   | Who changed each flag; each template's version says when and by whom it was saved ("Built into Skipa" for version 1); a standard category can be changed or retired (the key stays); defaults add the exit check levels a new branch starts with | 11.1, CS-06  |
+
+Mocks: a small `team.ts` keeps invites and signed-out accounts (reset with the rest); `listUsers` takes `scope`; `getUserSummary`, `inviteSkipaTeamMember` (SYS-409 for an email someone has) and `endUserSessions` (SYS-409 on your own account, a reason of 10+ characters), both audited. The audit log matches `q` and names each entry's store and a masked IP per person. Flags and templates carry their author; `updateStandardCategory`; defaults are checked against each setting's limits.
+
+### Decisions made (default, tell me if you want otherwise)
+
+- **"End" sits by the session count**, only for someone else with a live session and only for a super admin; the canvas has no action column, and the full label didn't fit at 1440 px.
+- **Search isn't in the URL** (like the user search); period, store and action still are. The export keeps the period and store only, as the API's export filters have no `q`.
+- **Retiring a category is the "Offer to stores" switch** in its panel, with a note on what retiring does.
+- **The weight tolerance is shown and typed as a per cent** of the expected weight (stored in basis points), up to 50%.
+
 ## 2026-12-08 (super admin gaps, part 8: money)
 
 ### Done: gaps 85–90 (PR to `main`)
