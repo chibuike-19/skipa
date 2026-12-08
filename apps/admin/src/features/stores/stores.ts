@@ -229,24 +229,10 @@ export function useUpdateStep(organisationId: string) {
   });
 }
 
-/**
- * Banks for the Paystack subaccount, by their CBN codes. The contract has no bank list (progress
- * log, gap 80); these are the banks Nigerian retailers bank with most.
- */
-export const BANKS: readonly { code: string; name: string }[] = [
-  { code: '044', name: 'Access Bank' },
-  { code: '050', name: 'Ecobank Nigeria' },
-  { code: '070', name: 'Fidelity Bank' },
-  { code: '011', name: 'First Bank of Nigeria' },
-  { code: '214', name: 'First City Monument Bank' },
-  { code: '058', name: 'Guaranty Trust Bank' },
-  { code: '082', name: 'Keystone Bank' },
-  { code: '076', name: 'Polaris Bank' },
-  { code: '101', name: 'Providus Bank' },
-  { code: '221', name: 'Stanbic IBTC Bank' },
-  { code: '232', name: 'Sterling Bank' },
-  { code: '032', name: 'Union Bank of Nigeria' },
-  { code: '033', name: 'United Bank for Africa' },
-  { code: '035', name: 'Wema Bank' },
-  { code: '057', name: 'Zenith Bank' },
-];
+/** Paystack's active Nigerian banks for a subaccount (gap 80); the API caches them for a day. */
+export const banksQuery = () =>
+  queryOptions({
+    queryKey: ['admin', 'banks'] as const,
+    queryFn: () => unwrap(api.GET('/v1/admin/banks')),
+    staleTime: 60 * 60_000,
+  });

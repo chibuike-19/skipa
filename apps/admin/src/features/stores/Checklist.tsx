@@ -1,6 +1,8 @@
 // One store's onboarding checklist (SA-Onboarding): each step, who does it, and its state. The
 // first step not done is highlighted ("now"). Super admins mark a step done or not needed, with a
-// note, and approve go-live once every other step is done (the API refuses it earlier: 409).
+// note, and approve go-live once every other step is done (the API refuses it earlier: 409). Each
+// step shows the API's line of detail ("3,920 products · 41 departments mapped"), and the approval
+// dialog shows the staging test (gap 79).
 import { ApiError } from '@skipa/api-client';
 import {
   Button,
@@ -17,7 +19,7 @@ import { useState } from 'react';
 
 import { describeError } from '../../errors.tsx';
 import { en } from '../../i18n/en.ts';
-import { watDate } from '../../lib/format.ts';
+import { watDate, watDayTime } from '../../lib/format.ts';
 import {
   progress,
   readyToGoLive,
@@ -110,12 +112,65 @@ function StepDialog({
   );
 }
 
+/** The staging test as an alert: green when passed, else what is missing (it doesn't block). */
+function StagingTest({ test }: { test: NonNullable<ChecklistData['stagingTest']> }) {
+  const s = o.staging;
+  const products =
+    test.productsSeen === null ? null : s.products(test.productsSeen.toLocaleString('en-NG'));
+  switch (test.status) {
+    case 'passed':
+      return (
+        <Feedback
+          kind="alert"
+          tone="success"
+          title={
+            test.firstSalePostedAt === null && test.lastSyncAt === null
+              ? s.passed
+              : s.passedAt(watDayTime(test.firstSalePostedAt ?? test.lastSyncAt ?? ''))
+          }
+          body={[
+            products,
+            test.firstSalePostedAt === null
+              ? s.fileMode
+              : s.firstSale(watDayTime(test.firstSalePostedAt)),
+          ]
+            .filter((x) => x !== null)
+            .join(' · ')}
+        />
+      );
+    case 'catalogue_only':
+      return (
+        <Feedback
+          kind="alert"
+          tone="warning"
+          title={s.catalogueOnly}
+          body={products ?? undefined}
+        />
+      );
+    case 'failed':
+      return (
+        <Feedback
+          kind="alert"
+          tone="error"
+          title={test.errorCode === null ? s.failed : s.failedWith(test.errorCode)}
+          body={test.lastSyncAt === null ? undefined : s.lastSync(watDayTime(test.lastSyncAt))}
+        />
+      );
+    case 'running':
+      return <Feedback kind="alert" tone="info" title={s.running} />;
+    case 'not_run':
+      return <Feedback kind="alert" tone="warning" title={s.notRun} />;
+  }
+}
+
 function ApproveDialog({
   store,
+  stagingTest,
   onClose,
   onDone,
 }: {
   store: Organisation;
+  stagingTest: ChecklistData['stagingTest'];
   onClose: () => void;
   onDone: () => void;
 }) {
@@ -153,6 +208,7 @@ function ApproveDialog({
         </>
       }
     >
+      {stagingTest !== undefined && <StagingTest test={stagingTest} />}
       <TextArea
         label={d.note}
         maxLength={500}
@@ -177,12 +233,16 @@ function ApproveDialog({
 }
 
 function caption(step: Step): string {
-  if (step.status === 'not_applicable') return step.note ?? o.notNeeded;
-  if (step.status === 'done') {
-    const when = step.completedAt ? o.doneOn(watDate(step.completedAt)) : o.done;
-    return step.note ? `${when} · ${step.note}` : when;
-  }
-  return step.note ?? '';
+  const detail = step.detail ?? null;
+  const note = step.note ?? null;
+  if (step.status === 'not_applicable') return note ?? o.notNeeded;
+  const when =
+    step.status === 'done'
+      ? step.completedAt
+        ? o.doneOn(watDate(step.completedAt))
+        : o.done
+      : null;
+  return [when, detail, note].filter((x) => x !== null && x !== '').join(' · ');
 }
 
 export function Checklist({
@@ -307,6 +367,7 @@ export function Checklist({
       {open === 'approve' && (
         <ApproveDialog
           store={store}
+          stagingTest={checklist.stagingTest}
           onClose={() => {
             setOpen(null);
           }}

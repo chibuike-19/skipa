@@ -4,6 +4,7 @@
 // store and setting up Paystack takes a reason, kept in the audit log (RB-04).
 import { ApiError } from '@skipa/api-client';
 import { Button, Feedback, RadioGroup, SelectField, SidePanel, TextField } from '@skipa/ui';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 
 import { describeError } from '../../errors.tsx';
@@ -11,7 +12,7 @@ import { en } from '../../i18n/en.ts';
 import { percentOfBps } from '../../lib/format.ts';
 import {
   badField,
-  BANKS,
+  banksQuery,
   bpsOf,
   isEmail,
   useChangePlan,
@@ -21,7 +22,9 @@ import {
   useUpdateStore,
   type Organisation,
   type OrgStatus,
+  type Checklist,
 } from './stores.ts';
+import { usersQuery } from '../users/users.ts';
 
 const f = en.storeForms;
 const REASON_MIN = 5;
@@ -448,6 +451,7 @@ export function PaystackPanel({
   const [account, setAccount] = useState('');
   const [tried, setTried] = useState(false);
   const { mutation, renew } = useCreateSubaccount(store.id);
+  const banks = useQuery(banksQuery());
   const own = {
     bankCode: bankCode === '' && f.errors.bank,
     accountNumber: !/^[0-9]{10}$/.test(account) && f.errors.account,
@@ -489,14 +493,22 @@ export function PaystackPanel({
         }}
       >
         <option value="" disabled>
-          {p.chooseBank}
+          {banks.isPending ? p.loadingBanks : p.chooseBank}
         </option>
-        {BANKS.map((b) => (
+        {(banks.data ?? []).map((b) => (
           <option key={b.code} value={b.code}>
             {b.name}
           </option>
         ))}
       </SelectField>
+      {banks.isError && (
+        <Feedback
+          kind="alert"
+          tone="error"
+          title={p.banksFailed}
+          action={{ label: en.common.tryAgain, onClick: () => void banks.refetch() }}
+        />
+      )}
       <TextField
         kind="number"
         label={p.account}
@@ -629,6 +641,166 @@ export function BranchPanel({
       {!duplicate && (
         <FormError error={mutation.error} fields={['code', 'name', 'addressLine', 'area']} />
       )}
+    </Panel>
+  );
+}
+
+// ---- onboarding contacts (gap 79) ------------------------------------------------------------
+
+/** The phone field shows "NG +234" itself: edit the national number ("0809 123 4567"). */
+const nationalOf = (e164: string): string => (e164.startsWith('+234') ? `0${e164.slice(4)}` : e164);
+/** Back to E.164: digits only, a leading 0 or 234 dropped, then +234. */
+function e164Of(typed: string): string {
+  const digits = typed.replace(/\D/g, '');
+  if (digits === '') return '';
+  const national = digits.startsWith('234') ? digits.slice(3) : digits.replace(/^0/, '');
+  return `+234${national}`;
+}
+
+/** Active super admins and support agents: who can lead a store's onboarding. */
+function useSkipaStaff() {
+  const admins = useInfiniteQuery(usersQuery({ q: '', role: 'super_admin' }));
+  const support = useInfiniteQuery(usersQuery({ q: '', role: 'support_agent' }));
+  return [...(admins.data?.pages ?? []), ...(support.data?.pages ?? [])]
+    .flatMap((p) => p.data)
+    .filter((u) => u.status === 'active');
+}
+
+export function ContactsPanel({
+  store,
+  checklist,
+  onClose,
+  onDone,
+}: {
+  store: Organisation;
+  checklist: Checklist;
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const c = f.contacts;
+  const it = checklist.contacts?.it ?? null;
+  const leadNow = checklist.contacts?.skipaLead?.id ?? '';
+  const targetNow = checklist.targetGoLiveOn ?? '';
+  const [itName, setItName] = useState(it?.name ?? '');
+  const [itEmail, setItEmail] = useState(it?.email ?? '');
+  const [itPhone, setItPhone] = useState(
+    it === null || it.phone === null ? '' : nationalOf(it.phone),
+  );
+  const [lead, setLead] = useState(leadNow);
+  const [target, setTarget] = useState(targetNow);
+  const [reason, setReason] = useState('');
+  const [tried, setTried] = useState(false);
+  const staff = useSkipaStaff();
+  const mutation = useUpdateStore(store.id);
+
+  const itNow = { name: it?.name ?? '', email: it?.email ?? '', phone: it?.phone ?? '' };
+  const itTyped = { name: itName.trim(), email: itEmail.trim(), phone: e164Of(itPhone) };
+  const itChanged =
+    itTyped.name !== itNow.name || itTyped.email !== itNow.email || itTyped.phone !== itNow.phone;
+  const changes = {
+    ...(itChanged
+      ? {
+          itContact:
+            itTyped.name === '' && itTyped.email === '' && itTyped.phone === ''
+              ? null
+              : {
+                  name: itTyped.name,
+                  ...(itTyped.email === '' ? {} : { email: itTyped.email }),
+                  ...(itTyped.phone === '' ? {} : { phone: itTyped.phone }),
+                },
+        }
+      : {}),
+    ...(lead !== leadNow ? { skipaLeadUserId: lead === '' ? null : lead } : {}),
+    ...(target !== targetNow ? { targetGoLiveOn: target === '' ? null : target } : {}),
+  };
+  const anyIt = itTyped.email !== '' || itTyped.phone !== '';
+  const own = {
+    itContact:
+      ((anyIt && itTyped.name.length < 2) || (itTyped.email !== '' && !isEmail(itTyped.email))) &&
+      c.itBad,
+    itPhone: itTyped.phone !== '' && !/^\+234\d{10}$/.test(itTyped.phone) && c.phoneBad,
+    reason: reason.trim().length < REASON_MIN && f.errors.reason,
+  };
+  const err = useErrors(mutation.error, tried, own);
+  const nothing = tried && Object.keys(changes).length === 0;
+  return (
+    <Panel
+      title={c.title(store.name)}
+      submit={c.submit}
+      pending={mutation.isPending}
+      onClose={onClose}
+      onSubmit={() => {
+        setTried(true);
+        if (Object.values(own).some((v) => v !== false) || Object.keys(changes).length === 0)
+          return;
+        mutation.mutate({ ...changes, reason: reason.trim() }, { onSuccess: onDone });
+      }}
+    >
+      <p className="t-d-body m-0 text-secondary">{c.body}</p>
+      <TextField
+        label={c.itName}
+        maxLength={120}
+        autoComplete="off"
+        value={itName}
+        {...err('itContact', c.itBad)}
+        onChange={(ev) => {
+          setItName(ev.target.value);
+        }}
+      />
+      <TextField
+        kind="email"
+        label={c.itEmail}
+        autoComplete="off"
+        value={itEmail}
+        onChange={(ev) => {
+          setItEmail(ev.target.value);
+        }}
+      />
+      <TextField
+        kind="phone"
+        label={c.itPhone}
+        autoComplete="off"
+        value={itPhone}
+        {...(tried && own.itPhone !== false ? { error: c.phoneBad } : {})}
+        onChange={(ev) => {
+          setItPhone(ev.target.value);
+        }}
+      />
+      <SelectField
+        label={c.lead}
+        value={lead}
+        {...err('skipaLeadUserId', c.leadBad)}
+        onChange={(ev) => {
+          setLead(ev.target.value);
+        }}
+      >
+        <option value="">{c.noLead}</option>
+        {staff.map((u) => (
+          <option key={u.id} value={u.id}>
+            {c.leadOption(u.name, en.roles[u.role])}
+          </option>
+        ))}
+      </SelectField>
+      <TextField
+        kind="date"
+        label={c.target}
+        hint={c.targetHint}
+        value={target}
+        {...err('targetGoLiveOn', c.targetBad)}
+        onChange={(ev) => {
+          setTarget(ev.target.value);
+        }}
+      />
+      <ReasonField
+        value={reason}
+        onChange={setReason}
+        error={(tried && own.reason !== false) || badField(mutation.error) === 'reason'}
+      />
+      {nothing && <Feedback kind="alert" tone="info" title={f.errors.nothing} />}
+      <FormError
+        error={mutation.error}
+        fields={['itContact', 'skipaLeadUserId', 'targetGoLiveOn', 'reason']}
+      />
     </Panel>
   );
 }

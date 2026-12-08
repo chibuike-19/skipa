@@ -13,7 +13,7 @@ import {
 } from '@skipa/domain/onboarding';
 
 import { getScenario } from './scenarios.ts';
-import { BRANCHES, ORG } from './seed.ts';
+import { BRANCHES, ORG, STAFF } from './seed.ts';
 
 /** Any other six digits pass, as with the emailed codes (OTP in handlers/platform.ts). */
 export const TOTP = { wrongCode: '000000' } as const;
@@ -249,6 +249,26 @@ export interface MockOrganisation {
   syncHealth?: 'testing' | 'live' | 'failing';
   sales30dKobo: number;
   adoptionPct: null;
+  /** Where most of its branches are (gap 78). */
+  city: string | null;
+  /** Failed POS sync runs and postings in the last 24 hours (gap 78). */
+  syncFailures24h: number;
+}
+
+/** OnboardingChecklist.stagingTest (gap 79): the last catalogue sync and the first sale posted. */
+export interface StagingTest {
+  status: 'not_run' | 'running' | 'failed' | 'catalogue_only' | 'passed';
+  lastSyncAt: string | null;
+  productsSeen: number | null;
+  errorCode: string | null;
+  firstSalePostedAt: string | null;
+}
+
+/** The store's people for onboarding (gap 79). */
+interface OrgContacts {
+  headOfficeName: string | null;
+  it: { name: string; email: string | null; phone: string | null } | null;
+  leadUserId: string | null;
 }
 
 /** What the checklist derives from (repo.onboardingFacts), less what MockOrganisation says. */
@@ -266,6 +286,10 @@ interface OrgState {
   facts: OrgFacts;
   headOfficeEmail: string;
   branchCodes: string[];
+  contacts: OrgContacts;
+  targetGoLiveOn: string | null;
+  staging: StagingTest;
+  bankName: string | null;
   steps: Map<string, { status: ManualStatus; note: string | null; completedAt: Date | null }>;
 }
 
@@ -279,13 +303,30 @@ const ALL_DONE: OrgFacts = {
 };
 
 const daysAgo = (d: number): Date => new Date(Date.now() - d * 86_400_000);
+const daysFromNow = (d: number): string =>
+  new Date(Date.now() + d * 86_400_000).toISOString().slice(0, 10);
 
 function seedOrganisations(): OrgState[] {
-  const live = (org: MockOrganisation, email: string, codes: string[]): OrgState => ({
+  const live = (
+    org: MockOrganisation,
+    email: string,
+    codes: string[],
+    headOfficeName: string,
+  ): OrgState => ({
     org,
     facts: ALL_DONE,
     headOfficeEmail: email,
     branchCodes: codes,
+    contacts: { headOfficeName, it: null, leadUserId: STAFF.admin.id },
+    targetGoLiveOn: null,
+    staging: {
+      status: 'passed',
+      lastSyncAt: daysAgo(41).toISOString(),
+      productsSeen: 4_210,
+      errorCode: null,
+      firstSalePostedAt: daysAgo(40).toISOString(),
+    },
+    bankName: 'Guaranty Trust Bank',
     steps: new Map([
       ['go_live_approved', { status: 'done', note: null, completedAt: daysAgo(40) }],
     ]),
@@ -307,9 +348,12 @@ function seedOrganisations(): OrgState[] {
         syncHealth: 'failing',
         sales30dKobo: 4_812_650_000,
         adoptionPct: null,
+        city: 'Lagos',
+        syncFailures24h: 5,
       },
       'ho@adunnimart.example',
       ['LK', 'IK'],
+      'Femi Ogunleye',
     ),
     live(
       {
@@ -327,9 +371,12 @@ function seedOrganisations(): OrgState[] {
         syncHealth: 'live',
         sales30dKobo: 3_204_120_000,
         adoptionPct: null,
+        city: 'Lagos',
+        syncFailures24h: 0,
       },
       'ops@harbourgrocers.example',
       ['VI'],
+      'Kemi Adeyemi',
     ),
     live(
       {
@@ -347,9 +394,12 @@ function seedOrganisations(): OrgState[] {
         syncHealth: 'live',
         sales30dKobo: 1_966_300_000,
         adoptionPct: null,
+        city: 'Lagos',
+        syncFailures24h: 0,
       },
       'admin@bodes.example',
       ['SU'],
+      'Bode Akins',
     ),
     {
       // SA-Onboarding's store: agreement signed, catalogue and weights in, staff invited; the
@@ -369,10 +419,27 @@ function seedOrganisations(): OrgState[] {
         syncHealth: 'testing',
         sales30dKobo: 0,
         adoptionPct: null,
+        city: 'Lagos',
+        syncFailures24h: 0,
       },
       facts: { ...ALL_DONE, qrPrinted: false, baselinesCollected: false },
       headOfficeEmail: 'ops@ekofresh.example',
       branchCodes: ['YB'],
+      contacts: {
+        headOfficeName: 'Ifeoma Nwankwo',
+        it: { name: 'Musa Danjuma', email: null, phone: '+2348091234567' },
+        leadUserId: STAFF.admin.id,
+      },
+      targetGoLiveOn: daysFromNow(4),
+      // A file-mode store passes its staging test on the catalogue sync alone.
+      staging: {
+        status: 'passed',
+        lastSyncAt: daysAgo(2).toISOString(),
+        productsSeen: 3_920,
+        errorCode: null,
+        firstSalePostedAt: null,
+      },
+      bankName: null,
       steps: new Map([
         [
           'agreement_signed',
@@ -512,6 +579,8 @@ export function createOrganisation(
     branches: 0,
     sales30dKobo: 0,
     adoptionPct: null,
+    city: null,
+    syncFailures24h: 0,
   };
   organisations.unshift({
     org,
@@ -525,6 +594,16 @@ export function createOrganisation(
     },
     headOfficeEmail: email,
     branchCodes: [],
+    contacts: { headOfficeName: null, it: null, leadUserId: null },
+    targetGoLiveOn: null,
+    staging: {
+      status: 'not_run',
+      lastSyncAt: null,
+      productsSeen: null,
+      errorCode: null,
+      firstSalePostedAt: null,
+    },
+    bankName: null,
     steps: new Map(),
   });
   return org;
@@ -532,10 +611,35 @@ export function createOrganisation(
 
 const STATUSES: readonly OrgStatus[] = ['onboarding', 'pilot', 'live', 'paused', 'ended'];
 
+/** OrganisationPatch.itContact: undefined (unchanged), null (clear), a contact, or 'bad'. */
+function itContactOf(
+  value: unknown,
+): { name: string; email: string | null; phone: string | null } | null | undefined | 'bad' {
+  if (value === undefined || value === null) return value;
+  if (typeof value !== 'object') return 'bad';
+  const v = value as { name?: unknown; email?: unknown; phone?: unknown };
+  const name = typeof v.name === 'string' ? v.name.trim() : '';
+  if (name.length < 2 || name.length > 120) return 'bad';
+  const email = typeof v.email === 'string' && v.email.trim() !== '' ? v.email.trim() : null;
+  if (email !== null && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return 'bad';
+  const phone = typeof v.phone === 'string' && v.phone.trim() !== '' ? v.phone.trim() : null;
+  return { name, email, phone };
+}
+
 /** updateOrganisation (RB-04): name, status or fee, with a reason; an ended store stays ended. */
 export function updateOrganisation(
   id: string,
-  patch: { name?: unknown; status?: unknown; platformFeeBps?: unknown; reason?: unknown },
+  patch: {
+    name?: unknown;
+    status?: unknown;
+    platformFeeBps?: unknown;
+    reason?: unknown;
+    targetGoLiveOn?: unknown;
+    itContact?: unknown;
+    skipaLeadUserId?: unknown;
+  },
+  /** Active super admins and support agents: who can lead an onboarding. */
+  leads: readonly string[] = [],
 ): OrgResult<MockOrganisation> {
   if (reasonOf(patch.reason) === null)
     return bad('reason', 'give a reason (at least 5 characters)');
@@ -545,12 +649,34 @@ export function updateOrganisation(
     return bad('name', 'name is 2–80 characters');
   if (patch.status !== undefined && !STATUSES.includes(patch.status as OrgStatus))
     return bad('status', 'not a store status');
+  const target = patch.targetGoLiveOn;
+  if (
+    target !== undefined &&
+    target !== null &&
+    (typeof target !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(target))
+  )
+    return bad('targetGoLiveOn', 'a date, or null to clear it');
+  const it = itContactOf(patch.itContact);
+  if (it === 'bad') return bad('itContact', 'the IT contact needs a name, and a valid email');
+  const lead = patch.skipaLeadUserId;
+  if (lead !== undefined && lead !== null && (typeof lead !== 'string' || !leads.includes(lead)))
+    return bad('skipaLeadUserId', 'the lead must be an active super admin or support agent');
   const o = find(id);
   if (o === undefined) return { error: 'not-found', message: 'no such store' };
   if (o.org.status === 'ended')
     return { error: 'conflict', message: 'this store has ended; nothing more changes' };
-  if (name === undefined && patch.status === undefined && patch.platformFeeBps === undefined)
+  if (
+    name === undefined &&
+    patch.status === undefined &&
+    patch.platformFeeBps === undefined &&
+    target === undefined &&
+    it === undefined &&
+    lead === undefined
+  )
     return bad('status', 'nothing to change');
+  if (target !== undefined) o.targetGoLiveOn = target;
+  if (it !== undefined) o.contacts.it = it;
+  if (lead !== undefined) o.contacts.leadUserId = lead;
   if (name !== undefined) o.org.name = name;
   if (patch.status !== undefined) o.org.status = patch.status as OrgStatus;
   if (typeof patch.platformFeeBps === 'number') o.org.platformFeeBps = patch.platformFeeBps;
@@ -604,6 +730,7 @@ export function createSubaccount(
   if (input.accountNumber === '0000000000')
     return bad('accountNumber', 'Paystack refused the bank details; check the bank and account');
   o.org.paystackSubaccountCode = `ACCT_${input.accountNumber.slice(-4)}${String(Date.now()).slice(-4)}`;
+  o.bankName = PAYSTACK_BANKS.find((b) => b.code === input.bankCode)?.name ?? null;
   return o.org;
 }
 
@@ -658,6 +785,76 @@ export function onboardingChecklist(id: string): ChecklistStep[] | undefined {
     [...o.steps].map(([stepKey, m]) => ({ stepKey, ...m })),
   );
 }
+
+/** Each step's line of detail (gap 79), from what the store has. */
+function stepDetail(o: OrgState, key: string): string | null {
+  switch (key) {
+    case 'paystack_subaccount':
+      return o.org.paystackSubaccountCode === null
+        ? null
+        : [o.org.paystackSubaccountCode, o.bankName].filter((x) => x !== null).join(' · ');
+    case 'pos_connected':
+      return o.org.posMode === null
+        ? null
+        : `${o.org.posMode === 'api' ? 'API' : 'File exchange'} · last sync ${o.staging.lastSyncAt === null ? 'not yet' : 'OK'}`;
+    case 'catalogue_imported':
+      return o.staging.productsSeen === null
+        ? null
+        : `${o.staging.productsSeen.toLocaleString('en-NG')} products · 41 departments mapped`;
+    case 'staff_invited':
+      return o.facts.staffInvited ? '6 staff invited · 4 signed in' : null;
+    default:
+      return null;
+  }
+}
+
+/** getOnboarding's context (gap 79): target, contacts (lead as an id), staging test, details. */
+export function onboardingContext(id: string) {
+  const o = find(id);
+  if (o === undefined) return undefined;
+  return {
+    targetGoLiveOn: o.targetGoLiveOn,
+    headOffice:
+      o.contacts.headOfficeName === null
+        ? null
+        : { name: o.contacts.headOfficeName, email: o.headOfficeEmail },
+    it: o.contacts.it,
+    leadUserId: o.contacts.leadUserId,
+    stagingTest: o.staging,
+    detail: (key: string) => stepDetail(o, key),
+  };
+}
+
+/** listBanks (gap 80): Paystack's active Nigerian banks, sorted by name. */
+export const PAYSTACK_BANKS: readonly { code: string; name: string }[] = [
+  { code: '044', name: 'Access Bank' },
+  { code: '023', name: 'Citibank Nigeria' },
+  { code: '050', name: 'Ecobank Nigeria' },
+  { code: '070', name: 'Fidelity Bank' },
+  { code: '011', name: 'First Bank of Nigeria' },
+  { code: '214', name: 'First City Monument Bank' },
+  { code: '00103', name: 'Globus Bank' },
+  { code: '058', name: 'Guaranty Trust Bank' },
+  { code: '030', name: 'Heritage Bank' },
+  { code: '301', name: 'Jaiz Bank' },
+  { code: '082', name: 'Keystone Bank' },
+  { code: '50211', name: 'Kuda Bank' },
+  { code: '999992', name: 'OPay Digital Services' },
+  { code: '999991', name: 'PalmPay' },
+  { code: '076', name: 'Polaris Bank' },
+  { code: '101', name: 'Providus Bank' },
+  { code: '221', name: 'Stanbic IBTC Bank' },
+  { code: '068', name: 'Standard Chartered Bank' },
+  { code: '232', name: 'Sterling Bank' },
+  { code: '100', name: 'Suntrust Bank' },
+  { code: '302', name: 'TAJ Bank' },
+  { code: '102', name: 'Titan Bank' },
+  { code: '032', name: 'Union Bank of Nigeria' },
+  { code: '033', name: 'United Bank for Africa' },
+  { code: '215', name: 'Unity Bank' },
+  { code: '035', name: 'Wema Bank' },
+  { code: '057', name: 'Zenith Bank' },
+];
 
 /** updateOnboardingStep: go-live needs every other step done (409). */
 export function updateOnboardingStep(

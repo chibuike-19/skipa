@@ -4,7 +4,7 @@
 //
 // The branches, with Skipa's switch at each (gap 77; super admins switch one off or on).
 //
-// Not shown, for want of contract fields (progress log, gaps 78–79): loss against baseline, shopper
+// Not shown, for want of contract fields (progress log, store detail): loss against baseline, shopper
 // rating, the agreement, payout bank and head office contact. "View as store" opens /view-as/:id
 // (SA-ViewAs, super admin only).
 import { ApiError } from '@skipa/api-client';

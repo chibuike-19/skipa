@@ -92,6 +92,7 @@ function others(): MockUser[] {
     ),
     u(4, 'Bode Akins', 'bode@bodes.example', 'head_office_admin', BODES, 'active', 60 * 26, 0),
     u(5, 'Grace Okon', 'grace@bodes.example', 'exit_checker', BODES, 'suspended', 60 * 24 * 32, 0),
+    u(6, 'Ngozi Bello', 'ngozi@skipa.example', 'support_agent', null, 'active', 90, 1),
   ];
 }
 

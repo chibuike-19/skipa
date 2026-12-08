@@ -1607,3 +1607,16 @@ export function adminBranchesNow(organisationId: string) {
     };
   });
 }
+
+/**
+ * A store with its branches live and onboarding (gap 78): live means open and Skipa on there, as
+ * the overview counts it.
+ */
+export function organisationNow<T extends { id: string }>(org: T) {
+  const branches = adminBranchesNow(org.id) ?? [];
+  return {
+    ...org,
+    branchesLive: branches.filter((b) => b.status === 'live' && b.skipaStatus === 'on').length,
+    branchesOnboarding: branches.filter((b) => b.status === 'onboarding').length,
+  };
+}
