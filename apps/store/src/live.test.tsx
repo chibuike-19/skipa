@@ -130,10 +130,10 @@ describe('Live view (SD-01)', () => {
       .map((r) => r.textContent);
     // The 8 longest in store; the two paying are Lekki's payments confirming.
     expect(rows).toHaveLength(8);
-    expect(rows.filter((r) => r?.includes('Paying'))).toHaveLength(2);
+    expect(rows.filter((r) => r.includes('Paying'))).toHaveLength(2);
     expect(screen.getByText('Showing the 8 longest in store of 23')).toBeTruthy();
     // Shoppers by the store label only: a name if shared, else a masked number, or Guest.
-    expect(rows.some((r) => r?.startsWith('Shopper · 803 *** 1180'))).toBe(true);
+    expect(rows.some((r) => r.startsWith('Shopper · 803 *** 1180'))).toBe(true);
 
     const feed = screen.getByRole('region', { name: 'Live activity' });
     expect(
