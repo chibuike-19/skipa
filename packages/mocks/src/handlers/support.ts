@@ -85,16 +85,18 @@ function storeFaqs(
  * of the dashboard's (branch answers, usage figures, topic).
  */
 export function shopperFaq(faq: db.MockFaq, branchId: string | null) {
-  const {
-    branchAnswers,
-    askedCount: _asked,
-    helpedPct: _helped,
-    notHelpedCount: _no,
-    topic: _topic,
-    ...rest
-  } = faq;
-  const own = branchId === null ? undefined : branchAnswers.find((b) => b.branchId === branchId);
-  return { ...rest, answer: own?.answer ?? faq.answer };
+  const own =
+    branchId === null ? undefined : faq.branchAnswers.find((b) => b.branchId === branchId);
+  return {
+    id: faq.id,
+    question: faq.question,
+    answer: own?.answer ?? faq.answer,
+    keywords: faq.keywords,
+    screens: faq.screens,
+    orderStates: faq.orderStates,
+    offerSupport: faq.offerSupport,
+    active: faq.active,
+  };
 }
 
 /** Skipa's own active answers (HP-02), as the super admin keeps them (SA-Support). */

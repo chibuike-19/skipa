@@ -62,7 +62,7 @@ async function openFaqs(email: string = HEAD_OFFICE.email, wait = true) {
   if (wait) await screen.findByText('What time do you close?');
 }
 
-const IKEJA = HEAD_OFFICE.branchIds[1] ?? '';
+const IKEJA = HEAD_OFFICE.branchIds[1];
 
 const row = (question: string) => {
   const tr = within(screen.getByRole('table')).getByText(question).closest('tr');
@@ -302,7 +302,7 @@ describe('how the help chat does (gaps 24–27)', () => {
       );
     };
     expect((await at(IKEJA))?.answer).toBe('At Ikeja you can scan everything except alcohol.');
-    const lekki = await at(STAFF.store.branchIds[0] ?? '');
+    const lekki = await at(STAFF.store.branchIds[0]);
     expect(lekki?.answer).toMatch(/^You can scan drinks/);
     // Shoppers never see the list itself.
     expect(lekki).not.toHaveProperty('branchAnswers');
