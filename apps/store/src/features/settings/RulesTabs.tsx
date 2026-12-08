@@ -3,10 +3,13 @@
 // them read-only. Each tab saves its own changes with a reason.
 import { RANDOM_CHECK_RATES } from '@skipa/domain/settings';
 import { Feedback, Segmented, Toggle } from '@skipa/ui';
+import { useQuery } from '@tanstack/react-query';
 
 import { en } from '../../i18n/en.ts';
+import { percent } from '../exit-log/exitLog.ts';
+import { liveQuery } from '../live/live.ts';
 import { NumberSetting, SaveBar, useSettingsDraft } from './SettingsForm.tsx';
-import type { BranchSettings, SettingKey } from './settings.ts';
+import { paymentChannelsQuery, type BranchSettings, type SettingKey } from './settings.ts';
 
 const s = en.settings;
 const fl = s.flagging;
@@ -32,6 +35,13 @@ const FLAGGING_LABELS: Partial<Record<SettingKey, string>> = {
   weightToleranceBps: fl.tolerance,
 };
 
+/** The contract's channel names for each switch. */
+const CHANNEL_OF = {
+  channelCardEnabled: 'card',
+  channelTransferEnabled: 'bank_transfer',
+  channelUssdEnabled: 'ussd',
+} as const;
+
 type LimitKey = keyof typeof li.fields;
 type ChannelKey = keyof typeof li.channels;
 const LIMITS = Object.keys(li.fields) as LimitKey[];
@@ -56,6 +66,9 @@ const card = 'flex flex-col gap-4 rounded-lg border border-subtle bg-surface p-5
 export function FlaggingTab({ settings, branchId, branchName, mayEdit, onSaved }: TabProps) {
   const draft = useSettingsDraft(settings);
   const rate = Number(draft.value('randomCheckRatePct'));
+  // Last week's random checks at this branch (gap 34), from the live snapshot.
+  const live = useQuery(liveQuery(branchId));
+  const week = live.data?.branches?.find((b) => b.id === branchId)?.randomChecks7d;
   return (
     <div className="flex flex-col gap-4">
       <p className="t-d-body m-0 text-secondary">{fl.intro(branchName)}</p>
@@ -97,6 +110,16 @@ export function FlaggingTab({ settings, branchId, branchName, mayEdit, onSaved }
       <section className={card}>
         <h2 className="t-d-h3 m-0">{fl.randomTitle}</h2>
         <span className="t-d-caption text-secondary">{fl.randomBody}</span>
+        {week !== undefined && (
+          <span className="t-d-label">
+            {fl.lastWeek(
+              branchName,
+              week.checked,
+              week.baskets,
+              percent(week.baskets === 0 ? 0 : week.checked / week.baskets),
+            )}
+          </span>
+        )}
         <Segmented
           label={fl.randomLabel(branchName)}
           items={RANDOM_CHECK_RATES.map((r) => ({ value: String(r), label: fl.rate(r) }))}
@@ -132,6 +155,12 @@ export function FlaggingTab({ settings, branchId, branchName, mayEdit, onSaved }
 
 export function LimitsTab({ settings, branchId, branchName, mayEdit, onSaved }: TabProps) {
   const draft = useSettingsDraft(settings);
+  // Each channel's success rate and share of payments, last 7 days (gap 35).
+  const stats = useQuery(paymentChannelsQuery(branchId));
+  const figures = (k: ChannelKey) => {
+    const c = stats.data?.channels.find((x) => x.channel === CHANNEL_OF[k]);
+    return c === undefined ? null : li.channelFigures(c.successPct, c.sharePct);
+  };
   return (
     <div className="flex flex-col gap-4">
       {!mayEdit && <Feedback kind="alert" tone="info" title={s.readOnly} />}
@@ -156,7 +185,11 @@ export function LimitsTab({ settings, branchId, branchName, mayEdit, onSaved }: 
             <Toggle
               key={k}
               label={li.channels[k][0]}
-              description={li.channels[k][1]}
+              description={
+                figures(k) === null
+                  ? li.channels[k][1]
+                  : `${String(figures(k))} · ${li.channels[k][1]}`
+              }
               checked={draft.value(k) === true}
               disabled={!mayEdit}
               onCheckedChange={(next) => {
@@ -164,6 +197,9 @@ export function LimitsTab({ settings, branchId, branchName, mayEdit, onSaved }: 
               }}
             />
           ))}
+          {stats.data !== undefined && (
+            <span className="t-d-caption text-secondary">{li.channelsFigures}</span>
+          )}
           <span className="t-d-caption text-secondary">{li.channelsNote}</span>
         </section>
       </div>

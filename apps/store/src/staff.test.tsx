@@ -228,7 +228,8 @@ describe('inviting (RB-03, AD-04)', () => {
     const dialog = await screen.findByRole('alertdialog', { name: 'Cancel Amaka Eze’s invite?' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel invite' }));
     await screen.findByText('Amaka Eze’s invite was cancelled.');
-    expect(sent('DELETE', '/invite')).toHaveLength(1);
+    // No reason given: no body (the reason is optional, gap 23).
+    expect(sent('DELETE', '/invite').map((r) => r.body)).toEqual([undefined]);
     await waitFor(() => {
       expect(screen.queryByText('Amaka Eze')).toBeNull();
     });
@@ -328,11 +329,58 @@ describe('changing access (RB-03, RB-04)', () => {
     const panel = await screen.findByRole('dialog', { name: 'Edit Chidi Okafor' });
     fireEvent.click(within(panel).getByRole('button', { name: 'Remove from team' }));
     const dialog = await screen.findByRole('alertdialog', { name: 'Remove Chidi Okafor?' });
+    // The reason is optional and goes to the audit log (gap 23).
+    fireEvent.change(within(dialog).getByLabelText('Reason (optional)'), {
+      target: { value: 'Moved to the Ikeja warehouse' },
+    });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Remove' }));
     await screen.findByText('Chidi Okafor was removed from the team.');
-    expect(sent('DELETE', `/v1/store/staff/${STAFF.exit.id}`)).toHaveLength(1);
+    expect(sent('DELETE', `/v1/store/staff/${STAFF.exit.id}`).map((r) => r.body)).toEqual([
+      { reason: 'Moved to the Ikeja warehouse' },
+    ]);
     await waitFor(() => {
       expect(screen.queryByText('Chidi Okafor')).toBeNull();
     });
+  });
+});
+
+describe('where someone is signed in (gap 20)', () => {
+  it('lists a person’s devices and signs one out with a reason, without suspending them', async () => {
+    await openStaff(HEAD_OFFICE.email);
+    // Your own count is plain: nobody changes their own access.
+    expect(within(row('Femi Ogunleye')).queryByRole('button', { name: /devices?:/ })).toBeNull();
+    fireEvent.click(
+      within(row('Bisi Kalu')).getByRole('button', {
+        name: '2 devices: see where Bisi Kalu is signed in',
+      }),
+    );
+    const panel = await screen.findByRole('dialog', { name: 'Where Bisi Kalu is signed in' });
+    const devices = await within(panel).findAllByRole('listitem');
+    expect(devices.map((d) => d.querySelector('b')?.textContent)).toEqual([
+      'Chrome on Windows · Dashboard',
+      'Safari on iPhone · Dashboard',
+    ]);
+    expect(devices[0]?.textContent).toMatch(/Signed in .+, last seen /);
+
+    fireEvent.change(within(panel).getByLabelText('Reason (optional)'), {
+      target: { value: 'Phone lost' },
+    });
+    fireEvent.click(within(panel).getByRole('button', { name: 'Sign out Safari on iPhone' }));
+    await screen.findByText('Bisi Kalu was signed out of that device.');
+    const ended = sent('DELETE', '/sessions/0193a1f2-0000-7000-8000-0000c0020001');
+    expect(ended.map((r) => [r.path.split('/')[4], r.body])).toEqual([
+      [STAFF.store.id, { reason: 'Phone lost' }],
+    ]);
+    await waitFor(() => {
+      expect(within(panel).getAllByRole('listitem')).toHaveLength(1);
+    });
+    fireEvent.click(within(panel).getByRole('button', { name: 'Close panel' }));
+    // Still active, with one device left.
+    expect(within(row('Bisi Kalu')).getByText('Active')).toBeTruthy();
+    expect(
+      await within(row('Bisi Kalu')).findByRole('button', {
+        name: '1 device: see where Bisi Kalu is signed in',
+      }),
+    ).toBeTruthy();
   });
 });

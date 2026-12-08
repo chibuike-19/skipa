@@ -14,14 +14,18 @@ import {
   TextArea,
   TextField,
 } from '@skipa/ui';
+import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import { describeError } from '../../errors.tsx';
 import { en } from '../../i18n/en.ts';
+import { watWhen } from '../../lib/format.ts';
 import {
   branchesFor,
   branchProblem,
+  deviceName,
   isEmail,
+  sessionsQuery,
   surfaceOf,
   useInvite,
   useStaffAction,
@@ -510,7 +514,7 @@ export function RestoreDialog({
   );
 }
 
-/** Remove someone, or cancel a pending invite: one confirmation, no reason in the contract. */
+/** Remove someone, or cancel a pending invite: one confirmation, with an optional reason (RB-04). */
 export function EndDialog({
   member,
   kind,
@@ -524,6 +528,7 @@ export function EndDialog({
 }) {
   const d = kind === 'remove' ? s.remove : s.cancelInvite;
   const action = useStaffAction();
+  const [reason, setReason] = useState('');
   return (
     <ConfirmDialog
       open
@@ -542,13 +547,126 @@ export function EndDialog({
             label={d.confirm}
             loading={action.isPending}
             onClick={() => {
-              action.mutate({ kind, userId: member.id }, { onSuccess: onDone });
+              action.mutate({ kind, userId: member.id, reason }, { onSuccess: onDone });
             }}
           />
         </>
       }
     >
+      <ReasonField
+        label={s.endReason}
+        hint={s.endReasonHint}
+        value={reason}
+        onChange={setReason}
+        error={false}
+      />
       {action.error !== null && <ErrorAlert error={action.error} />}
     </ConfirmDialog>
+  );
+}
+
+/**
+ * Where someone is signed in (gap 20, SD-Staff "Sessions"): each device, and signing one out
+ * without suspending them. The API revokes it as ended_by_manager and audits staff.session.end.
+ */
+export function SessionsPanel({
+  member,
+  now,
+  onClose,
+  onDone,
+}: {
+  member: StaffMember;
+  now: Date;
+  onClose: () => void;
+  onDone: (message: string) => void;
+}) {
+  const t = s.sessions;
+  const sessions = useQuery(sessionsQuery(member.id));
+  const action = useStaffAction();
+  const [reason, setReason] = useState('');
+  const list = sessions.data ?? [];
+  return (
+    <SidePanel
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+      title={t.title(member.name)}
+      eyebrow={s.roles[member.role]}
+    >
+      <div className="flex flex-1 flex-col gap-4">
+        <span className="t-d-body text-secondary">{t.body}</span>
+        {sessions.isError ? (
+          <ErrorAlert error={sessions.error} />
+        ) : sessions.isPending ? (
+          <span className="t-d-body text-muted" role="status">
+            {t.loading}
+          </span>
+        ) : list.length === 0 ? (
+          <span className="t-d-body text-secondary">{t.none}</span>
+        ) : (
+          <>
+            <ReasonField
+              label={t.reason}
+              hint={t.reasonHint}
+              value={reason}
+              onChange={setReason}
+              error={false}
+            />
+            <ul aria-label={t.title(member.name)} className="m-0 flex list-none flex-col p-0">
+              {list.map((x) => {
+                const device = deviceName(x.userAgent) ?? t.unknownDevice;
+                const surface =
+                  x.surface in s.surfaces
+                    ? s.surfaces[x.surface as keyof typeof s.surfaces]
+                    : x.surface;
+                return (
+                  <li
+                    key={x.id}
+                    className="flex items-center justify-between gap-3 border-b border-subtle py-3 last:border-b-0"
+                  >
+                    <span className="flex min-w-0 flex-col">
+                      <b className="t-d-label">
+                        {device} · {surface}
+                      </b>
+                      <span className="t-d-caption text-secondary">
+                        {t.signedIn(watWhen(x.createdAt, now))},{' '}
+                        {t.lastSeen(watWhen(x.lastSeenAt, now))}
+                      </span>
+                    </span>
+                    {x.current ? (
+                      <span className="t-d-caption text-muted">{t.thisDevice}</span>
+                    ) : (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        label={t.signOut}
+                        aria-label={t.signOutFor(device)}
+                        loading={
+                          action.isPending &&
+                          action.variables.kind === 'endSession' &&
+                          action.variables.sessionId === x.id
+                        }
+                        onClick={() => {
+                          action.mutate(
+                            { kind: 'endSession', userId: member.id, sessionId: x.id, reason },
+                            {
+                              onSuccess: () => {
+                                onDone(t.done(member.name));
+                              },
+                            },
+                          );
+                        }}
+                      />
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </>
+        )}
+        {action.error !== null && <ErrorAlert error={action.error} />}
+      </div>
+    </SidePanel>
   );
 }

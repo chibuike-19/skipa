@@ -111,10 +111,16 @@ describe('switch-off (SD-03)', () => {
     await screen.findByText('Skipa is back on at Lekki Phase 1');
   });
 
-  it('head office sees every branch', async () => {
+  it('head office sees every branch, each with when it was last switched off (gap 33)', async () => {
     await openSettings(null, HEAD_OFFICE.email);
-    expect(await screen.findByRole('region', { name: 'Lekki Phase 1' })).toBeTruthy();
-    expect(screen.getByRole('region', { name: 'Ikeja GRA' })).toBeTruthy();
+    const lekki = await screen.findByRole('region', { name: 'Lekki Phase 1' });
+    const ikeja = screen.getByRole('region', { name: 'Ikeja GRA' });
+    expect(
+      await within(lekki).findByText(
+        /^Last switched off \d+ \w{3}, 18:02 by Bisi Kalu \(POS down\) · back on 18:40$/,
+      ),
+    ).toBeTruthy();
+    expect(await within(ikeja).findByText('Never switched off.')).toBeTruthy();
   });
 });
 
@@ -129,6 +135,8 @@ describe('flagging rules (6.2, EX-07)', () => {
     expect(rule.hasAttribute('disabled')).toBe(true);
     expect(screen.getByLabelText<HTMLInputElement>('Price threshold (₦)').value).toBe('25000');
     expect(screen.queryByRole('button', { name: 'Save changes…' })).toBeNull();
+    // Last week's random checks at the branch (gap 34).
+    expect(await screen.findByText('Last 7 days at Lekki Phase 1: 37 of 729 (5.1%)')).toBeTruthy();
   });
 
   it('head office changes rules and the random rate with a reason; ranges are checked first', async () => {
@@ -183,6 +191,9 @@ describe('limits and payments (5.3, PY-08, PY-11)', () => {
   it('keeps at least one payment channel on; saves a limit change', async () => {
     await openSettings('limits', HEAD_OFFICE.email);
     await screen.findByLabelText('Maximum cart value (₦)');
+    // Each channel's last 7 days (gap 35).
+    expect(await screen.findByText(/^97% success · 64% of payments · /)).toBeTruthy();
+    expect(screen.getByText(/^89% success · 8% of payments · /)).toBeTruthy();
     for (const name of [/^Card/, /^Bank transfer/, /^USSD/])
       fireEvent.click(screen.getByRole('switch', { name }));
     fireEvent.click(screen.getByRole('button', { name: 'Save changes…' }));
@@ -266,6 +277,16 @@ describe('QR codes and signs (SD-08)', () => {
     await waitFor(() => {
       expect(within(main).getByText(/· 5 signs$/)).toBeTruthy();
     });
+
+    // The sign drawn on screen (gap 37), the first code's at first; looking doesn't count.
+    const sign = await screen.findByRole('figure', {
+      name: 'Sign for Adunni Mart, Main entrance: scan to shop with your phone',
+    });
+    expect(within(sign).getByText('Scan to shop with your phone')).toBeTruthy();
+    expect(within(sign).getByText('Lekki Phase 1 · Main entrance')).toBeTruthy();
+    expect(within(sign).getByRole('img', { name: 'QR code QR-ADU-LKI-01' })).toBeTruthy();
+    expect(within(sign).getByText('Powered by Skipa')).toBeTruthy();
+    expect(within(main).getByText(/· 5 signs$/)).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Add' }));
     expect(await screen.findByText('Use 2 to 60 characters.')).toBeTruthy();

@@ -3,10 +3,9 @@
 // channels (5.3, PY-08, PY-11); the person's own alert channels (NT-04); and entrance QR codes with
 // printable signs (SD-08). Settings belong to one branch: head office viewing all branches picks
 // one here. Only head office changes flagging and limits; managers read them.
-//
-// Not shown, for want of contract fields (progress log, F5 gaps): when each branch was last switched
-// off and by whom, last week's random check count, each payment channel's success rate and share,
-// alerts by SMS, and an on-screen preview of the sign (the PDF is the sign).
+// Each branch's card says when it was last switched off; flagging shows last week's random checks;
+// each payment channel its success rate and share; and the QR tab draws the sign beside the list.
+// Staff alerts have no SMS (AD-05: dashboard, email and Telegram).
 import { Feedback, SelectField, SkeletonTable, Tabs } from '@skipa/ui';
 import { useQuery } from '@tanstack/react-query';
 import { createFileRoute, useNavigate } from '@tanstack/react-router';

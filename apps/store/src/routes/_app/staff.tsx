@@ -1,12 +1,12 @@
 // Staff and roles (Store-B12, SD-Staff, RB-01, RB-03, RB-04): who can use the dashboard and exit
 // mode, and where. Add a team member by email (AD-04: exit checkers too), resend or cancel an
-// invite, edit someone's role and branches, suspend or restore them, remove them. Each change
-// needs a logged reason (except removing and cancelling, whose calls take none) and signs the
-// person out at once. Nobody changes their own access.
+// invite, edit someone's role and branches, suspend or restore them, remove them, and see where
+// they're signed in and sign one device out (the Sessions count opens the list). Each change is
+// logged with a reason (optional for removing, cancelling and signing a device out) and changing
+// access signs the person out at once. Nobody changes their own access.
 //
-// Not shown, for want of contract fields (progress log, F5 gaps): the canvas's "Active sessions"
-// tab and signing one device out (no session list or per-session sign-out in the contract; only a
-// count on StaffMember). The canvas's phone invites predate AD-04: everyone is invited by email.
+// The canvas's "Active sessions" tab is the per-person list here: the contract lists one person's
+// sessions at a time. The canvas's phone invites predate AD-04: everyone is invited by email.
 import {
   Button,
   Feedback,
@@ -31,6 +31,7 @@ import {
   fieldError,
   InvitePanel,
   RestoreDialog,
+  SessionsPanel,
   SuspendDialog,
 } from '../../features/staff/StaffPanels.tsx';
 import {
@@ -56,7 +57,10 @@ const CHIP: Record<StaffMember['status'], Status> = {
 
 type Open =
   | { kind: 'invite' }
-  | { kind: 'edit' | 'suspend' | 'restore' | 'remove' | 'cancel'; member: StaffMember };
+  | {
+      kind: 'edit' | 'suspend' | 'restore' | 'remove' | 'cancel' | 'sessions';
+      member: StaffMember;
+    };
 
 const initials = (name: string) =>
   name
@@ -198,7 +202,23 @@ function StaffPage() {
       id: 'sessions',
       header: s.columns.sessions,
       align: 'right',
-      cell: (m) => String(m.activeSessions ?? 0),
+      cell: (m) => {
+        const n = m.activeSessions ?? 0;
+        if (n === 0 || m.id === staff.id || !mayManage(staff, m)) return String(n);
+        return (
+          <button
+            type="button"
+            aria-label={s.sessions.open(n, m.name)}
+            className="cursor-pointer border-0 bg-transparent p-0 text-link tabular-nums underline underline-offset-3"
+            onClick={(e) => {
+              e.stopPropagation();
+              setOpen({ kind: 'sessions', member: m });
+            }}
+          >
+            {n}
+          </button>
+        );
+      },
     },
     {
       id: 'status',
@@ -293,6 +313,16 @@ function StaffPage() {
           member={open.member}
           onClose={close}
           onDone={finish(s.done.restored(open.member.name))}
+        />
+      )}
+      {open?.kind === 'sessions' && (
+        <SessionsPanel
+          member={open.member}
+          now={now}
+          onClose={close}
+          onDone={(message) => {
+            setDone(message);
+          }}
         />
       )}
       {(open?.kind === 'remove' || open?.kind === 'cancel') && (

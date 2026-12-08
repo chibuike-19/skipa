@@ -3,6 +3,7 @@
 import { HttpResponse } from 'msw';
 
 import { apiError, json, mock, newRequestId, readJson, type MockDefinition } from '../http.ts';
+import { shopperBrand } from '../branding.ts';
 import { BRANCHES, HEAD_OFFICE, STAFF } from '../seed.ts';
 import { storeSettings, type SettingsActor, type SettingsFailure } from '../settings.ts';
 import { auth } from '../state.ts';
@@ -176,6 +177,49 @@ export const settingsMocks: MockDefinition[] = [
     [
       { headers: AS_STORE, signIn: MANAGER, params: { qrCodeId: MAIN_ENTRANCE } },
       { headers: AS_STORE, signIn: MANAGER, params: { qrCodeId: MISSING } },
+    ],
+  ),
+  // What the PDF sign shows (gap 37), for the dashboard's preview; the fixed words are the API's
+  // SIGN_TEXT (tenancy/sign.ts). Viewing it doesn't count as printing.
+  mock(
+    'getQrSign',
+    ({ params }) => {
+      const user = actor();
+      if (user instanceof Response) return user;
+      const qr = storeSettings.qrCode(user, params.qrCodeId ?? '');
+      if (!('branchId' in qr)) return failed(qr);
+      const seed = BRANCHES.find((b) => b.branch.branchId === qr.branchId);
+      if (seed === undefined) return apiError('SYS-404');
+      const brand = shopperBrand(seed);
+      return json({
+        url: `https://app.skipa.ng/q/${qr.code}`,
+        code: qr.code,
+        storeName: brand.displayName === 'Skipa' ? seed.branch.storeName : brand.displayName,
+        branchName: seed.branch.branchName,
+        locationLabel: qr.locationLabel,
+        primary: brand.primary,
+        onPrimary: brand.onPrimary,
+        heading: 'Scan to shop with your phone',
+        subheading: 'Scan, pay on your phone, show your receipt at the exit. No queue.',
+        footer: 'Powered by Skipa',
+      });
+    },
+    [
+      { headers: AS_STORE, signIn: MANAGER, params: { qrCodeId: MAIN_ENTRANCE } },
+      { headers: AS_STORE, signIn: MANAGER, params: { qrCodeId: MISSING } },
+    ],
+  ),
+  mock(
+    'getPaymentChannelStats',
+    ({ params }) => {
+      const user = actor();
+      if (user instanceof Response) return user;
+      return result(storeSettings.paymentChannels(user, params.branchId ?? ''));
+    },
+    [
+      { headers: AS_STORE, signIn: MANAGER, params: { branchId: LEKKI } },
+      { headers: AS_STORE, signIn: HEAD, params: { branchId: IKEJA } },
+      { headers: AS_STORE, signIn: MANAGER, params: { branchId: IKEJA } },
     ],
   ),
   mock(

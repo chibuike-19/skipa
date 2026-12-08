@@ -88,8 +88,55 @@ export function useInvite() {
   });
 }
 
+export type StaffSession = Schema<'SessionInfo'>;
+
+/** A person's signed-in devices (gap 20). */
+export const sessionsQuery = (userId: string) =>
+  queryOptions({
+    queryKey: ['store', 'staff', userId, 'sessions'] as const,
+    queryFn: () =>
+      unwrap(api.GET('/v1/store/staff/{userId}/sessions', { params: { path: { userId } } })),
+    staleTime: 0,
+  });
+
+/** "Chrome on Windows", "Safari on iPhone": enough to tell one device from another. */
+export function deviceName(userAgent: string | null | undefined): string | null {
+  if (userAgent === null || userAgent === undefined || userAgent === '') return null;
+  const os = /iPhone/.test(userAgent)
+    ? 'iPhone'
+    : /iPad/.test(userAgent)
+      ? 'iPad'
+      : /Android/.test(userAgent)
+        ? 'Android'
+        : /Windows/.test(userAgent)
+          ? 'Windows'
+          : /Mac OS X|Macintosh/.test(userAgent)
+            ? 'Mac'
+            : /Linux/.test(userAgent)
+              ? 'Linux'
+              : null;
+  const browser = /Edg\//.test(userAgent)
+    ? 'Edge'
+    : /Firefox\//.test(userAgent)
+      ? 'Firefox'
+      : /Chrome\//.test(userAgent)
+        ? 'Chrome'
+        : /Safari\//.test(userAgent)
+          ? 'Safari'
+          : null;
+  if (browser === null && os === null) return null;
+  if (browser === null) return os;
+  return os === null ? browser : `${browser} on ${os}`;
+}
+
+/** Removing someone, cancelling an invite and signing a device out take an optional reason. */
+const removal = (reason: string | undefined) =>
+  reason === undefined || reason.trim() === '' ? {} : { body: { reason: reason.trim() } };
+
 export type StaffAction =
-  | { kind: 'resend' | 'cancel' | 'remove'; userId: string }
+  | { kind: 'resend'; userId: string }
+  | { kind: 'cancel' | 'remove'; userId: string; reason?: string }
+  | { kind: 'endSession'; userId: string; sessionId: string; reason?: string }
   | { kind: 'update'; userId: string; patch: StaffPatch };
 
 export function useStaffAction() {
@@ -102,10 +149,25 @@ export function useStaffAction() {
           await unwrap(api.POST('/v1/store/staff/{userId}/invite/resend', { params: { path } }));
           return;
         case 'cancel':
-          await unwrap(api.DELETE('/v1/store/staff/{userId}/invite', { params: { path } }));
+          await unwrap(
+            api.DELETE('/v1/store/staff/{userId}/invite', {
+              params: { path },
+              ...removal(action.reason),
+            }),
+          );
           return;
         case 'remove':
-          await unwrap(api.DELETE('/v1/store/staff/{userId}', { params: { path } }));
+          await unwrap(
+            api.DELETE('/v1/store/staff/{userId}', { params: { path }, ...removal(action.reason) }),
+          );
+          return;
+        case 'endSession':
+          await unwrap(
+            api.DELETE('/v1/store/staff/{userId}/sessions/{sessionId}', {
+              params: { path: { ...path, sessionId: action.sessionId } },
+              ...removal(action.reason),
+            }),
+          );
           return;
         case 'update':
           await unwrap(
