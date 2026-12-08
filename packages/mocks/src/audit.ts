@@ -410,20 +410,34 @@ export const storeAudit = {
   recordPlatform(entry: Omit<PlatformAuditEntry, 'id' | 'occurredAt'>): void {
     platform.unshift({ ...entry, id: crypto.randomUUID(), occurredAt: new Date().toISOString() });
   },
-  /** getAuditLog: every store's entries and the Skipa team's, newest first. */
+  /**
+   * getAuditLog: every store's entries and the Skipa team's, newest first. `q` is free text over
+   * the action, reason, who, the store and the target type, or a target id exactly (`storeName`
+   * gives the store's name, as the API joins it).
+   */
   platformList(filter: {
     organisationId: string | null;
     action: string | null;
     from: string | null;
     to: string | null;
+    q?: string | null;
+    storeName?: (organisationId: string | null) => string | null;
   }): PlatformAuditEntry[] {
+    const q = filter.q?.trim().toLowerCase() ?? '';
+    const matches = (a: PlatformAuditEntry) =>
+      q === '' ||
+      a.targetId === filter.q?.trim() ||
+      [a.action, a.reason, a.actorName, a.targetType, filter.storeName?.(a.organisationId)].some(
+        (v) => typeof v === 'string' && v.toLowerCase().includes(q),
+      );
     return [...audit, ...platform]
       .filter(
         (a) =>
           (filter.organisationId === null || a.organisationId === filter.organisationId) &&
           (filter.action === null || a.action.startsWith(filter.action)) &&
           (filter.from === null || a.occurredAt >= filter.from) &&
-          (filter.to === null || a.occurredAt < filter.to),
+          (filter.to === null || a.occurredAt < filter.to) &&
+          matches(a),
       )
       .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt));
   },

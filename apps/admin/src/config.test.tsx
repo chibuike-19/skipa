@@ -61,6 +61,8 @@ describe('Feature flags', () => {
       /On50% of shoppers at Adunni Mart/,
     );
     expect(await row('Feature flags', 'Referrals')).toMatch(/OffNobody/);
+    // Gap 99: who changed it.
+    expect(await row('Feature flags', 'First-time tours')).toMatch(/by Tolu AdebayoEdit$/);
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit flag: First-time tours' }));
     const panel = await screen.findByRole('dialog', { name: 'Change: First-time tours' });
@@ -109,6 +111,26 @@ describe('Defaults', () => {
     // The other timeouts are kept.
     expect(within(timeouts as HTMLElement).getByText('90 days')).toBeTruthy();
 
+    // Gap 99: what a new branch's exit checks start with.
+    expect(within(defaults).getByText('Random checks').nextSibling?.textContent).toBe('10%');
+    expect(within(defaults).getByText('Weight tolerance').nextSibling?.textContent).toBe('5%');
+    expect(within(defaults).getByText('Check items priced over').nextSibling?.textContent).toBe(
+      '₦25,000',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Change: Defaults for new stores' }));
+    const d = await screen.findByRole('dialog', { name: 'Change: Defaults for new stores' });
+    fireEvent.change(within(d).getByLabelText(/^Random checks/), { target: { value: '150' } });
+    fireEvent.click(within(d).getByRole('button', { name: 'Save' }));
+    expect(within(d).getAllByText(/^Give a number/).length).toBeGreaterThan(0);
+    fireEvent.change(within(d).getByLabelText(/^Random checks/), { target: { value: '15' } });
+    fireEvent.click(within(d).getByRole('button', { name: 'Save' }));
+    expect(
+      await screen.findByText("Defaults for new stores saved. It's in the audit log."),
+    ).toBeTruthy();
+    await waitFor(() => {
+      expect(within(defaults).getByText('Random checks').nextSibling?.textContent).toBe('15%');
+    });
+
     fireEvent.click(screen.getByRole('button', { name: 'Change: Budgets and reserves' }));
     const reserves = await screen.findByRole('dialog', { name: 'Change: Budgets and reserves' });
     fireEvent.change(within(reserves).getByLabelText(/^Emails kept for codes/), {
@@ -154,12 +176,40 @@ describe('Standard categories', () => {
       /pharmacy_and_healthExtra checksOffered/,
     );
   });
+
+  it('changes a category’s checks and retires one; the key never changes (gap 99)', async () => {
+    await signInAt('/config?tab=categories');
+    expect(await row('Standard categories', 'Beauty')).toMatch(/beautyExtra checksOffered/);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit category: Beauty' }));
+    let panel = await screen.findByRole('dialog', { name: 'Change: Beauty' });
+    expect(within(panel).getByLabelText<HTMLInputElement>(/^Key/).readOnly).toBe(true);
+    fireEvent.click(within(panel).getByRole('switch', { name: /^Extra checks at the exit/ }));
+    fireEvent.click(within(panel).getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Beauty saved. It’s in the audit log.')).toBeTruthy();
+    await waitFor(async () => {
+      expect(await row('Standard categories', 'Beauty')).toMatch(/beautyStandardOffered/);
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit category: Electronics' }));
+    panel = await screen.findByRole('dialog', { name: 'Change: Electronics' });
+    fireEvent.click(within(panel).getByRole('switch', { name: /^Offer to stores/ }));
+    fireEvent.click(within(panel).getByRole('button', { name: 'Save' }));
+    expect(
+      await screen.findByText('Electronics retired. Stores no longer see it for new products.'),
+    ).toBeTruthy();
+    await waitFor(async () => {
+      expect(await row('Standard categories', 'Electronics')).toMatch(/Not offered/);
+    });
+  });
 });
 
 describe('Templates', () => {
   it('saves a new version and refuses a placeholder the code doesn’t fill', async () => {
     await signInAt('/config?tab=templates');
-    expect(await row('Message templates', 'Shopper sign-in code')).toMatch(/SMSv2 in use2Edit$/);
+    expect(await row('Message templates', 'Shopper sign-in code')).toMatch(
+      /SMSv2 in useSaved \d{1,2} [A-Z][a-z]{2} \d{4} by Tolu Adebayo2Edit$/,
+    );
 
     fireEvent.click(
       screen.getByRole('button', { name: 'Edit template: Exit phone offline (Email)' }),
@@ -177,7 +227,9 @@ describe('Templates', () => {
       await screen.findByText('Exit phone offline: version 2 is sent from now on.'),
     ).toBeTruthy();
     await waitFor(async () => {
-      expect(await row('Message templates', 'Exit phone offline')).toMatch(/v2 in use2Edit$/);
+      expect(await row('Message templates', 'Exit phone offline')).toMatch(
+        /v2 in useSaved \d{1,2} [A-Z][a-z]{2} \d{4} by Tolu Adebayo2Edit$/,
+      );
     });
   });
 });

@@ -45,7 +45,7 @@ import {
 import { storesQuery } from '../../features/stores/stores.ts';
 import { en } from '../../i18n/en.ts';
 import { useFlash } from '../../lib/flash.ts';
-import { naira, watDay } from '../../lib/format.ts';
+import { naira, watDate, watDay } from '../../lib/format.ts';
 import { useStaff } from '../../session.ts';
 
 const c = en.config;
@@ -104,7 +104,17 @@ function Flags({ canEdit, show }: { canEdit: boolean; show: (m: string) => void 
     {
       id: 'changed',
       header: f.columns.changed,
-      cell: (x) => (x.updatedAt === undefined ? '—' : watDay(new Date(x.updatedAt))),
+      cell: (x) =>
+        x.updatedAt === undefined ? (
+          '—'
+        ) : (
+          <span className="flex flex-col">
+            <span>{watDay(new Date(x.updatedAt))}</span>
+            {typeof x.updatedByName === 'string' && (
+              <span className="t-d-caption text-muted">{f.by(x.updatedByName)}</span>
+            )}
+          </span>
+        ),
     },
     ...(canEdit
       ? [
@@ -168,6 +178,7 @@ function shown(unit: Unit, value: number | undefined): string {
     case 'naira':
       return naira(value);
     case 'bps':
+    case 'tolerance':
       return u.percent(value / 100);
     case 'days':
       return u.days(value);
@@ -264,6 +275,7 @@ function Defaults({ canEdit, show }: { canEdit: boolean; show: (m: string) => vo
 function Categories({ canEdit, show }: { canEdit: boolean; show: (m: string) => void }) {
   const list = useQuery(categoriesQuery);
   const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<StandardCategory | null>(null);
   const k = c.categories;
   const columns: TableColumn<StandardCategory>[] = [
     {
@@ -303,6 +315,26 @@ function Categories({ canEdit, show }: { canEdit: boolean; show: (m: string) => 
           <StatusChip status="paused" label={k.notOffered} size="sm" />
         ),
     },
+    ...(canEdit
+      ? [
+          {
+            id: 'action',
+            header: k.columns.action,
+            align: 'right' as const,
+            cell: (x: StandardCategory) => (
+              <Button
+                variant="tertiary"
+                size="sm"
+                label={c.edit}
+                aria-label={k.editLabel(x.name)}
+                onClick={() => {
+                  setEditing(x);
+                }}
+              />
+            ),
+          },
+        ]
+      : []),
   ];
   if (list.isError) return <Failed error={list.error} retry={() => void list.refetch()} />;
   const extra = (list.data ?? []).filter((x) => x.defaultCheckLevel === 'extra').length;
@@ -347,6 +379,18 @@ function Categories({ canEdit, show }: { canEdit: boolean; show: (m: string) => 
           }}
         />
       )}
+      {editing !== null && (
+        <CategoryPanel
+          category={editing}
+          onClose={() => {
+            setEditing(null);
+          }}
+          onDone={(m) => {
+            setEditing(null);
+            show(m);
+          }}
+        />
+      )}
     </>
   );
 }
@@ -375,6 +419,11 @@ function Templates({ canEdit, show }: { canEdit: boolean; show: (m: string) => v
       cell: (g) => (
         <span className="flex flex-col">
           <span className="font-semibold">{t.inUse(g.live.version)}</span>
+          <span className="t-d-caption text-muted">
+            {typeof g.live.updatedAt === 'string'
+              ? t.editedBy(watDate(g.live.updatedAt), g.live.updatedByName ?? null)
+              : t.builtIn}
+          </span>
           {g.latest.version !== g.live.version && (
             <span className="t-d-caption text-status-warning-text">
               {t.draft(g.latest.version)}

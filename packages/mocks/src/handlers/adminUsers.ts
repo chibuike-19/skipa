@@ -4,10 +4,10 @@
 import { getOrganisation } from '../admin.ts';
 import { storeAudit, type PlatformAuditEntry } from '../audit.ts';
 import { storeExports } from '../exports.ts';
-import { apiError, json, mock, readJson, type MockDefinition } from '../http.ts';
+import { apiError, empty, json, mock, readJson, type MockDefinition } from '../http.ts';
 import { getScenario } from '../scenarios.ts';
 import { ORG, STAFF } from '../seed.ts';
-import { listUsers } from '../users.ts';
+import { endSessions, inviteTeamMember, listUsers, userSummary } from '../users.ts';
 import { adminGate } from './admin.ts';
 
 const ADMIN = {
@@ -47,12 +47,31 @@ const DATASETS = [
   'stores',
 ];
 
-/** The API's AuditEntry names the store (or none for the Skipa team's own settings). */
+const storeName = (organisationId: string | null): string | null =>
+  organisationId === null ? null : (getOrganisation(organisationId)?.name ?? null);
+
+/**
+ * The caller's network only, as the API keeps it (`102.89.•.•`). The mock gives each person one;
+ * jobs and entries from before the column have none.
+ */
+const IP_OF: Record<string, string> = {
+  'Tolu Adebayo': '102.89.•.•',
+  'Ngozi Bello': '102.89.•.•',
+  'Kemi Adeyemi': '105.112.•.•',
+  'Bisi Kalu': '197.210.•.•',
+  'Femi Ogunleye': '129.205.•.•',
+  'Chidi O.': '197.210.•.•',
+};
+
+/** The API's AuditEntry names the store (or none for the Skipa team's own settings) and the IP. */
 function withStore(entry: PlatformAuditEntry) {
-  const out: Partial<PlatformAuditEntry> & { organisationName: string | null } = {
+  const out: Partial<PlatformAuditEntry> & {
+    organisationName: string | null;
+    ip: string | null;
+  } = {
     ...entry,
-    organisationName:
-      entry.organisationId === null ? null : (getOrganisation(entry.organisationId)?.name ?? null),
+    organisationName: storeName(entry.organisationId),
+    ip: IP_OF[entry.actorName] ?? null,
   };
   delete out.organisationId;
   return out;
@@ -65,7 +84,12 @@ export const adminUsersMocks: MockDefinition[] = [
       const denied = adminGate(request);
       if (denied !== null) return denied;
       const q = (k: string) => url.searchParams.get(k);
-      const page = listUsers({ q: q('q'), role: q('role'), cursor: q('cursor') });
+      const page = listUsers({
+        q: q('q'),
+        role: q('role'),
+        scope: q('scope'),
+        cursor: q('cursor'),
+      });
       if ('field' in page) return bad(page.field, page.message);
       return json(getScenario() === 'empty-states' ? { data: [], nextCursor: null } : page);
     },
@@ -74,6 +98,104 @@ export const adminUsersMocks: MockDefinition[] = [
       { ...ADMIN, query: { q: 'adunni' } },
       { ...ADMIN, query: { role: 'exit_checker' } },
       { ...ADMIN, query: { cursor: 'not-a-cursor' } },
+      { ...ADMIN, query: { scope: 'skipa_team' } },
+      { ...ADMIN, query: { scope: 'live_sessions' } },
+    ],
+  ),
+
+  mock(
+    'getUserSummary',
+    ({ request }) => {
+      const denied = adminGate(request);
+      if (denied !== null) return denied;
+      return json(
+        getScenario() === 'empty-states'
+          ? { all: 0, skipaTeam: 0, liveSessions: 0, pending: 0, suspended: 0 }
+          : userSummary(),
+      );
+    },
+    [ADMIN],
+  ),
+
+  mock(
+    'inviteSkipaTeamMember',
+    async ({ request }) => {
+      const denied = adminGate(request);
+      if (denied !== null) return denied;
+      const body = await readJson<{ name?: unknown; email?: unknown; role?: unknown }>(request);
+      const out = inviteTeamMember(body ?? {});
+      if (out === 'exists') return apiError('SYS-409', 'someone already has this email');
+      if ('field' in out) return bad(out.field, out.message);
+      storeAudit.recordPlatform({
+        organisationId: null,
+        actorName: STAFF.admin.name,
+        actorRole: 'super_admin',
+        action: 'user.invite',
+        targetType: 'user',
+        targetId: out.id,
+        branchId: null,
+        before: null,
+        after: { role: out.role, email: out.email },
+        reason: null,
+      });
+      return json(out, 201);
+    },
+    [
+      {
+        ...ADMIN,
+        body: { name: 'Dayo Bankole', email: 'dayo@skipa.example', role: 'support_agent' },
+      },
+      {
+        ...ADMIN,
+        body: { name: 'Ngozi Bello', email: 'ngozi@skipa.example', role: 'support_agent' },
+      },
+      {
+        ...ADMIN,
+        body: { name: 'Dayo Bankole', email: 'dayo2@skipa.example', role: 'super_admin' },
+      },
+    ],
+  ),
+
+  mock(
+    'endUserSessions',
+    async ({ request, params }) => {
+      const denied = adminGate(request);
+      if (denied !== null) return denied;
+      const body = await readJson<{ reason?: unknown }>(request);
+      const out = endSessions(params.userId ?? '', STAFF.admin.id, body?.reason);
+      if (out === 'not-found') return apiError('SYS-404', 'no such user');
+      if (out === 'own') return apiError('SYS-409', 'this is your own account: sign out instead');
+      if ('field' in out) return bad(out.field, out.message);
+      storeAudit.recordPlatform({
+        organisationId: null,
+        actorName: STAFF.admin.name,
+        actorRole: 'super_admin',
+        action: 'user.sessions_end',
+        targetType: 'user',
+        targetId: out.id,
+        branchId: null,
+        before: { activeSessions: out.activeSessions },
+        after: { activeSessions: 0 },
+        reason: typeof body?.reason === 'string' ? body.reason.trim() : null,
+      });
+      return empty(204);
+    },
+    [
+      {
+        ...ADMIN,
+        params: { userId: '0193a1f2-0000-7000-8000-00000000d002' },
+        body: { reason: 'Lost phone, reported by Harbour' },
+      },
+      {
+        ...ADMIN,
+        params: { userId: STAFF.admin.id },
+        body: { reason: 'Testing my own account' },
+      },
+      {
+        ...ADMIN,
+        params: { userId: '0193a1f2-0000-7000-8000-0000000fffff' },
+        body: { reason: 'Lost phone, reported by Harbour' },
+      },
     ],
   ),
 
@@ -106,6 +228,8 @@ export const adminUsersMocks: MockDefinition[] = [
               action: q('action'),
               from: from === null ? null : watStart(from, false),
               to: to === null ? null : watStart(to, true),
+              q: q('q'),
+              storeName,
             });
       return json({
         data: rows.slice(offset, offset + PAGE).map(withStore),
@@ -118,6 +242,7 @@ export const adminUsersMocks: MockDefinition[] = [
       { ...ADMIN, query: { action: 'feature_flag.', from: '2026-11-01', to: '2026-12-31' } },
       { ...ADMIN, query: { cursor: encode(PAGE) } },
       { ...ADMIN, query: { from: 'last week' } },
+      { ...ADMIN, query: { q: 'harbour' } },
     ],
   ),
 

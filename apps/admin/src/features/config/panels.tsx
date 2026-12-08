@@ -25,6 +25,8 @@ import {
   templateCheck,
   toInput,
   useCreateCategory,
+  type StandardCategory,
+  useUpdateCategory,
   useSaveTemplate,
   useUpdateFlag,
   useUpdateSettings,
@@ -274,22 +276,26 @@ export function SettingsPanel({
   );
 }
 
+/** Add a standard category, or (with `category`) change one: never its key. */
 export function CategoryPanel({
+  category,
   onClose,
   onDone,
 }: {
+  category?: StandardCategory;
   onClose: () => void;
   onDone: (message: string) => void;
 }) {
   const p = c.categoryPanel;
-  const [name, setName] = useState('');
-  const [key, setKey] = useState('');
-  const [keyTouched, setKeyTouched] = useState(false);
-  const [description, setDescription] = useState('');
-  const [extra, setExtra] = useState(false);
-  const [active, setActive] = useState(true);
+  const [name, setName] = useState(category?.name ?? '');
+  const [key, setKey] = useState(category?.key ?? '');
+  const [keyTouched, setKeyTouched] = useState(category !== undefined);
+  const [description, setDescription] = useState(category?.description ?? '');
+  const [extra, setExtra] = useState(category?.defaultCheckLevel === 'extra');
+  const [active, setActive] = useState(category?.active ?? true);
   const [tried, setTried] = useState(false);
   const create = useCreateCategory();
+  const update = useUpdateCategory();
   const theKey = keyTouched ? key : keyFromName(name);
   const problem = categoryProblem({ key: theKey, name });
   const taken = create.error instanceof ApiError && create.error.code === 'SYS-409';
@@ -297,6 +303,36 @@ export function CategoryPanel({
   const submit = () => {
     setTried(true);
     if (problem.key || problem.name) return;
+    if (category !== undefined) {
+      const level: StandardCategory['defaultCheckLevel'] = extra ? 'extra' : 'standard';
+      const patch = {
+        ...(name.trim() === category.name ? {} : { name: name.trim() }),
+        ...(description.trim() === (category.description ?? '')
+          ? {}
+          : { description: description.trim() }),
+        ...(level === category.defaultCheckLevel ? {} : { defaultCheckLevel: level }),
+        ...(active === category.active ? {} : { active }),
+      };
+      if (Object.keys(patch).length === 0) {
+        onClose();
+        return;
+      }
+      update.mutate(
+        { id: category.id, patch },
+        {
+          onSuccess: (saved) => {
+            onDone(
+              patch.active === false
+                ? p.retired(saved.name)
+                : patch.active === true
+                  ? p.offered(saved.name)
+                  : p.saved(saved.name),
+            );
+          },
+        },
+      );
+      return;
+    }
     create.mutate(
       {
         key: theKey.trim(),
@@ -315,12 +351,12 @@ export function CategoryPanel({
 
   return (
     <Panel
-      title={p.title}
+      title={category === undefined ? p.title : p.editTitle(category.name)}
       onClose={onClose}
       onSubmit={submit}
-      error={taken ? null : create.error}
-      saving={create.isPending}
-      saveLabel={p.add}
+      error={category === undefined ? (taken ? null : create.error) : update.error}
+      saving={create.isPending || update.isPending}
+      saveLabel={category === undefined ? p.add : c.save}
     >
       <TextField
         label={p.name}
@@ -333,9 +369,10 @@ export function CategoryPanel({
       />
       <TextField
         label={p.key}
-        hint={p.keyHint}
+        hint={category === undefined ? p.keyHint : p.keyFixed}
         maxLength={40}
         value={theKey}
+        readOnly={category !== undefined}
         {...(tried && problem.key
           ? { error: p.errors.key }
           : taken
@@ -360,7 +397,12 @@ export function CategoryPanel({
         checked={extra}
         onCheckedChange={setExtra}
       />
-      <Toggle label={p.active} checked={active} onCheckedChange={setActive} />
+      <Toggle
+        label={p.active}
+        {...(category === undefined ? {} : { description: p.activeHint })}
+        checked={active}
+        onCheckedChange={setActive}
+      />
     </Panel>
   );
 }
