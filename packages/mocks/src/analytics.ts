@@ -6,6 +6,7 @@
 // against its baseline plus the agreed margin, for the last 8 weeks.
 import {
   definitionsFor,
+  insightsFor,
   isMonday,
   lossStatus,
   reportRange,
@@ -17,7 +18,7 @@ import {
 import { addWatDays, parseWatDate, TimeError, watDate, type WatDate } from '@skipa/domain/time';
 
 import { recon } from './recon.ts';
-import { BRANCHES, CATALOGUE_CATEGORIES, CATALOGUE_PRODUCTS, ORG } from './seed.ts';
+import { BRANCHES, CATALOGUE_CATEGORIES, CATALOGUE_PRODUCTS, ORG, STAFF, TOBI } from './seed.ts';
 
 /** The series each report always has (reports/service.ts KEYS). */
 const KEYS: Record<StoreReport, readonly string[]> = {
@@ -139,6 +140,194 @@ function derived(report: StoreReport, t: Record<string, number>): Record<string,
   }
 }
 
+/** Each branch's exit checkers and their share of its checks (byChecker). */
+const CHECKERS: Record<string, readonly { checkerId: string; name: string; share: number }[]> = {
+  [LK]: [
+    { checkerId: STAFF.exit.id, name: STAFF.exit.name, share: 62 },
+    { checkerId: TOBI.id, name: TOBI.name, share: 38 },
+  ],
+  [IK]: [{ checkerId: '0193a1f2-0000-7000-8000-00000000c007', name: 'Yemi L.', share: 100 }],
+};
+
+const COMMENTS = [
+  { score: 5, comment: 'So much faster than the queue. Love it.', shopperLabel: 'Ngozi Adeyemi' },
+  {
+    score: 4,
+    comment: 'Easy, but the scanner struggled with the yoghurt.',
+    shopperLabel: '+234 806 *** 1180',
+  },
+  { score: 2, comment: 'Waited a while at the exit for a check.', shopperLabel: 'Guest' },
+  { score: 5, comment: 'Paid by transfer in seconds.', shopperLabel: 'Halima Sule' },
+  { score: 3, comment: 'Couldn’t find the price of the bread.', shopperLabel: 'Guest' },
+] as const;
+
+/**
+ * The breakdowns beside each chart (reports/breakdowns.ts, gaps 52–59), in fixed proportions of
+ * the report's own sums so they add up.
+ */
+function breakdowns(
+  report: StoreReport,
+  sums: Record<string, number>,
+  branchIds: readonly string[],
+  to: WatDate,
+): Record<string, unknown> {
+  const of = (key: string) => sums[key] ?? 0;
+  switch (report) {
+    case 'traffic': {
+      const locations = ['Main entrance', 'Trolley bay', 'Drinks aisle', null] as const;
+      const n = split(of('sessions'), [52, 23, 15, 10]);
+      return {
+        byQrLocation: locations.map((location, i) => ({ location, sessions: n[i] ?? 0 })),
+      };
+    }
+    case 'funnel': {
+      // The funnel has no visitors series: visitors are the traffic report's share of sessions.
+      const visitors = Math.round(of('sessions') * 0.82);
+      const fresh = Math.round(visitors * 0.31);
+      const stopped = Math.max(0, of('scanned') - of('paid'));
+      const reasons = split(stopped, [48, 34, 18]);
+      const screens = split(stopped, [41, 27, 19, 13]);
+      return {
+        new_visitors: fresh,
+        returning_visitors: visitors - fresh,
+        abandonReasons: ['timeout', 'left', 'switched_off'].map((reason, i) => ({
+          reason,
+          sessions: reasons[i] ?? 0,
+        })),
+        abandonedAt: ['cart', 'pay', 'check_in', 'guest_or_register'].map((screen, i) => ({
+          screen,
+          sessions: screens[i] ?? 0,
+        })),
+      };
+    }
+    case 'sales': {
+      const cats = CATALOGUE_CATEGORIES.slice(0, 6);
+      const weights = [31, 22, 17, 13, 10, 7];
+      const sales = split(of('sales_kobo'), weights);
+      const items = split(of('receipts') * 6, weights);
+      return {
+        byCategory: cats.map((c, i) => ({
+          categoryId: c.id,
+          category: c.name,
+          salesKobo: sales[i] ?? 0,
+          items: items[i] ?? 0,
+        })),
+      };
+    }
+    case 'products': {
+      const notFound = Math.round(of('items_sold') * 0.012);
+      const notIncluded = Math.round(of('items_sold') * 0.006);
+      const nf = split(notFound, [5, 3, 2, 1]);
+      const ni = split(notIncluded, [3, 2, 1]);
+      return {
+        not_found_scans: notFound,
+        not_included_scans: notIncluded,
+        notFound: ['6154000123458', '6001087340021', '5000112637922', '6151100045671']
+          .map((barcode, i) => ({ barcode, scans: nf[i] ?? 0, typed: i === 2 }))
+          .filter((x) => x.scans > 0),
+        notIncluded: [
+          { barcode: '6151100023459', reason: 'till_only', productName: 'Fresh bread, sliced' },
+          { barcode: '6001240100035', reason: 'category_off', productName: 'Smirnoff Ice 300 ml' },
+          { barcode: '6156000041208', reason: 'price_stale', productName: 'Peak milk 400 g' },
+        ]
+          .map((x, i) => ({ ...x, scans: ni[i] ?? 0 }))
+          .filter((x) => x.scans > 0),
+      };
+    }
+    case 'exit_loss': {
+      const people = branchIds.flatMap((b) => {
+        const list = CHECKERS[b] ?? [];
+        const share = 1 / Math.max(1, branchIds.length);
+        return list.map((c) => ({ ...c, share: c.share * share }));
+      });
+      const checks = split(
+        of('checks'),
+        people.map((p) => p.share),
+      );
+      const flagged = split(
+        of('flagged'),
+        people.map((p) => p.share),
+      );
+      // The second checker at Lekki misses more (canvas: a checker pattern to look at).
+      const mism = split(
+        of('mismatches'),
+        people.map((p) => p.share * (p.checkerId === TOBI.id ? 2 : 1)),
+      );
+      const byReason = split(of('mismatches'), [46, 31, 15, 8]);
+      return {
+        byChecker: people.map((p, i) => ({
+          checkerId: p.checkerId,
+          name: p.name,
+          checks: checks[i] ?? 0,
+          flagged: flagged[i] ?? 0,
+          mismatches: mism[i] ?? 0,
+          mismatchRate: ratio(mism[i], checks[i]),
+        })),
+        byReason: ['item_missing', 'extra_item', 'wrong_item', 'weight_out_of_tolerance']
+          .map((reason, i) => ({ reason, mismatches: byReason[i] ?? 0 }))
+          .filter((x) => x.mismatches > 0),
+      };
+    }
+    case 'payments': {
+      const failed = split(of('failed'), [38, 27, 21, 14]);
+      const refunds = Math.round(of('succeeded') * 0.012);
+      return {
+        failureReasons: ['Abandoned', 'Insufficient Funds', 'Declined', 'Transaction timed out']
+          .map((reason, i) => ({ reason, attempts: failed[i] ?? 0 }))
+          .filter((x) => x.attempts > 0),
+        refunds,
+        refunds_kobo: refunds * 6_450_00,
+        chargebacks: of('succeeded') > 200 ? 1 : 0,
+        chargebacks_kobo: of('succeeded') > 200 ? 24_800_00 : 0,
+        chargebacks_lost: 0,
+      };
+    }
+    case 'shoppers': {
+      const ratings = Math.round(of('registered') * 0.38 + of('guest') * 0.12);
+      const scores = split(ratings, [58, 24, 9, 5, 4]);
+      const byRating = [5, 4, 3, 2, 1].map((score, i) => ({ score, ratings: scores[i] ?? 0 }));
+      const sum = byRating.reduce((n, r) => n + r.score * r.ratings, 0);
+      const names = branchIds.map(
+        (b) => BRANCHES.find((x) => x.branch.branchId === b)?.branch.branchName ?? '',
+      );
+      return {
+        ratings,
+        average_rating: ratings === 0 ? null : Math.round((sum / ratings) * 10) / 10,
+        byRating,
+        comments:
+          ratings === 0
+            ? []
+            : COMMENTS.map((c, i) => ({
+                receiptNumber: `SKP-LK-0${String(4828 - i * 7)}`,
+                branchName: names[i % names.length] ?? '',
+                score: c.score,
+                comment: c.comment,
+                ratedAt: `${addWatDays(to, -Math.floor(i / 2))}T${String(17 - i).padStart(2, '0')}:1${String(i)}:00.000Z`,
+                shopperLabel: c.shopperLabel,
+              })),
+      };
+    }
+    case 'support': {
+      const cats = split(of('tickets'), [34, 22, 18, 12, 9, 5]);
+      const per = split(
+        of('tickets'),
+        branchIds.map(() => 1),
+      );
+      return {
+        byCategory: ['payment', 'exit', 'wrong_price', 'app', 'refund', 'other']
+          .map((category, i) => ({ category, tickets: cats[i] ?? 0 }))
+          .filter((x) => x.tickets > 0),
+        byBranch: branchIds.map((branchId, i) => ({
+          branchId,
+          branchName: BRANCHES.find((x) => x.branch.branchId === branchId)?.branch.branchName ?? '',
+          tickets: per[i] ?? 0,
+          medianFirstReplyMin: (per[i] ?? 0) === 0 ? null : 9 + i * 8,
+        })),
+      };
+    }
+  }
+}
+
 /** Extra totals some reports have (products' top 10, payments by channel, support times). */
 function extraTotals(report: StoreReport, sums: Record<string, number>): Record<string, unknown> {
   switch (report) {
@@ -231,7 +420,12 @@ export function storeReport(
   const sums = Object.fromEntries(
     series.map((s) => [s.key, s.points.reduce((n, p) => n + p.y, 0)]),
   );
-  const totals = { ...sums, ...extraTotals(report, sums), ...derived(report, sums) };
+  const totals = {
+    ...sums,
+    ...extraTotals(report, sums),
+    ...breakdowns(report, sums, branchIds, range.to),
+    ...derived(report, sums),
+  };
   return {
     report,
     from: range.from,
@@ -240,7 +434,31 @@ export function storeReport(
     series,
     totals,
     definitions: definitionsFor(Object.keys(totals)),
+    insights: insightsFor(
+      report,
+      totals,
+      previousTotals(report, range.from, range.to, branchIds, today),
+      daysBetween(range.from, range.to) + 1,
+    ),
   };
+}
+
+/** The headline sums of the period just before, of the same length (reports/service.ts). */
+function previousTotals(
+  report: StoreReport,
+  from: WatDate,
+  to: WatDate,
+  branchIds: readonly string[],
+  today: WatDate,
+): Record<string, unknown> {
+  const days = daysBetween(from, to) + 1;
+  const sums: Record<string, number> = {};
+  for (let d = addWatDays(from, -days); d < from; d = addWatDays(d, 1))
+    for (const b of branchIds) {
+      const counts = dayCounts(b, d, today);
+      for (const key of KEYS[report]) sums[key] = (sums[key] ?? 0) + (counts[key] ?? 0);
+    }
+  return { ...sums, ...derived(report, sums) };
 }
 
 // ---- loss (pilot stores: SD-07, D-21) ------------------------------------------------------------

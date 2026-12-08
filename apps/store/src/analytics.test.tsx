@@ -130,6 +130,92 @@ describe('reports', () => {
   });
 });
 
+const figure = (name: string) => screen.findByRole('figure', { name });
+const rowsOf = async (name: string) =>
+  within(await figure(name))
+    .getAllByRole('rowheader')
+    .map((r) => r.textContent);
+const tabTo = async (name: string, waitFor: string) => {
+  fireEvent.mouseDown(screen.getByRole('tab', { name }));
+  await screen.findByRole('figure', { name: waitFor });
+};
+
+describe('breakdowns (gaps 52–59)', () => {
+  it('shows where shoppers came in, why carts stopped, and what they couldn’t buy', async () => {
+    await open('/analytics/traffic');
+    expect(await rowsOf('Visits by QR location')).toEqual([
+      'Main entrance',
+      'Trolley bay',
+      'Drinks aisle',
+      'No location set',
+    ]);
+    await tabTo('Funnel', 'Why carts stopped');
+    expect(await rowsOf('Why carts stopped')).toEqual([
+      'Timed out',
+      'Left the app',
+      'Skipa switched off',
+    ]);
+    expect(await rowsOf('Where shoppers left')).toEqual([
+      'Cart',
+      'Payment',
+      'Check-in',
+      'Guest or register',
+    ]);
+    expect(await rowsOf('New and returning visitors')).toEqual(['New', 'Returning']);
+    await tabTo('Sales', 'Sales by category');
+    expect((await rowsOf('Sales by category')).length).toBeGreaterThan(3);
+    await tabTo('Products', 'Barcodes not found');
+    expect(within(await figure('Barcodes not found')).getByText('Typed in')).toBeTruthy();
+    const notSold = await figure('Scanned but not sold on Skipa');
+    expect(within(notSold).getByText('Fresh bread, sliced')).toBeTruthy();
+    expect(within(notSold).getByText('Till-only')).toBeTruthy();
+  });
+
+  it('shows checkers, failures, ratings with comments, and replies by branch', async () => {
+    await open('/analytics/exit');
+    expect(await rowsOf('Mismatch rate by checker')).toEqual(['Chidi O.', 'Tobi A.']);
+    expect(await rowsOf('Mismatches by reason')).toContain('Item missing');
+    await tabTo('Payments', 'Why payments failed');
+    expect(await rowsOf('Why payments failed')).toContain('Insufficient Funds');
+    expect(await rowsOf('Refunds and chargebacks')).toEqual([
+      'Refunds paid',
+      'Chargebacks opened',
+      'Chargebacks lost',
+    ]);
+    await tabTo('Shoppers and stars', 'Receipt ratings');
+    expect(await rowsOf('Receipt ratings')).toEqual([
+      '5 stars',
+      '4 stars',
+      '3 stars',
+      '2 stars',
+      '1 star',
+    ]);
+    expect(
+      within(await figure('Receipt ratings')).getByText(/^\d\.\d \/ 5 average · /),
+    ).toBeTruthy();
+    const comments = screen.getByRole('table', { name: 'Shopper comments' });
+    expect(within(comments).getByText('Ngozi Adeyemi')).toBeTruthy();
+    expect(within(comments).getByText('“So much faster than the queue. Love it.”')).toBeTruthy();
+    await tabTo('Support', 'Tickets by category');
+    expect(await rowsOf('Tickets by category')).toContain('Payment problem');
+    expect(await rowsOf('First reply by branch')).toEqual(['Lekki Phase 1']);
+  });
+});
+
+describe('what stands out (gap 60)', () => {
+  it('shows the API’s notes on figures that moved against the period before', async () => {
+    // Today so far against the whole of the same day last week: every count is down.
+    await open('/analytics/traffic?span=today');
+    const notes = await screen.findByRole('region', { name: 'What stands out' });
+    const items = within(notes).getAllByRole('listitem');
+    expect(items.length).toBeGreaterThan(0);
+    expect(items.length).toBeLessThanOrEqual(3);
+    expect(items[0]?.textContent).toMatch(
+      /^Worth a look:(Check-ins|Visitors) down \d+% on the day before\.$/,
+    );
+  });
+});
+
 describe('loss report (pilot)', () => {
   it('shows the last full week per branch and category, with the one over its allowance', async () => {
     await open('/analytics/exit');

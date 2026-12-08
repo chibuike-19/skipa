@@ -2452,6 +2452,145 @@ export const en = {
       ticketsBySub: 'Opened · busiest highlighted',
       ticketsBySummary: (n: number) => `${n.toLocaleString('en-NG')} tickets over the period.`,
     },
+    // SD-Analytics "What stands out" (gap 60): the API's notes on figures that moved 10% or more.
+    notes: {
+      title: 'What stands out',
+      good: 'Good news',
+      bad: 'Worth a look',
+    },
+    // The breakdowns beside each tab's charts (gaps 52–59). Lists are the API's, largest first.
+    breakdowns: {
+      none: 'Nothing in this period',
+      count: 'Count',
+      share: (n: number, of: number) => (of === 0 ? '' : `${String(Math.round((n / of) * 100))}%`),
+      qr: {
+        title: 'Visits by QR location',
+        sub: 'Where shoppers scanned in',
+        label: 'QR location',
+        unnamed: 'No location set',
+      },
+      visitors: {
+        title: 'New and returning visitors',
+        sub: 'New: first check-in at this store',
+        label: 'Visitors',
+        new: 'New',
+        returning: 'Returning',
+      },
+      abandon: {
+        title: 'Why carts stopped',
+        sub: 'Carts with items that ended unpaid',
+        label: 'Reason',
+        reasons: {
+          timeout: 'Timed out',
+          left: 'Left the app',
+          switched_off: 'Skipa switched off',
+          unknown: 'No reason recorded',
+        } as Record<string, string>,
+      },
+      screens: {
+        title: 'Where shoppers left',
+        sub: 'Last screen before an unpaid cart ended',
+        label: 'Screen',
+        names: {
+          check_in: 'Check-in',
+          home: 'Home',
+          scan: 'Scanning',
+          cart: 'Cart',
+          guest_or_register: 'Guest or register',
+          register: 'Register',
+          pay: 'Payment',
+          confirming: 'Confirming payment',
+          receipt: 'Receipt',
+          unknown: 'Not recorded',
+        } as Record<string, string>,
+      },
+      category: {
+        title: 'Sales by category',
+        sub: 'From receipt lines, before refunds',
+        label: 'Category',
+        items: (n: number) => `${n.toLocaleString('en-NG')} ${n === 1 ? 'item' : 'items'}`,
+      },
+      notFound: {
+        title: 'Barcodes not found',
+        sub: (n: number) =>
+          `${n.toLocaleString('en-NG')} scans of barcodes the store doesn’t have · add them in the POS`,
+        label: 'Barcode',
+        typed: 'Typed in',
+      },
+      notIncluded: {
+        title: 'Scanned but not sold on Skipa',
+        sub: (n: number) => `${n.toLocaleString('en-NG')} scans · products shoppers wanted`,
+        label: 'Product',
+        reasons: {
+          category_off: 'Category off',
+          till_only: 'Till-only',
+          price_stale: 'Price updating',
+          missing_weight: 'Missing weight',
+        } as Record<string, string>,
+      },
+      checker: {
+        title: 'Mismatch rate by checker',
+        sub: 'Over 2% highlighted',
+        label: 'Checker',
+        checks: (n: number) => `${n.toLocaleString('en-NG')} ${n === 1 ? 'check' : 'checks'}`,
+      },
+      mismatch: {
+        title: 'Mismatches by reason',
+        sub: 'As the checker recorded them',
+        label: 'Reason',
+        reasons: {
+          item_missing: 'Item missing',
+          extra_item: 'Extra item',
+          wrong_item: 'Wrong item',
+          weight_out_of_tolerance: 'Weight outside tolerance',
+          other: 'Something else',
+        } as Record<string, string>,
+      },
+      failures: {
+        title: 'Why payments failed',
+        sub: 'Paystack’s reason, or abandoned',
+        label: 'Reason',
+      },
+      money: {
+        title: 'Refunds and chargebacks',
+        sub: 'Over the period',
+        label: 'What',
+        refunds: 'Refunds paid',
+        chargebacks: 'Chargebacks opened',
+        lost: 'Chargebacks lost',
+      },
+      ratings: {
+        title: 'Receipt ratings',
+        sub: (avg: number | null, n: number) =>
+          avg === null
+            ? 'No ratings yet'
+            : `${avg.toLocaleString('en-NG', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} / 5 average · ${n.toLocaleString('en-NG')} ratings`,
+        label: 'Rating',
+        stars: (n: number) => `${String(n)} ${n === 1 ? 'star' : 'stars'}`,
+      },
+      comments: {
+        title: 'What shoppers said',
+        sub: 'Latest comments with a rating',
+        caption: 'Shopper comments',
+        comment: 'Comment',
+        rating: 'Rating',
+        who: 'Shopper',
+        when: 'Visit',
+        none: 'No comments in this period',
+      },
+      ticketCategory: {
+        title: 'Tickets by category',
+        sub: 'Opened in the period',
+        label: 'Category',
+      },
+      reply: {
+        title: 'First reply by branch',
+        sub: 'Median · target 15 min',
+        label: 'Branch',
+        minutes: (n: number) => `${n.toLocaleString('en-NG')} min`,
+        tickets: (n: number) => `${n.toLocaleString('en-NG')} ${n === 1 ? 'ticket' : 'tickets'}`,
+      },
+    },
     loss: {
       title: 'Loss per category against baseline',
       sub: (week: string) =>
