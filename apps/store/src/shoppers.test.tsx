@@ -1,6 +1,6 @@
 // Shoppers and stars against the MSW mocks (SD-Shoppers; ST-09, Q12): registered shoppers by
-// visits with their stars here, the star-range filter, 50 at a time, the manager's branches only,
-// and head office's export.
+// visits with their stars here, the figures and the count by star range (which filters), 50 at a
+// time, the manager's branches only, the top bar's branch, and head office's export.
 import { HEAD_OFFICE, resetState, STAFF } from '@skipa/mocks';
 import { createMockServer } from '@skipa/mocks/node';
 import { setScenario } from '@skipa/mocks/scenarios';
@@ -77,7 +77,8 @@ describe('shoppers and stars (ST-09)', () => {
   it('filters by stars', async () => {
     const router = await open();
     await table();
-    fireEvent.change(screen.getByLabelText('Stars'), { target: { value: '10-19' } });
+    const panel = screen.getByRole('region', { name: 'Shoppers by stars' });
+    fireEvent.click(await within(panel).findByRole('button', { name: /^10–19 stars \d+$/ }));
     await waitFor(() => {
       expect(router.state.location.search).toEqual({ stars: '10-19' });
     });
@@ -89,6 +90,55 @@ describe('shoppers and stars (ST-09)', () => {
       expect(stars.length).toBeGreaterThan(0);
       expect(stars.every((n) => n >= 10 && n <= 19)).toBe(true);
     });
+    expect(
+      within(panel)
+        .getByRole('button', { name: /^10–19 stars/ })
+        .getAttribute('aria-pressed'),
+    ).toBe('true');
+    fireEvent.click(within(panel).getByRole('button', { name: 'Show all shoppers' }));
+    await waitFor(() => {
+      expect(router.state.location.search).toEqual({});
+    });
+  });
+
+  it('shows the figures, and how many shoppers hold each range of stars', async () => {
+    await open();
+    await table();
+    const figure = (label: string) =>
+      screen.getByText(label, { selector: 'span' }).parentElement?.textContent ?? '';
+    await waitFor(() => {
+      expect(figure('Registered shoppers')).toMatch(/^Registered shoppers\d+\+\d+ this week$/);
+    });
+    expect(figure('Repeat within 30 days')).toMatch(
+      /^Repeat within 30 days\d+%Visited twice or more$/,
+    );
+    expect(figure('Stars issued')).toMatch(/^Stars issued\d+This month$/);
+    expect(figure('Average visits')).toMatch(/^Average visits\d+\.\dPer shopper, 90 days$/);
+    const total = Number(
+      figure('Registered shoppers').replace(/^Registered shoppers(\d+).*$/, '$1'),
+    );
+    const panel = screen.getByRole('region', { name: 'Shoppers by stars' });
+    const counts = within(panel)
+      .getAllByRole('button', { name: /stars \d+$/ })
+      .map((b) => {
+        expect(b.textContent).toMatch(/^(0–4|5–9|10–19|20\+) stars\d+$/);
+        return Number(/(\d+)$/.exec(b.textContent)?.[1]);
+      });
+    expect(counts).toHaveLength(4);
+    expect(counts.reduce((a, b) => a + b, 0)).toBe(total);
+  });
+
+  it('follows the branch chosen in the top bar', async () => {
+    const ikeja = HEAD_OFFICE.branchIds[1];
+    localStorage.setItem(`skipa.store.branch.${HEAD_OFFICE.id}`, ikeja);
+    await open(HEAD_OFFICE.email);
+    await table();
+    expect(screen.getByText(/^Registered shoppers who have paid at Ikeja GRA/)).toBeTruthy();
+    expect(
+      requests.some(
+        (u) => u.pathname === '/v1/store/shoppers' && u.searchParams.get('branchId') === ikeja,
+      ),
+    ).toBe(true);
   });
 
   it('head office sees every branch, 50 at a time, and may export', async () => {

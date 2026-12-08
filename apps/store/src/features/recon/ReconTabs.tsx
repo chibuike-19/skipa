@@ -23,6 +23,7 @@ import { ApiError } from '@skipa/api-client';
 import { describeError, ErrorScreen } from '../../errors.tsx';
 import { en } from '../../i18n/en.ts';
 import { naira, watDate, watTime } from '../../lib/format.ts';
+import { Stat } from '../shell/Stat.tsx';
 import {
   daysQuery,
   itemsQuery,
@@ -57,42 +58,6 @@ const DAY_CHIP: Record<ReconDay['status'], Status> = {
   awaiting_payout: 'pending',
   resolved: 'resolved',
 };
-
-function Stat({
-  label,
-  value,
-  sub,
-  tone = 'neutral',
-}: {
-  label: string;
-  value: string;
-  sub: string;
-  tone?: 'good' | 'bad' | 'neutral';
-}) {
-  return (
-    <div
-      className={cx(
-        'flex flex-col gap-[2px] rounded-lg border bg-surface px-[18px] py-[14px]',
-        tone === 'bad' ? 'border-status-error' : 'border-subtle',
-      )}
-    >
-      <span className="t-d-label text-secondary">{label}</span>
-      <span className={cx('t-d-kpi', tone === 'bad' && 'text-status-error-text')}>{value}</span>
-      <span
-        className={cx(
-          't-d-caption',
-          tone === 'good'
-            ? 'text-status-success-text'
-            : tone === 'bad'
-              ? 'text-status-error-text'
-              : 'text-muted',
-        )}
-      >
-        {sub}
-      </span>
-    </div>
-  );
-}
 
 // ---- daily match -------------------------------------------------------------------------------
 

@@ -53,8 +53,11 @@ export function HistoryPanel({
           const previous = versions
             .slice(i + 1)
             .find((o) => o.status !== 'draft' && (o.publishedAt ?? null) !== null);
-          const at = v.publishedAt ?? null;
-          const by = v.publishedByName ?? null;
+          // A draft shows when it was last saved and by whom; a version, when it was published.
+          const isDraft = v.status === 'draft';
+          const at = isDraft ? null : (v.publishedAt ?? null);
+          const savedAt = isDraft ? (v.updatedAt ?? null) : null;
+          const by = isDraft ? (v.updatedByName ?? null) : (v.publishedByName ?? null);
           const changes = previous === undefined ? null : changesBetween(v.draft, previous.draft);
           const title =
             v.status === 'draft'
@@ -75,7 +78,11 @@ export function HistoryPanel({
               <span className="flex justify-between gap-2">
                 <b className="t-d-label">{title}</b>
                 <span className="t-d-caption text-muted">
-                  {at === null ? h.notPublished : whenPublished(at)}
+                  {savedAt !== null
+                    ? h.saved(whenPublished(savedAt))
+                    : at === null
+                      ? h.notPublished
+                      : whenPublished(at)}
                 </span>
               </span>
               <span className="t-d-caption text-secondary">
@@ -86,7 +93,9 @@ export function HistoryPanel({
                     : describeChanges(changes)}
               </span>
               <span className="flex items-center justify-between gap-2">
-                <span className="t-d-caption text-muted">{by === null ? '' : h.by(by)}</span>
+                <span className="t-d-caption text-muted">
+                  {by === null ? '' : isDraft ? h.editedBy(by) : h.by(by)}
+                </span>
                 {mayRestore && v.status !== 'draft' && (
                   <Button
                     variant="link"
