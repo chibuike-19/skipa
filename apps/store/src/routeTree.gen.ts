@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as SignInRouteImport } from './routes/sign-in'
+import { Route as ViewAsRouteImport } from './routes/view-as'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppSplatRouteImport } from './routes/_app/$'
 import { Route as AppBrandingRouteImport } from './routes/_app/branding'
@@ -42,6 +43,11 @@ const AppRoute = AppRouteImport.update({
 const SignInRoute = SignInRouteImport.update({
   id: '/sign-in',
   path: '/sign-in',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ViewAsRoute = ViewAsRouteImport.update({
+  id: '/view-as',
+  path: '/view-as',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppIndexRoute = AppIndexRouteImport.update({
@@ -165,6 +171,7 @@ const AppCatalogueCategoriesNewRoute =
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
   '/sign-in': typeof SignInRoute
+  '/view-as': typeof ViewAsRoute
   '/$': typeof AppSplatRoute
   '/branding': typeof AppBrandingRoute
   '/exit-checks': typeof AppExitChecksRoute
@@ -190,6 +197,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/sign-in': typeof SignInRoute
+  '/view-as': typeof ViewAsRoute
   '/$': typeof AppSplatRoute
   '/branding': typeof AppBrandingRoute
   '/exit-checks': typeof AppExitChecksRoute
@@ -218,6 +226,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_app': typeof AppRouteWithChildren
   '/sign-in': typeof SignInRoute
+  '/view-as': typeof ViewAsRoute
   '/_app/$': typeof AppSplatRoute
   '/_app/branding': typeof AppBrandingRoute
   '/_app/exit-checks': typeof AppExitChecksRoute
@@ -247,6 +256,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/sign-in'
+    | '/view-as'
     | '/$'
     | '/branding'
     | '/exit-checks'
@@ -272,6 +282,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/sign-in'
+    | '/view-as'
     | '/$'
     | '/branding'
     | '/exit-checks'
@@ -299,6 +310,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/_app'
     | '/sign-in'
+    | '/view-as'
     | '/_app/$'
     | '/_app/branding'
     | '/_app/exit-checks'
@@ -327,6 +339,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   AppRoute: typeof AppRouteWithChildren
   SignInRoute: typeof SignInRoute
+  ViewAsRoute: typeof ViewAsRoute
   InviteTokenRoute: typeof InviteTokenRoute
 }
 
@@ -344,6 +357,13 @@ declare module '@tanstack/react-router' {
       path: '/sign-in'
       fullPath: '/sign-in'
       preLoaderRoute: typeof SignInRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/view-as': {
+      id: '/view-as'
+      path: '/view-as'
+      fullPath: '/view-as'
+      preLoaderRoute: typeof ViewAsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_app/': {
@@ -565,6 +585,7 @@ const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
 const rootRouteChildren: RootRouteChildren = {
   AppRoute: AppRouteWithChildren,
   SignInRoute: SignInRoute,
+  ViewAsRoute: ViewAsRoute,
   InviteTokenRoute: InviteTokenRoute,
 }
 export const routeTree = rootRouteImport

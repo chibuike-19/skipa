@@ -2,6 +2,53 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-12-08 (F6 part 8d)
+
+### Done — F6 part 8d: View as store (PR to `main`)
+
+| Area         | What                                                                                                                                                                     | PRD   |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----- |
+| Start a view | `/view-as/:orgId` (admin.view_as, super admin), from "View as store" on the store page: all branches or one (`listAdminBranches`), a reason of 10+ characters, logged    | SA-03 |
+| Open it      | The store dashboard opens in a new tab at `/view-as#token=…`; the fragment never reaches a server and is cleared from the address bar; if the tab is blocked, a link     | SA-03 |
+| Banner       | SA-ViewAs: the striped banner (store · branch or all branches · read only; who, started, reason, logged) with "Exit store view", and the "Buttons are switched off" note | SA-03 |
+| Read only    | The token goes out as `Authorization: Bearer` for that tab only (sessionStorage); every write gets AUTH-008 from the API; no dashboard analytics; no tour; no sign-out   | SA-03 |
+| Ended        | Exit, the hour, or 30 minutes idle: "This store view has ended", never the staff sign-in; "Sign in as store staff" makes the tab an ordinary dashboard tab again         | SA-03 |
+
+Mocks: `startViewAs` (reason 10+, the store and branch must exist, else 409; logged as
+`admin.view_as` in the platform log) and `listAdminBranches` (the seeded branches with the ids the
+store mocks use). A request gate runs before every mock: a store-surface request with the mock
+token signs in as Adunni Mart's head office under the Skipa team member's name (one branch if
+chosen) and refuses writes with AUTH-008; without the token the tab's own session comes back. The
+mock session now carries `organisationName`. Tests: admin 181 (3 new), store 216 (3 new), mocks 62
+(3 new), shopper 188, exit 127. `mocks:validate`: 14,049 checks, 0 failures, 169 of 210 operations
+mocked. Budgets: store entry 78.9 KB gz, routes 227.0 KB gz; admin entry 96.9 KB gz, routes 192.0
+KB gz. Lint, typecheck, `format:check` and Semgrep clean.
+
+Also fixed: in both dashboards the sidebar stopped where a short page ended (the nav's own `h-full`
+beat the app's `h-dvh`); and a head office with one branch (a one-branch store view) no longer
+offers "All 1 branches".
+
+### Decisions made (default, tell me if you want otherwise)
+
+- **The store dashboard opens in a new tab**, with the token in the URL fragment, kept for that tab
+  only. A staff sign-in in other tabs is untouched.
+- **Buttons stay as they are; the API refuses them** (AUTH-008, "Buttons are switched off in store
+  view.") rather than every screen hiding its actions. The note at the bottom says so up front.
+- **Live updates poll** in a store view: the stream authenticates by cookie only.
+- **The admin needs `VITE_STORE_URL`** (the store dashboard's origin; `https://stores.skipa.ng`
+  if unset). Staging needs `https://stores-staging.skipa.ng` in the deploy workflow's admin build
+  env, which is the backend agent's (raised below).
+- **The banner's "started" is when the tab opened the view**; the token has no start time.
+
+### Raised with the backend agent
+
+- `deploy-staging.yml`: set `VITE_STORE_URL=https://stores-staging.skipa.ng` for the admin build.
+
+### Next
+
+- Pick up the contract gaps the backend closed on 7–8 Dec (#104–#115) across the store and admin
+  screens.
+
 ## 2026-12-08 (F6 part 8c)
 
 ### Done — F6 part 8c: Branding and Loyalty (PR to `main`)

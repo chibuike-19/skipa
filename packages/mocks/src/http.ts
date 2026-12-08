@@ -99,6 +99,15 @@ export function resetIdempotency(): void {
 /** A browser page (the dev server, the gallery), not Node (tests, mocks:validate). */
 const IN_BROWSER = typeof window !== 'undefined' && typeof document !== 'undefined';
 
+/**
+ * Runs before every mock (state.ts sets it): a "view as store" token signs in the store surface
+ * read-only and refuses writes with AUTH-008, as the API's auth hook does (SA-03).
+ */
+let requestGate: ((request: Request) => Response | null) | null = null;
+export function setRequestGate(gate: (request: Request) => Response | null): void {
+  requestGate = gate;
+}
+
 export function mock(
   operationId: OperationId,
   resolver: MockResolver,
@@ -111,6 +120,8 @@ export function mock(
     if (IN_BROWSER) await delay();
     if (NETWORK_DOWN.has(getScenario())) return HttpResponse.error();
     if (getScenario() === 'server-error') return apiError('SYS-500', 'mock scenario server-error');
+    const refused = requestGate?.(request) ?? null;
+    if (refused !== null) return refused;
 
     const idempotencyKey = request.headers.get('Idempotency-Key') ?? undefined;
     if (op.idempotent) {

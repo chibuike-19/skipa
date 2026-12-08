@@ -5,7 +5,7 @@
 // boards) and the top bar with the branch menu, alerts and the name menu. Every screen sends
 // `dashboard_viewed` (AD §9.1).
 import { Sidebar, TopBar, type RenderLink } from '@skipa/ui';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   createFileRoute,
   Link,
@@ -22,6 +22,8 @@ import { track } from '../analytics.ts';
 import { api } from '../api.ts';
 import { branchStatus } from '../features/live/switch.tsx';
 import { ALL, BranchScopeProvider, useBranchScope } from '../features/shell/branch.tsx';
+import { ViewAsBanner, ViewAsNotice } from '../features/viewas/Banner.tsx';
+import { currentViewAs, endViewAs, viewAsEnded, type ViewAs } from '../features/viewas/viewAs.ts';
 import { en } from '../i18n/en.ts';
 import { NAV } from '../nav.ts';
 import { sessionQuery, useSignOut, useStaff, type StaffMe } from '../session.ts';
@@ -63,9 +65,16 @@ export const openAlertsQuery = {
   refetchInterval: 30_000,
 };
 
-function Frame({ staff }: { staff: StaffMe }) {
+function Frame({ staff, view }: { staff: StaffMe; view: ViewAs | null }) {
   const signOut = useSignOut();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  // Leaving a store view: the token is dropped here (signing out is a write, refused in a view).
+  const exitView = () => {
+    endViewAs();
+    queryClient.clear();
+    void navigate({ to: '/view-as', replace: true });
+  };
   const narrow = useNarrow();
   const scope = useBranchScope();
   const section = `/${useLocation({ select: (l) => l.pathname }).split('/')[1] ?? ''}`;
@@ -87,66 +96,76 @@ function Frame({ staff }: { staff: StaffMe }) {
     ...scope.branches.map((b) => ({ id: b.id, name: b.name })),
   ];
 
-  return (
-    <div className="flex min-h-dvh">
-      <Sidebar
-        label={en.nav.label}
-        product={en.nav.product(null)}
-        items={NAV}
-        currentHref={section}
-        compact={narrow}
-        renderLink={routerLink}
-        className="sticky top-0 h-dvh shrink-0 overflow-y-auto"
-      />
-      <div className="flex min-w-0 flex-1 flex-col">
-        <TopBar
-          className="sticky top-0 z-10"
-          branch={{
-            name: scope.name,
-            label: en.topBar.chooseBranch,
-            options,
-            selectedId: scope.branchId ?? ALL,
-            onSelect: scope.select,
-          }}
-          alerts={{
-            count: alertCount,
-            label: en.topBar.alerts(alertCount),
-            onOpen: () => {
-              void navigate({ to: '/live' });
+  const menu =
+    view !== null
+      ? [{ label: en.viewAs.exit, glyph: 'power' as const, onSelect: exitView }]
+      : [
+          {
+            label: en.topBar.notifications,
+            glyph: 'settings' as const,
+            onSelect: () => {
+              void navigate({ to: '/settings', search: { tab: 'notifications' } });
             },
-          }}
-          user={{
-            name: staff.name,
-            role: en.roles[staff.role],
-            menuHint: en.topBar.menuHint,
-            menu: [
-              {
-                label: en.topBar.notifications,
-                glyph: 'settings',
-                onSelect: () => {
-                  void navigate({ to: '/settings', search: { tab: 'notifications' } });
-                },
-              },
-              {
-                label: en.tour.again,
-                glyph: 'help',
-                onSelect: () => {
-                  void navigate({ to: '/live', search: { tour: 'again' } });
-                },
-              },
-              {
-                label: en.topBar.signOut,
-                glyph: 'power',
-                onSelect: () => {
-                  branchStatus.clear();
-                  void signOut();
-                },
-              },
-            ],
-          }}
+          },
+          {
+            label: en.tour.again,
+            glyph: 'help' as const,
+            onSelect: () => {
+              void navigate({ to: '/live', search: { tour: 'again' } });
+            },
+          },
+          {
+            label: en.topBar.signOut,
+            glyph: 'power' as const,
+            onSelect: () => {
+              branchStatus.clear();
+              void signOut();
+            },
+          },
+        ];
+
+  return (
+    <div className="flex min-h-dvh flex-col">
+      {view !== null && <ViewAsBanner view={view} staff={staff} onExit={exitView} />}
+      <div className="flex min-h-dvh">
+        <Sidebar
+          label={en.nav.label}
+          product={en.nav.product(null)}
+          items={NAV}
+          currentHref={section}
+          compact={narrow}
+          renderLink={routerLink}
+          // The nav is h-full by default; a page shorter than the window still gets a full-height nav.
+          className="sticky top-0 h-dvh! shrink-0 overflow-y-auto"
         />
-        <Outlet />
+        <div className="flex min-w-0 flex-1 flex-col">
+          <TopBar
+            className="sticky top-0 z-10"
+            branch={{
+              name: scope.name,
+              label: en.topBar.chooseBranch,
+              options,
+              selectedId: scope.branchId ?? ALL,
+              onSelect: scope.select,
+            }}
+            alerts={{
+              count: alertCount,
+              label: en.topBar.alerts(alertCount),
+              onOpen: () => {
+                void navigate({ to: '/live' });
+              },
+            }}
+            user={{
+              name: staff.name,
+              role: view !== null ? en.viewAs.role : en.roles[staff.role],
+              menuHint: en.topBar.menuHint,
+              menu,
+            }}
+          />
+          <Outlet />
+        </div>
       </div>
+      {view !== null && <ViewAsNotice />}
     </div>
   );
 }
@@ -163,7 +182,7 @@ function AppLayout() {
   return (
     // Keyed by person: a different sign-in starts from their own branch choice.
     <BranchScopeProvider key={staff.id} staff={staff} allLabel={en.topBar.allBranches}>
-      <Frame staff={staff} />
+      <Frame staff={staff} view={currentViewAs()} />
     </BranchScopeProvider>
   );
 }
@@ -171,7 +190,15 @@ function AppLayout() {
 export const Route = createFileRoute('/_app')({
   beforeLoad: async ({ context, location }) => {
     const staff = await context.queryClient.query(sessionQuery);
-    if (staff === null) throw redirect({ to: '/sign-in', search: { next: location.href } });
+    if (staff === null) {
+      // A store view that ended (an hour, or 30 minutes idle) says so; it never asks a Skipa
+      // team member to sign in as store staff.
+      if (currentViewAs() !== null || viewAsEnded()) {
+        endViewAs();
+        throw redirect({ to: '/view-as', replace: true });
+      }
+      throw redirect({ to: '/sign-in', search: { next: location.href } });
+    }
     return { staff };
   },
   component: AppLayout,

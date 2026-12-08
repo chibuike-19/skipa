@@ -6,6 +6,7 @@ import type { MockConfig } from './config.ts';
 import { OPERATIONS } from './generated/operations.ts';
 import { adminMocks } from './handlers/admin.ts';
 import { adminBrandMocks } from './handlers/adminBrand.ts';
+import { adminViewAsMocks } from './handlers/adminViewAs.ts';
 import { adminInsightsMocks } from './handlers/adminInsights.ts';
 import { adminMoneyMocks } from './handlers/adminMoney.ts';
 import { adminConfigMocks } from './handlers/adminConfig.ts';
@@ -54,6 +55,7 @@ export const MOCKS: readonly MockDefinition[] = [
   ...adminUsersMocks,
   ...adminConfigMocks,
   ...adminBrandMocks,
+  ...adminViewAsMocks,
 ];
 
 /** Operation IDs served by a mock (the stream included). */
@@ -83,6 +85,7 @@ export {
   ratingFor,
   reportedUnknownBarcodes,
   resetState,
+  viewAsToken,
   type UnknownBarcode,
 } from './state.ts';
 export { OTP } from './handlers/platform.ts';
@@ -93,6 +96,7 @@ export {
   CATALOGUE_PRODUCTS,
   gs1CheckDigit,
   HEAD_OFFICE,
+  ORG,
   STAFF,
   SHOPPER,
   SHOPPER_RECEIPTS,

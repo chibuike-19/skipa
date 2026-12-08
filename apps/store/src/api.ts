@@ -6,6 +6,7 @@ import { ApiError, createApiClient } from '@skipa/api-client';
 import { MutationCache, QueryCache, QueryClient } from '@tanstack/react-query';
 
 import pkg from '../package.json' with { type: 'json' };
+import { viewAsHeaders } from './features/viewas/viewAs.ts';
 
 export const APP = 'store' as const;
 export const APP_VERSION = pkg.version;
@@ -14,6 +15,8 @@ export const api = createApiClient({
   baseUrl: import.meta.env.VITE_API_URL,
   app: APP,
   version: APP_VERSION,
+  // "View as store" (SA-03): the Skipa team's read-only token for this tab, when one is open.
+  headers: viewAsHeaders,
   onError: reportApiError,
 });
 

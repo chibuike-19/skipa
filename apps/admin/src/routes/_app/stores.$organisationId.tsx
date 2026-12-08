@@ -4,7 +4,7 @@
 //
 // Not shown, for want of contract fields (progress log, gaps 77–79): the branch list (with each
 // branch's sync and switch), loss against baseline, shopper rating, the agreement, payout bank and
-// head office contact, and "View as store" (a later F6 part).
+// head office contact. "View as store" opens /view-as/:id (SA-ViewAs, super admin only).
 import { ApiError } from '@skipa/api-client';
 import { hasPermission } from '@skipa/domain/rbac';
 import { Breadcrumbs, Button, Feedback, SkeletonRows, State, type RenderLink } from '@skipa/ui';
@@ -92,10 +92,12 @@ type Panel = 'edit' | 'plan' | 'paystack' | 'branch' | null;
 
 function StorePage({ store }: { store: Organisation }) {
   const staff = useStaff();
+  const navigate = useNavigate();
   const [panel, setPanel] = useState<Panel>(null);
   const [message, show] = useFlash();
   const canEdit = staff !== null && hasPermission(staff.role, 'admin.stores');
   const canBill = staff !== null && hasPermission(staff.role, 'admin.billing');
+  const canViewAs = staff !== null && hasPermission(staff.role, 'admin.view_as');
   const sync = syncState(store);
   const pct = percentOfBps(store.platformFeeBps);
   const done = (text: string) => () => {
@@ -128,6 +130,20 @@ function StorePage({ store }: { store: Organisation }) {
             >
               {t.onboarding}
             </Link>
+          )}
+          {canViewAs && (
+            <Button
+              variant="secondary"
+              size="sm"
+              icon="eye"
+              label={t.viewAs}
+              onClick={() => {
+                void navigate({
+                  to: '/view-as/$organisationId',
+                  params: { organisationId: store.id },
+                });
+              }}
+            />
           )}
           {canBill && store.status !== 'ended' && (
             <Button

@@ -38,6 +38,7 @@ import { Route as AppStoresIndexRouteImport } from './routes/_app/stores.index'
 import { Route as AppStoresOrganisationIdRouteImport } from './routes/_app/stores.$organisationId'
 import { Route as AppTransactionsIndexRouteImport } from './routes/_app/transactions.index'
 import { Route as AppTransactionsOrderIdRouteImport } from './routes/_app/transactions.$orderId'
+import { Route as AppViewAsOrganisationIdRouteImport } from './routes/_app/view-as.$organisationId'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
@@ -184,6 +185,11 @@ const AppTransactionsOrderIdRoute = AppTransactionsOrderIdRouteImport.update({
   path: '/transactions/$orderId',
   getParentRoute: () => AppRoute,
 } as any)
+const AppViewAsOrganisationIdRoute = AppViewAsOrganisationIdRouteImport.update({
+  id: '/view-as/$organisationId',
+  path: '/view-as/$organisationId',
+  getParentRoute: () => AppRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
@@ -208,6 +214,7 @@ export interface FileRoutesByFullPath {
   '/shoppers/$shopperId': typeof AppShoppersShopperIdRoute
   '/stores/$organisationId': typeof AppStoresOrganisationIdRoute
   '/transactions/$orderId': typeof AppTransactionsOrderIdRoute
+  '/view-as/$organisationId': typeof AppViewAsOrganisationIdRoute
   '/analytics/': typeof AppAnalyticsIndexRoute
   '/billing/': typeof AppBillingIndexRoute
   '/errors/': typeof AppErrorsIndexRoute
@@ -237,6 +244,7 @@ export interface FileRoutesByTo {
   '/shoppers/$shopperId': typeof AppShoppersShopperIdRoute
   '/stores/$organisationId': typeof AppStoresOrganisationIdRoute
   '/transactions/$orderId': typeof AppTransactionsOrderIdRoute
+  '/view-as/$organisationId': typeof AppViewAsOrganisationIdRoute
   '/analytics': typeof AppAnalyticsIndexRoute
   '/billing': typeof AppBillingIndexRoute
   '/errors': typeof AppErrorsIndexRoute
@@ -269,6 +277,7 @@ export interface FileRoutesById {
   '/_app/shoppers/$shopperId': typeof AppShoppersShopperIdRoute
   '/_app/stores/$organisationId': typeof AppStoresOrganisationIdRoute
   '/_app/transactions/$orderId': typeof AppTransactionsOrderIdRoute
+  '/_app/view-as/$organisationId': typeof AppViewAsOrganisationIdRoute
   '/_app/analytics/': typeof AppAnalyticsIndexRoute
   '/_app/billing/': typeof AppBillingIndexRoute
   '/_app/errors/': typeof AppErrorsIndexRoute
@@ -301,6 +310,7 @@ export interface FileRouteTypes {
     | '/shoppers/$shopperId'
     | '/stores/$organisationId'
     | '/transactions/$orderId'
+    | '/view-as/$organisationId'
     | '/analytics/'
     | '/billing/'
     | '/errors/'
@@ -330,6 +340,7 @@ export interface FileRouteTypes {
     | '/shoppers/$shopperId'
     | '/stores/$organisationId'
     | '/transactions/$orderId'
+    | '/view-as/$organisationId'
     | '/analytics'
     | '/billing'
     | '/errors'
@@ -361,6 +372,7 @@ export interface FileRouteTypes {
     | '/_app/shoppers/$shopperId'
     | '/_app/stores/$organisationId'
     | '/_app/transactions/$orderId'
+    | '/_app/view-as/$organisationId'
     | '/_app/analytics/'
     | '/_app/billing/'
     | '/_app/errors/'
@@ -579,6 +591,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppTransactionsOrderIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/view-as/$organisationId': {
+      id: '/_app/view-as/$organisationId'
+      path: '/view-as/$organisationId'
+      fullPath: '/view-as/$organisationId'
+      preLoaderRoute: typeof AppViewAsOrganisationIdRouteImport
+      parentRoute: typeof AppRoute
+    }
   }
 }
 
@@ -618,6 +637,7 @@ interface AppRouteChildren {
   AppShoppersShopperIdRoute: typeof AppShoppersShopperIdRoute
   AppStoresOrganisationIdRoute: typeof AppStoresOrganisationIdRoute
   AppTransactionsOrderIdRoute: typeof AppTransactionsOrderIdRoute
+  AppViewAsOrganisationIdRoute: typeof AppViewAsOrganisationIdRoute
   AppAnalyticsIndexRoute: typeof AppAnalyticsIndexRoute
   AppErrorsIndexRoute: typeof AppErrorsIndexRoute
   AppShoppersIndexRoute: typeof AppShoppersIndexRoute
@@ -645,6 +665,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppShoppersShopperIdRoute: AppShoppersShopperIdRoute,
   AppStoresOrganisationIdRoute: AppStoresOrganisationIdRoute,
   AppTransactionsOrderIdRoute: AppTransactionsOrderIdRoute,
+  AppViewAsOrganisationIdRoute: AppViewAsOrganisationIdRoute,
   AppAnalyticsIndexRoute: AppAnalyticsIndexRoute,
   AppErrorsIndexRoute: AppErrorsIndexRoute,
   AppShoppersIndexRoute: AppShoppersIndexRoute,

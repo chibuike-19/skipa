@@ -6,6 +6,7 @@ import type { ClientEventName, EventProperties } from '@skipa/analytics/plan';
 import type { Schema } from '@skipa/api-client';
 
 import { api } from './api.ts';
+import { isViewingAs } from './features/viewas/viewAs.ts';
 
 export const tracker = createTracker({
   async send(events) {
@@ -22,5 +23,8 @@ export function track<N extends ClientEventName>(
   properties: EventProperties<N>,
   context?: { screen?: string; branchId?: string | null },
 ): void {
+  // A Skipa team member viewing the store isn't the store using its dashboard, and the API
+  // refuses writes in a store view (AUTH-008).
+  if (isViewingAs()) return;
   tracker.track(name, properties, context);
 }

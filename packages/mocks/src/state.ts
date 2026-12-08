@@ -14,7 +14,7 @@ import { resetPeople } from './people.ts';
 import { resetStoreShoppers } from './shoppers.ts';
 import { resetBranding, shopperBrand } from './branding.ts';
 import { resetCatalogue } from './catalogue.ts';
-import { resetIdempotency } from './http.ts';
+import { apiError, resetIdempotency, setRequestGate } from './http.ts';
 import { resetSales } from './receipts.ts';
 import { resetMoney } from './money.ts';
 import { resetRecon } from './recon.ts';
@@ -114,7 +114,7 @@ interface State {
   challenges: Map<string, Challenge>;
   signedIn: Set<Surface>;
   /** Who is signed in to the store dashboard: the manager (Bisi) or head office (Femi). */
-  storeUser: typeof STAFF.store | typeof HEAD_OFFICE;
+  storeUser: StoreUser;
   /** Dashboard and email alerts for the organisation (AD-05), by ID. */
   storeAlerts: Map<string, StoreAlert>;
   /** Branches switched off from the dashboard (SD-03): branch ID → by whom and why. */
@@ -160,6 +160,9 @@ interface State {
 /** Ticket numbers handed out in this tab (T-LK-1043, …). */
 let ticketSeq = 1042;
 
+/** The tab's own store sign-in, kept while a "view as store" runs (see the request gate). */
+let beforeView: { signedIn: boolean; user: StoreUser } | null = null;
+
 const state: State = {
   orders: new Map(),
   receipts: new Map(),
@@ -195,6 +198,7 @@ const state: State = {
 export function resetState(): void {
   for (const t of state.timers) clearTimeout(t);
   state.timers.clear();
+  beforeView = null;
   state.orders = new Map<string, Order>([[fixtures.orderPending.id, { ...fixtures.orderPending }]]);
   state.receipts = new Map<string, Receipt>([
     [fixtures.receipt.id, structuredClone(fixtures.receipt)],
@@ -281,6 +285,45 @@ export function publish(channel: string, type: string, data: Record<string, unkn
 /** The signed-in organisation's plan; the `paid-plan` scenario puts Adunni Mart on the paid plan. */
 export const storePlan = (user: { plan: 'pilot' | 'paid' }): 'pilot' | 'paid' =>
   getScenario() === 'paid-plan' ? 'paid' : user.plan;
+
+/** The dashboard user: a manager or head office (a Skipa team member viewing as head office). */
+export type StoreUser = typeof STAFF.store | typeof HEAD_OFFICE;
+
+/** The token the admin mock's startViewAs gives: `mock-view-as.<organisationId>.<branchId|all>`. */
+export const viewAsToken = (organisationId: string, branchId: string | null): string =>
+  `mock-view-as.${organisationId}.${branchId ?? 'all'}`;
+const VIEW_AS = /^Bearer mock-view-as\.([0-9a-f-]{36})\.([0-9a-f-]{36}|all)$/i;
+const WRITES = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+
+// SA-03: a view-as session acts as the store's head office (one branch if chosen) and every write
+// is refused before any route. The mocks hold one store's data (Adunni Mart's head office).
+
+setRequestGate((request) => {
+  if (request.headers.get('X-Skipa-Client')?.split('/')[0] !== 'store') return null;
+  const m = VIEW_AS.exec(request.headers.get('Authorization') ?? '');
+  if (m === null) {
+    // Back to the tab's own session: whatever it was before the view.
+    if (beforeView !== null) {
+      if (!beforeView.signedIn) state.signedIn.delete('store');
+      state.storeUser = beforeView.user;
+      beforeView = null;
+    }
+    return null;
+  }
+  if (WRITES.has(request.method)) return apiError('AUTH-008', 'view as store is read-only');
+  beforeView ??= { signedIn: state.signedIn.has('store'), user: state.storeUser };
+  const branch = m[2] ?? 'all';
+  state.signedIn.add('store');
+  state.storeUser = {
+    ...HEAD_OFFICE,
+    id: STAFF.admin.id,
+    name: STAFF.admin.name,
+    email: STAFF.admin.email,
+    branchIds: branch === 'all' ? HEAD_OFFICE.branchIds : [branch],
+    // Head office's shape with the Skipa team member's name: the handlers read it as head office.
+  } as unknown as typeof HEAD_OFFICE;
+  return null;
+});
 
 export const auth = {
   startChallenge(surface: Surface, destination: string, purpose: OtpPurpose): string {
