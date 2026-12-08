@@ -22,6 +22,7 @@ import { ApiError } from '@skipa/api-client';
 
 import { describeError } from '../../errors.tsx';
 import { en } from '../../i18n/en.ts';
+import { age, watDate } from '../../lib/format.ts';
 import {
   changesBetween,
   checkColours,
@@ -74,6 +75,17 @@ function Section({
   );
 }
 
+/** "Femi" from "Femi Ogunleye". */
+const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? name;
+
+/** "just now", "10 min ago", "3 h ago", else the day: "on 24 Nov". */
+function ago(iso: string, now: Date): string {
+  const minutes = (now.getTime() - Date.parse(iso)) / 60_000;
+  if (minutes < 1) return b.status.justNow;
+  if (minutes < 24 * 60) return b.status.ago(age(iso, now));
+  return b.status.on(watDate(iso));
+}
+
 interface UploadStatus {
   state: Extract<UploadState, 'uploading' | 'error'>;
   message?: string;
@@ -99,6 +111,8 @@ function ImageField({
   const copy = b.images[slot];
   const limit = formatBytes(IMAGE_LIMIT_BYTES[slot]);
   const state: UploadState = status?.state ?? (image === null ? 'empty' : 'done');
+  const savedName = image?.file?.name ?? null;
+  const savedBytes = image?.file?.bytes ?? null;
   const message =
     status?.state === 'uploading'
       ? b.uploading
@@ -107,7 +121,9 @@ function ImageField({
         : image === null
           ? copy.empty
           : image.upload === undefined
-            ? copy.inUse
+            ? savedName === null
+              ? copy.inUse
+              : b.stored(savedName, savedBytes === null ? null : formatBytes(savedBytes), copy.note)
             : b.uploaded(
                 image.upload.name,
                 formatBytes(image.upload.originalBytes),
@@ -174,6 +190,7 @@ export function BrandingEditor({
 }) {
   const { draft, live } = versions;
   const source = draft ?? live;
+  const [now] = useState(() => new Date());
   const base = source?.draft;
   const [form, setForm] = useState<BrandForm>(() => formOf(source));
   const [tried, setTried] = useState(false);
@@ -222,6 +239,10 @@ export function BrandingEditor({
       const n = changesBetween(current, live.draft).length;
       statusText = n === 0 ? b.status.draftSame(liveDate) : b.status.draft(n, liveDate);
     }
+    // Who saved the draft last, and when (canvas: "Draft · edited by Femi, 10 min ago").
+    const by = draft?.updatedByName ?? null;
+    if (draft?.updatedAt !== undefined && by !== null)
+      statusText = `${statusText} · ${b.status.edited(firstName(by), ago(draft.updatedAt, now))}`;
   } else if (live !== undefined) {
     tone = 'live';
     statusText = b.status.published(

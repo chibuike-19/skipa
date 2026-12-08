@@ -78,6 +78,8 @@ export interface FormImage {
   url: string | null;
   /** Set for an image uploaded in this visit: its file name, size before and after. */
   upload?: { name: string; originalBytes: number; bytes: number };
+  /** The saved image's name and size (`BrandingVersion.images`); null for older uploads. */
+  file?: { name: string | null; bytes: number | null };
 }
 
 export interface BrandForm {
@@ -100,8 +102,18 @@ export const LIMITS = {
   receiptFooter: 300,
 } as const;
 
-const image = (id: string | null | undefined, url: string | null | undefined): FormImage | null =>
-  id === null || id === undefined ? null : { assetId: id, url: url ?? null };
+const image = (
+  id: string | null | undefined,
+  url: string | null | undefined,
+  saved: Schema<'BrandImage'> | null | undefined,
+): FormImage | null =>
+  id === null || id === undefined
+    ? null
+    : {
+        assetId: id,
+        url: url ?? null,
+        ...(saved?.assetId === id && { file: { name: saved.fileName, bytes: saved.bytes } }),
+      };
 
 /** The editor starts from the draft, else the live version, else Skipa's colours. */
 export function formOf(version: BrandingVersion | undefined): BrandForm {
@@ -117,14 +129,14 @@ export function formOf(version: BrandingVersion | undefined): BrandForm {
       receiptHeader: '',
       receiptFooter: '',
     };
-  const { draft, tokens } = version;
+  const { draft, tokens, images } = version;
   return {
     displayName: draft.displayName,
     primaryColor: draft.primaryColor,
     accentColor: draft.accentColor,
-    logoSquare: image(draft.logoSquareAssetId, tokens.logoSquareUrl),
-    logoWide: image(draft.logoWideAssetId, tokens.logoWideUrl),
-    cover: image(draft.coverAssetId, tokens.coverUrl),
+    logoSquare: image(draft.logoSquareAssetId, tokens.logoSquareUrl, images?.logoSquare),
+    logoWide: image(draft.logoWideAssetId, tokens.logoWideUrl, images?.logoWide),
+    cover: image(draft.coverAssetId, tokens.coverUrl, images?.cover),
     welcomeMessage: draft.welcomeMessage ?? '',
     receiptHeader: draft.receiptHeader ?? '',
     receiptFooter: draft.receiptFooter ?? '',

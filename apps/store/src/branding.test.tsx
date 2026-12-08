@@ -81,8 +81,19 @@ describe('draft and publish (P8)', () => {
         'How the Skipa web app looks at Adunni Mart · screens and steps stay the same at every store',
       ),
     ).toBeTruthy();
+    // Who saved the draft, and when (gap 48).
     expect(
-      screen.getByText('Draft · 2 changes since the version published on 9 Nov 2026'),
+      screen.getByText(
+        'Draft · 2 changes since the version published on 9 Nov 2026 · edited by Femi, 10 min ago',
+      ),
+    ).toBeTruthy();
+    // Saved images keep their file name and size after a reload (gap 49).
+    expect(screen.getByText('adunni-square.svg · 9 KB · also the receipt mark')).toBeTruthy();
+    expect(
+      screen.getByText('adunni-wide.png · 32 KB · in the header of every store screen'),
+    ).toBeTruthy();
+    expect(
+      screen.getByText('adire-cover.jpg · 135 KB · at the top of the check-in screen'),
     ).toBeTruthy();
     // The preview wears the draft: its welcome message on the check-in screen.
     expect(
@@ -256,7 +267,9 @@ describe('version history (BR-03)', () => {
     const panel = await screen.findByRole('dialog', { name: 'Version history' });
     const items = within(panel).getAllByRole('listitem');
     expect(items.map((i) => i.textContent)).toEqual([
-      expect.stringMatching(/^DraftNot publishedWelcome message, cover image/),
+      expect.stringMatching(
+        /^DraftSaved \d+ \w+ \d{4}, \d\d:\d\dWelcome message, cover imageEdited by Femi Ogunleye/,
+      ),
       expect.stringMatching(
         /^Version 3 · live9 Nov 2026, 16:40Wide logo, receipt textPublished by Femi Ogunleye/,
       ),

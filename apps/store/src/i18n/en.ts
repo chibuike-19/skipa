@@ -1819,6 +1819,10 @@ export const en = {
         `Published · version ${String(version)} is live at ${where} · ${when}`,
       none: 'Not set up yet. Shoppers see Skipa’s standard look with your store’s name',
       unsaved: 'Unsaved changes',
+      edited: (name: string, when: string) => `edited by ${name}, ${when}`,
+      justNow: 'just now',
+      ago: (age: string) => `${age} ago`,
+      on: (date: string) => `on ${date}`,
     },
     where: (branches: readonly string[]) =>
       branches.length === 1
@@ -1859,12 +1863,14 @@ export const en = {
         label: 'Square logo',
         empty: 'PNG, JPG, WebP or SVG. We make it smaller (50 KB at most).',
         inUse: 'In use · also the receipt mark',
+        note: 'also the receipt mark',
         alt: 'Square logo',
       },
       logoWide: {
         label: 'Wide logo',
         empty: 'PNG, JPG, WebP or SVG, for the header. We make it smaller (50 KB at most).',
         inUse: 'In use · in the header of every store screen',
+        note: 'in the header of every store screen',
         alt: 'Wide logo',
       },
       cover: {
@@ -1872,6 +1878,7 @@ export const en = {
         empty:
           'A wide photo or pattern for the check-in screen. We make it smaller (150 KB at most).',
         inUse: 'In use · at the top of the check-in screen',
+        note: 'at the top of the check-in screen',
         alt: 'Cover image',
       },
     },
@@ -1885,6 +1892,9 @@ export const en = {
       before === after
         ? `${name} · ${after} (limit ${limit})`
         : `${name} · ${before} → ${after} after compression (limit ${limit})`,
+    /** A saved image after a reload (canvas: "adunni-square.svg · 9 KB · also the receipt mark"). */
+    stored: (name: string, size: string | null, note: string) =>
+      [name, size, note].filter((x) => x !== null).join(' · '),
     uploadFormat: 'Use a PNG, JPG, WebP or SVG image.',
     uploadTooBig: 'This file is over 10 MB. Use a smaller one.',
     colour: {
@@ -1973,6 +1983,8 @@ export const en = {
       first: 'First branding',
       noChanges: 'No changes',
       by: (name: string) => `Published by ${name}`,
+      editedBy: (name: string) => `Edited by ${name}`,
+      saved: (when: string) => `Saved ${when}`,
       restore: (v: number) => `Restore version ${String(v)}`,
       note: 'Restoring creates a new draft; nothing changes for shoppers until you publish. Skipa’s team can also view and reset your branding.',
       confirmTitle: (v: number) => `Copy version ${String(v)} into the draft?`,
@@ -1996,9 +2008,24 @@ export const en = {
     title: 'Shoppers and stars',
     sub: (where: string) => `Registered shoppers who have paid at ${where}, most visits first`,
     whole: 'every branch',
-    stars: 'Stars',
-    allStars: 'All shoppers',
     range: (r: string) => `${r.replace('-', '–')} stars`,
+    // SD-Shoppers figures. Every registered shopper counts: a consented-only list waits on gap 62.
+    figures: {
+      shoppers: 'Registered shoppers',
+      newThisWeek: (n: number) =>
+        n === 0 ? 'None new this week' : `+${n.toLocaleString('en-NG')} this week`,
+      repeat: 'Repeat within 30 days',
+      repeatSub: 'Visited twice or more',
+      stars: 'Stars issued',
+      starsSub: 'This month',
+      visits: 'Average visits',
+      visitsSub: 'Per shopper, 90 days',
+      none: '–',
+    },
+    byStars: {
+      title: 'Shoppers by stars',
+      sub: 'Choose a range to see those shoppers. Tiers and offers come in Phase 2.',
+    },
     caption: 'Registered shoppers',
     columns: {
       shopper: 'Shopper',

@@ -2,6 +2,40 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-12-08 (store gaps, part 4b: branding and shoppers)
+
+### Done: gaps 48, 49, 64, 65, 66 (PR to `main`)
+
+| Gap | Now                                                                                                                                                                                                                         | PRD        |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| 48  | The draft's status line says who saved it and when: "Draft · 2 changes since the version published on 9 Nov 2026 · edited by Femi, 10 min ago". In the history, the draft shows "Saved <date>, <time>" and "Edited by …"    | BR-03      |
+| 49  | Saved images keep their file name and size after a reload: "adunni-square.svg · 9 KB · also the receipt mark", "adire-cover.jpg · 135 KB · at the top of the check-in screen". Older images with no name still say "In use" | BR-05      |
+| 64  | Shoppers figures: registered shoppers (and "+13 this week"), repeat within 30 days, stars issued this month, average visits over 90 days                                                                                    | ST-09      |
+| 65  | "Shoppers by stars": a bar per range (0–4, 5–9, 10–19, 20+) with its count; choosing one filters the list, and choosing it again (or "Show all shoppers") clears it. This replaces the Stars drop-down                      | ST-09, Q12 |
+| 66  | The list follows the branch in the top bar, sending `branchId` (head office's "All branches" sends none)                                                                                                                    | ST-09      |
+
+Mocks:
+
+- `BrandingVersion` carries `updatedAt`, `updatedByName` and `images` (name and size of each slot's file), set on every draft save and restore; `uploadBrandAsset` returns the cleaned `fileName`. Adunni Mart's images are named as on the canvas.
+- `listStoreShoppers` takes `branchId` (AUTH-005 for a branch not yours) and returns `summary` on the first page, for every shopper in view whatever the star range.
+- `mocks:validate`: 15,921 checks, 0 failures.
+
+Also: the figure tile used on Reconciliation moved to `features/shell/Stat.tsx`, so Shoppers uses the same one.
+
+### Decisions made (default, tell me if you want otherwise)
+
+- **The first figure says "Registered shoppers", not the canvas's "Consented shoppers"**: the list still names every paying shopper until gaps 62 and 63 are done (left for now by the lead).
+- **The star ranges are the API's (0–4, 5–9, 10–19, 20+)**, not the canvas's five (1–4 … 50+), so each bar's count matches the list it filters to.
+
+### Not built
+
+- Name search on Shoppers (the other half of gap 66): the API has none.
+- Gaps 50 and 51 (a brand per branch, social links): waiting on a design. Gaps 62 and 63: left for now.
+
+### Watch
+
+- Store route chunks are now 242.5 of 250 KB gz.
+
 ## 2026-12-08 (store gaps, part 4a: reconciliation, exports and privacy)
 
 Part 4 is two PRs: 4a covers reconciliation, exports and privacy (gaps 43–47, 61, 67, 69 and 70), and 4b covers branding and shoppers (48, 49 and 64–66).

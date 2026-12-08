@@ -66,6 +66,8 @@ interface Asset {
   kind: AssetKind;
   url: string;
   bytes: number;
+  /** The uploaded name, cleaned (migration 0017); null for images from before it. */
+  fileName: string | null;
 }
 
 interface Version {
@@ -86,12 +88,22 @@ interface Version {
   qrSignDesign: Record<string, unknown>;
   publishedAt: string | null;
   publishedByName: string | null;
+  /** Set on every draft save (migration 0017). */
+  updatedAt: string;
+  updatedByName: string | null;
 }
 
 /** The editor's fields as stored (no identity, status or publishing). */
 type Columns = Omit<
   Version,
-  'id' | 'version' | 'status' | 'publishedAt' | 'publishedByName' | 'organisationId'
+  | 'id'
+  | 'version'
+  | 'status'
+  | 'publishedAt'
+  | 'publishedByName'
+  | 'organisationId'
+  | 'updatedAt'
+  | 'updatedByName'
 >;
 
 const columnsOf = (v: Version): Columns => ({
@@ -127,25 +139,43 @@ const adunni = fixtures.checkIn.branch.brand;
 const harbour = BRANCHES.find((b) => b.code === 'VI')?.branch.brand ?? adunni;
 
 function seedAssets(): Asset[] {
-  const a = (n: number, organisationId: string, kind: AssetKind, url: string | null): Asset[] =>
-    url === null ? [] : [{ id: asset(n), organisationId, kind, url, bytes: MAX_BYTES[kind] / 2 }];
+  const a = (
+    n: number,
+    organisationId: string,
+    kind: AssetKind,
+    url: string | null,
+    fileName: string | null = null,
+    bytes = MAX_BYTES[kind] / 2,
+  ): Asset[] =>
+    url === null ? [] : [{ id: asset(n), organisationId, kind, url, bytes, fileName }];
   return [
-    ...a(1, ORG.adunni, 'logo_square', adunni.logoSquareUrl),
-    ...a(2, ORG.adunni, 'logo_wide', adunni.logoWideUrl),
-    ...a(3, ORG.adunni, 'cover', adunni.coverUrl),
-    // The wide logo before 9 Nov (canvas: "New wide logo").
+    // Canvas: "adunni-square.svg · 9 KB", "adunni-wide.png · 31 KB".
+    ...a(1, ORG.adunni, 'logo_square', adunni.logoSquareUrl, 'adunni-square.svg', 9_216),
+    ...a(2, ORG.adunni, 'logo_wide', adunni.logoWideUrl, 'adunni-wide.png', 31_744),
+    ...a(3, ORG.adunni, 'cover', adunni.coverUrl, 'adunni-cover.jpg', 118_784),
+    // The wide logo before 9 Nov (canvas: "New wide logo"), uploaded before names were kept.
     ...a(4, ORG.adunni, 'logo_wide', 'https://assets.skipa.ng/o/adunni/logo-wide.02b9.webp'),
     ...a(5, ORG.harbour, 'logo_square', harbour.logoSquareUrl),
     ...a(6, ORG.harbour, 'logo_wide', harbour.logoWideUrl),
     ...a(7, ORG.harbour, 'cover', harbour.coverUrl),
-    // The draft's new cover (canvas: "adire-cover.jpg").
-    ...a(8, ORG.adunni, 'cover', 'https://assets.skipa.ng/o/adunni/cover.5d10.webp'),
+    // The draft's new cover (canvas: "adire-cover.jpg · 132 KB").
+    ...a(
+      8,
+      ORG.adunni,
+      'cover',
+      'https://assets.skipa.ng/o/adunni/cover.5d10.webp',
+      'adire-cover.jpg',
+      135_168,
+    ),
   ];
 }
 
 /** Adunni Mart's history from the canvas (SD-Branding history), and Harbour's go-live. */
 function seedVersions(): Version[] {
-  const live: Omit<Version, 'id' | 'version' | 'status' | 'publishedAt' | 'publishedByName'> = {
+  const live: Omit<
+    Version,
+    'id' | 'version' | 'status' | 'publishedAt' | 'publishedByName' | 'updatedAt' | 'updatedByName'
+  > = {
     organisationId: ORG.adunni,
     displayName: adunni.displayName,
     primaryColor: adunni.primary,
@@ -173,6 +203,8 @@ function seedVersions(): Version[] {
       status: 'superseded',
       publishedAt: '2026-10-20T08:03:00.000Z',
       publishedByName: 'Tolu Adebayo',
+      updatedAt: '2026-10-20T08:01:00.000Z',
+      updatedByName: 'Tolu Adebayo',
     },
     {
       ...v2,
@@ -181,6 +213,8 @@ function seedVersions(): Version[] {
       status: 'superseded',
       publishedAt: '2026-10-28T09:12:00.000Z',
       publishedByName: HEAD_OFFICE.name,
+      updatedAt: '2026-10-28T09:05:00.000Z',
+      updatedByName: HEAD_OFFICE.name,
     },
     {
       ...live,
@@ -189,6 +223,8 @@ function seedVersions(): Version[] {
       status: 'published',
       publishedAt: '2026-11-09T15:40:00.000Z',
       publishedByName: HEAD_OFFICE.name,
+      updatedAt: '2026-11-09T15:31:00.000Z',
+      updatedByName: HEAD_OFFICE.name,
     },
     {
       // Canvas draft: "Welcome message, cover image".
@@ -200,6 +236,9 @@ function seedVersions(): Version[] {
       cover: asset(8),
       publishedAt: null,
       publishedByName: null,
+      // Canvas: "Draft · edited by Femi, 10 min ago".
+      updatedAt: new Date(Date.now() - 10 * 60_000).toISOString(),
+      updatedByName: HEAD_OFFICE.name,
     },
     {
       organisationId: ORG.harbour,
@@ -219,6 +258,8 @@ function seedVersions(): Version[] {
       qrSignDesign: {},
       publishedAt: '2026-11-02T11:20:00.000Z',
       publishedByName: 'Tolu Adebayo',
+      updatedAt: '2026-11-02T11:20:00.000Z',
+      updatedByName: 'Tolu Adebayo',
     },
     {
       // SA-Branding: colours and a welcome, no logo yet. Eko Fresh Market has published nothing.
@@ -239,6 +280,8 @@ function seedVersions(): Version[] {
       qrSignDesign: {},
       publishedAt: '2026-11-20T15:02:00.000Z',
       publishedByName: 'Bode Akinola',
+      updatedAt: '2026-11-20T15:02:00.000Z',
+      updatedByName: 'Bode Akinola',
     },
   ];
 }
@@ -256,6 +299,14 @@ resetBranding();
 // ---- views ---------------------------------------------------------------------------------------
 
 const urlOf = (id: string | null) => (id === null ? null : (state.assets.get(id)?.url ?? null));
+
+/** branding/service.ts imagesOf: each slot's file, with its name and size. */
+function imageOf(id: string | null) {
+  const a = id === null ? undefined : state.assets.get(id);
+  return a === undefined
+    ? null
+    : { assetId: a.id, url: a.url, fileName: a.fileName, bytes: a.bytes };
+}
 
 function tokensOf(v: Version) {
   const slots: BrandSlots = deriveSlots(v.primaryColor, v.accentColor);
@@ -294,6 +345,13 @@ function view(v: Version) {
     contrast: contrastReport(deriveSlots(v.primaryColor, v.accentColor)),
     publishedAt: v.publishedAt,
     publishedByName: v.publishedByName,
+    updatedAt: v.updatedAt,
+    updatedByName: v.updatedByName,
+    images: {
+      logoSquare: imageOf(v.logoSquare),
+      logoWide: imageOf(v.logoWide),
+      cover: imageOf(v.cover),
+    },
   };
 }
 
@@ -395,12 +453,15 @@ function columns(actor: BrandingActor, input: DraftInput): Columns | BrandingFai
 }
 
 /** Writes the draft, creating it as the next version if none is open. */
-function saveDraftIn(organisationId: string, cols: Columns): Version {
+function saveDraftIn(actor: BrandingActor, cols: Columns): Version {
+  const { organisationId } = actor;
   const open = withStatus(organisationId, 'draft');
+  const edited = { updatedAt: new Date().toISOString(), updatedByName: actor.name };
   const next: Version = open
-    ? { ...open, ...cols }
+    ? { ...open, ...cols, ...edited }
     : {
         ...cols,
+        ...edited,
         id: crypto.randomUUID(),
         organisationId,
         version: (ofOrg(organisationId)[0]?.version ?? 0) + 1,
@@ -410,6 +471,17 @@ function saveDraftIn(organisationId: string, cols: Columns): Version {
       };
   state.versions.set(next.id, next);
   return next;
+}
+
+/** branding/images.ts cleanFileName: the last path part, printable characters, 200 at most. */
+function cleanFileName(name: string): string | null {
+  const last = name.split(/[\\/]/).pop() ?? '';
+  // Control characters (below a space, and DEL) are dropped.
+  const clean = last
+    .replace(/\p{Cc}/gu, '')
+    .trim()
+    .slice(0, 200);
+  return clean === '' ? null : clean;
 }
 
 const isFailure = (x: object): x is BrandingFailure =>
@@ -425,7 +497,7 @@ export const storeBranding = {
     if (!mayEdit(actor)) return { code: 'AUTH-005' } as BrandingFailure;
     const cols = columns(actor, input);
     if (isFailure(cols)) return cols;
-    return view(saveDraftIn(actor.organisationId, cols));
+    return view(saveDraftIn(actor, cols));
   },
 
   upload(actor: BrandingActor, kind: string | null, file: File | null) {
@@ -447,9 +519,10 @@ export const storeBranding = {
       kind: k,
       url,
       bytes: Math.min(file.size, MAX_BYTES[k]),
+      fileName: cleanFileName(file.name),
     };
     state.assets.set(id, created);
-    return { assetId: id, url, bytes: created.bytes };
+    return { assetId: id, url, bytes: created.bytes, fileName: created.fileName };
   },
 
   publish(actor: BrandingActor) {
@@ -499,7 +572,7 @@ export const storeBranding = {
       return { code: 'SYS-404' } as BrandingFailure;
     if (source.status === 'draft')
       return { code: 'SYS-409', message: 'that version is already the draft' } as BrandingFailure;
-    return view(saveDraftIn(actor.organisationId, columnsOf(source)));
+    return view(saveDraftIn(actor, columnsOf(source)));
   },
 };
 
