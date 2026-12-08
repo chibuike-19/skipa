@@ -2,9 +2,11 @@
 // connection and headline figures, and the changes a super admin makes to it: edit (name, status,
 // fee, with a reason), change plan, set up Paystack, add a branch. Support reads only.
 //
-// Not shown, for want of contract fields (progress log, gaps 77–79): the branch list (with each
-// branch's sync and switch), loss against baseline, shopper rating, the agreement, payout bank and
-// head office contact. "View as store" opens /view-as/:id (SA-ViewAs, super admin only).
+// The branches, with Skipa's switch at each (gap 77; super admins switch one off or on).
+//
+// Not shown, for want of contract fields (progress log, gaps 78–79): loss against baseline, shopper
+// rating, the agreement, payout bank and head office contact. "View as store" opens /view-as/:id
+// (SA-ViewAs, super admin only).
 import { ApiError } from '@skipa/api-client';
 import { hasPermission } from '@skipa/domain/rbac';
 import { Breadcrumbs, Button, Feedback, SkeletonRows, State, type RenderLink } from '@skipa/ui';
@@ -19,6 +21,7 @@ import {
   PaystackPanel,
   PlanPanel,
 } from '../../features/stores/StoreForms.tsx';
+import { Branches } from '../../features/stores/Branches.tsx';
 import { storeQuery, syncState, type Organisation } from '../../features/stores/stores.ts';
 import { StoreStatus } from '../../features/stores/StoreStatus.tsx';
 import { en } from '../../i18n/en.ts';
@@ -98,6 +101,7 @@ function StorePage({ store }: { store: Organisation }) {
   const canEdit = staff !== null && hasPermission(staff.role, 'admin.stores');
   const canBill = staff !== null && hasPermission(staff.role, 'admin.billing');
   const canViewAs = staff !== null && hasPermission(staff.role, 'admin.view_as');
+  const canSwitch = staff !== null && hasPermission(staff.role, 'admin.platform_switch');
   const sync = syncState(store);
   const pct = percentOfBps(store.platformFeeBps);
   const done = (text: string) => () => {
@@ -227,10 +231,7 @@ function StorePage({ store }: { store: Organisation }) {
               />
             )}
           </div>
-          <div className="flex flex-col gap-1 rounded-lg border border-subtle bg-surface px-5 py-4">
-            <b className="t-d-label">{t.branches.count(store.branches ?? 0)}</b>
-            <span className="t-d-caption text-secondary">{t.branches.note}</span>
-          </div>
+          <Branches organisationId={store.id} canSwitch={canSwitch} onDone={show} />
         </section>
 
         <aside className="flex flex-col gap-4">

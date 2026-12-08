@@ -1,6 +1,5 @@
 // The platform at a glance (SA-Overview tiles, SA-02). Each tile links to its records and carries its
-// metric definition (AN-08). The canvas's "Error rate" tile needs a figure the overview doesn't send
-// (progress log, gap 74); exit checks, which it does send, take its place.
+// metric definition (AN-08). The error rate is the API's, against its alert line (gap 74).
 import { Kpi, type RenderLink } from '@skipa/ui';
 import { Link } from '@tanstack/react-router';
 
@@ -32,8 +31,9 @@ export function Figures({
     (o) => o.syncHealth === 'live' || o.syncHealth === 'failing',
   );
   const failing = connected.filter((o) => o.syncHealth === 'failing');
-  const offlinePhones = (live?.exitDevices ?? []).filter((d) => d.status === 'offline').length;
-  const mismatches = t?.mismatches ?? 0;
+  const errorRate = live?.errorRatePct ?? null;
+  const alertAt = live?.errorRateAlertPct ?? 2;
+  const errorsHigh = errorRate !== null && errorRate > alertAt;
 
   return (
     <div className="grid grid-cols-2 gap-4 xl:grid-cols-3">
@@ -80,15 +80,20 @@ export function Figures({
       <Kpi
         {...common}
         loading={live === undefined}
-        label={k.exits}
-        value={String(t?.exitChecks ?? 0)}
-        delta={{
-          text: k.exitsDetail(mismatches, offlinePhones),
-          glyph: mismatches > 0 || offlinePhones > 0 ? 'alert' : 'exit',
-          tone: mismatches > 0 || offlinePhones > 0 ? 'bad' : 'neutral',
-        }}
-        definition={k.exitsDef}
-        href="/loss"
+        label={k.errors}
+        value={errorRate === null ? '—' : k.errorsValue(errorRate)}
+        delta={
+          errorRate === null
+            ? { text: k.errorsNone, glyph: 'info', tone: 'neutral' }
+            : {
+                text: k.errorsDetail(alertAt),
+                glyph: errorsHigh ? 'alert' : 'check',
+                tone: errorsHigh ? 'bad' : 'neutral',
+              }
+        }
+        alert={errorsHigh}
+        definition={k.errorsDef}
+        href="/errors"
       />
       <Kpi
         {...common}

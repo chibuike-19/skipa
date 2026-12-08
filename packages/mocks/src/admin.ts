@@ -39,7 +39,7 @@ export function resetAdmin(): void {
   secondStep.secretIssued = false;
   secondStep.wrong = 0;
   alerts = seedPlatformAlerts();
-  platformSwitch = { on: true, reason: null, at: null };
+  platformSwitch = { on: true, reason: null, at: null, by: null };
   resetOrganisations();
 }
 
@@ -200,19 +200,28 @@ export function platformNeedsAction(): PlatformAlert[] {
 /** The confirmation the API wants, typed out in full (tenancy/admin.ts SWITCH_OFF). */
 export const SWITCH_OFF_CONFIRMATION = 'SWITCH OFF SKIPA';
 
-let platformSwitch: { on: boolean; reason: string | null; at: string | null } = {
-  on: true,
-  reason: null,
-  at: null,
-};
+let platformSwitch: {
+  on: boolean;
+  reason: string | null;
+  at: string | null;
+  by: string | null;
+} = { on: true, reason: null, at: null, by: null };
 
 /** False while the super admin has switched every store off: check-ins stop everywhere. */
 export const platformOn = (): boolean => platformSwitch.on;
 
+/** The overview's `platform` (PlatformSwitchState): the last switch, who and why. */
+export const platformState = () => ({
+  on: platformSwitch.on,
+  since: platformSwitch.at,
+  reason: platformSwitch.reason,
+  by: platformSwitch.by,
+});
+
 /** platformSwitch: SYS-409 when already in that state. */
-export function setPlatformSwitch(on: boolean, reason: string): 'ok' | 'same' {
+export function setPlatformSwitch(on: boolean, reason: string, by: string): 'ok' | 'same' {
   if (platformSwitch.on === on) return 'same';
-  platformSwitch = { on, reason, at: new Date().toISOString() };
+  platformSwitch = { on, reason, at: new Date().toISOString(), by };
   return 'ok';
 }
 
@@ -406,20 +415,21 @@ export function adminBranches(organisationId: string) {
     const seeded = BRANCHES.find(
       (b) => b.code === code && b.branch.organisationId === organisationId,
     );
+    const added = addedBranches.get(`${organisationId}:${code}`);
     const named = seeded
       ? { name: seeded.branch.branchName, area: seeded.branch.area }
-      : (addedBranches.get(`${organisationId}:${code}`) ??
-        OTHER_BRANCHES[code] ?? { name: code, area: code });
+      : (added ?? OTHER_BRANCHES[code] ?? { name: code, area: code });
     return {
       id: branchIdOf(organisationId, code),
       code,
       name: named.name,
       area: named.area,
       city: 'Lagos',
-      status: o.org.status === 'onboarding' ? ('onboarding' as const) : ('live' as const),
-      skipaStatus: 'on' as const,
-      switchedOffAt: null,
-      switchedOffReason: null,
+      // A branch added in this tab is onboarding until the store goes live there.
+      status:
+        o.org.status === 'onboarding' || added !== undefined
+          ? ('onboarding' as const)
+          : ('live' as const),
     };
   });
 }

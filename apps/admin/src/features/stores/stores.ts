@@ -110,6 +110,7 @@ function useRefresh() {
       ['admin', 'organisations'],
       ['admin', 'onboarding'],
       ['admin', 'overview'],
+      ['admin', 'stores'],
     ])
       void queryClient.invalidateQueries({ queryKey });
   };

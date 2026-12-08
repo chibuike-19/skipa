@@ -2,6 +2,25 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-12-08 (super admin gaps, part 6a: overview and branches)
+
+### Done: gaps 74–77 (PR to `main`)
+
+| Gap | Screen          | Now                                                                                                                                                                                                          | PRD   |
+| --- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----- |
+| 74  | Overview        | An "Error rate" tile (errors per 100 check-ins today, against the API's alert line; red above it, links to Errors)                                                                                           | 11.1  |
+| 75  | Overview        | "Stores right now": branches live ("2 of 2"), shoppers in store, sales and error rate today per store, beside plan, POS sync and status. Ended stores hidden                                                 | 11.1  |
+| 76  | Overview        | The switch-off banner comes from the overview's `platform` (since, reason, by whom), so it shows when someone else switched Skipa off                                                                        | SA-05 |
+| 77  | Overview, store | The emergency dialog switches off one branch of one store, or the whole platform. The store page lists its branches with Skipa's switch at each (when and why it went off) and switches one branch off or on | SA-05 |
+
+Mocks: the overview carries `errorRatePct`, `errorRateAlertPct`, `organisations` and `platform`; `POST /v1/admin/branches/{branchId}/switch` is mocked (reason, typed confirmation to switch off, 409 when already so), and the admin branch list reads each branch's switch. A branch added in the mocks starts onboarding and switched off, as the API says.
+
+### Decisions made (default, tell me if you want otherwise)
+
+- **Error rate replaces the "Exit checks today" tile**, as on the canvas. Exit checks stay one click away under Loss and exit checks.
+- **A branch is switched back on from the store's page**, not the overview. The overview's banner is for the whole platform only; one branch off shows as "1 of 2" in the store row and on the store page.
+- **Switching one branch off asks for "SWITCH OFF SKIPA" too**, the same phrase as the whole platform, since the API checks the same confirmation.
+
 ## 2026-12-08 (store gaps, part 5: analytics)
 
 ### Done: gaps 52–60 (PR to `main`)

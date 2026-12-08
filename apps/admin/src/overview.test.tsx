@@ -1,6 +1,6 @@
 // Overview (SA-Overview: SA-02, SA-05, SA-06) on the mocks: needs action, the platform's figures,
 // the stores, and the emergency switch-off.
-import { resetState } from '@skipa/mocks';
+import { ORG, resetState } from '@skipa/mocks';
 import { setScenario } from '@skipa/mocks/scenarios';
 import { createMockServer } from '@skipa/mocks/node';
 import { QueryClientProvider } from '@tanstack/react-query';
@@ -98,16 +98,18 @@ describe('Overview (SA-Overview)', () => {
 
     within(await tile('Payments confirming')).getByText('5');
 
-    const exits = await tile('Exit checks today');
-    within(exits).getByText('85');
-    within(exits).getByText('3 mismatches · 1 exit phone offline');
+    // Gap 74: errors per 100 check-ins, against the API's alert line.
+    const errors = await tile('Error rate');
+    within(errors).getByText('1.2%');
+    within(errors).getByText('Of check-ins today · alert above 2%');
+    expect(errors.getAttribute('href')).toBe('/errors');
 
     const pos = await tile('POS sync');
     within(pos).getByText('2 of 3 healthy');
     within(pos).getByText('Failing: Adunni Mart');
   });
 
-  it('lists every store with its plan, branches, sales, POS sync and status', async () => {
+  it('lists every store with its plan and live figures, POS sync and status', async () => {
     const { router } = renderAt('/');
     await signIn();
     const table = await screen.findByRole('table', { name: /Every store/ });
@@ -119,10 +121,10 @@ describe('Overview (SA-Overview)', () => {
           .map((c) => c.textContent),
       ),
     ).toEqual([
-      ['Adunni Mart', 'Pilot', '2', '₦48,126,500', 'Failing', 'Pilot · no fee'],
-      ['Harbour Grocers', 'Paid · 2%', '1', '₦32,041,200', 'OK', 'Live'],
-      ['Bode’s Supermarket', 'Pilot', '1', '₦19,663,000', 'OK', 'Pilot · no fee'],
-      ['Eko Fresh Market', 'Paid · 2%', '1', '₦0', 'Testing', 'Onboarding'],
+      ['Adunni Mart', 'Pilot', '2 of 2', '32', '₦1,896,900', '1.4%', 'Failing', 'Pilot · no fee'],
+      ['Harbour Grocers', 'Paid · 2%', '1 of 1', '18', '₦1,402,550', '0.8%', 'OK', 'Live'],
+      ['Bode’s Supermarket', 'Pilot', '1 of 1', '0', '₦0', '2.6%', 'OK', 'Pilot · no fee'],
+      ['Eko Fresh Market', 'Paid · 2%', '0 of 1', '0', '₦0', '—', 'Testing', 'Onboarding'],
     ]);
     fireEvent.click(within(rows[1] as HTMLElement).getByText('Harbour Grocers'));
     await waitFor(() => {
@@ -213,7 +215,7 @@ describe('emergency switch-off (SA-05)', () => {
 
     await screen.findByText('Skipa is off for every store.');
     await screen.findByText(
-      /^Skipa is off for every store since \d{2}:\d{2} · Paystack verification failing platform-wide$/,
+      /^Skipa is off for every store since \d{2}:\d{2} · Paystack verification failing platform-wide · by Tolu Adebayo$/,
     );
     expect(screen.queryByRole('button', { name: 'Emergency switch-off' })).toBeNull();
 
@@ -226,7 +228,7 @@ describe('emergency switch-off (SA-05)', () => {
     await screen.findByRole('button', { name: 'Emergency switch-off' });
   });
 
-  it('already off elsewhere: the API’s SYS-409 shows and the banner appears', async () => {
+  it('off elsewhere: the overview says so, with who and why (gap 76)', async () => {
     renderAt('/');
     await signIn();
     const switchOff = async () => {
@@ -242,10 +244,61 @@ describe('emergency switch-off (SA-05)', () => {
     };
     await switchOff();
     await screen.findByText('Skipa is off for every store.');
-    // Another tab or person: this tab forgets, the server still has it off.
+    // Another tab or person: this tab forgets, the overview still has it off.
     platformState.clear();
-    const dialog = await switchOff();
-    await within(dialog).findByRole('alert');
-    await screen.findByText(/^Skipa is off for every store since/);
+    await screen.findByText(
+      /^Skipa is off for every store since \d{2}:\d{2} · Security incident under investigation · by Tolu Adebayo$/,
+    );
+    expect(screen.queryByRole('button', { name: 'Emergency switch-off' })).toBeNull();
+  });
+
+  it('switches one branch off (gap 77), and the store page switches it back on', async () => {
+    const { router } = renderAt('/');
+    await signIn();
+    // The stores to choose from come with the store list.
+    await screen.findByText('Bode’s Supermarket');
+    const dialog = await openDialog();
+    fireEvent.click(within(dialog).getByRole('radio', { name: /One branch/ }));
+    fireEvent.change(within(dialog).getByLabelText(/^Store/), {
+      target: { value: ORG.adunni },
+    });
+    const branch = within(dialog).getByLabelText(/^Branch/);
+    await waitFor(() => {
+      expect(within(branch).getAllByRole('option')).toHaveLength(3);
+    });
+    fireEvent.change(branch, {
+      target: {
+        value: within(branch).getByRole('option', { name: 'Ikeja GRA' }).getAttribute('value'),
+      },
+    });
+    within(dialog).getByText(
+      'Ikeja GRA at Adunni Mart. Switch it back on from the store’s page under Stores.',
+    );
+    fireEvent.change(within(dialog).getByLabelText(/^Reason/), {
+      target: { value: 'Paystack verification failing platform-wide' },
+    });
+    fireEvent.change(within(dialog).getByLabelText(/Type SWITCH OFF SKIPA/), {
+      target: { value: 'SWITCH OFF SKIPA' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Switch off the branch' }));
+    await screen.findByText('Skipa is off at Ikeja GRA.');
+    // The rest of the platform carries on: no banner, and Adunni Mart has 1 of 2 branches live.
+    expect(screen.queryByText(/^Skipa is off for every store/)).toBeNull();
+    const table = screen.getByRole('table', { name: /Every store/ });
+    await within(table).findByText('1 of 2');
+
+    await router.navigate({
+      to: '/stores/$organisationId',
+      params: { organisationId: ORG.adunni },
+    });
+    const branches = await screen.findByRole('table', { name: /branches and Skipa’s switch/ });
+    const ikeja = within(branches).getByText('Ikeja GRA').closest('tr') as HTMLElement;
+    within(ikeja).getByText(/^Off since /);
+    within(ikeja).getByText('Paystack verification failing platform-wide');
+    fireEvent.click(within(ikeja).getByRole('button', { name: 'Switch on' }));
+    const on = await screen.findByRole('dialog', { name: 'Switch Skipa back on at Ikeja GRA' });
+    fireEvent.click(within(on).getByRole('button', { name: 'Switch on' }));
+    await screen.findByText('Skipa is back on at Ikeja GRA.');
+    await within(ikeja).findByText('On');
   });
 });

@@ -5,7 +5,7 @@ import { addKobo, kobo, multiplyKobo } from '@skipa/domain/money';
 import { canInvite, surfaceForRole } from '@skipa/domain/rbac';
 
 import { resetLoss } from './analytics.ts';
-import { platformOn, resetAdmin } from './admin.ts';
+import { adminBranches, platformOn, resetAdmin } from './admin.ts';
 import { resetAudit } from './audit.ts';
 import { resetExports } from './exports.ts';
 import { resetLoyalty } from './loyalty.ts';
@@ -1591,3 +1591,19 @@ export const storeFaqs = {
     return true;
   },
 };
+
+/**
+ * listAdminBranches as the API answers it: the store's branches with Skipa's switch at each, and
+ * when and why it was switched off (gap 77).
+ */
+export function adminBranchesNow(organisationId: string) {
+  return adminBranches(organisationId)?.map((b) => {
+    const off = branchSwitchedOff(b.id) ? branchSwitch.info(b.id) : null;
+    return {
+      ...b,
+      skipaStatus: off === null ? ('on' as const) : ('off' as const),
+      switchedOffAt: off?.at ?? null,
+      switchedOffReason: off?.reason ?? null,
+    };
+  });
+}
