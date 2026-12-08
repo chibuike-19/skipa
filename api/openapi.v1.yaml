@@ -2858,7 +2858,7 @@ paths:
         required: false
         schema:
           type: string
-        description: Receipt number or last 4 of phone
+        description: "Receipt, order or payment reference (prefix); also an amount in naira (8950, ₦8,950 or 8950.50 matches the total), and exactly 4 digits also match the end of the shopper’s masked phone number."
       - name: status
         in: query
         required: false
@@ -5051,6 +5051,47 @@ paths:
             "application/json":
               schema:
                 "$ref": "#/components/schemas/PaymentChannelStats"
+        "401":
+          "$ref": "#/components/responses/E401"
+        "403":
+          "$ref": "#/components/responses/E403"
+        "404":
+          "$ref": "#/components/responses/E404"
+        "429":
+          "$ref": "#/components/responses/E429"
+        "500":
+          "$ref": "#/components/responses/E500"
+  "/v1/store/qr-codes/{qrCodeId}/sign":
+    get:
+      operationId: getQrSign
+      tags:
+      - "Store · Settings"
+      summary: "What the printed sign shows, for a preview"
+      description: "PRD: SD-08, BR-01. Auth: store_manager or head_office_admin (branch-scoped)."
+      x-prd:
+      - SD-08
+      - BR-01
+      security:
+      - bearer: []
+      - cookie: []
+      parameters:
+      - "$ref": "#/components/parameters/RequestId"
+      - name: qrCodeId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Request-Id:
+              "$ref": "#/components/headers/RequestId"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/QrSign"
         "401":
           "$ref": "#/components/responses/E401"
         "403":
@@ -11215,6 +11256,20 @@ components:
             - account
             - other
           - type: "null"
+        branchAnswers:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              branchId:
+                type: string
+                format: uuid
+              answer:
+                type: string
+            required:
+            - branchId
+            - answer
         notHelpedCount:
           type: integer
       required:
@@ -11302,6 +11357,23 @@ components:
             - account
             - other
           - type: "null"
+        branchAnswers:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              branchId:
+                type: string
+                format: uuid
+              answer:
+                type: string
+                minLength: 3
+                maxLength: 2000
+            required:
+            - branchId
+            - answer
+          maxItems: 50
       required:
       - question
       - answer
@@ -11940,6 +12012,46 @@ components:
       - reason
       - by
       description: "Skipa for every store (SA-05, gap 76). Changes are also sent as platform.switched on the platform channel."
+    QrSign:
+      type: object
+      additionalProperties: false
+      properties:
+        url:
+          type: string
+          description: "What the QR encodes: draw a standard black-on-white code."
+        code:
+          type: string
+        storeName:
+          type: string
+          description: "The brand name, or the store name with Skipa branding."
+        branchName:
+          type: string
+        locationLabel:
+          type: string
+        primary:
+          type: string
+          description: Brand colour behind the store name (#RRGGBB).
+        onPrimary:
+          type: string
+          description: "Text colour on `primary`."
+        heading:
+          type: string
+        subheading:
+          type: string
+        footer:
+          type: string
+          description: "\"Powered by Skipa\" (BR-08)."
+      required:
+      - url
+      - code
+      - storeName
+      - branchName
+      - locationLabel
+      - primary
+      - onPrimary
+      - heading
+      - subheading
+      - footer
     LiveShoppers:
       type: object
       additionalProperties: false

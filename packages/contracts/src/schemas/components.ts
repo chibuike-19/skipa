@@ -847,6 +847,13 @@ export const FaqSchema = named(
       .enum(['payment', 'refund', 'wrong_price', 'exit', 'app', 'account', 'other'])
       .nullable()
       .optional(),
+    branchAnswers: z
+      .array(z.strictObject({ branchId: z.uuid(), answer: z.string() }))
+      .optional()
+      .meta({
+        description:
+          'Store FAQs (gap 26): a different answer at these branches; the help chat gives it to shoppers there. Shoppers get `answer` already swapped.',
+      }),
     notHelpedCount: z.int().optional().meta({
       description:
         "Super admin list: times shoppers said it didn't help in 30 days, at every store (they are offered the store's support).",
@@ -891,6 +898,14 @@ export const FaqInputSchema = named(
       .enum(['payment', 'refund', 'wrong_price', 'exit', 'app', 'account', 'other'])
       .nullable()
       .optional(),
+    branchAnswers: z
+      .array(z.strictObject({ branchId: z.uuid(), answer: z.string().min(3).max(2000) }))
+      .max(50)
+      .optional()
+      .meta({
+        description:
+          'Store FAQs only: replaces every branch answer ([] removes them); omit to leave them as they are.',
+      }),
   }),
 );
 
@@ -1188,6 +1203,26 @@ export const PlatformSwitchStateSchema = named(
       description:
         'Skipa for every store (SA-05, gap 76). Changes are also sent as platform.switched on the platform channel.',
     }),
+);
+
+export const QrSignSchema = named(
+  'QrSign',
+  z.strictObject({
+    url: z
+      .string()
+      .meta({ description: 'What the QR encodes: draw a standard black-on-white code.' }),
+    code: z.string(),
+    storeName: z
+      .string()
+      .meta({ description: 'The brand name, or the store name with Skipa branding.' }),
+    branchName: z.string(),
+    locationLabel: z.string(),
+    primary: z.string().meta({ description: 'Brand colour behind the store name (#RRGGBB).' }),
+    onPrimary: z.string().meta({ description: 'Text colour on `primary`.' }),
+    heading: z.string(),
+    subheading: z.string(),
+    footer: z.string().meta({ description: '"Powered by Skipa" (BR-08).' }),
+  }),
 );
 
 export const LiveShoppersSchema = named(

@@ -67,6 +67,13 @@ export function tenancyRoutes(tenancy: TenancyService) {
       return qr;
     });
 
+    addRoute(app, 'getQrSign', { preHandler: guard }, (request) =>
+      tenancy.qrSignContent(
+        context(request).actor,
+        (request.params as { qrCodeId: string }).qrCodeId,
+      ),
+    );
+
     addRoute(app, 'qrSignPdf', { preHandler: guard }, async (request, reply) => {
       const { qrCodeId } = request.params as { qrCodeId: string };
       const { pdf, filename } = await tenancy.qrSign(context(request).actor, qrCodeId);

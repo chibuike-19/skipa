@@ -130,6 +130,7 @@ export class TransactionsService {
     return {
       ...scope,
       q: query.q?.trim() || null,
+      ...searchTerms(query.q),
       status: query.status?.trim() || null,
       channel: query.channel?.trim() || null,
       minKobo: amount('minKobo', query.minKobo),
@@ -389,4 +390,22 @@ export class TransactionsService {
       return out;
     });
   }
+}
+
+/**
+ * What else one search box can mean (gap 40, lead 8 Dec 2026): exactly 4 digits are also the end of
+ * the shopper's phone number, matched against the masked number stores already see (never the full
+ * number); a number, with or without ₦, commas and kobo, is also an amount in naira.
+ */
+export function searchTerms(q: string | undefined) {
+  const text = (q ?? '').trim();
+  const digits = text.replace(/\s/g, '');
+  const phoneLast4 = /^\d{4}$/.test(digits) ? digits : null;
+  const money = text.replace(/[\s,]/g, '').replace(/^(₦|ngn|n)/i, '');
+  let qAmountKobo: number | null = null;
+  if (/^\d{1,9}(\.\d{1,2})?$/.test(money)) {
+    const kobo = Math.round(Number(money) * 100);
+    if (kobo > 0) qAmountKobo = kobo;
+  }
+  return { phoneLast4, qAmountKobo };
 }

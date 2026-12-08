@@ -84,6 +84,8 @@ export interface FaqInput {
   offerSupport?: boolean | undefined;
   active?: boolean | undefined;
   topic?: string | null | undefined;
+  /** Store FAQs (gap 26): replaces every branch answer; omitted leaves them as they are. */
+  branchAnswers?: { branchId: string; answer: string }[] | undefined;
 }
 
 type FaqTopic = 'payment' | 'refund' | 'wrong_price' | 'exit' | 'app' | 'account' | 'other';
@@ -122,7 +124,16 @@ export class SupportService {
         limit: SUGGESTED,
       });
       const rows = await Promise.all(ids.map((id) => repo.faqById(tx, id)));
-      return rows.filter((r): r is repo.FaqRow => r !== undefined).map((r) => toFaq(r));
+      const found = rows.filter((r): r is repo.FaqRow => r !== undefined);
+      // Gap 26: at a branch with its own answer, that answer.
+      const branchId = query.branchId;
+      return Promise.all(
+        found.map(async (r) => {
+          const own =
+            branchId === undefined ? undefined : await repo.branchAnswer(tx, r.id, branchId);
+          return { ...toFaq(r), ...(own !== undefined && { answer: own }) };
+        }),
+      );
     });
   }
 
@@ -141,7 +152,7 @@ export class SupportService {
     return this.deps.db.withPlatformTx(async (tx) => {
       const organisationId = await this.organisationOfBranch(tx, input.branchId ?? undefined);
       const order = await this.ownOrderIn(tx, caller, input.orderId ?? undefined);
-      const answer = await this.answerIn(tx, organisationId, text, order);
+      const answer = await this.answerIn(tx, organisationId, text, order, input.branchId ?? null);
       // HP-15: at a store, keep how the question went for the store's FAQ page; the words only
       // when nothing matched, scrubbed first (lead, 7 Dec 2026).
       if (organisationId === null || text === '') return { ...answer, questionId: null };
@@ -235,6 +246,7 @@ export class SupportService {
     organisationId: string | null,
     text: string,
     order: Awaited<ReturnType<SupportService['ownOrderIn']>>,
+    branchId: string | null = null,
   ) {
     const groups = synonymGroups(text, await repo.synonyms(tx)).map((alts) =>
       alts.map((a) => (a.includes(' ') ? `"${a}"` : a)).join(' or '),
@@ -268,10 +280,11 @@ export class SupportService {
         offerSupport: true,
         paymentState: order ? order.order.status : null,
       };
+    const own = branchId === null ? undefined : await repo.branchAnswer(tx, faq.id, branchId);
     return {
       matched: true,
       faqId: faq.id,
-      answer: faq.answer,
+      answer: own ?? faq.answer,
       confidence,
       offerSupport: topicNeedsSupport,
       paymentState: order ? order.order.status : null,
@@ -777,10 +790,20 @@ export class SupportService {
           ? await repo.faqUsageAll(tx, since)
           : await repo.faqUsage(tx, organisationId, since),
     }));
+    const branchAnswers =
+      organisationId === null
+        ? undefined
+        : await this.deps.db.withPlatformTx((tx) =>
+            repo.branchAnswersOf(
+              tx,
+              rows.map((r) => r.id),
+            ),
+          );
     return rows.map((r) => {
       const u = usage.get(r.id);
       return {
         ...toFaq(r),
+        ...(branchAnswers && { branchAnswers: branchAnswers.get(r.id) ?? [] }),
         askedCount: u?.asked ?? 0,
         helpedPct: u && u.rated > 0 ? Math.round((u.helped * 100) / u.rated) : null,
         ...(organisationId === null && {
@@ -834,17 +857,39 @@ export class SupportService {
     input: FaqInput,
   ) {
     const values = faqValues(input);
+    const branchAnswers =
+      input.branchAnswers === undefined ? undefined : branchAnswerValues(input.branchAnswers);
+    if (organisationId === null && branchAnswers !== undefined && branchAnswers.length > 0)
+      throw new AppError('SYS-400', {
+        message: 'only a store’s FAQs have branch answers',
+        details: { field: 'branchAnswers' },
+      });
     const now = this.now();
     const id = await this.deps.db.withPlatformTx(async (tx) => {
-      let before: repo.FaqRow | undefined;
+      let before: (repo.FaqRow & { branchAnswers?: unknown }) | undefined;
       let id = faqId;
       if (id === null) {
         id = uuidv7(now.getTime());
         await repo.insertFaq(tx, { ...values, id, organisationId, updatedBy: actor.id, now });
       } else {
-        before = await repo.faqById(tx, id);
-        if (!before || before.organisationId !== organisationId) throw noFaq();
+        const row = await repo.faqById(tx, id);
+        if (!row || row.organisationId !== organisationId) throw noFaq();
+        before =
+          organisationId === null
+            ? row
+            : { ...row, branchAnswers: (await repo.branchAnswersOf(tx, [id])).get(id) ?? [] };
         await repo.updateFaq(tx, id, { ...values, updatedBy: actor.id }, now);
+      }
+      if (organisationId !== null && branchAnswers !== undefined) {
+        for (const a of branchAnswers) {
+          const branch = await this.deps.tenancy.branchIn(tx, a.branchId);
+          if (branch?.organisationId !== organisationId)
+            throw new AppError('SYS-400', {
+              message: 'a branch answer names a branch that is not this store’s',
+              details: { field: 'branchAnswers' },
+            });
+        }
+        await repo.setBranchAnswers(tx, { id, organisationId }, branchAnswers, actor.id, now);
       }
       await repo.insertAudit(tx, {
         actorId: actor.id,
@@ -855,15 +900,18 @@ export class SupportService {
         targetType: 'faq',
         targetId: id,
         before: before ?? null,
-        after: values,
+        after: branchAnswers === undefined ? values : { ...values, branchAnswers },
         reason: null,
         requestId: currentRequestId() ?? null,
       });
       return id;
     });
-    const row = await this.deps.db.withPlatformTx((tx) => repo.faqById(tx, id));
-    if (!row) throw noFaq();
-    return toFaq(row);
+    return this.deps.db.withPlatformTx(async (tx) => {
+      const row = await repo.faqById(tx, id);
+      if (!row) throw noFaq();
+      if (organisationId === null) return toFaq(row);
+      return { ...toFaq(row), branchAnswers: (await repo.branchAnswersOf(tx, [id])).get(id) ?? [] };
+    });
   }
 
   async deleteFaq(actor: StaffIdentity, organisationId: string, faqId: string) {
@@ -1085,6 +1133,31 @@ function faqValues(input: FaqInput): repo.FaqValues {
     active: input.active ?? true,
     topic: input.topic ?? null,
   };
+}
+
+/** Branch answers as given (gap 26): trimmed, 3–2,000 characters, each branch once, at most 50. */
+function branchAnswerValues(list: { branchId: string; answer: string }[]) {
+  if (list.length > 50)
+    throw new AppError('SYS-400', {
+      message: 'at most 50 branch answers',
+      details: { field: 'branchAnswers' },
+    });
+  const seen = new Set<string>();
+  return list.map((a) => {
+    const answer = a.answer.trim();
+    if (answer.length < 3 || answer.length > 2_000)
+      throw new AppError('SYS-400', {
+        message: 'a branch answer must be 3–2,000 characters',
+        details: { field: 'branchAnswers' },
+      });
+    if (seen.has(a.branchId))
+      throw new AppError('SYS-400', {
+        message: 'one answer per branch',
+        details: { field: 'branchAnswers' },
+      });
+    seen.add(a.branchId);
+    return { branchId: a.branchId, answer };
+  });
 }
 
 function toFaq(r: repo.FaqRow) {

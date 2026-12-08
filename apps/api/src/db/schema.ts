@@ -3885,6 +3885,56 @@ export const rateLimitCounters = pgTable(
 );
 
 // db/migrations/0016_help_questions.sql: help chat questions at a store (HP-15).
+export const faqBranchAnswers = pgTable(
+  'faq_branch_answers',
+  {
+    faqId: uuid('faq_id').notNull(),
+    branchId: uuid('branch_id').notNull(),
+    organisationId: uuid('organisation_id').notNull(),
+    answer: text().notNull(),
+    updatedBy: uuid('updated_by'),
+    updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('faq_branch_answers_branch_idx').using('btree', table.branchId.asc().nullsLast()),
+    foreignKey({
+      columns: [table.faqId],
+      foreignColumns: [faqs.id],
+      name: 'faq_branch_answers_faq_id_fkey',
+    }).onDelete('cascade'),
+    foreignKey({
+      columns: [table.branchId],
+      foreignColumns: [branches.id],
+      name: 'faq_branch_answers_branch_id_fkey',
+    }),
+    foreignKey({
+      columns: [table.organisationId],
+      foreignColumns: [organisations.id],
+      name: 'faq_branch_answers_organisation_id_fkey',
+    }),
+    foreignKey({
+      columns: [table.updatedBy],
+      foreignColumns: [users.id],
+      name: 'faq_branch_answers_updated_by_fkey',
+    }),
+    primaryKey({
+      columns: [table.faqId, table.branchId],
+      name: 'faq_branch_answers_pkey',
+    }),
+    pgPolicy('tenant_isolation', {
+      as: 'permissive',
+      for: 'all',
+      to: ['public'],
+      using: sql`(organisation_id = ANY ((string_to_array(current_setting('app.org_ids'::text, true), ','::text))::uuid[]))`,
+      withCheck: sql`(organisation_id = ANY ((string_to_array(current_setting('app.org_ids'::text, true), ','::text))::uuid[]))`,
+    }),
+    check(
+      'faq_branch_answers_answer_check',
+      sql`((char_length(answer) >= 3) AND (char_length(answer) <= 2000))`,
+    ),
+  ],
+);
+
 export const helpQuestions = pgTable(
   'help_questions',
   {

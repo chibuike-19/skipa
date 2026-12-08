@@ -349,6 +349,31 @@ describe('QR codes and signs (SH-01, SD-08)', () => {
     expect(rows).toEqual([{ signs_printed: 1 }]);
   });
 
+  it('gives what the sign shows for a preview, without counting a print (gap 37)', async () => {
+    const created = await h.post(
+      `/v1/store/branches/${fx.branch}/qr-codes`,
+      { locationLabel: 'Side door' },
+      ho,
+    );
+    const { id, code } = created.json<{ id: string; code: string }>();
+    const res = await h.get(`/v1/store/qr-codes/${id}/sign`, manager);
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({
+      url: `https://shop.skipa.test/q/${code}`,
+      code,
+      locationLabel: 'Side door',
+      heading: 'Scan to shop with your phone',
+      footer: 'Powered by Skipa',
+    });
+    expect(res.json<{ primary: string }>().primary).toMatch(/^#[0-9A-Fa-f]{6}$/);
+    const { rows } = await h.sql.query(`SELECT signs_printed FROM qr_codes WHERE id = $1`, [id]);
+    expect(rows).toEqual([{ signs_printed: 0 }]);
+    expect(
+      (await h.get('/v1/store/qr-codes/00000000-0000-4000-8000-000000000000/sign', manager))
+        .statusCode,
+    ).toBe(404);
+  });
+
   it('encodes the shopper app link', () => {
     expect(h.modules.tenancy.qrUrl('QR-LK-ENT-01')).toBe('https://shop.skipa.test/q/QR-LK-ENT-01');
   });

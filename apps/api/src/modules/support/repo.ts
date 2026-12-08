@@ -1,10 +1,12 @@
-// Only this file touches support_tickets, support_messages, faqs and faq_synonyms.
+// Only this file touches support_tickets, support_messages, faqs, faq_branch_answers and
+// faq_synonyms.
 // (Lists join organisations and users for names: read only.)
 import type { TicketCategory, TicketStatus } from '@skipa/domain/support';
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 
 import {
   auditLogInAudit,
+  faqBranchAnswers,
   faqs,
   faqSynonyms,
   supportMessages,
@@ -363,6 +365,60 @@ export async function updateFaq(
     .update(faqs)
     .set({ ...values, updatedAt: now })
     .where(eq(faqs.id, id));
+}
+
+// ---- a different answer at one branch (gap 26) --------------------------------------------------
+
+/** The branch answers of some FAQs, by FAQ, in branch order. */
+export async function branchAnswersOf(tx: Tx, faqIds: readonly string[]) {
+  const byFaq = new Map<string, { branchId: string; answer: string }[]>();
+  if (faqIds.length === 0) return byFaq;
+  const rows = await tx
+    .select({
+      faqId: faqBranchAnswers.faqId,
+      branchId: faqBranchAnswers.branchId,
+      answer: faqBranchAnswers.answer,
+    })
+    .from(faqBranchAnswers)
+    .where(inArray(faqBranchAnswers.faqId, [...faqIds]))
+    .orderBy(asc(faqBranchAnswers.branchId));
+  for (const r of rows) {
+    const list = byFaq.get(r.faqId) ?? [];
+    list.push({ branchId: r.branchId, answer: r.answer });
+    byFaq.set(r.faqId, list);
+  }
+  return byFaq;
+}
+
+/** The answer to give at this branch, if it has its own. */
+export async function branchAnswer(tx: Tx, faqId: string, branchId: string) {
+  const [row] = await tx
+    .select({ answer: faqBranchAnswers.answer })
+    .from(faqBranchAnswers)
+    .where(and(eq(faqBranchAnswers.faqId, faqId), eq(faqBranchAnswers.branchId, branchId)));
+  return row?.answer;
+}
+
+/** Replace an FAQ's branch answers with these. */
+export async function setBranchAnswers(
+  tx: Tx,
+  faq: { id: string; organisationId: string },
+  answers: readonly { branchId: string; answer: string }[],
+  updatedBy: string,
+  now: Date,
+) {
+  await tx.delete(faqBranchAnswers).where(eq(faqBranchAnswers.faqId, faq.id));
+  if (answers.length === 0) return;
+  await tx.insert(faqBranchAnswers).values(
+    answers.map((a) => ({
+      faqId: faq.id,
+      branchId: a.branchId,
+      organisationId: faq.organisationId,
+      answer: a.answer,
+      updatedBy,
+      updatedAt: now,
+    })),
+  );
 }
 
 export async function deleteFaq(tx: Tx, id: string) {
