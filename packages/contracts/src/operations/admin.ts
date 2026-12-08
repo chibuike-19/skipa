@@ -67,6 +67,11 @@ import {
   SkipaTeamInviteSchema,
   EndSessionsSchema,
   StandardCategoryPatchSchema,
+  ErrorsSummarySchema,
+  ErrorEventSchema,
+  ErrorResolveSchema,
+  SupportSummarySchema,
+  AdminTicketDetailSchema,
 } from '../schemas/components.ts';
 
 export const adminOperations = [
@@ -1814,6 +1819,13 @@ export const adminOperations = [
         in: 'query',
         required: false,
         schema: z.string(),
+      },
+      {
+        name: 'browser',
+        in: 'query',
+        required: false,
+        description: 'Browser name, e.g. Chrome.',
+        schema: z.string().max(40),
       },
     ],
     responses: {
@@ -3901,6 +3913,298 @@ export const adminOperations = [
       },
       '400': {
         $ref: '#/components/responses/E400',
+      },
+      '401': {
+        $ref: '#/components/responses/E401',
+      },
+      '403': {
+        $ref: '#/components/responses/E403',
+      },
+      '404': {
+        $ref: '#/components/responses/E404',
+      },
+      '429': {
+        $ref: '#/components/responses/E429',
+      },
+      '500': {
+        $ref: '#/components/responses/E500',
+      },
+    },
+  }),
+  defineOperation('get', '/v1/admin/errors/summary', {
+    operationId: 'getErrorsSummary',
+    tags: ['Admin'],
+    summary: 'Session error rate, releases and browsers',
+    description: 'PRD: ER-11, ER-12. Auth: super_admin, support_agent.',
+    'x-prd': ['ER-11', 'ER-12'],
+    security: [
+      {
+        bearer: [],
+      },
+      {
+        cookie: [],
+      },
+    ],
+    parameters: [
+      {
+        $ref: '#/components/parameters/RequestId',
+      },
+      {
+        name: 'from',
+        in: 'query',
+        required: false,
+        description: 'A WAT date or an ISO time; default 7 days back.',
+        schema: z.string(),
+      },
+    ],
+    responses: {
+      '200': {
+        description: 'OK',
+        headers: {
+          'X-Request-Id': {
+            $ref: '#/components/headers/RequestId',
+          },
+        },
+        content: {
+          'application/json': {
+            schema: ErrorsSummarySchema,
+          },
+        },
+      },
+      '400': {
+        $ref: '#/components/responses/E400',
+      },
+      '401': {
+        $ref: '#/components/responses/E401',
+      },
+      '403': {
+        $ref: '#/components/responses/E403',
+      },
+      '429': {
+        $ref: '#/components/responses/E429',
+      },
+      '500': {
+        $ref: '#/components/responses/E500',
+      },
+    },
+  }),
+  defineOperation('get', '/v1/admin/errors/{code}/latest', {
+    operationId: 'getLatestError',
+    tags: ['Admin'],
+    summary: 'The newest event of an error code',
+    description: 'PRD: ER-11. Auth: super_admin, support_agent.',
+    'x-prd': ['ER-11'],
+    security: [
+      {
+        bearer: [],
+      },
+      {
+        cookie: [],
+      },
+    ],
+    parameters: [
+      {
+        $ref: '#/components/parameters/RequestId',
+      },
+      {
+        name: 'code',
+        in: 'path',
+        required: true,
+        schema: z.string(),
+      },
+      {
+        name: 'organisationId',
+        in: 'query',
+        required: false,
+        schema: z.uuid(),
+      },
+    ],
+    responses: {
+      '200': {
+        description: 'OK',
+        headers: {
+          'X-Request-Id': {
+            $ref: '#/components/headers/RequestId',
+          },
+        },
+        content: {
+          'application/json': {
+            schema: ErrorEventSchema,
+          },
+        },
+      },
+      '400': {
+        $ref: '#/components/responses/E400',
+      },
+      '401': {
+        $ref: '#/components/responses/E401',
+      },
+      '403': {
+        $ref: '#/components/responses/E403',
+      },
+      '404': {
+        $ref: '#/components/responses/E404',
+      },
+      '429': {
+        $ref: '#/components/responses/E429',
+      },
+      '500': {
+        $ref: '#/components/responses/E500',
+      },
+    },
+  }),
+  defineOperation('post', '/v1/admin/errors/{code}/resolve', {
+    operationId: 'resolveError',
+    tags: ['Admin'],
+    summary: 'Mark an error code resolved in a release',
+    description: 'PRD: ER-11. Auth: super_admin.',
+    'x-prd': ['ER-11'],
+    security: [
+      {
+        bearer: [],
+      },
+      {
+        cookie: [],
+      },
+    ],
+    parameters: [
+      {
+        $ref: '#/components/parameters/RequestId',
+      },
+      {
+        name: 'code',
+        in: 'path',
+        required: true,
+        schema: z.string(),
+      },
+    ],
+    requestBody: {
+      required: true,
+      content: {
+        'application/json': {
+          schema: ErrorResolveSchema,
+        },
+      },
+    },
+    responses: {
+      '200': {
+        description: 'OK',
+        headers: {
+          'X-Request-Id': {
+            $ref: '#/components/headers/RequestId',
+          },
+        },
+        content: {
+          'application/json': {
+            schema: ErrorEventSchema.nullable(),
+          },
+        },
+      },
+      '400': {
+        $ref: '#/components/responses/E400',
+      },
+      '401': {
+        $ref: '#/components/responses/E401',
+      },
+      '403': {
+        $ref: '#/components/responses/E403',
+      },
+      '404': {
+        $ref: '#/components/responses/E404',
+      },
+      '429': {
+        $ref: '#/components/responses/E429',
+      },
+      '500': {
+        $ref: '#/components/responses/E500',
+      },
+    },
+  }),
+  defineOperation('get', '/v1/admin/support/summary', {
+    operationId: 'getSupportSummary',
+    tags: ['Admin'],
+    summary: 'Support figures across stores',
+    description: 'PRD: HP-12, HP-15, 11.1. Auth: super_admin, support_agent.',
+    'x-prd': ['HP-12', 'HP-15', '11.1'],
+    security: [
+      {
+        bearer: [],
+      },
+      {
+        cookie: [],
+      },
+    ],
+    parameters: [
+      {
+        $ref: '#/components/parameters/RequestId',
+      },
+    ],
+    responses: {
+      '200': {
+        description: 'OK',
+        headers: {
+          'X-Request-Id': {
+            $ref: '#/components/headers/RequestId',
+          },
+        },
+        content: {
+          'application/json': {
+            schema: SupportSummarySchema,
+          },
+        },
+      },
+      '401': {
+        $ref: '#/components/responses/E401',
+      },
+      '403': {
+        $ref: '#/components/responses/E403',
+      },
+      '429': {
+        $ref: '#/components/responses/E429',
+      },
+      '500': {
+        $ref: '#/components/responses/E500',
+      },
+    },
+  }),
+  defineOperation('get', '/v1/admin/support/tickets/{ticketId}', {
+    operationId: 'getAdminTicket',
+    tags: ['Admin'],
+    summary: 'A ticket with its thread',
+    description: 'PRD: HP-13, 11.1. Auth: super_admin, support_agent.',
+    'x-prd': ['HP-13', '11.1'],
+    security: [
+      {
+        bearer: [],
+      },
+      {
+        cookie: [],
+      },
+    ],
+    parameters: [
+      {
+        $ref: '#/components/parameters/RequestId',
+      },
+      {
+        name: 'ticketId',
+        in: 'path',
+        required: true,
+        schema: z.uuid(),
+      },
+    ],
+    responses: {
+      '200': {
+        description: 'OK',
+        headers: {
+          'X-Request-Id': {
+            $ref: '#/components/headers/RequestId',
+          },
+        },
+        content: {
+          'application/json': {
+            schema: AdminTicketDetailSchema,
+          },
+        },
       },
       '401': {
         $ref: '#/components/responses/E401',

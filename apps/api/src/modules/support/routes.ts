@@ -230,6 +230,12 @@ export function supportRoutes(support: SupportService) {
     addRoute(app, 'listAllTickets', { preHandler: admin('admin.read') }, (request) =>
       support.listAll(request.query as { escalated?: boolean; cursor?: string }),
     );
+    addRoute(app, 'getSupportSummary', { preHandler: admin('admin.read') }, () =>
+      support.adminSummary(),
+    );
+    addRoute(app, 'getAdminTicket', { preHandler: admin('admin.read') }, (request) =>
+      support.adminTicket((request.params as { ticketId: string }).ticketId),
+    );
     addRoute(app, 'listPlatformFaqs', { preHandler: admin('admin.read') }, () =>
       support.listFaqs(null),
     );

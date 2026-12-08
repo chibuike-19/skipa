@@ -150,6 +150,7 @@ export function composeModules(deps: {
   monitoring?: {
     frontendDsns?: readonly string[];
     glitchtipUrl?: string | undefined;
+    grafanaUrl?: string | undefined;
     errorIndex?: ErrorIndex | undefined;
     forward?: Forward;
   };
@@ -374,6 +375,7 @@ export function composeModules(deps: {
     breaker: payments.availability,
     frontendDsns: deps.monitoring?.frontendDsns ?? [],
     glitchtipUrl: deps.monitoring?.glitchtipUrl,
+    grafanaUrl: deps.monitoring?.grafanaUrl,
     errorIndex: deps.monitoring?.errorIndex,
     ...(deps.monitoring?.forward && { forward: deps.monitoring.forward }),
     now: deps.now,

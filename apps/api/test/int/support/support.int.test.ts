@@ -598,5 +598,54 @@ describe('tickets (HP-07–14, 9.3)', () => {
       `SUPP-002:${ticket.id}`,
     ]);
     expect(alert.code).toBe('SUPP-002');
+
+    // Gap 98: the whole thread for the Skipa team, and the support figures.
+    const detail = await h.get(`/v1/admin/support/tickets/${ticket.id}`, admin);
+    expect(detail.statusCode).toBe(200);
+    const thread = detail.json<{
+      ticket: Ticket & { escalatedAt: string | null };
+      messages: { body: string; internalNote?: boolean }[];
+    }>();
+    expect(thread.ticket.id).toBe(ticket.id);
+    expect(thread.ticket.escalatedAt).not.toBeNull();
+    expect(thread.messages.some((m) => m.body.includes('Note for Skipa'))).toBe(true);
+    expect(
+      (await h.get(`/v1/admin/support/tickets/00000000-0000-4000-8000-000000000000`, admin))
+        .statusCode,
+    ).toBe(404);
+    expect((await h.get(`/v1/admin/support/tickets/${ticket.id}`, manager)).statusCode).toBe(403);
+    const figures = await h.get('/v1/admin/support/summary', admin);
+    expect(figures.statusCode).toBe(200);
+    const f = figures.json<{ open: number; escalated: number; questions: number }>();
+    expect(f.open).toBeGreaterThan(0);
+    expect(f.escalated).toBeGreaterThan(0);
+    expect(f.questions).toBeGreaterThan(0);
+  });
+});
+
+describe('platform FAQs for the super admin (gap 98)', () => {
+  it('have a topic and how they were used at every store', async () => {
+    const admin = await signedIn(ids.superAdmin, 'admin');
+    const created = await h.post(
+      '/v1/admin/faqs',
+      {
+        question: `How do refunds work ${tag}`,
+        answer: 'Ask the store; it pays you back.',
+        topic: 'refund',
+      },
+      admin,
+    );
+    expect(created.statusCode).toBe(201);
+    expect(created.json()).toMatchObject({ topic: 'refund' });
+    const bad = await h.post(
+      '/v1/admin/faqs',
+      { question: 'What now', answer: 'Something', topic: 'weather' },
+      admin,
+    );
+    expect(bad.statusCode).toBe(400);
+    const listed = (await h.get('/v1/admin/faqs', admin))
+      .json<{ id: string; topic: string | null; askedCount: number; notHelpedCount: number }[]>()
+      .find((x) => x.id === created.json<{ id: string }>().id);
+    expect(listed).toMatchObject({ topic: 'refund', askedCount: 0, notHelpedCount: 0 });
   });
 });

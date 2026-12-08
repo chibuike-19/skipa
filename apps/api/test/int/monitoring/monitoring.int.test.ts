@@ -46,6 +46,7 @@ beforeAll(async () => {
     monitoring: {
       frontendDsns: [DSN],
       glitchtipUrl: 'https://errors.skipa.test/skipa',
+      grafanaUrl: 'https://grafana.skipa.test',
       forward: (url, body) => {
         forwarded.push({ url, body: body.toString('utf8') });
         return Promise.resolve({ status: 200 });
@@ -242,5 +243,125 @@ describe('Sentry tunnel (ER-01, ER-02)', () => {
         .statusCode,
     ).toBe(200);
     expect(forwarded).toHaveLength(0);
+  });
+});
+
+describe('the Errors screen: figures, one event and resolving (gaps 96, 97)', () => {
+  const post = (lines: unknown[]) =>
+    h.app.inject({
+      method: 'POST',
+      url: '/v1/monitoring/tunnel',
+      payload: [JSON.stringify({ dsn: DSN }), ...lines.map((l) => JSON.stringify(l)), ''].join(
+        '\n',
+      ),
+      headers: { 'content-type': 'text/plain;charset=UTF-8' },
+    });
+  const release = `store@2.0.0+${tag}`;
+  const session = (sid: string, extra: Record<string, unknown>) => [
+    { type: 'session' },
+    { sid, attrs: { release }, ...extra },
+  ];
+  const event = (rel: string, requestId: string) => [
+    { type: 'event' },
+    {
+      event_id: randomBytes(16).toString('hex'),
+      message: 'API AUTH-008 on POST /v1/store/refunds',
+      release: rel,
+      environment: 'production',
+      tags: { app: 'store', error_code: 'AUTH-008', request_id: requestId, role: 'store_manager' },
+      contexts: {
+        browser: { name: 'Firefox', version: '133' },
+        os: { name: 'Android', version: '14' },
+        device: { model: 'Pixel 7' },
+      },
+      request: { url: 'https://stores.skipa.ng/refunds' },
+    },
+  ];
+
+  it('counts sessions per release, gives one event with log links, and resolves a code', async () => {
+    const a = `${tag}-a`;
+    const b = `${tag}-b`;
+    await post(session(a, { init: true, status: 'ok', errors: 0 }));
+    await post(session(b, { init: true, status: 'ok', errors: 0 }));
+    await post(session(b, { status: 'ok', errors: 1 }));
+    await post(session(b, { status: 'exited', errors: 1 }));
+    await post(session(a, { status: 'exited', errors: 0 }));
+    const requestId = `req-${tag}`;
+    await post(event(release, requestId));
+    await index.flush();
+
+    const summary = await h.get('/v1/admin/errors/summary', admin);
+    expect(summary.statusCode).toBe(200);
+    const figures = summary.json<{
+      errorRateAlertPct: number;
+      uptime30dPct: number | null;
+      releases: { release: string }[];
+      byBrowser: { browser: string; events: number }[];
+    }>();
+    expect(figures).toMatchObject({ errorRateAlertPct: 2, uptime30dPct: null });
+    expect(figures.releases.find((r) => r.release === release)).toMatchObject({
+      sessions: 2,
+      sessionsWithError: 1,
+      errorRatePct: 50,
+      events: 1,
+    });
+    expect(figures.byBrowser.some((r) => r.browser === 'Firefox')).toBe(true);
+    expect(
+      (await h.get('/v1/admin/errors?module=auth&browser=firefox', admin))
+        .json<ErrorSummary[]>()
+        .map((e) => e.code),
+    ).toContain('AUTH-008');
+
+    const latest = await h.get('/v1/admin/errors/AUTH-008/latest', admin);
+    expect(latest.statusCode).toBe(200);
+    const e = latest.json<{ logsUrl: string; paystackLogsUrl: string }>();
+    expect(e).toMatchObject({
+      code: 'AUTH-008',
+      app: 'store',
+      release,
+      screen: '/refunds',
+      browser: 'Firefox 133',
+      device: 'Android 14 · Pixel 7',
+      role: 'store_manager',
+      requestId,
+      resolution: null,
+    });
+    expect(e.logsUrl.startsWith('https://grafana.skipa.test/explore?left=')).toBe(true);
+    const expr = (url: string) =>
+      (
+        JSON.parse(new URL(url).searchParams.get('left') ?? '{}') as {
+          queries: { expr: string }[];
+        }
+      ).queries[0]?.expr;
+    expect(expr(e.logsUrl)).toBe(`{service=~"api|worker"} |= "${requestId}"`);
+    expect(expr(e.paystackLogsUrl)).toBe(
+      `{service="api"} |= "${requestId}" | json | event="paystack.call"`,
+    );
+    expect((await h.get('/v1/admin/errors/SCAN-404/latest', admin)).statusCode).toBe(404);
+
+    const resolve = (code: string, body: unknown, headers = admin) =>
+      h.post(`/v1/admin/errors/${code}/resolve`, body, headers);
+    expect((await resolve('AUTH-008', { release: 'store@2.0.1' }, ho)).statusCode).toBe(403);
+    expect((await resolve('NOPE-001', { release: 'store@2.0.1' })).statusCode).toBe(404);
+    const done = await resolve('AUTH-008', { release: 'store@2.0.1', note: 'Fixed the guard' });
+    expect(done.statusCode).toBe(200);
+    expect(done.json()).toMatchObject({
+      resolution: { release: 'store@2.0.1', note: 'Fixed the guard', resolvedByName: 'Ola Admin' },
+    });
+    const listed = () =>
+      h
+        .get('/v1/admin/errors?module=auth', admin)
+        .then((r) => r.json<(ErrorSummary & { resolution: { reopened: boolean } | null })[]>())
+        .then((rows) => rows.find((r) => r.code === 'AUTH-008'));
+    expect((await listed())?.resolution).toMatchObject({ reopened: false });
+
+    // Seen again in a later release: it is back.
+    h.clock.advance(2 * 60_000);
+    await post(event('store@2.0.2', `req2-${tag}`));
+    await index.flush();
+    expect((await listed())?.resolution).toMatchObject({ reopened: true });
+    expect(
+      await count(`SELECT count(*)::int AS n FROM audit.audit_log WHERE action = 'error.resolve'`),
+    ).toBeGreaterThan(0);
   });
 });

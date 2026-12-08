@@ -7498,6 +7498,13 @@ paths:
         required: false
         schema:
           type: string
+      - name: browser
+        in: query
+        required: false
+        description: "Browser name, e.g. Chrome."
+        schema:
+          type: string
+          maxLength: 40
       responses:
         "200":
           description: OK
@@ -8955,6 +8962,218 @@ paths:
                 "$ref": "#/components/schemas/StandardCategory"
         "400":
           "$ref": "#/components/responses/E400"
+        "401":
+          "$ref": "#/components/responses/E401"
+        "403":
+          "$ref": "#/components/responses/E403"
+        "404":
+          "$ref": "#/components/responses/E404"
+        "429":
+          "$ref": "#/components/responses/E429"
+        "500":
+          "$ref": "#/components/responses/E500"
+  "/v1/admin/errors/summary":
+    get:
+      operationId: getErrorsSummary
+      tags:
+      - Admin
+      summary: "Session error rate, releases and browsers"
+      description: "PRD: ER-11, ER-12. Auth: super_admin, support_agent."
+      x-prd:
+      - ER-11
+      - ER-12
+      security:
+      - bearer: []
+      - cookie: []
+      parameters:
+      - "$ref": "#/components/parameters/RequestId"
+      - name: from
+        in: query
+        required: false
+        description: "A WAT date or an ISO time; default 7 days back."
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Request-Id:
+              "$ref": "#/components/headers/RequestId"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorsSummary"
+        "400":
+          "$ref": "#/components/responses/E400"
+        "401":
+          "$ref": "#/components/responses/E401"
+        "403":
+          "$ref": "#/components/responses/E403"
+        "429":
+          "$ref": "#/components/responses/E429"
+        "500":
+          "$ref": "#/components/responses/E500"
+  "/v1/admin/errors/{code}/latest":
+    get:
+      operationId: getLatestError
+      tags:
+      - Admin
+      summary: The newest event of an error code
+      description: "PRD: ER-11. Auth: super_admin, support_agent."
+      x-prd:
+      - ER-11
+      security:
+      - bearer: []
+      - cookie: []
+      parameters:
+      - "$ref": "#/components/parameters/RequestId"
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: organisationId
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Request-Id:
+              "$ref": "#/components/headers/RequestId"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEvent"
+        "400":
+          "$ref": "#/components/responses/E400"
+        "401":
+          "$ref": "#/components/responses/E401"
+        "403":
+          "$ref": "#/components/responses/E403"
+        "404":
+          "$ref": "#/components/responses/E404"
+        "429":
+          "$ref": "#/components/responses/E429"
+        "500":
+          "$ref": "#/components/responses/E500"
+  "/v1/admin/errors/{code}/resolve":
+    post:
+      operationId: resolveError
+      tags:
+      - Admin
+      summary: Mark an error code resolved in a release
+      description: "PRD: ER-11. Auth: super_admin."
+      x-prd:
+      - ER-11
+      security:
+      - bearer: []
+      - cookie: []
+      parameters:
+      - "$ref": "#/components/parameters/RequestId"
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$ref": "#/components/schemas/ErrorResolve"
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Request-Id:
+              "$ref": "#/components/headers/RequestId"
+          content:
+            "application/json":
+              schema:
+                oneOf:
+                - "$ref": "#/components/schemas/ErrorEvent"
+                - type: "null"
+        "400":
+          "$ref": "#/components/responses/E400"
+        "401":
+          "$ref": "#/components/responses/E401"
+        "403":
+          "$ref": "#/components/responses/E403"
+        "404":
+          "$ref": "#/components/responses/E404"
+        "429":
+          "$ref": "#/components/responses/E429"
+        "500":
+          "$ref": "#/components/responses/E500"
+  "/v1/admin/support/summary":
+    get:
+      operationId: getSupportSummary
+      tags:
+      - Admin
+      summary: Support figures across stores
+      description: "PRD: HP-12, HP-15, 11.1. Auth: super_admin, support_agent."
+      x-prd:
+      - HP-12
+      - HP-15
+      - "11.1"
+      security:
+      - bearer: []
+      - cookie: []
+      parameters:
+      - "$ref": "#/components/parameters/RequestId"
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Request-Id:
+              "$ref": "#/components/headers/RequestId"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/SupportSummary"
+        "401":
+          "$ref": "#/components/responses/E401"
+        "403":
+          "$ref": "#/components/responses/E403"
+        "429":
+          "$ref": "#/components/responses/E429"
+        "500":
+          "$ref": "#/components/responses/E500"
+  "/v1/admin/support/tickets/{ticketId}":
+    get:
+      operationId: getAdminTicket
+      tags:
+      - Admin
+      summary: A ticket with its thread
+      description: "PRD: HP-13, 11.1. Auth: super_admin, support_agent."
+      x-prd:
+      - HP-13
+      - "11.1"
+      security:
+      - bearer: []
+      - cookie: []
+      parameters:
+      - "$ref": "#/components/parameters/RequestId"
+      - name: ticketId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Request-Id:
+              "$ref": "#/components/headers/RequestId"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/AdminTicketDetail"
         "401":
           "$ref": "#/components/responses/E401"
         "403":
@@ -10894,6 +11113,20 @@ components:
           oneOf:
           - type: integer
           - type: "null"
+        topic:
+          oneOf:
+          - type: string
+            enum:
+            - payment
+            - refund
+            - wrong_price
+            - exit
+            - app
+            - account
+            - other
+          - type: "null"
+        notHelpedCount:
+          type: integer
       required:
       - id
       - question
@@ -10967,6 +11200,18 @@ components:
           type: boolean
         active:
           type: boolean
+        topic:
+          oneOf:
+          - type: string
+            enum:
+            - payment
+            - refund
+            - wrong_price
+            - exit
+            - app
+            - account
+            - other
+          - type: "null"
       required:
       - question
       - answer
@@ -14543,12 +14788,292 @@ components:
           oneOf:
           - type: string
           - type: "null"
+        organisationId:
+          oneOf:
+          - type: string
+            format: uuid
+          - type: "null"
+        browser:
+          oneOf:
+          - type: string
+          - type: "null"
+        resolution:
+          oneOf:
+          - type: object
+            additionalProperties: false
+            properties:
+              release:
+                type: string
+              resolvedAt:
+                type: string
+                format: date-time
+              reopened:
+                type: boolean
+                description: "Seen again after it was resolved, in another release."
+            required:
+            - release
+            - resolvedAt
+            - reopened
+          - type: "null"
       required:
       - code
       - message
       - severity
       - count
       - lastSeenAt
+    ErrorsSummary:
+      type: object
+      additionalProperties: false
+      properties:
+        from:
+          type: string
+          format: date-time
+        sessions:
+          type: integer
+          description: "Web app sessions (the SDK's session tracking)."
+        sessionsWithError:
+          type: integer
+        errorRatePct:
+          oneOf:
+          - type: number
+          - type: "null"
+          description: Null without sessions.
+        errorRateAlertPct:
+          type: number
+          description: "ER-12: raise it above this."
+        uptime30dPct:
+          oneOf:
+          - type: number
+          - type: "null"
+          description: "Null until the uptime monitor is set up (lead, 8 Dec 2026)."
+        releases:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              release:
+                type: string
+              firstSeenAt:
+                type: string
+                format: date-time
+              sessions:
+                type: integer
+              sessionsWithError:
+                type: integer
+              errorRatePct:
+                oneOf:
+                - type: number
+                - type: "null"
+              events:
+                type: integer
+                description: Indexed error events in this release.
+            required:
+            - release
+            - firstSeenAt
+            - sessions
+            - sessionsWithError
+            - errorRatePct
+            - events
+          description: "Newest first, at most 10: compare a release with the one before."
+        byBrowser:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              browser:
+                type: string
+              events:
+                type: integer
+            required:
+            - browser
+            - events
+      required:
+      - from
+      - sessions
+      - sessionsWithError
+      - errorRatePct
+      - errorRateAlertPct
+      - uptime30dPct
+      - releases
+      - byBrowser
+    ErrorEvent:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        code:
+          type: string
+        message:
+          type: string
+        severity:
+          type: string
+          enum:
+          - critical
+          - high
+          - medium
+          - low
+        app:
+          type: string
+        release:
+          type: string
+        environment:
+          type: string
+        occurredAt:
+          type: string
+          format: date-time
+        storeName:
+          oneOf:
+          - type: string
+          - type: "null"
+        branchName:
+          oneOf:
+          - type: string
+          - type: "null"
+        screen:
+          oneOf:
+          - type: string
+          - type: "null"
+          description: "Screen or API route, scrubbed."
+        browser:
+          oneOf:
+          - type: string
+          - type: "null"
+        device:
+          oneOf:
+          - type: string
+          - type: "null"
+        role:
+          oneOf:
+          - type: string
+          - type: "null"
+        requestId:
+          oneOf:
+          - type: string
+          - type: "null"
+        glitchtipUrl:
+          oneOf:
+          - type: string
+          - type: "null"
+          description: "The event in GlitchTip, with the steps before it (breadcrumbs)."
+        logsUrl:
+          oneOf:
+          - type: string
+          - type: "null"
+          description: The request in the API logs (Grafana).
+        paystackLogsUrl:
+          oneOf:
+          - type: string
+          - type: "null"
+          description: "The request's Paystack calls in the API logs (Grafana)."
+        resolution:
+          oneOf:
+          - type: object
+            additionalProperties: false
+            properties:
+              release:
+                type: string
+              note:
+                oneOf:
+                - type: string
+                - type: "null"
+              resolvedAt:
+                type: string
+                format: date-time
+              resolvedByName:
+                oneOf:
+                - type: string
+                - type: "null"
+            required:
+            - release
+            - note
+            - resolvedAt
+            - resolvedByName
+          - type: "null"
+      required:
+      - id
+      - code
+      - message
+      - severity
+      - app
+      - release
+      - environment
+      - occurredAt
+      - storeName
+      - branchName
+      - screen
+      - browser
+      - device
+      - role
+      - requestId
+      - glitchtipUrl
+      - logsUrl
+      - paystackLogsUrl
+      - resolution
+    ErrorResolve:
+      type: object
+      additionalProperties: false
+      properties:
+        release:
+          type: string
+          minLength: 1
+          maxLength: 120
+          description: The release with the fix.
+        note:
+          oneOf:
+          - type: string
+            maxLength: 500
+          - type: "null"
+      required:
+      - release
+    SupportSummary:
+      type: object
+      additionalProperties: false
+      properties:
+        from:
+          type: string
+          format: date-time
+        open:
+          type: integer
+        escalated:
+          type: integer
+          description: Open and escalated to Skipa (HP-13).
+        medianFirstReplyMinutes:
+          oneOf:
+          - type: integer
+          - type: "null"
+        questions:
+          type: integer
+          description: Help chat questions in 30 days.
+        chatbotSolvedPct:
+          oneOf:
+          - type: number
+          - type: "null"
+          description: "Of those, the share whose answer the shopper said helped."
+      required:
+      - from
+      - open
+      - escalated
+      - medianFirstReplyMinutes
+      - questions
+      - chatbotSolvedPct
+    AdminTicketDetail:
+      type: object
+      additionalProperties: false
+      properties:
+        ticket:
+          "$ref": "#/components/schemas/Ticket"
+        messages:
+          type: array
+          items:
+            "$ref": "#/components/schemas/TicketMessage"
+          description: Internal notes included.
+      required:
+      - ticket
+      - messages
     ServiceHealth:
       type: object
       additionalProperties: false

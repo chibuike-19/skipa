@@ -6,6 +6,8 @@
 import { ERRORS, isErrorCode } from '@skipa/contracts/errors';
 import { parseWatDate, startOfWatDay, TimeError, watDate } from '@skipa/domain/time';
 
+import type { StaffIdentity } from '../../platform/auth.ts';
+import { currentRequestId } from '../../platform/context.ts';
 import type { Database } from '../../platform/db.ts';
 import { AppError } from '../../platform/errors.ts';
 import { installedErrorIndex, type ErrorIndex } from '../../platform/error-index.ts';
@@ -17,6 +19,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_DAYS = 7;
 const MAX_DAYS = 366;
 const MAX_ROWS = 200;
+/** ER-12: the session error rate above which the Errors screen raises it. */
+const ERROR_RATE_ALERT_PCT = 2;
 /** Envelope items the web apps send; anything else (attachments, replays, traces) is dropped. */
 const FORWARDED_ITEMS = new Set(['event', 'session', 'sessions', 'client_report']);
 const WEB_APPS = new Set(['shopper', 'exit', 'store', 'admin']);
@@ -54,6 +58,8 @@ export interface MonitoringDeps {
   frontendDsns: readonly string[];
   /** GlitchTip web address with the organisation slug (GLITCHTIP_URL). */
   glitchtipUrl?: string | undefined;
+  /** Grafana's web address (GRAFANA_URL), for links to a request in the logs. */
+  grafanaUrl?: string | undefined;
   /** The error index for tunnelled errors; defaults to the one installed in this process. */
   errorIndex?: ErrorIndex | undefined;
   forward?: Forward;
@@ -95,6 +101,7 @@ export class MonitoringService {
     module?: string | undefined;
     organisationId?: string | undefined;
     release?: string | undefined;
+    browser?: string | undefined;
   }) {
     const now = this.now();
     const from = this.parseFrom(query.from, now);
@@ -105,8 +112,9 @@ export class MonitoringService {
     if (organisationId !== null && !UUID.test(organisationId))
       throw bad('organisationId', 'organisationId is an id');
     const release = query.release?.trim() || null;
+    const browser = query.browser?.trim().slice(0, 40) || null;
     const rows = await this.deps.db.withPlatformTx((tx) =>
-      repo.errorSummaries(tx, { from, module, organisationId, release }, MAX_ROWS),
+      repo.errorSummaries(tx, { from, module, organisationId, release, browser }, MAX_ROWS),
     );
     return rows.map((r) => ({
       code: r.code,
@@ -117,7 +125,154 @@ export class MonitoringService {
       lastSeenAt: r.last_seen_at.toISOString(),
       release: r.release,
       glitchtipUrl: r.glitchtip_url ?? this.issuesLink(r.code),
+      organisationId: r.organisation_id,
+      browser: r.browser,
+      // Gap 97: resolved in a release; back when it was seen after that in another release.
+      resolution:
+        r.resolved_at === null
+          ? null
+          : {
+              release: r.resolved_release ?? '',
+              resolvedAt: r.resolved_at.toISOString(),
+              reopened: r.last_seen_at > r.resolved_at && r.release !== r.resolved_release,
+            },
     }));
+  }
+
+  /**
+   * GET /v1/admin/errors/summary (gap 96, ER-12): the web apps' session error rate (alert above
+   * 2%), per release so a release's change shows, errors by browser, and uptime (null until the
+   * uptime monitor is set up; lead, 8 Dec 2026).
+   */
+  async errorsSummary(query: { from?: string | undefined }) {
+    const from = this.parseFrom(query.from, this.now());
+    const { sessions, events } = await this.deps.db.withPlatformTx(async (tx) => ({
+      sessions: await repo.sessionFigures(tx, from),
+      events: await repo.eventFigures(tx, from),
+    }));
+    const pct = (part: number, whole: number) =>
+      whole === 0 ? null : Math.round((part * 1000) / whole) / 10;
+    const total = sessions.reduce((n, r) => n + r.sessions, 0);
+    const errored = sessions.reduce((n, r) => n + r.errored, 0);
+    const eventsOf = new Map(events.byRelease.map((r) => [r.release, r.events]));
+    return {
+      from: from.toISOString(),
+      sessions: total,
+      sessionsWithError: errored,
+      errorRatePct: pct(errored, total),
+      errorRateAlertPct: ERROR_RATE_ALERT_PCT,
+      uptime30dPct: null,
+      releases: sessions.slice(0, 10).map((r) => ({
+        release: r.release,
+        firstSeenAt: r.first_seen.toISOString(),
+        sessions: r.sessions,
+        sessionsWithError: r.errored,
+        errorRatePct: pct(r.errored, r.sessions),
+        events: eventsOf.get(r.release) ?? 0,
+      })),
+      byBrowser: events.byBrowser,
+    };
+  }
+
+  /**
+   * GET /v1/admin/errors/{code}/latest (gap 97): the newest indexed event of a code, scrubbed, with
+   * links to it in GlitchTip and to its request in the API's logs (Grafana). The steps before it
+   * (breadcrumbs) stay in GlitchTip (lead, 8 Dec 2026).
+   */
+  async latestError(code: string, query: { organisationId?: string | undefined }) {
+    const organisationId = query.organisationId?.trim() || null;
+    if (organisationId !== null && !UUID.test(organisationId))
+      throw bad('organisationId', 'organisationId is an id');
+    return this.deps.db.withPlatformTx(async (tx) => {
+      const e = await repo.latestEvent(tx, code, organisationId);
+      if (!e) throw new AppError('SYS-404', { message: `no ${code} errors indexed` });
+      const resolution = await repo.latestResolution(tx, code);
+      const requestId =
+        e.request_id !== null && /^[A-Za-z0-9._:-]{1,64}$/.test(e.request_id) ? e.request_id : null;
+      return {
+        id: e.id,
+        code: e.code,
+        message: isErrorCode(e.code) ? ERRORS[e.code].meaning : e.code,
+        severity: e.severity,
+        app: e.app,
+        release: e.release,
+        environment: e.environment,
+        occurredAt: new Date(e.occurred_at).toISOString(),
+        storeName: e.store_name,
+        branchName: e.branch_name,
+        screen: e.route_or_screen,
+        browser: e.browser,
+        device: e.device,
+        role: e.role,
+        requestId,
+        glitchtipUrl: e.glitchtip_url ?? this.issuesLink(e.code),
+        logsUrl:
+          requestId === null ? null : this.logsLink(`{service=~"api|worker"} |= "${requestId}"`),
+        paystackLogsUrl:
+          requestId === null
+            ? null
+            : this.logsLink(`{service="api"} |= "${requestId}" | json | event="paystack.call"`),
+        resolution:
+          resolution === undefined
+            ? null
+            : {
+                release: resolution.release,
+                note: resolution.note,
+                resolvedAt: new Date(resolution.resolved_at).toISOString(),
+                resolvedByName: resolution.by_name,
+              },
+      };
+    });
+  }
+
+  /**
+   * POST /v1/admin/errors/{code}/resolve (gap 97): fixed in a release. A new entry each time
+   * (append-only), audited; the list shows it back if it is seen again in another release.
+   */
+  async resolveError(
+    actor: StaffIdentity,
+    code: string,
+    input: { release: string; note?: string | null | undefined },
+  ) {
+    if (!isErrorCode(code)) throw new AppError('SYS-404', { message: `no error code ${code}` });
+    const release = input.release.trim();
+    if (release.length === 0 || release.length > 120)
+      throw bad('release', 'release is 1–120 characters');
+    const note = input.note?.trim() || null;
+    const now = this.now();
+    await this.deps.db.withPlatformTx(async (tx) => {
+      await repo.insertResolution(tx, { code, release, note, by: actor.id, now });
+      await repo.insertAudit(tx, {
+        actorId: actor.id,
+        actorRole: actor.role,
+        action: 'error.resolve',
+        targetType: 'error_code',
+        after: { code, release },
+        reason: note,
+        requestId: currentRequestId() ?? null,
+      });
+    });
+    return this.latestErrorOrResolution(code);
+  }
+
+  private async latestErrorOrResolution(code: string) {
+    try {
+      return await this.latestError(code, {});
+    } catch (error) {
+      if (error instanceof AppError && error.code === 'SYS-404') return null;
+      throw error;
+    }
+  }
+
+  private logsLink(expr: string) {
+    const base = this.deps.grafanaUrl;
+    if (base === undefined) return null;
+    const left = {
+      datasource: 'loki',
+      queries: [{ refId: 'A', expr }],
+      range: { from: 'now-30d', to: 'now' },
+    };
+    return `${base.replace(/\/+$/, '')}/explore?left=${encodeURIComponent(JSON.stringify(left))}`;
   }
 
   /** `from` is a WAT date (2026-12-01) or an ISO time; default the last 7 days, at most 366. */
@@ -266,6 +421,7 @@ export class MonitoringService {
       const type = typeof item.header.type === 'string' ? item.header.type : '';
       if (!FORWARDED_ITEMS.has(type)) continue;
       let payload = item.payload;
+      if (type === 'session') await this.countSession(payload);
       if (type === 'event') {
         let event: Record<string, unknown>;
         try {
@@ -301,6 +457,43 @@ export class MonitoringService {
     return { forwarded: true as const };
   }
 
+  /**
+   * A web app session update (gap 96, ER-12): counted once by the SDK's random session id, with
+   * its release, and marked errored once it reports an error or a crash. Never fails the tunnel.
+   */
+  private async countSession(payload: Buffer) {
+    let session: {
+      sid?: unknown;
+      init?: unknown;
+      status?: unknown;
+      errors?: unknown;
+      attrs?: unknown;
+    };
+    try {
+      session = JSON.parse(payload.toString('utf8')) as typeof session;
+    } catch {
+      return;
+    }
+    const sid = typeof session.sid === 'string' ? session.sid.slice(0, 64) : '';
+    const attrs = (session.attrs ?? {}) as { release?: unknown };
+    const release = typeof attrs.release === 'string' ? attrs.release.slice(0, 120) : '';
+    if (sid === '' || release === '') return;
+    const errored =
+      (typeof session.errors === 'number' && session.errors > 0) ||
+      session.status === 'crashed' ||
+      session.status === 'abnormal';
+    try {
+      await this.deps.db.withPlatformTx((tx) =>
+        repo.upsertClientSession(tx, { sid, release, errored, now: this.now() }),
+      );
+    } catch (error) {
+      this.deps.logger.warn(
+        { event: 'monitoring.session_count_failed', err: error },
+        'could not count a web app session',
+      );
+    }
+  }
+
   private dropped(reason: string) {
     this.deps.logger.info(
       { event: 'monitoring.tunnel_dropped', reason },
@@ -318,8 +511,15 @@ export class MonitoringService {
     const app = typeof tags.app === 'string' ? tags.app : undefined;
     if (code === undefined || !isErrorCode(code) || app === undefined || !WEB_APPS.has(app)) return;
     const text = (v: unknown) => (typeof v === 'string' ? v : undefined);
-    const browser = ((event.contexts ?? {}) as { browser?: { name?: unknown; version?: unknown } })
-      .browser;
+    const contexts = (event.contexts ?? {}) as {
+      browser?: { name?: unknown; version?: unknown };
+      os?: { name?: unknown; version?: unknown };
+      device?: { model?: unknown; family?: unknown };
+    };
+    const browser = contexts.browser;
+    const os = [text(contexts.os?.name), text(contexts.os?.version)].filter(Boolean).join(' ');
+    const model = text(contexts.device?.model) ?? text(contexts.device?.family);
+    const device = [os, model].filter(Boolean).join(' · ');
     const request = (event.request ?? {}) as { url?: unknown };
     let screen = text(event.transaction);
     const url = text(request.url);
@@ -337,6 +537,8 @@ export class MonitoringService {
       routeOrScreen: screen === undefined ? undefined : scrubText(screen),
       browser: [text(browser?.name), text(browser?.version)].filter(Boolean).join(' ') || undefined,
       requestId: text(tags.request_id),
+      role: text(tags.role),
+      device: device || undefined,
     });
   }
 }

@@ -23,6 +23,10 @@ export interface ErrorOccurrence {
   routeOrScreen?: string | null | undefined;
   browser?: string | null | undefined;
   requestId?: string | null | undefined;
+  /** The signed-in role, e.g. store_manager (gap 97). */
+  role?: string | null | undefined;
+  /** Operating system and device, e.g. "Android 14 · Pixel 7" (gap 97). */
+  device?: string | null | undefined;
 }
 
 /** error_events.severity has no 'warning' or 'store': warning → medium, store alerts → low. */
@@ -79,8 +83,8 @@ export class ErrorIndex {
     const write = this.pool
       .query(
         `INSERT INTO error_events (code, severity, app, release, environment, organisation_id,
-           branch_id, route_or_screen, browser, request_id, occurred_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+           branch_id, route_or_screen, browser, request_id, occurred_at, role, device)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
         [
           occurrence.code,
           indexSeverity(occurrence.code),
@@ -93,6 +97,8 @@ export class ErrorIndex {
           clip(occurrence.browser, 80),
           clip(occurrence.requestId, 64),
           at.toISOString(),
+          clip(occurrence.role, 40),
+          clip(occurrence.device, 80),
         ],
       )
       .then(
@@ -119,6 +125,7 @@ export class ErrorIndex {
       branchId: ctx?.branchId,
       routeOrScreen: ctx?.route,
       requestId: ctx?.requestId,
+      role: ctx?.role,
     });
   }
 

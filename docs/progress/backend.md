@@ -2408,3 +2408,48 @@ their own PR.
   with the masked IP), audit search (by reason, by store, wildcards), the flag and template authors,
   category edit and retire (audit before and after), and defaults (limits, then a new branch's
   rate and settings).
+
+## 2026-12-08 (frontend gaps, batch 9b: super admin errors and support)
+
+### Error figures, one error event and resolving it, support figures, ticket thread, FAQ topics (contract-change)
+
+Additive: 5 operations and 5 schemas (now 207 operations and 176 schemas), and migration
+0021_error_sessions_resolutions. Closes frontend gaps 96–98.
+
+- **Error figures (96).** New `GET /v1/admin/errors/summary` (`from`, default 7 days).
+  - It gives the web apps' sessions, sessions with an error and the error rate, with the alert line
+    at 2% (ER-12).
+  - It also gives the last 10 releases, each with its own rate and indexed events, so a release can
+    be compared with the one before, and error events by browser.
+  - `uptime30dPct` is null until the uptime monitor (Kuma) is set up (lead, 8 Dec 2026).
+  - Sessions are counted by the GlitchTip tunnel from the SDK's session items. New table
+    `client_sessions` holds one row per random session id with its release and whether it had an
+    error. Nothing about the person, and only the platform role can read it.
+  - `ErrorSummary` adds `browser` (the most common), `organisationId` and `resolution`, and
+    `listErrors` takes a `browser` filter.
+- **One error event and resolving it (97).** New `GET /v1/admin/errors/{code}/latest` (optional
+  `organisationId`) returns the newest indexed event.
+  - It gives the store and branch, screen, browser, device, role, release, request ID, a GlitchTip
+    link, and Grafana links to the request in the API logs and to its Paystack calls.
+  - `error_events` adds `role` and `device`, from the tags and contexts the web apps already send.
+    The API's own errors take the role from the request.
+  - The steps before an error (breadcrumbs) stay in GlitchTip; Skipa stores no copy (lead, 8 Dec
+    2026).
+  - New `POST /v1/admin/errors/{code}/resolve` (`admin.config`) takes a `release` and a note. It
+    writes to append-only `error_resolutions` and is audited.
+  - The list shows the code as `reopened` when it is seen again after that in another release.
+  - New `GRAFANA_URL` setting: without it the log links are null.
+- **Support across stores (98).** `Ticket.subject` and `escalatedAt` already existed.
+  - New `GET /v1/admin/support/tickets/{id}` gives the ticket and its whole thread, internal notes
+    included (HP-13).
+  - New `GET /v1/admin/support/summary` gives open and escalated tickets now, and for 30 days the
+    median first reply and the share of help chat questions whose answer the shopper said helped.
+  - `Faq` adds `topic` (new column `faqs.topic`, the ticket categories plus `account`), settable on
+    create and update.
+  - The super admin's FAQ list now gives `askedCount`, `helpedPct` and `notHelpedCount` across
+    every store.
+- Tests: integration tests cover session counting and the rate per release, the browser filter and
+  breakdown, the latest event with role, device and parsed Grafana queries, resolve (permission,
+  unknown code, audit, reopened in a later release), the admin ticket thread with internal notes,
+  the support figures, and the FAQ topic and usage. `error_resolutions` joins the append-only table
+  checks.

@@ -307,6 +307,7 @@ const faqColumns = {
   offerSupport: faqs.offerSupport,
   active: faqs.active,
   sortOrder: faqs.sortOrder,
+  topic: faqs.topic,
 };
 export type FaqRow = NonNullable<Awaited<ReturnType<typeof faqById>>>;
 
@@ -336,6 +337,7 @@ export interface FaqValues {
   orderStates: string[];
   offerSupport: boolean;
   active: boolean;
+  topic: string | null;
 }
 
 export async function insertFaq(
@@ -509,6 +511,50 @@ export async function helpQuestionOwner(tx: Tx, id: string) {
 }
 
 /** Per FAQ since `since`: times shown, times said to help, times answered yes or no. */
+/** Every store's use of each FAQ since `since` (gap 98; the super admin's list). */
+export async function faqUsageAll(tx: Tx, since: Date) {
+  const result = await tx.execute<{
+    faq_id: string;
+    asked: number;
+    helped: number;
+    rated: number;
+    not_helped: number;
+  }>(sql`
+    SELECT faq_id, count(*)::int AS asked,
+           count(*) FILTER (WHERE helped)::int AS helped,
+           count(*) FILTER (WHERE helped IS NOT NULL)::int AS rated,
+           count(*) FILTER (WHERE helped = false)::int AS not_helped
+      FROM help_questions
+     WHERE faq_id IS NOT NULL AND asked_at >= ${since.toISOString()}::timestamptz
+     GROUP BY faq_id`);
+  return new Map(result.rows.map((r) => [r.faq_id, r]));
+}
+
+/** The support screen's figures since `since` (gap 98). */
+export async function supportFigures(tx: Tx, since: Date) {
+  const result = await tx.execute<{
+    open: number;
+    escalated: number;
+    median_first_reply_minutes: string | null;
+    questions: number;
+    solved: number;
+  }>(sql`
+    SELECT
+      (SELECT count(*)::int FROM support_tickets WHERE status <> 'resolved') AS open,
+      (SELECT count(*)::int FROM support_tickets
+        WHERE status <> 'resolved' AND escalated_to_platform_at IS NOT NULL) AS escalated,
+      (SELECT percentile_cont(0.5) WITHIN GROUP (
+                ORDER BY extract(epoch FROM first_replied_at - created_at) / 60)
+         FROM support_tickets
+        WHERE first_replied_at IS NOT NULL AND created_at >= ${since.toISOString()}::timestamptz)
+        AS median_first_reply_minutes,
+      (SELECT count(*)::int FROM help_questions
+        WHERE asked_at >= ${since.toISOString()}::timestamptz) AS questions,
+      (SELECT count(*)::int FROM help_questions
+        WHERE asked_at >= ${since.toISOString()}::timestamptz AND helped) AS solved`);
+  return result.rows[0];
+}
+
 export async function faqUsage(tx: Tx, organisationId: string, since: Date) {
   const result = await tx.execute<{ faq_id: string; asked: number; helped: number; rated: number }>(
     sql`
