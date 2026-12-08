@@ -1,7 +1,7 @@
 // Exit check log data (SD-Exit, EX-06, EX-08): the checks for a period (from the start of a WAT
-// day), for the branch in view or all of head office's branches, optionally one checker's; every
-// page is fetched so the figures above the table count the whole period. Checker signals for the
-// banner.
+// day), for the branch in view or all of head office's branches; every page is fetched so the
+// figures above the table count the whole period, and one checker's checks are picked out here so
+// they can be set against the branch. Checker signals for the banner and the comparison panel.
 import { unwrap, type Schema } from '@skipa/api-client';
 import { queryOptions } from '@tanstack/react-query';
 
@@ -26,16 +26,11 @@ export function periodStart(period: Period, now: Date): Date {
 
 const MAX_PAGES = 20;
 
-export const exitLogQuery = (
-  branchId: string | null,
-  period: Period,
-  checkerId: string | null,
-  now: Date,
-) => {
+export const exitLogQuery = (branchId: string | null, period: Period, now: Date) => {
   // The start moves at WAT midnight only, so the key is stable through the day.
   const from = periodStart(period, now).toISOString();
   return queryOptions({
-    queryKey: ['store', 'exit-checks', branchId ?? 'all', from, checkerId ?? 'all'] as const,
+    queryKey: ['store', 'exit-checks', branchId ?? 'all', from] as const,
     queryFn: async () => {
       const all: ExitCheck[] = [];
       let cursor: string | null = null;
@@ -46,7 +41,6 @@ export const exitLogQuery = (
               query: {
                 from,
                 ...(branchId === null ? {} : { branchId }),
-                ...(checkerId === null ? {} : { checkerId }),
                 ...(cursor === null ? {} : { cursor }),
               },
             },
@@ -82,22 +76,32 @@ export interface ExitStats {
   mismatchRate: number | null;
   /** Median time to check a flagged basket, in seconds, or null. */
   medianFlaggedS: number | null;
+  /** Median time from payment to the start of the exit check, in seconds, or null. */
+  medianToExitS: number | null;
+}
+
+function median(values: number[]): number | null {
+  const sorted = [...values].sort((a, b) => a - b);
+  if (sorted.length === 0) return null;
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1
+    ? (sorted[mid] ?? 0)
+    : ((sorted[mid - 1] ?? 0) + (sorted[mid] ?? 0)) / 2;
 }
 
 export function exitStats(checks: readonly ExitCheck[]): ExitStats {
   const flagged = checks.filter((c) => c.decision === 'flagged');
   const decided = flagged.filter((c) => c.result === 'match' || c.result === 'mismatch');
-  const durations = flagged
-    .map((c) => c.durationMs)
-    .filter((d): d is number => typeof d === 'number')
-    .sort((a, b) => a - b);
-  const mid = Math.floor(durations.length / 2);
-  const median =
-    durations.length === 0
-      ? null
-      : durations.length % 2 === 1
-        ? (durations[mid] ?? 0)
-        : ((durations[mid - 1] ?? 0) + (durations[mid] ?? 0)) / 2;
+  const flaggedMs = median(
+    flagged.map((c) => c.durationMs).filter((d): d is number => typeof d === 'number'),
+  );
+  const toExitMs = median(
+    checks.flatMap((c) =>
+      typeof c.paidAt === 'string'
+        ? [Math.max(0, Date.parse(c.startedAt) - Date.parse(c.paidAt))]
+        : [],
+    ),
+  );
   return {
     checks: checks.length,
     flagged: flagged.length,
@@ -106,7 +110,8 @@ export function exitStats(checks: readonly ExitCheck[]): ExitStats {
       decided.length === 0
         ? null
         : decided.filter((c) => c.result === 'mismatch').length / decided.length,
-    medianFlaggedS: median === null ? null : Math.round(median / 1000),
+    medianFlaggedS: flaggedMs === null ? null : Math.round(flaggedMs / 1000),
+    medianToExitS: toExitMs === null ? null : Math.round(toExitMs / 1000),
   };
 }
 
@@ -132,3 +137,13 @@ export function weighed(check: ExitCheck): { kg: string; diff: string | null } |
 
 /** "15.8%" */
 export const percent = (share: number): string => `${onePlace.format(share * 100)}%`;
+
+/** The checkers in a log, by name, for the Checker filter. */
+export function checkersIn(checks: readonly ExitCheck[]): { id: string; name: string }[] {
+  const seen = new Map<string, string>();
+  for (const c of checks) if (c.checkerId !== undefined) seen.set(c.checkerId, c.checkerName);
+  return [...seen].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** "2.6%" from basis points. */
+export const bps = (n: number): string => `${onePlace.format(n / 100)}%`;

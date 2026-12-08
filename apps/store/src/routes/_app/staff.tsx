@@ -28,6 +28,7 @@ import { useFlash } from '../../features/shell/flash.ts';
 import {
   EditPanel,
   EndDialog,
+  fieldError,
   InvitePanel,
   RestoreDialog,
   SuspendDialog,
@@ -227,7 +228,15 @@ function StaffPage() {
       </div>
       {done !== null && <Feedback kind="toast" tone="success" title={done} />}
       {action.error !== null && (
-        <Feedback kind="alert" tone="error" title={describeError(action.error).body} />
+        <Feedback
+          kind="alert"
+          tone="error"
+          title={
+            fieldError(action.error)?.reason === 'no_pending_invite'
+              ? s.noPendingInvite
+              : describeError(action.error).body
+          }
+        />
       )}
       {team.isError ? (
         <ErrorScreen

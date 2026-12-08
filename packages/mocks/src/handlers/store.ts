@@ -27,6 +27,7 @@ import {
   storeFaqs,
   storeStaff,
   storeSupport,
+  ticketMessages,
   receiptsByOrder,
   type StaffFailure,
   type MockExitCheck,
@@ -403,7 +404,10 @@ export const storeMocks: MockDefinition[] = [
       const data =
         getScenario() === 'empty-states'
           ? []
-          : storeRefunds.list(scope).filter((r) => wanted === null || wanted.includes(r.status));
+          : storeRefunds
+              .list(scope)
+              .filter((r) => wanted === null || wanted.includes(r.status))
+              .map(toStoreRefund);
       return json({ data, nextCursor: null });
     },
     [
@@ -498,7 +502,7 @@ export const storeMocks: MockDefinition[] = [
         recordedByName: user.name,
       });
       storeRefunds.changed(refund.id);
-      return json(refund);
+      return json(toStoreRefund(refund));
     },
     [
       {
@@ -550,7 +554,7 @@ export const storeMocks: MockDefinition[] = [
                   (q('result') === null || r.check.result === q('result')) &&
                   (q('checkerId') === null || r.checkerId === q('checkerId')),
               )
-              .map((r) => r.check)
+              .map(toStoreExitCheck)
               .sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt));
       return json({ data, nextCursor: null });
     },
@@ -658,15 +662,28 @@ export const storeMocks: MockDefinition[] = [
   ),
   mock(
     'escalateTicket',
-    ({ params }) => {
+    async ({ request, params }) => {
       const user = storeUser();
       if (user instanceof Response) return user;
       const found = ticketInScope(user, params.ticketId ?? '');
       if (found instanceof Response) return found;
-      const ticket = storeSupport.escalate(found.id, user.name);
+      // Optional: what went wrong and a note for Skipa (both go into the internal note).
+      const body = await readJson<{ reason?: string; note?: string }>(request);
+      const ticket = storeSupport.escalate(found.id, user.name, {
+        reason: body?.reason?.trim() ?? '',
+        note: body?.note?.trim() ?? '',
+      });
       return ticket === undefined ? apiError('SYS-404') : json(toStoreTicket(ticket));
     },
-    [{ headers: AS_STORE, signIn: HEAD, params: { ticketId: SEEDED_TICKETS.ikejaLate } }],
+    [
+      { headers: AS_STORE, signIn: HEAD, params: { ticketId: SEEDED_TICKETS.ikejaLate } },
+      {
+        headers: AS_STORE,
+        signIn: HEAD,
+        params: { ticketId: SEEDED_TICKETS.ikejaLate },
+        body: { reason: 'Receipt issued, but exit says not paid', note: 'Paystack shows paid.' },
+      },
+    ],
   ),
   // A whole-order refund the store starts (from a ticket, HP-11): approved by asking, within the
   // person's limit.
@@ -714,18 +731,33 @@ export const storeMocks: MockDefinition[] = [
     ({ url }) => {
       const user = storeUser();
       if (user instanceof Response) return user;
+      const scope = scopeOf(user, url.searchParams.get('branchId'));
+      if (scope instanceof Response) return scope;
       const status = url.searchParams.get('status');
       const data =
         getScenario() === 'empty-states'
           ? []
           : storeRefunds
-              .disputes(user.branchIds)
-              .filter((d) => status === null || status.split(',').includes(d.status));
+              .disputes(scope)
+              .filter((d) => status === null || status.split(',').includes(d.status))
+              .map((d) => {
+                const branchId = storeRefunds.disputeBranch(d.id);
+                const branch = branchById(branchId)?.branch;
+                return {
+                  ...d,
+                  organisationId: branch?.organisationId ?? '',
+                  storeName: branch?.storeName ?? '',
+                  branchId,
+                  branchName: branch?.branchName ?? '',
+                };
+              });
       return json({ data, nextCursor: null });
     },
     [
       { headers: AS_STORE, signIn: MANAGER },
       { headers: AS_STORE, signIn: HEAD, query: { status: 'open,evidence_submitted' } },
+      { headers: AS_STORE, signIn: HEAD, query: { branchId: IKEJA } },
+      { headers: AS_STORE, signIn: MANAGER, query: { branchId: IKEJA } },
       { headers: AS_STORE },
     ],
   ),
@@ -961,6 +993,28 @@ function refundInScope(
   return entry;
 }
 
+type StoreRefund = ReturnType<typeof storeRefunds.list>[number] & {
+  approvedAt?: string | null;
+  shopperLabel?: string;
+  findings?: { successfulCharges: number; exitResult: string | null };
+};
+
+/**
+ * A refund as store staff see it (batch 2): its branch, when it was approved, the shopper's store
+ * label and what Skipa found (Paystack charges that succeeded, the latest exit result).
+ */
+export function toStoreRefund(r: StoreRefund) {
+  const branchId = storeRefunds.get(r.id)?.branchId ?? '';
+  return {
+    ...r,
+    branchId,
+    branchName: branchById(branchId)?.branch.branchName ?? '',
+    approvedAt: r.approvedAt ?? null,
+    shopperLabel: r.shopperLabel ?? 'Guest',
+    findings: r.findings ?? { successfulCharges: 1, exitResult: null },
+  };
+}
+
 async function decide(
   request: Request,
   refundId: string,
@@ -983,10 +1037,10 @@ async function decide(
     if (reason.length < 5) return apiError('SYS-400', 'a decline needs a reason');
     Object.assign(refund, { status: 'declined', declineReason: reason });
   } else {
-    refund.status = 'approved';
+    Object.assign(refund, { status: 'approved', approvedAt: new Date().toISOString() });
   }
   storeRefunds.changed(refund.id);
-  return json(refund);
+  return json(toStoreRefund(refund));
 }
 
 async function switchBranch(request: Request, branchId: string, on: boolean): Promise<Response> {
@@ -1002,6 +1056,23 @@ async function switchBranch(request: Request, branchId: string, on: boolean): Pr
   if (on) branchSwitch.on(branchId);
   else branchSwitch.off(branchId, user.name, reason);
   return json({ ...seed.branch, skipaStatus: branchSwitchedOff(branchId) ? 'off' : 'on' });
+}
+
+/**
+ * A check as the log lists it (batch 2): the checker's ID and when the receipt was paid, a couple
+ * of minutes before the shopper reached the exit (no receipt, no payment).
+ */
+function toStoreExitCheck(r: SeedExitLogRow) {
+  const { check } = r;
+  const seconds = 95 + ((parseInt(check.id.slice(-3), 16) * 37) % 180);
+  return {
+    ...check,
+    checkerId: r.checkerId,
+    paidAt:
+      check.receiptNumber === null
+        ? null
+        : new Date(Date.parse(check.startedAt) - seconds * 1000).toISOString(),
+  };
 }
 
 /** The seeded log, then the checks Chidi's phone recorded in this tab (at Lekki). */
@@ -1059,6 +1130,33 @@ export function toStoreTicket(t: MockTicket) {
     createdAt: t.createdAt,
     resolvedAt: t.resolvedAt,
     rating: t.rating,
+    // Batch 2: what it's about, the latest message, the first reply and escalations, and the
+    // shopper as the store may see them.
+    ...ticketSummary(t.id),
+    firstRepliedAt: meta?.firstRepliedAt ?? null,
+    escalatedAt: meta?.escalatedAt ?? null,
+    escalatedToHeadOfficeAt: null,
+    shopperLabel: SHOPPER_LABELS[t.ticketNumber] ?? 'Guest',
+  };
+}
+
+/** Store labels for the seeded tickets (canvas SD-Support); any other shopper shows as Guest. */
+const SHOPPER_LABELS: Record<string, string> = {
+  'T-LK-1049': 'Ngozi A.',
+  'T-IK-1047': 'Shopper · 816 *** 2201',
+  'T-LK-1046': 'Halima S.',
+  'T-LK-1043': 'Shopper · 802 *** 1093',
+  'T-LK-1038': 'Kemi O.',
+};
+
+/** The first shopper message (80 characters) and the latest message seen by the shopper (120). */
+function ticketSummary(id: string): { subject: string; lastMessagePreview: string | null } {
+  const list = (ticketMessages(id) ?? []).filter((m) => m.internalNote !== true);
+  const first = list.find((m) => m.authorType === 'shopper');
+  const last = list.at(-1);
+  return {
+    subject: (first?.body ?? '').slice(0, 80),
+    lastMessagePreview: last === undefined ? null : last.body.slice(0, 120),
   };
 }
 

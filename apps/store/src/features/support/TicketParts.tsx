@@ -124,10 +124,12 @@ export function EscalateDialog({
   ticketNumber: string;
   pending: boolean;
   error: unknown;
-  onConfirm: () => void;
+  onConfirm: (input: { reason: string; note: string }) => void;
   onClose: () => void;
 }) {
   const d = en.support.escalateDialog;
+  const [reason, setReason] = useState<string>(d.reasons[0]);
+  const [note, setNote] = useState('');
   return (
     <ConfirmDialog
       open
@@ -140,10 +142,41 @@ export function EscalateDialog({
       actions={
         <>
           <Button variant="tertiary" label={d.cancel} onClick={onClose} />
-          <Button label={d.confirm} loading={pending} onClick={onConfirm} />
+          <Button
+            label={d.confirm}
+            loading={pending}
+            onClick={() => {
+              onConfirm({ reason, note: note.trim() });
+            }}
+          />
         </>
       }
     >
+      <SelectField
+        label={d.reason}
+        value={reason}
+        onChange={(e) => {
+          setReason(e.target.value);
+        }}
+      >
+        {d.reasons.map((r) => (
+          <option key={r} value={r}>
+            {r}
+          </option>
+        ))}
+      </SelectField>
+      <TextArea
+        label={d.note}
+        optional
+        optionalLabel={d.noteOptional}
+        hint={d.noteHint}
+        rows={3}
+        maxLength={1000}
+        value={note}
+        onChange={(e) => {
+          setNote(e.target.value);
+        }}
+      />
       {error !== null && <Feedback kind="alert" tone="error" title={describeError(error).body} />}
     </ConfirmDialog>
   );

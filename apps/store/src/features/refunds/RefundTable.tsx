@@ -1,6 +1,8 @@
-// One tab of refunds (SD-Refunds table): when it was asked for and how long it has waited, the
-// receipt, the amount, the shopper's reason and words, the status, and the next step for this
-// person. Oldest first.
+// One tab of refunds (SD-Refunds table): when it was asked for and how long it has waited (or, to
+// record, how long since it was approved), the receipt and the shopper's store label, the amount,
+// the shopper's reason and words, what Skipa found (Paystack charges, the exit check), the status,
+// and the next step for this person. On All branches the branch follows the shopper under the
+// receipt (a column of its own would push the actions off the table). Oldest first.
 import { Button, State, StatusChip, Table, type Status, type TableColumn } from '@skipa/ui';
 
 import { en } from '../../i18n/en.ts';
@@ -25,6 +27,18 @@ export const reasonLabel = (reason: string): string => r.reasons[reason] ?? reas
 
 export const receiptOf = (refund: Refund): string => refund.receiptNumber ?? refund.orderId;
 
+/** What Skipa found: more than one successful charge, then the latest exit check. */
+export function foundLines(refund: Refund): string[] {
+  const f = refund.findings;
+  if (f === undefined) return [];
+  return [
+    ...(f.successfulCharges >= 2 ? [r.found.charges(f.successfulCharges)] : []),
+    r.found.exit[f.exitResult ?? 'none'] ?? r.found.exit.none ?? '',
+  ];
+}
+
+const DAY_MS = 24 * 60 * 60_000;
+
 export type RefundTab = 'decide' | 'head-office' | 'record';
 
 export interface RefundTableProps {
@@ -36,9 +50,19 @@ export interface RefundTableProps {
   action: (refund: Refund) => { label: string; onClick: () => void; decline?: () => void } | null;
   /** Shown in place of a step when the row waits for someone else. */
   waitingFor?: string;
+  /** Head office's All branches: a branch column. */
+  allBranches?: boolean;
 }
 
-export function RefundTable({ tab, caption, refunds, now, action, waitingFor }: RefundTableProps) {
+export function RefundTable({
+  tab,
+  caption,
+  refunds,
+  now,
+  action,
+  waitingFor,
+  allBranches = false,
+}: RefundTableProps) {
   const empty = r.empty[tab === 'head-office' ? 'headOffice' : tab];
   const columns: TableColumn<Refund>[] = [
     {
@@ -47,18 +71,23 @@ export function RefundTable({ tab, caption, refunds, now, action, waitingFor }: 
       cell: (refund) => (
         <span className="flex flex-col">
           <span>{watWhen(refund.createdAt, now)}</span>
-          {tab !== 'record' && (
-            <span className="t-d-caption font-semibold text-muted">
-              {r.waiting(age(refund.createdAt, now))}
-            </span>
-          )}
+          <Waited refund={refund} tab={tab} now={now} />
         </span>
       ),
     },
     {
       id: 'receipt',
       header: r.columns.receipt,
-      cell: (refund) => <span className="t-ref text-[13px]">{receiptOf(refund)}</span>,
+      cell: (refund) => (
+        <span className="flex flex-col">
+          <span className="t-ref text-[13px]">{receiptOf(refund)}</span>
+          <span className="t-d-caption text-muted">
+            {[refund.shopperLabel, allBranches ? refund.branchName : undefined]
+              .filter((x) => x !== undefined && x !== '')
+              .join(' · ')}
+          </span>
+        </span>
+      ),
     },
     {
       id: 'amount',
@@ -75,6 +104,17 @@ export function RefundTable({ tab, caption, refunds, now, action, waitingFor }: 
           {refund.note !== null && refund.note !== undefined && refund.note !== '' && (
             <span className="t-d-caption line-clamp-2 text-secondary">{refund.note}</span>
           )}
+        </span>
+      ),
+    },
+    {
+      id: 'found',
+      header: r.columns.found,
+      cell: (refund) => (
+        <span className="flex max-w-[200px] flex-col whitespace-normal text-secondary">
+          {foundLines(refund).map((line) => (
+            <span key={line}>{line}</span>
+          ))}
         </span>
       ),
     },
@@ -126,8 +166,31 @@ export function RefundTable({ tab, caption, refunds, now, action, waitingFor }: 
       columns={columns}
       rows={refunds}
       rowKey={(refund) => refund.id}
-      minWidth={880}
+      minWidth={980}
       empty={<State art="inbox" title={empty.title} body={empty.body} />}
     />
+  );
+}
+
+/**
+ * How long the row has waited: since the request to decide, or since approval to record, in red
+ * once the store is past the 24 hours to pay (PAY-022).
+ */
+function Waited({ refund, tab, now }: { refund: Refund; tab: RefundTab; now: Date }) {
+  if (tab !== 'record')
+    return (
+      <span className="t-d-caption font-semibold text-muted">
+        {r.waiting(age(refund.createdAt, now))}
+      </span>
+    );
+  const approved = refund.approvedAt;
+  if (approved === null || approved === undefined) return null;
+  const since = now.getTime() - Date.parse(approved);
+  const late = since >= DAY_MS;
+  return (
+    <span className={`t-d-caption font-semibold ${late ? 'text-status-error-text' : 'text-muted'}`}>
+      {late ? r.approvedHours(Math.floor(since / 3_600_000)) : r.approvedAgo(age(approved, now))}
+      {late && <span className="sr-only">{` · ${r.payBy}`}</span>}
+    </span>
   );
 }

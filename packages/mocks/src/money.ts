@@ -37,11 +37,16 @@ function seedPlatformDisputes(): PlatformDispute[] {
     n: number,
     organisationId: string,
     createdHoursAgo: number,
-    dispute: Omit<Dispute, 'id' | 'orderId'>,
+    dispute: Omit<Dispute, 'id' | 'orderId' | 'createdAt'>,
   ): PlatformDispute => ({
     organisationId,
     createdAt: hoursFromNow(-createdHoursAgo),
-    dispute: { id: id('d1d1', n), orderId: id('e1e1', n), ...dispute },
+    dispute: {
+      id: id('d1d1', n),
+      orderId: id('e1e1', n),
+      createdAt: hoursFromNow(-createdHoursAgo),
+      ...dispute,
+    },
   });
   return [
     d(1, ORG.harbour, 10, {

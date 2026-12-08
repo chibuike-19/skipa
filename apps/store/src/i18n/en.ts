@@ -299,11 +299,28 @@ export const en = {
       receipt: 'Receipt',
       amount: 'Amount',
       reason: 'Reason',
+      found: 'What we found',
       status: 'Status',
       actions: 'Actions',
     },
     caption: (tab: string) => `Refunds · ${tab}`,
     waiting: (age: string) => `Waiting ${age}`,
+    approvedAgo: (age: string) => `Approved ${age} ago`,
+    /** Past a day, in hours: the 24 hours to pay are what matter (PAY-022). */
+    approvedHours: (hours: number) => `Approved ${String(hours)} h ago`,
+    /** PAY-022: the store has 24 hours to pay an approved refund back. */
+    payBy: 'Past the 24 hours to pay',
+    found: {
+      charges: (n: number) => `${String(n)} Paystack charges`,
+      exit: {
+        clear: 'Left without an exit check',
+        match: 'Exit check matched every item',
+        mismatch: 'Exit check found a mismatch',
+        invalid: 'The receipt failed at the exit',
+        abandoned: 'Exit check not finished',
+        none: 'No exit check yet',
+      } as Record<string, string>,
+    },
     reasons: {
       charged_twice: 'Charged twice',
       wrong_price: 'Wrong price',
@@ -405,9 +422,9 @@ export const en = {
     chargebacks: {
       intro:
         'Skipa answers every chargeback through Paystack automatically, with the receipt and exit check log. You don’t need to act unless asked. Who pays follows the pilot agreement.',
-      allBranches: 'Chargebacks for all your branches.',
       caption: 'Chargebacks',
       columns: {
+        raised: 'Raised',
         receipt: 'Receipt',
         amount: 'Amount',
         reason: 'Issuer’s reason',
@@ -454,7 +471,25 @@ export const en = {
       mismatchRateSub: 'Of flagged checks with a result',
       medianFlagged: 'Median flagged check',
       medianFlaggedSub: 'Time to check a flagged basket',
+      medianToExit: 'Median time to exit',
+      medianToExitSub: 'From payment',
       none: '—',
+    },
+    checkerLabel: 'Checker',
+    allCheckers: 'All checkers',
+    panel: {
+      title: (name: string) => `${name} · compared with the branch`,
+      kicker: (period: string) => `Exit checker · ${period.toLowerCase()}`,
+      checks: 'Checks',
+      mismatchRate: 'Mismatch rate',
+      medianFlagged: 'Median flagged check',
+      weighed: 'Weighed when large',
+      branch: (v: string) => `Branch: ${v}`,
+      branchAvg: (v: string) => `Branch: ${v} avg`,
+      weighedOf: (n: number) => `${String(n)} large ${n === 1 ? 'basket' : 'baskets'}`,
+      fastest: 'Fastest flagged checks',
+      noFlagged: 'No flagged checks in this period.',
+      note: 'Patterns are signals, not proof. Under the pilot agreement, loss from skipped flagged checks is the store’s, and this log is the record.',
     },
     seconds: (s: number) =>
       s < 60 ? `${String(s)} s` : `${String(Math.floor(s / 60))} min ${String(s % 60)} s`,
@@ -495,6 +530,15 @@ export const en = {
           'Several flagged baskets marked “All match” in a few seconds this week.',
         large_basket_not_weighed: 'Large baskets often cleared without weighing this week.',
       },
+      /** The signal's own figures, where the API sends them. */
+      figures: {
+        mismatch: (rate: string, branch: string) =>
+          `Mismatch rate ${rate} this week (branch ${branch}).`,
+        flagged: (n: number, s: string) =>
+          `${String(n)} flagged ${n === 1 ? 'check' : 'checks'}, median ${s}.`,
+        weighed: (notWeighed: number, large: number) =>
+          `${String(notWeighed)} of ${String(large)} large baskets not weighed.`,
+      },
       note: 'This doesn’t mean wrongdoing; worth a look.',
       review: 'Review checks',
     },
@@ -520,6 +564,7 @@ export const en = {
     },
     columns: {
       ticket: 'Ticket',
+      shopper: 'Shopper',
       subject: 'Subject',
       order: 'Order',
       branch: 'Branch',
@@ -555,6 +600,9 @@ export const en = {
       opened: (time: string) => `opened ${time}`,
       dueBy: (time: string) => `first reply due ${time}`,
       repliedAfter: (minutes: number) => `first reply after ${String(minutes)} min`,
+      target: (minutes: number) => `(target ${String(minutes)})`,
+      escalatedAt: (time: string) => `Escalated to Skipa at ${time}. Skipa replies here.`,
+      headOfficeAt: (time: string) => `copied to head office at ${time}`,
       thread: 'Conversation',
       authors: {
         shopper: 'Shopper',
@@ -631,6 +679,18 @@ export const en = {
       body: 'Use this when the problem is Skipa’s, not the store’s. Skipa support sees the ticket, the order and the request IDs, and replies here. You stay the shopper’s contact.',
       cancel: 'Cancel',
       confirm: 'Escalate',
+      reason: 'What went wrong',
+      reasons: [
+        'Receipt issued, but exit says not paid',
+        'Payment confirmed late or not at all',
+        'Charged twice',
+        'Wrong price from the POS',
+        'The app froze or crashed',
+        'Something else',
+      ],
+      note: 'Note for Skipa',
+      noteOptional: '(optional)',
+      noteHint: 'What you saw and what you did. Skipa support reads it; the shopper doesn’t.',
     },
     refundDialog: {
       title: (amount: string) => `Refund this order in full (${amount})?`,
@@ -717,6 +777,8 @@ export const en = {
         alreadyRegistered: 'This email already has a Skipa account. Use a different one.',
       },
     },
+    /** Resend or cancel after the invite was accepted (SYS-400 no_pending_invite). */
+    noPendingInvite: 'That invite was already accepted. The list is up to date now.',
     edit: {
       title: (name: string) => `Edit ${name}`,
       email: 'Work email',
@@ -1288,7 +1350,8 @@ export const en = {
     loading: 'Loading receipts',
     filtersLabel: 'Filter receipts',
     search: 'Search receipts',
-    searchHint: 'The start of a receipt number, order number or Paystack reference',
+    searchHint:
+      'A receipt or order number, Paystack reference, amount (₦8,950) or the last 4 digits of a phone',
     period: 'Period',
     periods: { today: 'Today', week: 'Last 7 days', month: 'Last 30 days', all: 'All time' },
     periodSub: { today: 'today', week: 'last 7 days', month: 'last 30 days', all: 'all time' },
@@ -1323,6 +1386,7 @@ export const en = {
       receipt: 'Receipt',
       paid: 'Paid',
       branch: 'Branch',
+      shopper: 'Shopper',
       channel: 'Channel',
       items: 'Items',
       amount: 'Amount',
@@ -1330,6 +1394,14 @@ export const en = {
       status: 'Status',
     },
     flagged: 'Flagged',
+    exitResults: {
+      clear: 'Clear',
+      match: 'Matched',
+      mismatch: 'Mismatch',
+      invalid: 'Invalid',
+      abandoned: 'Not finished',
+      waiting: 'Waiting',
+    },
     open: (receipt: string) => `Open receipt ${receipt}`,
     live: 'New receipts appear at the top within 5 seconds.',
     loadMore: 'Load more',

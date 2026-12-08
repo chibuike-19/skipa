@@ -1,6 +1,7 @@
 // Chargebacks (SD-Refunds, Chargebacks tab, PY-09): Skipa answers each one through Paystack with the
-// receipt and exit check log; the store only reads here. The contract gives no raised date, so
-// the canvas's "Raised" column is left out (progress log, F5 gaps).
+// receipt and exit check log; the store only reads here. When the bank raised it, the receipt (with
+// its branch on All branches), the amount, the issuer's reason, the evidence, the deadline, who
+// pays.
 import { State, StatusChip, Table, type Status, type TableColumn } from '@skipa/ui';
 
 import { en } from '../../i18n/en.ts';
@@ -22,12 +23,32 @@ const CHIP: Record<Dispute['status'], Status> = {
 const DUE_SOON_MS = 2 * 24 * 60 * 60_000;
 const OPEN: readonly Dispute['status'][] = ['open', 'evidence_submitted', 'awaiting_bank'];
 
-export function Chargebacks({ disputes, now }: { disputes: Dispute[]; now: Date }) {
+export function Chargebacks({
+  disputes,
+  now,
+  allBranches = false,
+}: {
+  disputes: Dispute[];
+  now: Date;
+  allBranches?: boolean;
+}) {
   const columns: TableColumn<Dispute>[] = [
+    {
+      id: 'raised',
+      header: c.columns.raised,
+      cell: (d) => (d.createdAt === undefined ? '' : watDate(d.createdAt)),
+    },
     {
       id: 'receipt',
       header: c.columns.receipt,
-      cell: (d) => <span className="t-ref text-[13px]">{d.orderNumber ?? d.orderId}</span>,
+      cell: (d) => (
+        <span className="flex flex-col">
+          <span className="t-ref text-[13px]">{d.orderNumber ?? d.orderId}</span>
+          {allBranches && d.branchName !== undefined && (
+            <span className="t-d-caption text-muted">{d.branchName}</span>
+          )}
+        </span>
+      ),
     },
     {
       id: 'amount',
@@ -77,7 +98,7 @@ export function Chargebacks({ disputes, now }: { disputes: Dispute[]; now: Date 
       columns={columns}
       rows={disputes}
       rowKey={(d) => d.id}
-      minWidth={880}
+      minWidth={960}
       empty={<State art="inbox" title={c.empty.title} body={c.empty.body} />}
     />
   );

@@ -1,11 +1,10 @@
 // Receipts (Store-B03, SD-Receipts list, SD-05, 10.1): every receipt for the branch in the top bar
 // (head office: all branches), newest first, with new ones arriving within 5 seconds from the
 // stream. Search, period, channel, status and amount are kept in the address so a view can be
-// shared. A row opens the receipt.
-//
-// Not shown, for want of contract fields (progress log, F5 gaps): the shopper (stores never see
-// the phone, and the list has no name), the exit result beyond "flagged", search by phone or
-// amount in one box, and the day's totals across every page.
+// shared. One box searches receipt and order numbers, Paystack references, amounts and the last 4
+// digits of a shopper's phone. Each row gives the shopper's store label and the exit result, and
+// the heading counts every receipt the filters match (the first page's totals). A row opens the
+// receipt.
 import { parseNaira } from '@skipa/domain/money';
 import {
   Button,
@@ -124,14 +123,6 @@ function ReceiptsPage() {
       header: r.columns.receipt,
       cell: (x) => (
         <span className="inline-flex items-center gap-2">
-          <span
-            aria-hidden
-            className={
-              x.flagged === true
-                ? 'h-[22px] w-[4px] rounded-[2px] bg-exit-mismatch'
-                : 'h-[22px] w-[4px]'
-            }
-          />
           <button
             type="button"
             aria-label={r.open(x.receiptNumber)}
@@ -155,6 +146,11 @@ function ReceiptsPage() {
       ? [{ id: 'branch', header: r.columns.branch, cell: (x: ReceiptRow) => x.branchName }]
       : []),
     {
+      id: 'shopper',
+      header: r.columns.shopper,
+      cell: (x) => x.shopperLabel ?? '—',
+    },
+    {
       id: 'channel',
       header: r.columns.channel,
       cell: (x) => (x.channel === undefined ? '—' : (r.channels[x.channel] ?? x.channel)),
@@ -174,12 +170,7 @@ function ReceiptsPage() {
     {
       id: 'exit',
       header: r.columns.exit,
-      cell: (x) =>
-        x.flagged === true ? (
-          <span className="font-semibold text-exit-mismatch-text">{r.flagged}</span>
-        ) : (
-          <span className="text-muted">—</span>
-        ),
+      cell: (x) => <ExitResult row={x} />,
     },
     {
       id: 'status',
@@ -191,7 +182,14 @@ function ReceiptsPage() {
   ];
 
   const complete = receipts.isSuccess && !receipts.hasNextPage;
-  const total = rows.reduce((sum, x) => sum + x.totalKobo, 0);
+  // Every receipt the filters match, from the first page; summed here only if the API sends none.
+  const totals = receipts.data?.pages[0]?.totals;
+  const summary =
+    totals !== undefined
+      ? r.totals(totals.count, naira(totals.totalKobo))
+      : complete
+        ? r.totals(rows.length, naira(rows.reduce((sum, x) => sum + x.totalKobo, 0)))
+        : r.more(rows.length);
 
   return (
     <main className="flex flex-col gap-4 px-6 py-5 xl:gap-6 xl:px-10 xl:py-7">
@@ -200,8 +198,7 @@ function ReceiptsPage() {
           <h1 className="t-d-h1 m-0">{r.title}</h1>
           <span className="t-d-body text-secondary">
             {r.sub(where, r.periodSub[period])}
-            {receipts.isSuccess &&
-              ` · ${complete ? r.totals(rows.length, naira(total)) : r.more(rows.length)}`}
+            {receipts.isSuccess && ` · ${summary}`}
           </span>
         </div>
         <ExportButton datasets={['receipts']} period={period} />
@@ -304,9 +301,9 @@ function ReceiptsPage() {
           columns={columns}
           rows={rows}
           rowKey={(x) => x.id}
-          rowTone={(x) => (x.flagged === true ? 'mismatch' : undefined)}
+          rowTone={(x) => (isMismatch(x) ? 'mismatch' : undefined)}
           onRowClick={open}
-          minWidth={880}
+          minWidth={1000}
           empty={
             search.q === undefined ? (
               <State art="receipt" title={r.none.title} body={r.none.body} />
@@ -343,6 +340,37 @@ function ReceiptsPage() {
         />
       )}
     </main>
+  );
+}
+
+const DOT: Record<NonNullable<ReceiptRow['exitResult']>, string> = {
+  clear: 'bg-exit-clear',
+  match: 'bg-exit-flagged',
+  mismatch: 'bg-exit-mismatch',
+  invalid: 'bg-exit-invalid',
+  abandoned: 'bg-sunken border border-default',
+  waiting: 'bg-sunken border border-default',
+};
+
+/** A mismatch at the exit; an older API without results marks any flagged basket. */
+const isMismatch = (x: ReceiptRow): boolean =>
+  x.exitResult === undefined ? x.flagged === true : x.exitResult === 'mismatch';
+
+/** The latest exit check's result, with its exit colour (SD-Receipts). */
+function ExitResult({ row }: { row: ReceiptRow }) {
+  const result = row.exitResult;
+  if (result === undefined)
+    return row.flagged === true ? (
+      <span className="font-semibold text-exit-mismatch-text">{r.flagged}</span>
+    ) : (
+      <span className="text-muted">—</span>
+    );
+  if (result === null) return <span className="text-muted">—</span>;
+  return (
+    <span className="inline-flex items-center gap-[6px] font-semibold">
+      <span aria-hidden className={`size-[10px] rounded-full ${DOT[result]}`} />
+      {r.exitResults[result]}
+    </span>
   );
 }
 

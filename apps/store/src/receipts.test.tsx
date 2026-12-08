@@ -95,7 +95,12 @@ describe('the list (SD-05)', () => {
     expect(numbers[0]).toBe('LK-04831');
     expect(numbers).not.toContain('IK-01902');
     expect(numbers).not.toContain('VI-01377');
-    expect(within(row('LK-04821')).getByText('Flagged')).toBeTruthy();
+    // The exit result in words (gap 39) and the shopper's store label (gap 38).
+    expect(within(row('LK-04821')).getByText('Mismatch')).toBeTruthy();
+    expect(row('LK-04821').getAttribute('data-tone') ?? row('LK-04821').className).toMatch(
+      /mismatch/,
+    );
+    expect(within(row('LK-04831')).getByText('Shopper · 803 *** 8747')).toBeTruthy();
     expect(within(row('LK-04818')).getByText('Refund requested')).toBeTruthy();
     expect(within(row('LK-04760')).getByText('Disputed')).toBeTruthy();
     expect(within(row('LK-04711')).getByText('Refunded')).toBeTruthy();
@@ -116,6 +121,23 @@ describe('the list (SD-05)', () => {
     expect(await screen.findByText('No receipts match “LK-0499”')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
     await screen.findByRole('button', { name: 'Open receipt LK-04831' });
+  });
+
+  it('finds a receipt by its amount or the last 4 digits of the phone (gap 40)', async () => {
+    await open('/receipts', { period: 'all' });
+    await screen.findByRole('button', { name: 'Open receipt LK-04831' });
+    const amount = within(row('LK-04831')).getByText(/^₦[\d,]+$/).textContent;
+    fireEvent.change(screen.getByLabelText('Search receipts'), { target: { value: amount } });
+    await waitFor(() => {
+      expect(listed()).toContain('LK-04831');
+      expect(listed().every((n) => within(row(n)).queryByText(amount) !== null)).toBe(true);
+    });
+    fireEvent.change(screen.getByLabelText('Search receipts'), { target: { value: '8747' } });
+    await waitFor(() => {
+      expect(listed()).toEqual(['LK-04831']);
+    });
+    // The heading counts what matches, across every page (gap 41).
+    expect(screen.getByText(/· 1 receipt · ₦/)).toBeTruthy();
   });
 
   it('filters by status, channel and amount', async () => {

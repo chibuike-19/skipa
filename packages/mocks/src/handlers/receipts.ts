@@ -86,6 +86,44 @@ const flagged = (sale: MockSale) => sale.exitChecks.some((e) => e.decision === '
 /** Paystack's fee in the mock: 1.5% capped at ₦2,000. */
 const feeOf = (total: number) => Math.min(applyBps(kobo(total), 150), 200_000);
 
+/**
+ * The shopper as store staff see them (batch 2): a name for one who shares their profile with the
+ * store, else the masked number, or Guest. Made up from the receipt number in the mocks; the
+ * masked number's last 4 digits are what a 4-digit search matches (batch 11).
+ */
+const NAMES = ['Ngozi A.', 'Tunde B.', 'Halima S.', 'Kemi O.'] as const;
+function shopperOf(sale: MockSale): { label: string; last4: string | null } {
+  const n = Number(sale.receiptNumber.replace(/\D/g, ''));
+  if (n % 3 === 0) return { label: 'Guest', last4: null };
+  const last4 = String(1000 + ((n * 37) % 9000)).slice(-4);
+  if (n % 3 === 1) return { label: `Shopper · 803 *** ${last4}`, last4 };
+  return { label: NAMES[n % NAMES.length] ?? 'Guest', last4 };
+}
+
+/** The latest exit check's result; `waiting` for a flagged basket not checked yet. */
+function exitResultOf(sale: MockSale) {
+  const latest = sale.exitChecks[0];
+  if (latest === undefined) return null;
+  return latest.result ?? 'waiting';
+}
+
+/** The store list's row: the shared fields plus the order, the exit result and the shopper. */
+export function storeListItem(sale: MockSale) {
+  return {
+    ...listItem(sale),
+    orderId: sale.orderId,
+    exitResult: exitResultOf(sale),
+    shopperLabel: shopperOf(sale).label,
+  };
+}
+
+/** An amount in naira ("8950", "₦8,950", "8950.50") as kobo, or null. */
+function nairaOf(q: string): number | null {
+  const t = q.replace(/[₦,\s]/g, '');
+  if (!/^\d+(\.\d{1,2})?$/.test(t)) return null;
+  return Math.round(Number(t) * 100);
+}
+
 export function listItem(sale: MockSale) {
   return {
     id: sale.receiptId,
@@ -224,7 +262,7 @@ function bad(field: string): Response {
  * A page of sales in scope, filtered as transactions/service.ts filter(): `q` matches the start of a
  * receipt number, order number or Paystack reference; dates are WAT days; a cursor pages.
  */
-export function salesPage(url: URL, inScope: (sale: MockSale) => boolean): Response {
+export function salesPage(url: URL, inScope: (sale: MockSale) => boolean, store = false): Response {
   const p = (k: string) => {
     const v = url.searchParams.get(k);
     return v === null || v.trim() === '' ? null : v.trim();
@@ -263,9 +301,11 @@ export function salesPage(url: URL, inScope: (sale: MockSale) => boolean): Respo
   if (getScenario() === 'empty-states') return json({ data: [], nextCursor: null });
 
   const q = p('q')?.toLowerCase() ?? null;
+  const qKobo = q === null ? null : nairaOf(q);
+  const qLast4 = q !== null && /^\d{4}$/.test(q) ? q : null;
   const status = p('status');
   const channel = p('channel');
-  const rows = storeSales
+  const matching = storeSales
     .all()
     .filter(inScope)
     .filter(
@@ -273,19 +313,27 @@ export function salesPage(url: URL, inScope: (sale: MockSale) => boolean): Respo
         q === null ||
         s.receiptNumber.toLowerCase().startsWith(q) ||
         s.orderNumber.toLowerCase().startsWith(q) ||
-        s.reference.toLowerCase().startsWith(q),
+        s.reference.toLowerCase().startsWith(q) ||
+        // An amount against the order total, and 4 digits against the masked number (batch 11).
+        (qKobo !== null && s.totalKobo === qKobo) ||
+        (qLast4 !== null && shopperOf(s).last4 === qLast4),
     )
     .filter((s) => channel === null || s.channel === channel)
     .filter((s) => min === null || s.totalKobo >= min)
     .filter((s) => max === null || s.totalKobo <= max)
     .filter((s) => from === null || Date.parse(s.paidAt) >= from.getTime())
-    .filter((s) => to === null || Date.parse(s.paidAt) < to.getTime())
-    .map(listItem)
-    .filter((r) => status === null || r.status === status);
+    .filter((s) => to === null || Date.parse(s.paidAt) < to.getTime());
+  const rows = (store ? matching.map(storeListItem) : matching.map(listItem)).filter(
+    (r) => status === null || r.status === status,
+  );
   const data = rows.slice(offset, offset + limit);
   return json({
     data,
     nextCursor: offset + limit < rows.length ? `o${offset + limit}` : null,
+    // The store list's first page counts every receipt the filters match (batch 2).
+    ...(store && offset === 0
+      ? { totals: { count: rows.length, totalKobo: rows.reduce((t, r) => t + r.totalKobo, 0) } }
+      : {}),
   });
 }
 
@@ -308,6 +356,7 @@ export const receiptsMocks: MockDefinition[] = [
       return salesPage(
         url,
         (s) => s.organisationId === u.organisationId && branches.includes(s.branchId),
+        true,
       );
     },
     [
@@ -318,6 +367,8 @@ export const receiptsMocks: MockDefinition[] = [
         signIn: HEAD,
         query: { q: 'lk-048', channel: 'card', from: '2026-01-01' },
       },
+      { headers: AS_STORE, signIn: MANAGER, query: { q: '₦8,950' } },
+      { headers: AS_STORE, signIn: MANAGER, query: { q: '1180' } },
       { headers: AS_STORE, signIn: MANAGER, query: { branchId: IKEJA } },
       { headers: AS_STORE, signIn: MANAGER, query: { from: 'yesterday' } },
       {},

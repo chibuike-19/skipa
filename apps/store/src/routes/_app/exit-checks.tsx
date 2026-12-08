@@ -1,21 +1,20 @@
 // Exit check log (Store-B04, SD-Exit, EX-06, EX-08): every check at the branch in view (or all of
 // head office's branches) for a period, with figures for the period, unusual checker patterns as
-// signals ("Review checks" narrows the log to that checker), search by receipt or checker and a
-// result filter. Updates from the stream like Live view.
-//
-// Not shown, for want of contract fields (progress log, F5 gaps): the checker comparison panel
-// (signal metrics have no fixed shape), a checker filter (checks carry a name, not an ID), and
-// median time from payment to exit (the canvas's fourth figure; the median flagged check time
-// stands in). CSV export comes with the exports work.
+// signals ("Review checks" narrows the log to that checker and sets them against the branch),
+// search by receipt or checker, and checker and result filters. Updates from the stream like Live
+// view.
 import { Button, Feedback, Segmented, SelectField, SkeletonTable, TextField } from '@skipa/ui';
 import { useQuery } from '@tanstack/react-query';
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 
 import { ErrorScreen } from '../../errors.tsx';
+import { CheckerPanel } from '../../features/exit-log/CheckerPanel.tsx';
 import {
+  checkersIn,
   exitLogQuery,
   exitStats,
+  bps,
   percent,
   PERIODS,
   signalsQuery,
@@ -74,12 +73,33 @@ function Stats({ stats, period }: { stats: ExitStats; period: Period }) {
         sub={s.mismatchRateSub}
       />
       <Stat
-        label={s.medianFlagged}
-        value={stats.medianFlaggedS === null ? s.none : x.seconds(stats.medianFlaggedS)}
-        sub={s.medianFlaggedSub}
+        label={s.medianToExit}
+        value={stats.medianToExitS === null ? s.none : x.seconds(stats.medianToExitS)}
+        sub={s.medianToExitSub}
       />
     </dl>
   );
+}
+
+/** The signal's own figures where the API sends them, else its fixed wording. */
+function signalWords(signal: CheckerSignal): string {
+  const m = signal.metrics;
+  const f = x.signal.figures;
+  switch (signal.signal) {
+    case 'low_mismatch_rate':
+      if (m.mismatchRateBps !== undefined && m.branchMismatchRateBps !== undefined)
+        return f.mismatch(bps(m.mismatchRateBps), bps(m.branchMismatchRateBps));
+      break;
+    case 'fast_flagged_checks':
+      if (m.flaggedChecks !== undefined && m.medianDurationMs !== undefined)
+        return f.flagged(m.flaggedChecks, x.seconds(Math.round(m.medianDurationMs / 1000)));
+      break;
+    case 'large_basket_not_weighed':
+      if (m.largeBaskets !== undefined && m.notWeighed !== undefined)
+        return f.weighed(m.notWeighed, m.largeBaskets);
+      break;
+  }
+  return x.signal.body[signal.signal];
 }
 
 function Signal({ signal, onReview }: { signal: CheckerSignal; onReview: () => void }) {
@@ -91,7 +111,7 @@ function Signal({ signal, onReview }: { signal: CheckerSignal; onReview: () => v
       <span className="flex flex-col gap-[2px]">
         <b className="t-d-label">{x.signal.title(signal.name)}</b>
         <span className="t-d-body text-secondary">
-          {x.signal.body[signal.signal]} {x.signal.note}
+          {signalWords(signal)} {x.signal.note}
         </span>
       </span>
       <Button variant="secondary" size="sm" label={x.signal.review} onClick={onReview} />
@@ -108,7 +128,7 @@ function ExitChecks() {
   const checker = search.checker ?? null;
   const now = useMinute();
   const [q, setQ] = useState('');
-  const log = useQuery(exitLogQuery(scope.branchId, period, checker, now));
+  const log = useQuery(exitLogQuery(scope.branchId, period, now));
   const signals = useQuery(signalsQuery(scope.branchId));
   useLiveUpdates(storeChannel(scope.branchId, staff?.organisationId), UPDATE_KEYS);
 
@@ -118,7 +138,9 @@ function ExitChecks() {
     void navigate({ to: '/exit-checks', search: { ...search, ...next }, replace: true });
   };
 
-  const checks = log.data ?? [];
+  const all = log.data ?? [];
+  const checkers = checkersIn(all);
+  const checks = checker === null ? all : all.filter((c) => c.checkerId === checker);
   const needle = q.trim().toLowerCase();
   const shown = checks.filter(
     (c) =>
@@ -127,8 +149,11 @@ function ExitChecks() {
         (c.receiptNumber ?? '').toLowerCase().includes(needle) ||
         c.checkerName.toLowerCase().includes(needle)),
   );
+  const signal = checker === null ? undefined : signals.data?.find((s) => s.userId === checker);
   const checkerName =
-    checker === null ? null : (signals.data?.find((s) => s.userId === checker)?.name ?? null);
+    checker === null
+      ? null
+      : (signal?.name ?? checkers.find((c) => c.id === checker)?.name ?? null);
   const branchName =
     scope.branchId === null
       ? (id: string) => scope.branches.find((b) => b.id === id)?.name ?? x.none
@@ -156,6 +181,16 @@ function ExitChecks() {
             }}
           />
         ))}
+
+      {checker !== null && log.isSuccess && (
+        <CheckerPanel
+          name={checkerName ?? x.none}
+          period={x.periods[period]}
+          signal={signal}
+          mine={checks}
+          all={all}
+        />
+      )}
 
       {checker !== null && (
         <Feedback
@@ -195,6 +230,22 @@ function ExitChecks() {
           {RESULTS.map((r) => (
             <option key={r} value={r}>
               {x.results[r]}
+            </option>
+          ))}
+        </SelectField>
+        <SelectField
+          label={x.checkerLabel}
+          className="w-[200px]"
+          value={checker ?? ''}
+          onChange={(e) => {
+            const v = e.target.value;
+            set({ checker: v === '' ? undefined : v });
+          }}
+        >
+          <option value="">{x.allCheckers}</option>
+          {checkers.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
             </option>
           ))}
         </SelectField>
