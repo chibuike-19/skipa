@@ -825,6 +825,25 @@ export const en = {
       cancel: 'Keep invite',
       confirm: 'Cancel invite',
     },
+    endReason: 'Reason (optional)',
+    endReasonHint: 'Saved in the audit log with the change.',
+    sessions: {
+      open: (n: number, name: string) =>
+        `${String(n)} ${n === 1 ? 'device' : 'devices'}: see where ${name} is signed in`,
+      title: (name: string) => `Where ${name} is signed in`,
+      body: 'Signing a device out ends that session only: they can sign in again, and stay active. To stop them signing in at all, suspend them.',
+      loading: 'Loading devices…',
+      none: 'Not signed in anywhere now.',
+      unknownDevice: 'Unknown device',
+      signedIn: (when: string) => `Signed in ${when}`,
+      lastSeen: (when: string) => `last seen ${when}`,
+      thisDevice: 'This device',
+      signOut: 'Sign out',
+      signOutFor: (device: string) => `Sign out ${device}`,
+      reason: 'Reason (optional)',
+      reasonHint: 'Saved in the audit log with each sign-out.',
+      done: (name: string) => `${name} was signed out of that device.`,
+    },
     done: {
       invited: (email: string) => `Invite sent to ${email}. It lasts 7 days.`,
       resent: (name: string) => `New invite sent to ${name}. The old link no longer works.`,
@@ -1175,6 +1194,10 @@ export const en = {
       switchOff: 'Switch off Skipa here',
       switchOn: 'Switch Skipa back on',
       noPermission: 'Only head office or this branch’s manager can switch it off.',
+      lastOff: (day: string, time: string, by: string | null, reason: string | null) =>
+        `Last switched off ${day}, ${time}${by === null ? '' : ` by ${by}`}${reason === null || reason === '' ? '' : ` (${reason})`}`,
+      backOn: (time: string) => `back on ${time}`,
+      neverOff: 'Never switched off.',
       whatTitle: 'What switching off does',
       what: [
         'New QR scans show “Skipa is off at this branch. Please pay at the tills.”',
@@ -1225,6 +1248,8 @@ export const en = {
       randomLabel: (branch: string) => `Random check rate at ${branch}`,
       rate: (pct: number) => (pct === 5 ? '5% · default' : `${pct}%`),
       rateHint: (pct: number) => `About 1 in ${Math.round(100 / pct)} baskets`,
+      lastWeek: (branch: string, checked: number, baskets: number, pct: string) =>
+        `Last 7 days at ${branch}: ${checked.toLocaleString('en-NG')} of ${baskets.toLocaleString('en-NG')} (${pct})`,
       randomNote:
         'The lowest rate is 1%: random checks keep the other rules honest, and the pilot agreement relies on them. Higher rates catch more loss but slow the exit at busy times. Changes apply from the next basket and are logged.',
       tolerance: 'Weight tolerance (%)',
@@ -1267,6 +1292,11 @@ export const en = {
         channelTransferEnabled: ['Bank transfer', 'Pay with transfer'],
         channelUssdEnabled: ['USSD', 'Sessions expire after 2 minutes'],
       },
+      channelFigures: (success: number | null, share: number) =>
+        success === null
+          ? `No payments in the last 7 days`
+          : `${String(success)}% success · ${String(share)}% of payments`,
+      channelsFigures: 'Success and share of paid baskets over the last 7 days.',
       channelsNote:
         'Through Paystack (PY-11). Turning a channel off hides it from shoppers straight away; payments already started finish.',
     },
@@ -1298,7 +1328,7 @@ export const en = {
       columns: { alert: 'Alert', inApp: 'Dashboard', email: 'Email' },
       critical: 'Critical · always on',
       channelFor: (channel: string, alert: string) => `${alert} by ${channel.toLowerCase()}`,
-      note: 'Critical alerts can’t be switched off (NT-04).',
+      note: 'Critical alerts can’t be switched off (NT-04). Staff alerts come by dashboard and email, never SMS (AD-05).',
       alerts: {
         refund_requested: ['Refund request', 'Waiting for approval'],
         refund_head_office: ['Refund for head office', 'Above the amount a manager can approve'],
@@ -1330,6 +1360,14 @@ export const en = {
       printed: (day: string, n: number) => `${day} · ${n} ${n === 1 ? 'sign' : 'signs'}`,
       notPrinted: 'Not printed yet',
       download: 'Download sign',
+      preview: 'Preview',
+      previewFor: (location: string) => `Preview the sign for ${location}`,
+      previewTitle: 'Sign preview',
+      previewLabel: (store: string, location: string) =>
+        `Sign for ${store}, ${location}: scan to shop with your phone`,
+      qrLabel: (code: string) => `QR code ${code}`,
+      previewNote:
+        'A4 sign · uses your branding (BR-01). The QR code keeps Skipa’s standard design.',
       downloadFor: (location: string) => `Download sign for ${location}`,
       downloaded: (location: string) => `Sign for ${location} downloaded. Print it on A4.`,
       add: 'Add a QR location',

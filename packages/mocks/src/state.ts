@@ -2,7 +2,7 @@
 // sign-ins last for the tab, and a small bus feeds the SSE stream. `resetState()` gives tests and
 // `mocks:validate` a clean start.
 import { addKobo, kobo, multiplyKobo } from '@skipa/domain/money';
-import { canInvite } from '@skipa/domain/rbac';
+import { canInvite, surfaceForRole } from '@skipa/domain/rbac';
 
 import { resetLoss } from './analytics.ts';
 import { platformOn, resetAdmin } from './admin.ts';
@@ -195,6 +195,15 @@ const state: State = {
   faqs: new Map(),
 };
 
+/** Each person's signed-in devices, made from their `activeSessions` count when first asked for. */
+const staffSessions = new Map<string, MockStaffSession[]>();
+
+/** Switch-offs that have ended in this tab, by branch. */
+const lastSwitches = new Map<
+  string,
+  { offAt: string; onAt: string | null; byName: string; reason: string }
+>();
+
 export function resetState(): void {
   for (const t of state.timers) clearTimeout(t);
   state.timers.clear();
@@ -232,6 +241,8 @@ export function resetState(): void {
   state.shiftStartedAt = null;
   state.faqs = new Map(seedStoreFaqs().map((f) => [f.faq.id, structuredClone(f)]));
   state.staff = new Map(seedStoreStaff().map((m) => [m.id, { ...m, branchIds: [...m.branchIds] }]));
+  staffSessions.clear();
+  lastSwitches.clear();
   ticketSeq = 1042;
   resetCatalogue();
   resetSettings();
@@ -416,7 +427,36 @@ export const branchSwitch = {
       state.switchedOff.set(branchId, { at: new Date().toISOString(), by, reason });
     publishToBranch(branchId, 'branch.status', { branchId });
   },
+  /**
+   * The last time the branch was switched off (from the audit log in the API): while it's off,
+   * this one, still open; otherwise the last that ended. Lekki's is the canvas's 14 Nov, 18:02.
+   */
+  last(
+    branchId: string,
+  ): { offAt: string; onAt: string | null; byName: string; reason: string } | null {
+    const off = branchSwitch.info(branchId);
+    if (off !== null) return { offAt: off.at, onAt: null, byName: off.by, reason: off.reason };
+    const ended = lastSwitches.get(branchId);
+    if (ended !== undefined) return ended;
+    if (branchById(branchId)?.code !== 'LK') return null;
+    const offAt = new Date(Date.now() - 24 * 86_400_000);
+    offAt.setUTCHours(17, 2, 0, 0);
+    return {
+      offAt: offAt.toISOString(),
+      onAt: new Date(offAt.getTime() + 38 * 60_000).toISOString(),
+      byName: STAFF.store.name,
+      reason: 'POS down',
+    };
+  },
   on(branchId: string): void {
+    const off = state.switchedOff.get(branchId);
+    if (off !== undefined)
+      lastSwitches.set(branchId, {
+        offAt: off.at,
+        onAt: new Date().toISOString(),
+        byName: off.by,
+        reason: off.reason,
+      });
     state.switchedOff.delete(branchId);
     publishToBranch(branchId, 'branch.status', { branchId });
   },
@@ -1118,6 +1158,43 @@ const ORG_BRANCHES: readonly string[] = HEAD_OFFICE.branchIds;
 const isHeadOffice = (actor: Actor): boolean => actor.role === 'head_office_admin';
 const copy = (m: MockStaffMember): MockStaffMember => ({ ...m, branchIds: [...m.branchIds] });
 
+/** A signed-in device (contract `SessionInfo`). */
+export interface MockStaffSession {
+  id: string;
+  surface: string;
+  createdAt: string;
+  lastSeenAt: string;
+  userAgent: string | null;
+  current: boolean;
+}
+
+const DEVICES: Partial<Record<string, string[]>> = {
+  store: [
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0 Safari/537.36',
+    'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) Mobile/15E148 Safari/604.1',
+  ],
+  exit: ['Mozilla/5.0 (Linux; Android 14; SM-A155F) Chrome/131.0 Mobile Safari/537.36'],
+};
+
+function sessionsOf(m: MockStaffMember, actorId: string): MockStaffSession[] {
+  let list = staffSessions.get(m.id);
+  if (list === undefined || list.length !== m.activeSessions) {
+    const surface = surfaceForRole(m.role);
+    const seen = Date.parse(m.lastSignInAt ?? new Date().toISOString());
+    const devices = DEVICES[surface] ?? [];
+    list = Array.from({ length: m.activeSessions }, (_, i) => ({
+      id: `0193a1f2-0000-7000-8000-${m.id.slice(-8)}${String(i).padStart(4, '0')}`,
+      surface,
+      createdAt: new Date(seen - (3 + i * 20) * 3_600_000).toISOString(),
+      lastSeenAt: new Date(seen - i * 47 * 60_000).toISOString(),
+      userAgent: devices.length === 0 ? null : (devices[i % devices.length] ?? null),
+      current: false,
+    }));
+    staffSessions.set(m.id, list);
+  }
+  return list.map((x, i) => ({ ...x, current: m.id === actorId && i === 0 }));
+}
+
 function target(actor: Actor, id: string): MockStaffMember | StaffFailure {
   const m = state.staff.get(id);
   if (m === undefined || m.status === 'removed') return { code: 'SYS-404' };
@@ -1244,6 +1321,28 @@ export const storeStaff = {
     if ('code' in m) return m;
     m.status = 'removed';
     m.activeSessions = 0;
+    return null;
+  },
+  /** The person's signed-in devices, most recently seen first. */
+  sessions(actor: Actor, id: string): MockStaffSession[] | StaffFailure {
+    const m = id === actor.id ? state.staff.get(id) : target(actor, id);
+    if (m === undefined) return { code: 'SYS-404' };
+    if ('code' in m) return m;
+    return sessionsOf(m, actor.id);
+  },
+  /** Sign one device out (revoked as ended_by_manager); the person stays active. */
+  endSession(actor: Actor, id: string, sessionId: string): StaffFailure | null {
+    if (id === actor.id) return { code: 'AUTH-005' };
+    const m = target(actor, id);
+    if ('code' in m) return m;
+    const list = sessionsOf(m, actor.id);
+    const at = list.findIndex((x) => x.id === sessionId);
+    if (at < 0) return { code: 'SYS-404' };
+    staffSessions.set(
+      m.id,
+      list.filter((x) => x.id !== sessionId),
+    );
+    m.activeSessions -= 1;
     return null;
   },
 };

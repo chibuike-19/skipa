@@ -126,6 +126,24 @@ const SEEDED_STAFF = {
 const LEKKI = BRANCHES[0]?.branch.branchId ?? '';
 const IKEJA = BRANCHES[1]?.branch.branchId ?? '';
 
+/** `StaffRemoval`: an optional reason (at most 500 characters) for the audit log. */
+async function removalReason(request: Request): Promise<Response | null> {
+  const body = await readJson<{ reason?: unknown }>(request);
+  const reason = body?.reason;
+  if (reason !== undefined && (typeof reason !== 'string' || reason.length > 500))
+    return apiError(
+      'SYS-400',
+      'reason: at most 500 characters',
+      {},
+      { field: 'reason', reason: 'length' },
+    );
+  return null;
+}
+
+/** A seeded session's ID (state.ts sessionsOf): the member's ID ends it, then its place. */
+const seededSession = (userId: string, n: number) =>
+  `0193a1f2-0000-7000-8000-${userId.slice(-8)}${String(n).padStart(4, '0')}`;
+
 function staffError(failure: StaffFailure): Response {
   return failure.code === 'SYS-400'
     ? apiError(
@@ -340,11 +358,13 @@ export const storeMocks: MockDefinition[] = [
             openAlerts: storeAlerts
               .list([b.branch.branchId])
               .filter((a) => a.status === 'open' && a.branchId === b.branch.branchId).length,
-            lastSwitch:
-              off === null
-                ? null
-                : { offAt: off.at, onAt: null, byName: off.by, reason: off.reason },
-            randomChecks7d: { checked: fig('exitChecks') * 2, baskets: fig('receipts') * 7 },
+            lastSwitch: branchSwitch.last(b.branch.branchId),
+            // Canvas SD-Settings: "Last 7 days at Lekki: 37 of 729 (5.1%)"; Ikeja runs 10%.
+            randomChecks7d: none
+              ? { checked: 0, baskets: 0 }
+              : b.code === 'IK'
+                ? { checked: 29, baskets: 288 }
+                : { checked: 37, baskets: 729 },
           };
         }),
       });
@@ -852,14 +872,21 @@ export const storeMocks: MockDefinition[] = [
   ),
   mock(
     'cancelInvite',
-    ({ params }) => {
+    async ({ request, params }) => {
       const user = storeUser();
       if (user instanceof Response) return user;
+      const bad = await removalReason(request);
+      if (bad !== null) return bad;
       const failed = storeStaff.cancel(user, params.userId ?? '');
       return failed === null ? empty(204) : staffError(failed);
     },
     [
-      { headers: AS_STORE, signIn: MANAGER, params: { userId: SEEDED_STAFF.amaka } },
+      {
+        headers: AS_STORE,
+        signIn: MANAGER,
+        params: { userId: SEEDED_STAFF.amaka },
+        body: { reason: 'Invited by mistake' },
+      },
       // Yemi works at Ikeja: not the Lekki manager's.
       { headers: AS_STORE, signIn: MANAGER, params: { userId: SEEDED_STAFF.yemi } },
     ],
@@ -914,15 +941,70 @@ export const storeMocks: MockDefinition[] = [
   ),
   mock(
     'removeStaff',
-    ({ params }) => {
+    async ({ request, params }) => {
       const user = storeUser();
       if (user instanceof Response) return user;
+      const bad = await removalReason(request);
+      if (bad !== null) return bad;
       const failed = storeStaff.remove(user, params.userId ?? '');
       return failed === null ? empty(204) : staffError(failed);
     },
     [
       { headers: AS_STORE, signIn: HEAD, params: { userId: SEEDED_STAFF.yemi } },
+      {
+        headers: AS_STORE,
+        signIn: HEAD,
+        params: { userId: SEEDED_STAFF.yemi },
+        body: { reason: 'Left the company in November' },
+      },
       { headers: AS_STORE, signIn: MANAGER, params: { userId: STAFF.store.id } },
+    ],
+  ),
+
+  // A person's signed-in devices (SD-Staff "Sessions"), and signing one out without suspending
+  // them: revoked as ended_by_manager, audited as staff.session.end.
+  mock(
+    'listStaffSessions',
+    ({ params }) => {
+      const user = storeUser();
+      if (user instanceof Response) return user;
+      const list = storeStaff.sessions(user, params.userId ?? '');
+      return 'code' in list ? staffError(list) : json(list);
+    },
+    [
+      { headers: AS_STORE, signIn: HEAD, params: { userId: STAFF.store.id } },
+      { headers: AS_STORE, signIn: MANAGER, params: { userId: SEEDED_STAFF.tobi } },
+      // Yemi works at Ikeja: not the Lekki manager's.
+      { headers: AS_STORE, signIn: MANAGER, params: { userId: SEEDED_STAFF.yemi } },
+    ],
+  ),
+  mock(
+    'endStaffSession',
+    async ({ request, params }) => {
+      const user = storeUser();
+      if (user instanceof Response) return user;
+      const bad = await removalReason(request);
+      if (bad !== null) return bad;
+      const failed = storeStaff.endSession(user, params.userId ?? '', params.sessionId ?? '');
+      return failed === null ? empty(204) : staffError(failed);
+    },
+    [
+      {
+        headers: AS_STORE,
+        signIn: HEAD,
+        params: { userId: STAFF.store.id, sessionId: seededSession(STAFF.store.id, 1) },
+        body: { reason: 'Phone lost' },
+      },
+      {
+        headers: AS_STORE,
+        signIn: MANAGER,
+        params: { userId: SEEDED_STAFF.tobi, sessionId: seededSession(SEEDED_STAFF.tobi, 0) },
+      },
+      {
+        headers: AS_STORE,
+        signIn: MANAGER,
+        params: { userId: SEEDED_STAFF.tobi, sessionId: seededSession(SEEDED_STAFF.yemi, 0) },
+      },
     ],
   ),
 

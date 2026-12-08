@@ -2,6 +2,46 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-12-08 (store gaps, part 3a: staff and settings)
+
+Part 3 is two PRs: 3a staff and settings (gaps 20, 23, 33–37), 3b catalogue and FAQs (24–32).
+
+### Done: gaps 20, 23, 33, 34, 35, 37 (PR to `main`)
+
+| Gap | Now                                                                                                                                                                                                             | PRD          |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
+| 20  | Staff: the Sessions count opens where the person is signed in (device, dashboard or exit mode, when signed in and last seen); sign one device out, with an optional reason, without suspending them             | RB-03        |
+| 23  | Removing someone and cancelling an invite take an optional reason for the audit log                                                                                                                             | RB-04        |
+| 33  | Switch-off: each branch says when it was last switched off, by whom, why and when it came back ("Last switched off 14 Nov, 18:02 by Bisi Kalu (POS down) · back on 18:40"); status comes from the live snapshot | SD-03        |
+| 34  | Flagging: "Last 7 days at Lekki Phase 1: 37 of 729 (5.1%)" under random checks                                                                                                                                  | EX-07        |
+| 35  | Limits and payments: each channel's success rate and share of paid baskets over 7 days                                                                                                                          | PY-11        |
+| 37  | QR codes: the sign drawn on screen from `getQrSign` (brand colour, the fixed words, a standard QR), first code at first, "Preview" for the others; viewing isn't counted as printing                            | SD-08, BR-01 |
+
+Mocks: `listStaffSessions`, `endStaffSession` (the person's count goes down; they stay active),
+optional `{ reason }` on `removeStaff`, `cancelInvite` and session sign-out (at most 500
+characters); `getPaymentChannelStats` (the canvas's Lekki figures); `getQrSign` with the API's sign
+words; `lastSwitch` keeps the last switch-off that ended (Lekki's 14 Nov one seeded) and
+`randomChecks7d` the canvas's figures. `mocks:validate`: 15,021 checks, 0 failures, 175 of 210
+operations mocked.
+
+### Decisions made (default, tell me if you want otherwise)
+
+- **Sessions open per person**, from the count in the Sessions column, in a side panel, not the
+  canvas's "Active sessions" tab: the contract lists one person's sessions at a time, and a tab
+  would need a call per person.
+- **Devices are named from the user agent** ("Chrome on Windows", "Safari on iPhone"); one the
+  browser doesn't say is "Unknown device".
+- **One optional reason in the panel** goes with each sign-out made while it's open.
+- **The sign preview sits under the codes, beside "Add a QR location"**: beside the table it pushed
+  "Download sign" off at 1440.
+- **The sign's QR is `ExitQr`** from packages/ui (standard black on white, the Skipa mark in the
+  middle at error correction H), as the PDF keeps Skipa's standard design.
+
+### Not built
+
+- Gap 36 (SMS alerts): declined by the backend (AD-05: dashboard, email and Telegram). The
+  notifications note now says so.
+
 ## 2026-12-08 (store gaps, part 2: refunds, exit checks, support, receipts, invites)
 
 ### Done: gaps 8–11, 13–19, 21, 38 (store list), 39–41 (PR to `main`)

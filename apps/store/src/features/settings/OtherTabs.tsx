@@ -2,6 +2,7 @@
 import {
   Button,
   Checkbox,
+  ExitQr,
   Feedback,
   SkeletonTable,
   State,
@@ -21,6 +22,7 @@ import { SwitchOffDialog, SwitchOnDialog, useKnownStatus } from '../live/switch.
 import {
   preferencesQuery,
   qrCodesQuery,
+  qrSignQuery,
   useAddQrCode,
   useDownloadSign,
   useSavePreferences,
@@ -46,15 +48,35 @@ function BranchSwitch({
   const live = useQuery(liveQuery(branch.id));
   const known = useKnownStatus(branch.id);
   const [dialog, setDialog] = useState<'off' | 'on' | null>(null);
-  const off = known?.skipaStatus === 'off';
   const t = s.switchOff;
+  // What this tab switched wins until the snapshot catches up; otherwise the snapshot's status.
+  const row = live.data?.branches?.find((b) => b.id === branch.id);
+  const off = (known?.skipaStatus ?? row?.skipaStatus) === 'off';
+  const offBy =
+    known?.off ??
+    (row?.switchedOffAt !== null &&
+    row?.switchedOffAt !== undefined &&
+    typeof row.switchedOffByName === 'string'
+      ? { by: row.switchedOffByName, at: row.switchedOffAt, reason: row.switchedOffReason ?? '' }
+      : undefined);
   const body = off
-    ? known.off === undefined
+    ? offBy === undefined
       ? t.offPlain
-      : t.off(known.off.by, watTime(known.off.at), known.off.reason)
+      : t.off(offBy.by, watTime(offBy.at), offBy.reason)
     : live.data === undefined
       ? t.onPlain
       : t.on(live.data.shoppersInStore, live.data.paymentsConfirming);
+  // The last switch-off that ended (gap 33); while off, the line above says it.
+  const last = row?.lastSwitch;
+  const log =
+    off || row === undefined
+      ? null
+      : last === null || last === undefined
+        ? t.neverOff
+        : [
+            t.lastOff(watDate(last.offAt), watTime(last.offAt), last.byName, last.reason),
+            ...(last.onAt === null ? [] : [t.backOn(watTime(last.onAt))]),
+          ].join(' · ');
   return (
     <section
       aria-label={branch.name}
@@ -65,6 +87,7 @@ function BranchSwitch({
         <StatusChip status={off ? 'paused' : 'live'} size="md" />
       </div>
       <span className="t-d-body text-secondary">{body}</span>
+      {log !== null && <span className="t-d-caption text-muted">{log}</span>}
       {maySwitch ? (
         <div>
           <Button
@@ -251,7 +274,9 @@ export function QrTab({
   const download = useDownloadSign(branchId);
   const [label, setLabel] = useState('');
   const [tried, setTried] = useState(false);
+  const [picked, setPicked] = useState<string | null>(null);
   const bad = label.trim().length < 2 || label.trim().length > 60;
+  const previewId = picked ?? codes.data?.[0]?.id ?? null;
 
   const columns: TableColumn<QrCode>[] = [
     { id: 'location', header: q.columns.location, cell: (x) => <b>{x.locationLabel}</b> },
@@ -279,21 +304,33 @@ export function QrTab({
       header: q.columns.actions,
       align: 'right',
       cell: (x) => (
-        <Button
-          variant="tertiary"
-          size="sm"
-          icon="download"
-          label={q.download}
-          aria-label={q.downloadFor(x.locationLabel)}
-          loading={download.isPending && download.variables.id === x.id}
-          onClick={() => {
-            download.mutate(x, {
-              onSuccess: () => {
-                onDone(q.downloaded(x.locationLabel));
-              },
-            });
-          }}
-        />
+        <span className="inline-flex justify-end gap-1">
+          <Button
+            variant="tertiary"
+            size="sm"
+            label={q.preview}
+            aria-label={q.previewFor(x.locationLabel)}
+            aria-pressed={x.id === previewId}
+            onClick={() => {
+              setPicked(x.id);
+            }}
+          />
+          <Button
+            variant="tertiary"
+            size="sm"
+            icon="download"
+            label={q.download}
+            aria-label={q.downloadFor(x.locationLabel)}
+            loading={download.isPending && download.variables.id === x.id}
+            onClick={() => {
+              download.mutate(x, {
+                onSuccess: () => {
+                  onDone(q.downloaded(x.locationLabel));
+                },
+              });
+            }}
+          />
+        </span>
       ),
     },
   ];
@@ -315,55 +352,98 @@ export function QrTab({
           columns={columns}
           rows={codes.data}
           rowKey={(x) => x.id}
-          minWidth={720}
+          minWidth={800}
           empty={<State art="inbox" title={q.empty.title} body={q.empty.body} />}
         />
       )}
       {download.error !== null && (
         <Feedback kind="alert" tone="error" title={describeError(download.error).body} />
       )}
-      {mayAdd && (
-        <form
-          noValidate
-          className="flex flex-col gap-3 rounded-lg border border-subtle bg-surface p-5"
-          onSubmit={(e) => {
-            e.preventDefault();
-            setTried(true);
-            if (bad) return;
-            add.mutate(label.trim(), {
-              onSuccess: (created) => {
-                setLabel('');
-                setTried(false);
-                onDone(q.added(created.code));
-              },
-            });
-          }}
-        >
-          <h2 className="t-d-h3 m-0">{q.add}</h2>
-          <div className="flex flex-wrap items-start gap-3">
-            <TextField
-              className="min-w-[280px] flex-1"
-              label={q.location}
-              hint={q.locationHint}
-              maxLength={60}
-              value={label}
-              {...(tried && bad ? { error: q.locationError } : {})}
-              onChange={(e) => {
-                setLabel(e.target.value);
-              }}
-            />
-            <Button
-              type="submit"
-              className="mt-[26px]"
-              label={q.addButton}
-              loading={add.isPending}
-            />
-          </div>
-          {add.error !== null && (
-            <Feedback kind="alert" tone="error" title={describeError(add.error).body} />
-          )}
-        </form>
-      )}
+      <div className="grid items-start gap-4 xl:grid-cols-[300px_minmax(0,1fr)]">
+        {previewId !== null && <SignPreview qrCodeId={previewId} />}
+        {mayAdd && (
+          <form
+            noValidate
+            className="flex flex-col gap-3 rounded-lg border border-subtle bg-surface p-5"
+            onSubmit={(e) => {
+              e.preventDefault();
+              setTried(true);
+              if (bad) return;
+              add.mutate(label.trim(), {
+                onSuccess: (created) => {
+                  setLabel('');
+                  setTried(false);
+                  onDone(q.added(created.code));
+                },
+              });
+            }}
+          >
+            <h2 className="t-d-h3 m-0">{q.add}</h2>
+            <div className="flex flex-wrap items-start gap-3">
+              <TextField
+                className="min-w-[280px] flex-1"
+                label={q.location}
+                hint={q.locationHint}
+                maxLength={60}
+                value={label}
+                {...(tried && bad ? { error: q.locationError } : {})}
+                onChange={(e) => {
+                  setLabel(e.target.value);
+                }}
+              />
+              <Button
+                type="submit"
+                className="mt-[26px]"
+                label={q.addButton}
+                loading={add.isPending}
+              />
+            </div>
+            {add.error !== null && (
+              <Feedback kind="alert" tone="error" title={describeError(add.error).body} />
+            )}
+          </form>
+        )}
+      </div>
     </div>
+  );
+}
+
+/**
+ * The printed sign drawn on screen (gap 37, SD-Settings · QR): the API gives what the PDF shows,
+ * the store's name on its brand colour, the fixed words, and a standard black-on-white QR.
+ */
+function SignPreview({ qrCodeId }: { qrCodeId: string }) {
+  const q = s.qr;
+  const sign = useQuery(qrSignQuery(qrCodeId));
+  if (sign.isError)
+    return <Feedback kind="alert" tone="error" title={describeError(sign.error).body} />;
+  if (sign.isPending) return <SkeletonTable label={q.previewTitle} rows={3} />;
+  const x = sign.data;
+  return (
+    <section aria-label={q.previewTitle} className="flex flex-col gap-2">
+      <h2 className="t-d-h3 m-0">{q.previewTitle}</h2>
+      <figure
+        aria-label={q.previewLabel(x.storeName, x.locationLabel)}
+        className="m-0 flex aspect-[210/297] flex-col overflow-hidden rounded-md border border-subtle bg-surface shadow-sm"
+      >
+        <div
+          className="px-4 py-3 text-center text-[18px] font-extrabold"
+          style={{ background: x.primary, color: x.onPrimary }}
+        >
+          {x.storeName}
+        </div>
+        <div className="flex flex-1 flex-col items-center gap-2 px-4 py-3 text-center text-primary">
+          <b className="text-[17px] leading-tight">{x.heading}</b>
+          <span className="text-[12px] leading-snug text-secondary">{x.subheading}</span>
+          <ExitQr value={x.url} label={q.qrLabel(x.code)} size={132} />
+          <span className="text-[12px] font-semibold">
+            {x.branchName} · {x.locationLabel}
+          </span>
+          <span className="font-mono text-[10px] text-muted">{x.code}</span>
+          <span className="mt-auto text-[10px] text-muted">{x.footer}</span>
+        </div>
+      </figure>
+      <span className="t-d-caption text-muted">{q.previewNote}</span>
+    </section>
   );
 }

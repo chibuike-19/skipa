@@ -207,6 +207,41 @@ export const storeSettings = {
     return qrOut(created);
   },
 
+  /** A QR code in the actor's branches, for the sign preview (not counted as printed). */
+  qrCode(actor: SettingsActor, qrCodeId: string): MockQrCode | { code: 'SYS-404' } {
+    const found = state.qrCodes.get(qrCodeId);
+    if (found === undefined || !inScope(actor, found.branchId)) return { code: 'SYS-404' };
+    return { ...found };
+  },
+
+  /** Each channel's last 7 days at a branch (PY-11): finished attempts, paid share, success. */
+  paymentChannels(actor: SettingsActor, branchId: string) {
+    if (!inScope(actor, branchId)) return { code: 'SYS-404' as const };
+    const code = BRANCHES.find((b) => b.branch.branchId === branchId)?.code;
+    // Canvas SD-Settings · Limits: Lekki's card 97% of 64%, transfer 96% of 28%, USSD 89%.
+    const figures: [string, number, number, number][] =
+      code === 'IK'
+        ? [
+            ['card', 412, 95, 58],
+            ['bank_transfer', 251, 94, 33],
+            ['ussd', 73, 86, 9],
+          ]
+        : [
+            ['card', 980, 97, 64],
+            ['bank_transfer', 440, 96, 28],
+            ['ussd', 136, 89, 8],
+          ];
+    return {
+      from: new Date(Date.now() - 7 * 86_400_000).toISOString(),
+      channels: figures.map(([channel, attempts, successPct, sharePct]) => ({
+        channel: channel as 'card' | 'bank_transfer' | 'ussd',
+        attempts,
+        successPct,
+        sharePct,
+      })),
+    };
+  },
+
   /** A printed sign: counts it, and gives what the PDF shows. */
   printSign(
     actor: SettingsActor,

@@ -37,6 +37,26 @@ export const qrCodesQuery = (branchId: string) =>
     staleTime: 0,
   });
 
+/** Each payment channel's last 7 days at a branch (gap 35, PY-11). */
+export const paymentChannelsQuery = (branchId: string) =>
+  queryOptions({
+    queryKey: [...KEY, 'channels', branchId],
+    queryFn: () =>
+      unwrap(
+        api.GET('/v1/store/branches/{branchId}/payment-channels', {
+          params: { path: { branchId } },
+        }),
+      ),
+  });
+
+/** What a QR code's printed sign shows (gap 37): the dashboard draws it; not counted as printed. */
+export const qrSignQuery = (qrCodeId: string) =>
+  queryOptions({
+    queryKey: [...KEY, 'qr-sign', qrCodeId],
+    queryFn: () =>
+      unwrap(api.GET('/v1/store/qr-codes/{qrCodeId}/sign', { params: { path: { qrCodeId } } })),
+  });
+
 export const preferencesQuery = () =>
   queryOptions({
     queryKey: [...KEY, 'preferences'],
