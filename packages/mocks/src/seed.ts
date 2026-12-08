@@ -1237,6 +1237,22 @@ const usage = (asked: number, helped: number | null) => ({
   notHelpedCount: helped === null ? 0 : Math.round((asked * 0.6 * (100 - helped)) / 100),
 });
 
+const PLATFORM_USAGE: Record<
+  string,
+  {
+    askedCount: number;
+    helpedPct: number | null;
+    notHelpedCount: number;
+    topic: SeedFaq['faq']['topic'];
+  }
+> = {
+  '0193a1f2-9999-7000-8000-000000000001': { ...usage(1_204, 92), topic: 'app' },
+  '0193a1f2-9999-7000-8000-000000000002': { ...usage(612, 71), topic: 'payment' },
+  '0193a1f2-9999-7000-8000-000000000003': { ...usage(388, 84), topic: 'refund' },
+  '0193a1f2-9999-7000-8000-000000000004': { ...usage(301, 95), topic: 'account' },
+  '0193a1f2-9999-7000-8000-000000000005': { ...usage(142, 93), topic: 'account' },
+};
+
 /** Each organisation's FAQs (canvas SD-FAQs for Adunni Mart). No screens means every screen. */
 export function seedStoreFaqs(): SeedFaq[] {
   const faq = (
@@ -1271,8 +1287,8 @@ export function seedStoreFaqs(): SeedFaq[] {
         orderStates: [],
         offerSupport: f.id.endsWith('2'),
         active: true,
-        ...usage(0, null),
-        topic: null,
+        // The canvas's SA-Support figures, across every store (gap 98).
+        ...(PLATFORM_USAGE[f.id] ?? { ...usage(0, null), topic: null }),
         branchAnswers: [],
       },
     })),

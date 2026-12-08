@@ -1,13 +1,15 @@
 // One error code across stores (SA-Errors "detail"; ER-11): how many, where, which releases, what
 // people saw (the catalogue's plain message with a reference, ER-07/08) and what the code means.
-// The events themselves (breadcrumbs, device, request) are in GlitchTip, linked from here.
-//
-// Not shown, for want of contract fields (progress log, gap 97): the single event (request ID,
-// session, device, screen, breadcrumbs), the same request in the backend and Paystack logs, a
-// likely cause, and "Mark resolved".
-import { Icon, SkeletonTable, State, Table } from '@skipa/ui';
+// Gap 97: the newest event (request ID, store and branch, app and release, browser, device,
+// screen, role), the same request in the API logs and its Paystack calls, and "Mark resolved" in a
+// release (`admin.config`), shown as back when it happens again in a later release. The steps
+// before an error (breadcrumbs) stay in GlitchTip, linked from here. No "likely cause": the API
+// has none.
+import { hasPermission } from '@skipa/domain/rbac';
+import { Button, Feedback, Icon, SkeletonTable, State, Table } from '@skipa/ui';
 import { useQuery } from '@tanstack/react-query';
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router';
+import { useState } from 'react';
 
 import { ErrorScreen } from '../../errors.tsx';
 import {
@@ -15,12 +17,17 @@ import {
   errorDefinition,
   errorsQuery,
   isErrorPeriod,
+  latestErrorQuery,
   safeUrl,
+  type ErrorEvent,
   type ErrorPeriod,
 } from '../../features/ops/ops.ts';
+import { ResolveDialog } from '../../features/ops/ResolveDialog.tsx';
 import { SeverityChip } from '../../features/ops/SeverityChip.tsx';
 import { en } from '../../i18n/en.ts';
-import { age, useMinute, watTime } from '../../lib/format.ts';
+import { useFlash } from '../../lib/flash.ts';
+import { age, useMinute, watDate, watTime } from '../../lib/format.ts';
+import { useStaff } from '../../session.ts';
 
 const t = en.errorDetail;
 const m = en.monitoring;
@@ -34,13 +41,76 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
+function Rows({ rows }: { rows: [string, React.ReactNode][] }) {
+  return (
+    <dl className="t-d-body m-0 grid grid-cols-[116px_minmax(0,1fr)] gap-x-3 gap-y-2">
+      {rows.map(([k, v]) => (
+        <div key={k} className="contents">
+          <dt className="text-muted">{k}</dt>
+          <dd className="m-0 min-w-0 break-words font-medium">{v}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function OutLink({ href, label }: { href: string | null; label: string }) {
+  const safe = safeUrl(href);
+  return safe === null ? (
+    <span className="text-muted">{t.noLink}</span>
+  ) : (
+    <a
+      href={safe}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={label}
+      className="inline-flex items-center gap-1 text-primary underline-offset-2 hover:underline"
+    >
+      {t.openLink}
+      <Icon glyph="arrow-right" size={14} />
+    </a>
+  );
+}
+
+function EventRows({ event }: { event: ErrorEvent }) {
+  const r = t.eventRows;
+  const none = t.unknown;
+  return (
+    <Rows
+      rows={[
+        [r.when, watTime(event.occurredAt)],
+        [r.requestId, <span className="t-ref text-[12px]">{event.requestId ?? none}</span>],
+        [
+          r.store,
+          event.storeName === null ? m.noStore : t.storeValue(event.storeName, event.branchName),
+        ],
+        [r.app, t.appValue(event.app, event.release, event.environment)],
+        [r.browser, event.browser ?? none],
+        [r.device, event.device ?? none],
+        [r.screen, event.screen ?? none],
+        [r.role, event.role === null ? none : (t.roles[event.role] ?? event.role)],
+      ]}
+    />
+  );
+}
+
 function ErrorCode() {
   const navigate = useNavigate();
   const { code } = Route.useParams();
   const { period = 'day' } = Route.useSearch();
   const now = useMinute();
+  const staff = useStaff();
+  const canResolve = staff !== null && hasPermission(staff.role, 'admin.config');
+  const [resolving, setResolving] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [flash, show] = useFlash();
   const module = code.split('-')[0] ?? code;
   const list = useQuery(errorsQuery({ period, module }));
+  const latest = useQuery(latestErrorQuery(code));
+  const event = latest.data ?? null;
+  const reopened = (list.data ?? []).some(
+    (r) => r.code === code && r.resolution?.reopened === true,
+  );
   const detail = list.data === undefined ? null : codeDetail(list.data, code);
   const def = errorDefinition(code);
   const tool = safeUrl(detail?.glitchtipUrl);
@@ -91,19 +161,61 @@ function ErrorCode() {
             </span>
           )}
         </div>
-        {tool !== null && (
-          <a
-            href={tool}
-            target="_blank"
-            rel="noopener noreferrer"
-            title={t.openToolHint}
-            className="sk inline-flex h-[40px] items-center gap-2 rounded-pill border-[1.5px] border-brand-primary-text bg-surface px-4 font-ui text-[14px]/[20px] font-bold text-brand-primary-text hover:bg-brand-primary-subtle"
-          >
-            {t.openTool}
-            <Icon glyph="arrow-right" size={16} />
-          </a>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {typeof event?.requestId === 'string' && (
+            <Button
+              variant="secondary"
+              size="sm"
+              icon="copy"
+              label={copied ? t.copied : t.copyId}
+              onClick={() => {
+                void navigator.clipboard.writeText(event.requestId ?? '').then(() => {
+                  setCopied(true);
+                });
+              }}
+            />
+          )}
+          {canResolve && detail !== null && (
+            <Button
+              size="sm"
+              icon="check"
+              label={t.resolve}
+              onClick={() => {
+                setResolving(true);
+              }}
+            />
+          )}
+          {tool !== null && (
+            <a
+              href={tool}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={t.openToolHint}
+              className="sk inline-flex h-[40px] items-center gap-2 rounded-pill border-[1.5px] border-brand-primary-text bg-surface px-4 font-ui text-[14px]/[20px] font-bold text-brand-primary-text hover:bg-brand-primary-subtle"
+            >
+              {t.openTool}
+              <Icon glyph="arrow-right" size={16} />
+            </a>
+          )}
+        </div>
       </div>
+      {flash !== null && <Feedback kind="toast" tone="success" title={flash} />}
+      {event !== null && event.resolution !== null && (
+        <Feedback
+          kind="alert"
+          tone={reopened ? 'warning' : 'success'}
+          title={
+            reopened
+              ? t.reopened(event.resolution.release)
+              : t.resolved(
+                  event.resolution.release,
+                  watDate(event.resolution.resolvedAt),
+                  event.resolution.resolvedByName,
+                )
+          }
+          {...(event.resolution.note === null ? {} : { body: event.resolution.note })}
+        />
+      )}
 
       {list.isPending ? (
         <SkeletonTable label={m.loading} rows={3} />
@@ -122,7 +234,19 @@ function ErrorCode() {
         />
       ) : (
         <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_400px]">
-          <div className="flex min-w-0 flex-col gap-[10px]">
+          <div className="flex min-w-0 flex-col gap-4">
+            <Section title={t.event}>
+              {latest.isPending ? (
+                <span className="t-d-caption text-muted" role="status">
+                  {t.eventLoading}
+                </span>
+              ) : event === null ? (
+                <span className="t-d-body text-secondary">{t.eventNone}</span>
+              ) : (
+                <EventRows event={event} />
+              )}
+              <span className="t-d-caption text-muted">{t.steps}</span>
+            </Section>
             <h2 className="t-d-h3 m-0">{t.where}</h2>
             <Table
               caption={t.whereCaption(code)}
@@ -152,6 +276,33 @@ function ErrorCode() {
                 {saw === null ? t.sawNone : t.sawBody(saw)}
               </p>
             </Section>
+            {event !== null && (
+              <Section title={t.elsewhere}>
+                <Rows
+                  rows={[
+                    [
+                      t.apiLogs,
+                      <OutLink href={event.logsUrl} label={`${t.apiLogs}: ${t.openLink}`} />,
+                    ],
+                    [
+                      t.paystackLogs,
+                      event.paystackLogsUrl === null ? (
+                        <span className="text-muted">{t.notPayment}</span>
+                      ) : (
+                        <OutLink
+                          href={event.paystackLogsUrl}
+                          label={`${t.paystackLogs}: ${t.openLink}`}
+                        />
+                      ),
+                    ],
+                    [
+                      t.errorTool,
+                      <OutLink href={event.glitchtipUrl} label={`${t.errorTool}: ${t.openLink}`} />,
+                    ],
+                  ]}
+                />
+              </Section>
+            )}
             {def !== undefined && (
               <Section title={t.meaning}>
                 <dl className="t-d-body m-0 grid grid-cols-[136px_minmax(0,1fr)] gap-x-3 gap-y-2">
@@ -168,6 +319,18 @@ function ErrorCode() {
             )}
           </aside>
         </div>
+      )}
+      {resolving && (
+        <ResolveDialog
+          code={code}
+          onClose={() => {
+            setResolving(false);
+          }}
+          onDone={(message) => {
+            setResolving(false);
+            show(message);
+          }}
+        />
       )}
     </main>
   );

@@ -2,6 +2,26 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-12-08 (super admin gaps, part 10: errors and support)
+
+### Done: gaps 96, 97 and 98 (PR to `main`)
+
+| Gap | Screen                | Now                                                                                                                                                                                                                                                                        | PRD                 |
+| --- | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| 96  | Errors and monitoring | Figures as the canvas: the sessions' error rate against the 2% line, critical errors, the newest release against the same app's release before it (points), and 30-day uptime. Browser filter (in the URL), errors by browser, and "Resolved in" or "Back after" on a code | ER-09, ER-11, ER-12 |
+| 97  | Error code            | Newest event (when, request ID, store and branch, app and release, browser, device, screen, role), the same request in the API logs and its Paystack calls, "Copy request ID", and "Mark resolved" in a release with a note                                                | ER-11               |
+| 98  | Support               | The API's figures (open and escalated at every store, median first reply against 15 min, solved by help chat over 30 days); each ticket's subject; the ticket number opens the whole thread, store notes marked; FAQ topic, asked, helped and didn't help                  | 11.1, HP-02, HP-13  |
+
+Mocks: `getErrorsSummary`, `getLatestError`, `resolveError` (audited as `error.resolve`; SCAN-002 seeded as resolved in 1.4.1 and back in 1.4.2), `getSupportSummary` and `getAdminTicket`; the browser filter and each row's browser, store ID and resolution; platform FAQs carry topics and the canvas's usage, and save a topic.
+
+### Decisions made (default, tell me if you want otherwise)
+
+- **The four error figures replace "Services with problems" and "Open alerts"**, which stay in the side column, as the canvas has them.
+- **Uptime shows "—" with "Not measured yet"** while the API sends null (no uptime monitor yet).
+- **No breadcrumbs or likely cause**: the steps stay in GlitchTip (lead, 8 Dec), linked from the event; the API has no cause.
+- **"Handed to a store" is "Didn't help"**: the API counts shoppers who said an answer didn't help, not hand-offs. Keywords and "offers store support" moved into the FAQ panel only, to fit the canvas's columns.
+- **The ticket number opens the thread** in a side panel (read-only; the store answers); "Trace the order" moved into it, freeing a column.
+
 ## 2026-12-08 (super admin gaps, part 9: users, configuration and audit)
 
 ### Done: gaps 99 and 100 (PR to `main`)

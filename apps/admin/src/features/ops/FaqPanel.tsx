@@ -1,8 +1,17 @@
 // Add or edit a platform FAQ (SA-Support "Add platform FAQ"): the question as shoppers ask it, other
 // ways they ask, the answer, the screens and order states it is for, whether it offers store
-// support and whether it is shown. The API has no delete for platform FAQs: hide one instead.
+// support, its topic (gap 98) and whether it is shown. The API has no delete for platform FAQs: hide one instead.
 // Checked against the API's limits first.
-import { Button, Checkbox, Feedback, SidePanel, TextArea, TextField, Toggle } from '@skipa/ui';
+import {
+  Button,
+  Checkbox,
+  Feedback,
+  SelectField,
+  SidePanel,
+  TextArea,
+  TextField,
+  Toggle,
+} from '@skipa/ui';
 import { useState } from 'react';
 
 import { describeError } from '../../errors.tsx';
@@ -10,12 +19,14 @@ import { en } from '../../i18n/en.ts';
 import {
   ANSWER_MAX,
   FAQ_ORDER_STATES,
+  FAQ_TOPICS,
   faqProblem,
   HELP_SCREENS,
   QUESTION_MAX,
   splitKeywords,
   useSaveFaq,
   type Faq,
+  type FaqTopic,
 } from './ops.ts';
 
 const f = en.platformFaqs;
@@ -74,6 +85,7 @@ export function FaqPanel({
   const [orderStates, setOrderStates] = useState<string[]>(faq?.orderStates ?? []);
   const [offerSupport, setOfferSupport] = useState(faq?.offerSupport ?? false);
   const [active, setActive] = useState(faq?.active ?? true);
+  const [topic, setTopic] = useState<FaqTopic | null>(faq?.topic ?? null);
   const [tried, setTried] = useState(false);
   const save = useSaveFaq();
   const problem = faqProblem({ question, answer });
@@ -92,6 +104,7 @@ export function FaqPanel({
           orderStates,
           offerSupport,
           active,
+          topic,
         },
       },
       {
@@ -146,6 +159,22 @@ export function FaqPanel({
             setAnswer(e.target.value);
           }}
         />
+        <SelectField
+          label={p.topic}
+          hint={p.topicHint}
+          value={topic ?? ''}
+          onChange={(e) => {
+            const v = e.target.value;
+            setTopic(FAQ_TOPICS.find((x) => x === v) ?? null);
+          }}
+        >
+          <option value="">{f.noTopic}</option>
+          {FAQ_TOPICS.map((x) => (
+            <option key={x} value={x}>
+              {f.topics[x]}
+            </option>
+          ))}
+        </SelectField>
         <Choices
           legend={p.screens}
           hint={p.screensHint}
