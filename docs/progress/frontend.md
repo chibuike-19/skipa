@@ -2,6 +2,47 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-12-08 (store gaps, part 4a: reconciliation, exports and privacy)
+
+Part 4 is two PRs: 4a covers reconciliation, exports and privacy (gaps 43–47, 61, 67, 69 and 70), and 4b covers branding and shoppers (48, 49 and 64–66).
+
+### Done: gaps 43–47, 61, 67, 69, 70 (PR to `main`)
+
+| Gap    | Now                                                                                                                                                                                                                    | PRD          |
+| ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
+| 43     | The payout report's 400 is in the contract. The mock answers it for a date it can't read (it answered 404 before)                                                                                                      | PO-08        |
+| 44     | Reconciliation figures: "Last 30 days 99.8%, orders matched first time". Head office also sees "Skipa fees this month" (₦0 at a pilot store: "No Skipa fee during the pilot"); a manager sees open items there instead | PO-07, PY-13 |
+| 45     | Each unmatched item says its branch and day ("Ikeja GRA · Mon 7 Dec"; a settlement is "Whole store")                                                                                                                   | 12.3         |
+| 46     | The payout names the bank and the day it was paid out ("To the GTBank account ending 2041", "Ties exactly to the GTBank payout of Mon 7 Dec")                                                                          | PO-08        |
+| 47     | Export of the match: it already worked, as Export on Reconciliation offers the reconciliation dataset                                                                                                                  | SD-05        |
+| 61, 70 | The Exports tab lists the store's exports from `GET /v1/store/exports`: when, who, what (dataset, branch, dates), rows, format, and "Download again" while the link works, or Expired, Being prepared or Failed        | SD-05        |
+| 67     | Shopper requests show who asked (their name if they share it with the store, else the masked number; "Former shopper" once deleted), when the request arrived, and "Done 28 Oct"                                       | NF-16        |
+| 69     | The Skipa access log has a Shopper column: the shopper's label, or the order for a receipt, or "—" for viewing the dashboard                                                                                           | RB-05        |
+
+Mocks:
+
+- New `getReconSummary` and `listStoreExports`.
+- `ReconItem` carries its branch and business date, and `PayoutReport` carries `bankName` and `paidOutOn`.
+- Exports carry their filters, completion and expiry, plus who asked on the list. Four of Adunni Mart's exports are seeded as on the canvas.
+- Data requests carry `createdAt`, `completedAt` and `shopperLabel`. Access entries carry `subjectLabel`.
+- `mocks:validate`: 15,813 checks, 0 failures, 181 of 210 operations mocked.
+
+### Decisions made (default, tell me if you want otherwise)
+
+- **A manager now opens Data and privacy and sees only Exports, with the exports they made**, plus a note saying that requests and the logs are for head office. The API lists a manager's own exports, so there's no reason to hide them. Before this, managers saw only "For head office".
+- **Skipa fees are shown only for all branches.** The figure is for the whole store, so a branch in view shows its open items instead.
+- **"Last 30 days" replaces "Last 14 days, N of 14 days matched"**, as on the canvas.
+- **No "Excel" exports yet**: the API makes CSV only for now. The Format column would say "Excel" for an `xlsx` export.
+
+### Not built
+
+- Gap 68 (approve deletions, review files, resend links): declined (lead, 7 Dec). The page stays read-only.
+- The time of the bank credit: Paystack doesn't give it, so the canvas's "10:14" can't be shown.
+
+### Watch
+
+- Store route chunks are now 241.1 of 250 KB gz, and 4b adds branding and shoppers. If that goes over, I'll propose measuring each chunk on its own, as brief §12 says ("each < 250 KB gz"), rather than adding them all up.
+
 ## 2026-12-08 (store gaps, part 3b: catalogue and FAQs)
 
 The second of part 3's two PRs (3a was staff and settings).

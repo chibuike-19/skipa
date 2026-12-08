@@ -3,10 +3,11 @@
 // view; head office also sees the store's payouts), the items that don't match, and one day's
 // payout report beside the Skipa till's shift close, with the POS connection and files. Managers
 // and head office read and retry POS postings; head office marks items resolved, with a reason.
+// The figures include the share of orders matched first time over 30 days and, for head office,
+// the month's Skipa fees; each unmatched item says its branch and day; the payout says when and to
+// which bank it was paid. Export offers the reconciliation file.
 //
-// Not shown, for want of contract fields (progress log, F5 gaps): the share of orders matched
-// first time over 30 days, the month's Skipa fees, a branch on each unmatched item, the bank
-// credit's time, and an export of the match.
+// Not shown: the time the bank credited the payout (Paystack doesn't give it).
 import { Feedback, Tabs } from '@skipa/ui';
 import { useQuery } from '@tanstack/react-query';
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
@@ -54,6 +55,8 @@ function Reconciliation() {
         return (
           <DailyTab
             branchId={scope.branchId}
+            headOffice={staff.role === 'head_office_admin'}
+            pilot={staff.plan === 'pilot'}
             onInvestigate={(date) => {
               go({ tab: 'unmatched', date });
             }}

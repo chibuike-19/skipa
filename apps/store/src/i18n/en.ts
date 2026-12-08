@@ -1610,9 +1610,14 @@ export const en = {
       yesterdayValue: (matched: number, receipts: number) => `${matched} of ${receipts}`,
       yesterdayNone: 'No sales',
       toLook: (n: number) => (n === 0 ? 'Nothing to look at' : `${n} to look at`),
-      days: 'Last 14 days',
-      daysValue: (matched: number, total: number) => `${matched} of ${total} days`,
-      daysSub: 'Matched without anyone fixing them',
+      month: 'Last 30 days',
+      monthValue: (bps: number) =>
+        `${(Math.floor(bps / 10) / 10).toLocaleString('en-NG', { minimumFractionDigits: 1 })}%`,
+      monthSub: 'Orders matched first time',
+      monthNone: 'No orders yet',
+      fees: 'Skipa fees this month',
+      feesPilot: 'No Skipa fee during the pilot',
+      feesSub: 'From this month’s payout reports',
       pos: 'POS sync',
       posStatus: {
         live: 'Working',
@@ -1658,6 +1663,7 @@ export const en = {
     },
     items: {
       day: 'Day',
+      wholeStore: 'Whole store',
       allDays: 'All days',
       show: 'Show',
       statuses: { open: 'Open', resolved: 'Fixed' },
@@ -1717,13 +1723,19 @@ export const en = {
         skipaFeeSub: 'Pilot · no fee',
         chargebacks: 'Chargebacks',
         payout: 'Payout',
-        payoutSub: (last4: string | null) =>
-          last4 === null ? 'To the store’s account' : `To the account ending ${last4}`,
+        payoutSub: (last4: string | null, bank: string | null) =>
+          last4 === null
+            ? bank === null
+              ? 'To the store’s account'
+              : `To the store’s ${bank} account`
+            : `To the ${bank === null ? '' : `${bank} `}account ending ${last4}`,
         refunds: 'Refunds the store paid itself',
         refundsSub: 'Not taken from the payout',
       },
       status: {
         tied: 'Ties exactly to the bank credit',
+        tiedOn: (bank: string | null, day: string) =>
+          `Ties exactly to the ${bank === null ? '' : `${bank} `}payout of ${day}`,
         mismatch: 'Doesn’t tie to the bank credit; it’s under Unmatched',
         awaiting_payout: 'Paystack hasn’t paid this day out yet',
       },
@@ -2051,6 +2063,8 @@ export const en = {
     headOffice: {
       title: 'For head office',
       body: 'Shopper data requests and the audit log are for your head office admin. Ask them if you need something from here.',
+      exports:
+        'Shopper requests, the Skipa access log and the audit log are for head office. Here are the exports you made.',
     },
     tabsLabel: 'Data and privacy',
     tabs: {
@@ -2065,7 +2079,14 @@ export const en = {
       intro:
         'Your store is the data controller for its shoppers; Skipa processes data for you under the data processing agreement (NF-13). Skipa carries out each request within the legal 30 days and tells the shopper when it’s done.',
       caption: 'Shopper data requests',
-      columns: { received: 'Received', asked: 'Asked to', due: 'Due by', status: 'Status' },
+      columns: {
+        received: 'Received',
+        shopper: 'Shopper',
+        asked: 'Asked to',
+        due: 'Due by',
+        status: 'Status',
+      },
+      done: (date: string) => `Done ${date}`,
       types: { export: 'Download a copy of their data', delete: 'Delete their account' },
       status: {
         received: 'New',
@@ -2093,6 +2114,7 @@ export const en = {
       columns: {
         when: 'When',
         who: 'Skipa staff',
+        shopper: 'Shopper',
         what: 'What they opened',
         reason: 'Reason given',
       },
@@ -2180,7 +2202,20 @@ export const en = {
       intro:
         'Every export from any table is logged here (SD-05). Shopper data exports need head office. Each file can be downloaded for 24 hours after it was made.',
       caption: 'Exports',
-      columns: { when: 'When', who: 'Who', what: 'What', file: 'File' },
+      managerIntro:
+        'The exports you made. Each file can be downloaded for 24 hours after it was made; after that, export again.',
+      columns: {
+        when: 'When',
+        who: 'Who',
+        what: 'What',
+        rows: 'Rows',
+        format: 'Format',
+        file: 'File',
+      },
+      formats: { csv: 'CSV', xlsx: 'Excel' } as Record<string, string>,
+      expired: 'Expired',
+      preparing: 'Being prepared',
+      failed: 'Failed',
       allBranches: 'all branches',
       allDates: 'all dates',
       downloadAgain: 'Download again',

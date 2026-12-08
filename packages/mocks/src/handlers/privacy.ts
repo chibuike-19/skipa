@@ -123,6 +123,9 @@ export const privacyMocks: MockDefinition[] = [
           status: r.status,
           dueAt: r.dueAt,
           downloadUrl: null,
+          createdAt: r.createdAt,
+          completedAt: r.completedAt,
+          shopperLabel: r.shopperLabel,
         })),
       );
     },

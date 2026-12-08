@@ -19,6 +19,21 @@ export type PosFile = Schema<'PosFile'>;
 
 const KEY = ['store', 'recon'] as const;
 
+export type ReconSummary = Schema<'ReconSummary'>;
+
+/** The last 30 days' first-time match and this month's Skipa fees (gap 44). */
+export const summaryQuery = (branchId: string | null) =>
+  queryOptions({
+    queryKey: [...KEY, 'summary', branchId ?? 'all'],
+    queryFn: () =>
+      unwrap(
+        api.GET('/v1/store/reconciliation/summary', {
+          params: { query: branchId === null ? {} : { branchId } },
+        }),
+      ),
+    staleTime: 60_000,
+  });
+
 export const daysQuery = (branchId: string | null) =>
   queryOptions({
     queryKey: [...KEY, 'days', branchId ?? 'all'],

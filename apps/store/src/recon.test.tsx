@@ -83,6 +83,12 @@ describe('daily match (PO-07)', () => {
     expect(screen.getByText('3 to look at')).toBeTruthy();
     expect(screen.getByText('Failing')).toBeTruthy();
     expect(screen.getByRole('tab', { name: /Unmatched/ }).textContent).toContain('4');
+    // The last 30 days and this month's Skipa fees (gap 44), from the API's summary.
+    expect(screen.getByText('Orders matched first time')).toBeTruthy();
+    expect(await screen.findByText(/^(99\.\d|100\.0)%$/)).toBeTruthy();
+    expect(screen.getByText('Skipa fees this month')).toBeTruthy();
+    expect(screen.getByText('No Skipa fee during the pilot')).toBeTruthy();
+    expect(screen.queryByText('Open items')).toBeNull();
 
     const investigate = within(rows[1] as HTMLElement).getByRole('button', {
       name: /^Investigate/,
@@ -98,6 +104,11 @@ describe('daily match (PO-07)', () => {
     await open(null, STAFF.store.email);
     const table = await screen.findByRole('table', { name: 'Each day’s three-way match' });
     expect(within(table).getAllByText('Whole store only').length).toBeGreaterThan(0);
+    // No fees for a manager: their open items instead.
+    expect(screen.getByText('Open items')).toBeTruthy();
+    expect(screen.queryByText('Skipa fees this month')).toBeNull();
+    expect(await screen.findByText(/^(99\.\d|100\.0)%$/)).toBeTruthy();
+    expect(sent('GET', '/v1/store/reconciliation/summary').length).toBeGreaterThan(0);
   });
 });
 
@@ -107,6 +118,10 @@ describe('unmatched items (12.3, 12.4, PO-05)', () => {
     await screen.findByRole('heading', { name: '4 items don’t match yet' });
     const missing = card('SKP-IK-02219');
     expect(within(missing).getByText('Not in the POS')).toBeTruthy();
+    // Which branch and day it's from (gap 45).
+    expect(
+      within(missing).getByText(/^Ikeja GRA · [A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2}$/),
+    ).toBeTruthy();
     expect(within(missing).getByText('Skipa pays (pilot agreement)')).toBeTruthy();
     fireEvent.click(within(missing).getByRole('button', { name: 'Retry SKP-IK-02219 now' }));
     await screen.findByText(
@@ -135,7 +150,8 @@ describe('unmatched items (12.3, 12.4, PO-05)', () => {
 
     fireEvent.click(screen.getByRole('radio', { name: 'Fixed' }));
     expect(await screen.findByRole('article', { name: 'SKP-LK-04711' })).toBeTruthy();
-    expect(screen.getByRole('article', { name: 'PSTK-SETTLE-3381' })).toBeTruthy();
+    // A settlement is the whole store's.
+    expect(within(card('PSTK-SETTLE-3381')).getByText(/^Whole store · /)).toBeTruthy();
   });
 
   it('a manager can retry but head office resolves', async () => {
@@ -153,9 +169,14 @@ describe('payout and shift close (PO-06, PO-08)', () => {
     expect(await screen.findByText('Paystack hasn’t paid this day out yet')).toBeTruthy();
     const days = screen.getByLabelText<HTMLSelectElement>('Day');
     fireEvent.change(days, { target: { value: days.options[2]?.value } });
-    expect(await screen.findByText('Ties exactly to the bank credit')).toBeTruthy();
+    // The bank and the day Paystack paid out (gap 46).
+    expect(
+      await screen.findByText(
+        /^Ties exactly to the GTBank payout of [A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2}$/,
+      ),
+    ).toBeTruthy();
     const tie = screen.getByRole('region', { name: 'How the payout ties to sales' });
-    expect(within(tie).getByText('To the account ending 2041')).toBeTruthy();
+    expect(within(tie).getByText('To the GTBank account ending 2041')).toBeTruthy();
     expect(within(tie).getByText('Pilot · no fee')).toBeTruthy();
 
     const shift = await screen.findByRole('region', { name: 'Web app till · shift close' });

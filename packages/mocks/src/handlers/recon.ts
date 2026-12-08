@@ -15,8 +15,9 @@ import {
   type MockDefinition,
 } from '../http.ts';
 import { storeCatalogue, WEIGHTS_JOB_MS } from '../catalogue.ts';
+import { getScenario } from '../scenarios.ts';
 import { recon, RETRYABLE, type MockPosFile, type MockReconItem } from '../recon.ts';
-import { BRANCHES, HEAD_OFFICE, STAFF } from '../seed.ts';
+import { branchById, BRANCHES, HEAD_OFFICE, STAFF } from '../seed.ts';
 import { auth } from '../state.ts';
 
 const AS_STORE = { 'X-Skipa-Client': 'store/0.0.0' };
@@ -73,6 +74,9 @@ function itemOut(i: MockReconItem) {
     posOk: i.posOk,
     paystackOk: i.paystackOk,
     liability: i.liability,
+    branchId: i.branchId,
+    branchName: i.branchId === null ? null : (branchById(i.branchId)?.branch.branchName ?? null),
+    businessDate: i.businessDate,
   };
 }
 
@@ -157,6 +161,68 @@ export const reconMocks: MockDefinition[] = [
       { headers: AS_STORE, signIn: MANAGER, query: { from: 'last week' } },
     ],
   ),
+  mock(
+    'getReconSummary',
+    ({ url }) => {
+      // The last 30 days at the branches in view (gap 44): baskets, and those that never had an
+      // unmatched item; this month's Skipa fees for head office (a whole-store figure).
+      const u = user();
+      if (u instanceof Response) return u;
+      const branchId = url.searchParams.get('branchId');
+      if (
+        branchId !== null &&
+        !(head(u)
+          ? BRANCHES.some(
+              (b) => b.branch.branchId === branchId && b.branch.organisationId === u.organisationId,
+            )
+          : mine(u).includes(branchId))
+      )
+        return apiError('AUTH-005', 'not your branch');
+      const today = watDate(new Date());
+      const from = addWatDays(today, -30);
+      const ours = (id: string | null) =>
+        id !== null &&
+        (branchId === null ? head(u) || mine(u).includes(id) : id === branchId) &&
+        branchById(id)?.branch.organisationId === u.organisationId;
+      const days = recon.days().filter((d) => d.date >= from && d.date < today && ours(d.branchId));
+      const orders =
+        getScenario() === 'empty-states' ? 0 : days.reduce((n, d) => n + d.receipts, 0);
+      const missed = new Set(
+        recon
+          .items()
+          .filter(
+            (i) => i.subjectType !== 'settlement' && i.businessDate >= from && ours(i.branchId),
+          )
+          .map((i) => i.subjectId),
+      ).size;
+      const matchedFirstTime = Math.max(orders - missed, 0);
+      const month = today.slice(0, 7);
+      return json({
+        from: new Date(`${from}T00:00:00+01:00`).toISOString(),
+        orders,
+        matchedFirstTime,
+        matchedFirstTimeBps: orders === 0 ? null : Math.floor((matchedFirstTime * 10_000) / orders),
+        openItems: recon
+          .items()
+          .filter((i) => visible(u, i) && i.status === 'open')
+          .filter((i) => branchId === null || i.branchId === branchId).length,
+        month,
+        skipaFeesThisMonthKobo: head(u)
+          ? recon
+              .payouts()
+              .filter((p) => p.date.startsWith(month))
+              .reduce((n, p) => n + p.skipaFeeKobo, 0)
+          : null,
+      });
+    },
+    [
+      { headers: AS_STORE, signIn: HEAD },
+      { headers: AS_STORE, signIn: MANAGER },
+      { headers: AS_STORE, signIn: MANAGER, query: { branchId: IKEJA } },
+      { headers: AS_STORE, signIn: HEAD, query: { branchId: LEKKI } },
+    ],
+  ),
+
   mock(
     'listReconItems',
     ({ url }) => {
@@ -256,10 +322,8 @@ export const reconMocks: MockDefinition[] = [
     ({ params }) => {
       const u = user();
       if (u instanceof Response) return u;
-      // The API answers 400 for a date it can't read, which the contract doesn't list yet
-      // (progress log, F5 gaps); the mock answers 404 instead.
       const date = day('date', params.date ?? '');
-      if (date instanceof Response) return apiError('SYS-404', 'no payout report for this day');
+      if (date instanceof Response) return date;
       const report =
         u.organisationId === BRANCHES[0]?.branch.organisationId && date !== null
           ? recon.payout(date)

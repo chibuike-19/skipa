@@ -68,6 +68,7 @@ export function useCreateExport() {
       key.current = crypto.randomUUID();
       // Every export is in the audit log (Data and privacy · Exports).
       void queryClient.invalidateQueries({ queryKey: ['store', 'privacy', 'audit'] });
+      void queryClient.invalidateQueries({ queryKey: ['store', 'exports', 'list'] });
     },
   });
 }
