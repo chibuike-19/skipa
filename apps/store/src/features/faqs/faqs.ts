@@ -8,6 +8,8 @@ import { api } from '../../api.ts';
 
 export type Faq = Schema<'Faq'>;
 export type FaqInput = Schema<'FaqInput'>;
+export type FaqMatch = Schema<'FaqMatch'>;
+export type UnmatchedQuestion = Schema<'UnmatchedQuestions'>['data'][number];
 
 const FAQS_KEY = ['store', 'faqs'] as const;
 
@@ -17,6 +19,30 @@ export const faqsQuery = () =>
     queryFn: () => unwrap(api.GET('/v1/store/faqs')),
     staleTime: 0,
   });
+
+/** Questions the help chat couldn't answer in the last 7 days (gap 25), for a branch or all. */
+export const unmatchedQuery = (branchId: string | null) =>
+  queryOptions({
+    queryKey: [...FAQS_KEY, 'unmatched', branchId ?? 'all'],
+    queryFn: () =>
+      unwrap(
+        api.GET('/v1/store/faqs/unmatched', {
+          params: { query: branchId === null ? {} : { branchId } },
+        }),
+      ),
+    staleTime: 0,
+  });
+
+/** "Test the help chat" (gap 27): the answer a shopper would get; nothing is stored. */
+export function useTestMatch() {
+  return useMutation({
+    mutationFn: (query: string) => unwrap(api.POST('/v1/store/faqs/match', { body: { query } })),
+  });
+}
+
+/** How sure the match is, in words. */
+export const confidenceLevel = (c: number): 'high' | 'medium' | 'low' =>
+  c >= 0.8 ? 'high' : c >= 0.6 ? 'medium' : 'low';
 
 /** The shopper app's help screens a store answer can be suggested on (HelpHost screens). */
 export const HELP_SCREENS = ['scan', 'cart', 'pay', 'confirming', 'receipt', 'refund'] as const;

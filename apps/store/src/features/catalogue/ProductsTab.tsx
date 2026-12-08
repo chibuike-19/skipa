@@ -1,5 +1,6 @@
 // Products to fix (SD-Catalogue "Products to fix", CT-05, CT-06, CT-07): products by what stops
-// them being sold through Skipa. Weights are typed in the row or imported from a CSV file; a
+// them being sold through Skipa ("All not ready" for everything the product itself lacks). Weights
+// are typed in the row or imported from a CSV file, whose result shows once checked; a
 // missing barcode, variable price or sale by weight can only be fixed in the POS (CT-05). Settings
 // on each row opens the product's settings.
 import {
@@ -13,7 +14,7 @@ import {
   cx,
   type TableColumn,
 } from '@skipa/ui';
-import { useInfiniteQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 
 import { describeError, ErrorScreen } from '../../errors.tsx';
@@ -21,6 +22,7 @@ import { en } from '../../i18n/en.ts';
 import { naira } from '../../lib/format.ts';
 import {
   parseGrams,
+  posFileQuery,
   productsQuery,
   READINESS,
   useCatalogueAction,
@@ -32,7 +34,7 @@ import {
 const c = en.catalogue;
 const t = c.products;
 
-export type Show = Readiness | 'all';
+export type Show = Readiness | 'all' | 'not_ready';
 
 /** The price at the branch in the top bar, or the range across branches for all branches. */
 function priceOf(product: Product, branchId: string | null): string {
@@ -99,7 +101,58 @@ function WeightCell({ product, onSaved }: { product: Product; onSaved: (m: strin
   );
 }
 
-function ImportWeights({ onDone }: { onDone: (m: string) => void }) {
+/** A weights import's outcome once the API has checked it (gap 32). */
+function ImportResult({ posFileId, onDismiss }: { posFileId: string; onDismiss: () => void }) {
+  const r = c.importResult;
+  const file = useQuery(posFileQuery(posFileId));
+  const queryClient = useQueryClient();
+  const result = file.data?.result;
+  const settled = result !== undefined && result !== null;
+  useEffect(() => {
+    // The weights now applied change what's ready.
+    if (settled) void queryClient.invalidateQueries({ queryKey: ['store', 'catalogue'] });
+  }, [settled, queryClient]);
+  if (file.isError)
+    return <Feedback kind="alert" tone="error" title={describeError(file.error).body} />;
+  if (!settled)
+    return (
+      <span role="status" className="t-d-caption text-secondary">
+        {r.checking}
+      </span>
+    );
+  return (
+    <Feedback
+      kind="alert"
+      tone={result.rejected > 0 ? 'warning' : 'success'}
+      title={r.title(result.applied, result.rejected)}
+      {...(result.errors.length === 0
+        ? {}
+        : {
+            body: (
+              <span className="flex flex-col gap-1">
+                <span>{r.errors}</span>
+                <ul className="m-0 pl-5">
+                  {result.errors.map((e) => (
+                    <li key={e}>{e}</li>
+                  ))}
+                </ul>
+                <span>{r.fix}</span>
+              </span>
+            ),
+          })}
+      onDismiss={onDismiss}
+      dismissLabel={r.dismiss}
+    />
+  );
+}
+
+function ImportWeights({
+  onDone,
+  onImported,
+}: {
+  onDone: (m: string) => void;
+  onImported: (posFileId: string) => void;
+}) {
   const input = useRef<HTMLInputElement>(null);
   const action = useCatalogueAction();
   return (
@@ -121,6 +174,7 @@ function ImportWeights({ onDone }: { onDone: (m: string) => void }) {
               onSuccess: (r) => {
                 const rows = r !== null && 'rowCount' in r ? (r.rowCount ?? 0) : 0;
                 onDone(c.done.imported(rows));
+                if (r !== null && 'kind' in r && r.kind === 'weights') onImported(r.id);
               },
             },
           );
@@ -165,6 +219,7 @@ export function ProductsTab({
 }) {
   const [typed, setTyped] = useState('');
   const [q, setQ] = useState('');
+  const [imported, setImported] = useState<string | null>(null);
   useEffect(() => {
     const timer = setTimeout(() => {
       setQ(typed.trim());
@@ -255,6 +310,7 @@ export function ProductsTab({
 
   const chips: { value: Show; label: string }[] = [
     { value: 'all', label: t.all },
+    { value: 'not_ready', label: t.notReady },
     ...READINESS.map((r) => ({ value: r, label: t.chips[r] })),
   ];
   const filtered = show !== 'all' || categoryId !== undefined || q !== '';
@@ -263,8 +319,17 @@ export function ProductsTab({
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-start justify-between gap-4 rounded-lg border border-subtle bg-surface px-5 py-4">
         <span className="t-d-body max-w-[720px]">{t.banner(toFixTotal)}</span>
-        <ImportWeights onDone={onDone} />
+        <ImportWeights onDone={onDone} onImported={setImported} />
       </div>
+      {imported !== null && (
+        <ImportResult
+          key={imported}
+          posFileId={imported}
+          onDismiss={() => {
+            setImported(null);
+          }}
+        />
+      )}
       <div role="group" aria-label={t.filtersLabel} className="flex flex-wrap gap-2">
         {chips.map((chip) => (
           <button

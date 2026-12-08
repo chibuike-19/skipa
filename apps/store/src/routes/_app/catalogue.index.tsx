@@ -3,12 +3,13 @@
 // products to fix (weights typed or imported; barcodes and prices fixed in the POS), and custom
 // categories. Switching on at a pilot store asks for the loss baseline (CT-08). Store managers and
 // head office both change the catalogue (catalogue.update); every change is logged with a reason.
+// Each category shows its product count and readiness out of the total, and the price threshold
+// (a branch setting, Settings · Flagging rules, the same for every category).
 //
-// Not shown, for want of contract fields (progress log, F5 gaps): the per-category price threshold
-// (CT-03's "over ₦25,000" rule), a category's total product count and its variable-price and
-// sold-by-weight counts, and weighing a sample to capture a weight (no scale on the web).
+// Not built: weighing a sample to capture a weight (no scale on the web).
 import { Button, Feedback, SkeletonTable, State, Tabs } from '@skipa/ui';
-import { useQuery } from '@tanstack/react-query';
+import { formatNaira, kobo } from '@skipa/domain/money';
+import { useQueries, useQuery } from '@tanstack/react-query';
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 
@@ -24,6 +25,7 @@ import { CategoryTable } from '../../features/catalogue/CategoryTable.tsx';
 import { ProductPanel } from '../../features/catalogue/ProductPanel.tsx';
 import { ProductsTab, type Show } from '../../features/catalogue/ProductsTab.tsx';
 import { SwitchDialog } from '../../features/catalogue/SwitchDialog.tsx';
+import { settingsQuery } from '../../features/settings/settings.ts';
 import { useBranchScope } from '../../features/shell/branch.tsx';
 import { useFlash } from '../../features/shell/flash.ts';
 import { en } from '../../i18n/en.ts';
@@ -52,14 +54,33 @@ function CataloguePage() {
   const [switching, setSwitching] = useState<Switching | null>(null);
   const [product, setProduct] = useState<Product | null>(null);
   const [done, setDone] = useFlash();
-
-  if (staff === null) return null;
-  const all = categories.data ?? [];
-  const toFixTotal = all.reduce((n, x) => n + toFix(x), 0);
-  const branches =
+  const shown =
     scope.branchId === null
       ? scope.branches
       : scope.branches.filter((b) => b.id === scope.branchId);
+  const settings = useQueries({ queries: shown.map((b) => settingsQuery(b.id)) });
+
+  if (staff === null) return null;
+  const all = categories.data ?? [];
+  // The price threshold at each branch shown: one amount if they agree, else each branch's.
+  const amounts = settings.map((q, i) => {
+    const v = q.data;
+    if (v === undefined) return null;
+    return {
+      branch: shown[i]?.name ?? '',
+      text:
+        v.rulePriceThresholdEnabled === false
+          ? c.categories.thresholdOff
+          : formatNaira(kobo(v.priceThresholdKobo ?? 0)),
+    };
+  });
+  const threshold = amounts.some((a) => a === null)
+    ? null
+    : new Set(amounts.map((a) => a?.text)).size === 1
+      ? (amounts[0]?.text ?? null)
+      : amounts.map((a) => c.categories.thresholdAt(a?.branch ?? '', a?.text ?? '')).join(' · ');
+  const toFixTotal = all.reduce((n, x) => n + toFix(x), 0);
+  const branches = shown;
   const where = scope.branchId === null ? en.live.allBranches(scope.branches.length) : scope.name;
 
   const go = (next: Search) => {
@@ -104,6 +125,7 @@ function CataloguePage() {
             categories={rows}
             branches={branches}
             caption={custom ? c.custom.caption : c.categories.caption}
+            threshold={threshold}
             empty={
               custom ? (
                 <State art="inbox" title={c.custom.empty.title} body={c.custom.empty.body} />
@@ -119,6 +141,9 @@ function CataloguePage() {
               setSwitching({ category, branch, on });
             }}
           />
+        )}
+        {threshold !== null && !custom && (
+          <span className="t-d-caption text-muted">{c.categories.thresholdNote}</span>
         )}
       </>
     );
@@ -191,7 +216,7 @@ function CataloguePage() {
   );
 }
 
-const SHOWS: readonly Show[] = ['all', ...READINESS];
+const SHOWS: readonly Show[] = ['all', 'not_ready', ...READINESS];
 
 export const Route = createFileRoute('/_app/catalogue/')({
   validateSearch: (s: Record<string, unknown>): Search => ({

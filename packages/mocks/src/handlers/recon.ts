@@ -14,6 +14,7 @@ import {
   readJson,
   type MockDefinition,
 } from '../http.ts';
+import { storeCatalogue, WEIGHTS_JOB_MS } from '../catalogue.ts';
 import { recon, RETRYABLE, type MockPosFile, type MockReconItem } from '../recon.ts';
 import { BRANCHES, HEAD_OFFICE, STAFF } from '../seed.ts';
 import { auth } from '../state.ts';
@@ -367,6 +368,44 @@ export const reconMocks: MockDefinition[] = [
     [
       { headers: AS_STORE, signIn: MANAGER },
       { headers: AS_STORE, signIn: HEAD },
+    ],
+  ),
+  // One file, with its result once processed (gap 32): a weights import's rows applied and
+  // refused and the first 20 bad rows; POS files are listed above and carry no result here.
+  mock(
+    'getPosFile',
+    ({ params }) => {
+      const u = user();
+      if (u instanceof Response) return u;
+      const id = params.posFileId ?? '';
+      const f = recon.file(id);
+      if (f !== undefined && visibleFile(u, f)) return json({ ...fileOut(f), result: null });
+      const w = storeCatalogue.weightFile(u, id);
+      if (w === undefined) return apiError('SYS-404', 'no such file');
+      const done = Date.now() - Date.parse(w.createdAt) >= WEIGHTS_JOB_MS;
+      return json({
+        id: w.id,
+        kind: 'weights',
+        direction: 'inbound',
+        businessDate: null,
+        status: done ? 'processed' : 'received',
+        rowCount: w.rowCount,
+        createdAt: w.createdAt,
+        downloadUrl: null,
+        result: done ? { applied: w.applied, rejected: w.rejected, errors: w.errors } : null,
+      });
+    },
+    [
+      {
+        headers: AS_STORE,
+        signIn: MANAGER,
+        params: { posFileId: '0193a1f2-6767-7000-8000-000000000001' },
+      },
+      {
+        headers: AS_STORE,
+        signIn: MANAGER,
+        params: { posFileId: '0193a1f2-5555-7000-8000-0000000000ff' },
+      },
     ],
   ),
   mock(

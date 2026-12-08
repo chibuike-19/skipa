@@ -21,6 +21,7 @@ import { resetRecon } from './recon.ts';
 import { resetSettings } from './settings.ts';
 import { getScenario } from './scenarios.ts';
 import {
+  BRANCHES,
   branchById,
   CATALOGUE_CATEGORIES,
   fixtures,
@@ -204,6 +205,9 @@ const lastSwitches = new Map<
   { offAt: string; onAt: string | null; byName: string; reason: string }
 >();
 
+/** Questions asked in the help chat (help_questions), seeded in resetState. */
+const helpQuestions: HelpQuestion[] = [];
+
 export function resetState(): void {
   for (const t of state.timers) clearTimeout(t);
   state.timers.clear();
@@ -240,6 +244,8 @@ export function resetState(): void {
   state.exitChecks.clear();
   state.shiftStartedAt = null;
   state.faqs = new Map(seedStoreFaqs().map((f) => [f.faq.id, structuredClone(f)]));
+  helpQuestions.length = 0;
+  helpQuestions.push(...seedHelpQuestions());
   state.staff = new Map(seedStoreStaff().map((m) => [m.id, { ...m, branchIds: [...m.branchIds] }]));
   staffSessions.clear();
   lastSwitches.clear();
@@ -1362,6 +1368,144 @@ export interface FaqInput {
   orderStates?: string[];
   offerSupport?: boolean;
   active?: boolean;
+  topic?: MockFaq['topic'];
+  branchAnswers?: { branchId?: unknown; answer?: unknown }[];
+}
+
+/**
+ * A question asked in the help chat at a store (help_questions): which answer matched, or none.
+ * Text is kept only for unmatched ones, scrubbed (question-scrub.ts). Never the shopper.
+ */
+export interface HelpQuestion {
+  id: string;
+  organisationId: string;
+  branchId: string;
+  faqId: string | null;
+  text: string | null;
+  askedAt: string;
+  deviceId: string | null;
+  helped: boolean | null;
+}
+
+/** What question-scrub.ts removes: emails, links, and numbers of 7 digits or more; 300 at most. */
+export const scrubQuestion = (text: string): string =>
+  text
+    .replace(/\S+@\S+/g, '')
+    .replace(/https?:\/\/\S+|www\.\S+/gi, '')
+    .replace(/(?:\d[\s-]?){7,}/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 300);
+
+/** The canvas's unmatched questions this week at Adunni Mart ("gas cylinders" 6, "parking" 4). */
+function seedHelpQuestions(): HelpQuestion[] {
+  const lk = fixtures.checkIn.branch.branchId;
+  const ik = BRANCHES.find((b) => b.code === 'IK')?.branch.branchId ?? lk;
+  const org = fixtures.checkIn.branch.organisationId;
+  const asked: [string, string, number, number][] = [
+    ['Do you sell gas cylinders?', lk, 4, 2],
+    ['do you sell gas cylinders', ik, 2, 30],
+    ['Is there parking?', lk, 3, 5],
+    ['is there parking', ik, 1, 50],
+    ['Can I use my loyalty card?', lk, 2, 26],
+    ['Do you have a pharmacy?', lk, 1, 70],
+    // Older than a week: only in a 30-day view.
+    ['Do you sell gas cylinders?', lk, 3, 24 * 12],
+  ];
+  const out: HelpQuestion[] = [];
+  let n = 0;
+  for (const [text, branchId, times, hoursAgo] of asked)
+    for (let i = 0; i < times; i++) {
+      n += 1;
+      out.push({
+        id: `0193a1f2-4444-7000-8000-${String(n).padStart(12, '0')}`,
+        organisationId: org,
+        branchId,
+        faqId: null,
+        text,
+        askedAt: new Date(Date.now() - (hoursAgo + i * 3) * 3_600_000).toISOString(),
+        deviceId: null,
+        helped: null,
+      });
+    }
+  return out;
+}
+
+export const helpChat = {
+  /** Store which answer a question got (text only when none matched); its ID for "Did this help?". */
+  record(input: {
+    organisationId: string;
+    branchId: string;
+    faqId: string | null;
+    text: string;
+    deviceId: string | null;
+  }): string {
+    const id = crypto.randomUUID();
+    helpQuestions.push({
+      id,
+      organisationId: input.organisationId,
+      branchId: input.branchId,
+      faqId: input.faqId,
+      text: input.faqId === null ? scrubQuestion(input.text) : null,
+      askedAt: new Date().toISOString(),
+      deviceId: input.deviceId,
+      helped: null,
+    });
+    if (input.faqId !== null) {
+      const f = state.faqs.get(input.faqId);
+      if (f !== undefined) f.faq.askedCount += 1;
+    }
+    return id;
+  },
+  /** The shopper's "Did this help?": the first answer counts; an unmatched question is a 409. */
+  feedback(
+    questionId: string,
+    deviceId: string | null,
+    helped: boolean,
+  ): 'ok' | 'not-found' | 'unmatched' {
+    const q = helpQuestions.find((x) => x.id === questionId);
+    if (q === undefined || q.deviceId !== deviceId) return 'not-found';
+    if (q.faqId === null) return 'unmatched';
+    if (q.helped !== null) return 'ok';
+    q.helped = helped;
+    const f = state.faqs.get(q.faqId);
+    if (f !== undefined) {
+      const yes = Math.round(((f.faq.helpedPct ?? 0) / 100) * answeredOf(f.faq));
+      if (!helped) f.faq.notHelpedCount += 1;
+      const answered = answeredOf(f.faq) + (helped ? 1 : 0);
+      f.faq.helpedPct = Math.round(((yes + (helped ? 1 : 0)) / Math.max(1, answered)) * 100);
+    }
+    return 'ok';
+  },
+  /** Unmatched questions since `from`, grouped ignoring case and punctuation, most asked first. */
+  unmatched(organisationId: string, branchIds: readonly string[], from: Date) {
+    const groups = new Map<string, { question: string; count: number; lastAskedAt: string }>();
+    for (const q of helpQuestions) {
+      if (q.organisationId !== organisationId || q.faqId !== null || q.text === null) continue;
+      if (!branchIds.includes(q.branchId) || Date.parse(q.askedAt) < from.getTime()) continue;
+      const key = q.text
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}\s]/gu, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+      const g = groups.get(key);
+      if (g === undefined) groups.set(key, { question: q.text, count: 1, lastAskedAt: q.askedAt });
+      else {
+        g.count += 1;
+        if (q.askedAt > g.lastAskedAt) g.lastAskedAt = q.askedAt;
+      }
+    }
+    return [...groups.values()]
+      .sort((a, b) => b.count - a.count || b.lastAskedAt.localeCompare(a.lastAskedAt))
+      .slice(0, 50);
+  },
+};
+
+/** Those who answered "Did this help?": asked × helped share is unknown, so work from notHelped. */
+function answeredOf(faq: MockFaq): number {
+  if (faq.helpedPct === null) return faq.notHelpedCount;
+  const no = 100 - faq.helpedPct;
+  return no === 0 ? Math.round(faq.askedCount * 0.6) : Math.round((faq.notHelpedCount * 100) / no);
 }
 
 const cleanList = (list: string[] | undefined): string[] =>
@@ -1392,12 +1536,37 @@ export const storeFaqs = {
     organisationId: string,
     id: string | null,
     input: FaqInput,
-  ): MockFaq | { field: 'question' | 'answer' } | 'not-found' {
+  ): MockFaq | { field: 'question' | 'answer' | 'branchAnswers' } | 'not-found' {
     const question = input.question.trim();
     const answer = input.answer.trim();
     if (question.length < 3 || question.length > 300) return { field: 'question' };
     if (answer.length < 3 || answer.length > 2000) return { field: 'answer' };
     if (id !== null && state.faqs.get(id)?.organisationId !== organisationId) return 'not-found';
+    const before = id === null ? undefined : state.faqs.get(id)?.faq;
+    // Branch answers: the store's own branches, each once, 3–2,000 characters; Skipa's refuse them.
+    // Left out keeps them; [] removes them.
+    let branchAnswers = before?.branchAnswers ?? [];
+    if (input.branchAnswers !== undefined) {
+      const own = BRANCHES.filter((b) => b.branch.organisationId === organisationId).map(
+        (b) => b.branch.branchId,
+      );
+      const seen = new Set<string>();
+      const next: { branchId: string; answer: string }[] = [];
+      for (const b of input.branchAnswers) {
+        const text = typeof b.answer === 'string' ? b.answer.trim() : '';
+        if (
+          typeof b.branchId !== 'string' ||
+          !own.includes(b.branchId) ||
+          seen.has(b.branchId) ||
+          text.length < 3 ||
+          text.length > 2000
+        )
+          return { field: 'branchAnswers' };
+        seen.add(b.branchId);
+        next.push({ branchId: b.branchId, answer: text });
+      }
+      branchAnswers = next;
+    }
     const faq: MockFaq = {
       id: id ?? crypto.randomUUID(),
       question,
@@ -1407,6 +1576,11 @@ export const storeFaqs = {
       orderStates: cleanList(input.orderStates),
       offerSupport: input.offerSupport ?? false,
       active: input.active ?? true,
+      askedCount: before?.askedCount ?? 0,
+      helpedPct: before?.helpedPct ?? null,
+      notHelpedCount: before?.notHelpedCount ?? 0,
+      topic: input.topic === undefined ? (before?.topic ?? null) : input.topic,
+      branchAnswers,
     };
     state.faqs.set(faq.id, { organisationId, faq });
     return structuredClone(faq);

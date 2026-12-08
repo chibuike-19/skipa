@@ -1220,8 +1220,22 @@ export interface SeedFaq {
     orderStates: string[];
     offerSupport: boolean;
     active: boolean;
+    /** The help chat's last 30 days (gap 24): answers given, and how many said it helped. */
+    askedCount: number;
+    helpedPct: number | null;
+    notHelpedCount: number;
+    topic: 'payment' | 'refund' | 'wrong_price' | 'exit' | 'app' | 'account' | 'other' | null;
+    /** A different answer at one branch (gap 26). */
+    branchAnswers: { branchId: string; answer: string }[];
   };
 }
+
+/** Usage over 30 days: asked, and the share of those who answered who said it helped. */
+const usage = (asked: number, helped: number | null) => ({
+  askedCount: asked,
+  helpedPct: helped,
+  notHelpedCount: helped === null ? 0 : Math.round((asked * 0.6 * (100 - helped)) / 100),
+});
 
 /** Each organisation's FAQs (canvas SD-FAQs for Adunni Mart). No screens means every screen. */
 export function seedStoreFaqs(): SeedFaq[] {
@@ -1238,6 +1252,9 @@ export function seedStoreFaqs(): SeedFaq[] {
       orderStates: [],
       offerSupport: false,
       active: true,
+      ...usage(0, null),
+      topic: null,
+      branchAnswers: [],
       ...f,
     },
   });
@@ -1254,9 +1271,13 @@ export function seedStoreFaqs(): SeedFaq[] {
         orderStates: [],
         offerSupport: f.id.endsWith('2'),
         active: true,
+        ...usage(0, null),
+        topic: null,
+        branchAnswers: [],
       },
     })),
     faq(a, 11, {
+      ...usage(96, 81),
       question: 'What can I scan here?',
       answer:
         'You can scan drinks, packaged food, household and personal care. Fresh food and anything weighed at the counter: pay at the till.',
@@ -1264,12 +1285,20 @@ export function seedStoreFaqs(): SeedFaq[] {
       screens: ['scan', 'cart'],
     }),
     faq(a, 12, {
+      ...usage(214, 94),
       question: 'What time do you close?',
       answer:
         'Lekki Phase 1 is open 8:00–21:00 Monday to Saturday and 12:00–20:00 on Sunday. Ikeja GRA closes an hour earlier.',
       keywords: ['opening hours', 'are you open sunday', 'closing time'],
+      branchAnswers: [
+        {
+          branchId: ikeja.branchId,
+          answer: 'Ikeja GRA is open 8:00–20:00 Monday to Saturday and 12:00–19:00 on Sunday.',
+        },
+      ],
     }),
     faq(a, 13, {
+      ...usage(131, 88),
       question: 'What is your returns policy?',
       answer:
         'Bring it with your receipt to the customer service desk within 7 days. For a refund of a Skipa order, open the receipt and tap Request a refund.',
@@ -1278,18 +1307,21 @@ export function seedStoreFaqs(): SeedFaq[] {
       offerSupport: true,
     }),
     faq(a, 14, {
+      ...usage(64, 97),
       question: 'Where is the customer service desk?',
       answer: 'By the bakery, near the main entrance.',
       keywords: ['help desk', 'customer service'],
       screens: ['receipt'],
     }),
     faq(a, 15, {
+      ...usage(41, 52),
       question: 'Can I pay with cash?',
       answer: 'Not in the app. Pay cash at any till, as usual.',
       keywords: ['cash', 'pay at till'],
       screens: ['pay'],
     }),
     faq(a, 16, {
+      ...usage(18, 89),
       question: 'Do you deliver?',
       answer: 'Not yet. Skipa is for shopping in store.',
       keywords: ['delivery'],

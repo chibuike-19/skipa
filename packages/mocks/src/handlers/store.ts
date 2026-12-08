@@ -5,6 +5,7 @@ import { canDecide, paymentRecordProblem, type RefundMethod } from '@skipa/domai
 
 import { apiError, empty, json, mock, readJson, type MockDefinition } from '../http.ts';
 import { storeSales } from '../receipts.ts';
+import { bestAnswer } from './support.ts';
 import { getScenario } from '../scenarios.ts';
 import {
   BRANCHES,
@@ -22,6 +23,7 @@ import {
   branchSwitch,
   branchSwitchedOff,
   exitChecks,
+  helpChat,
   storeAlerts,
   storeRefunds,
   storeFaqs,
@@ -181,6 +183,8 @@ async function saveFaq(request: Request, id: string | null): Promise<Response> {
     orderStates?: string[];
     offerSupport?: boolean;
     active?: boolean;
+    topic?: 'payment' | 'refund' | 'wrong_price' | 'exit' | 'app' | 'account' | 'other' | null;
+    branchAnswers?: { branchId?: unknown; answer?: unknown }[];
   }>(request);
   if (body?.question === undefined || body.answer === undefined)
     return apiError('SYS-400', 'question and answer are required');
@@ -193,7 +197,9 @@ async function saveFaq(request: Request, id: string | null): Promise<Response> {
   if ('field' in saved)
     return apiError(
       'SYS-400',
-      `${saved.field} is too short or too long`,
+      saved.field === 'branchAnswers'
+        ? 'branchAnswers: each branch once, one of the store’s own, with 3–2,000 characters'
+        : `${saved.field} is too short or too long`,
       {},
       { field: saved.field },
     );
@@ -1044,10 +1050,100 @@ export const storeMocks: MockDefinition[] = [
     {
       headers: AS_STORE,
       signIn: HEAD,
+      params: { faqId: SEEDED_FAQ },
+      body: {
+        question: 'What time do you close?',
+        answer: 'Lekki Phase 1 closes at 21:00.',
+        branchAnswers: [{ branchId: IKEJA, answer: 'Ikeja GRA closes at 20:00.' }],
+      },
+    },
+    {
+      headers: AS_STORE,
+      signIn: HEAD,
+      params: { faqId: SEEDED_FAQ },
+      body: {
+        question: 'What time do you close?',
+        answer: 'Lekki Phase 1 closes at 21:00.',
+        branchAnswers: [
+          { branchId: IKEJA, answer: 'Ikeja GRA closes at 20:00.' },
+          { branchId: IKEJA, answer: 'Twice.' },
+        ],
+      },
+    },
+    {
+      headers: AS_STORE,
+      signIn: HEAD,
       params: { faqId: '0193a1f2-9999-7000-8000-0000000000ff' },
       body: { question: 'Gone?', answer: 'This one does not exist.' },
     },
   ]),
+  // The questions the help chat couldn't answer (gap 25): grouped, most asked first, top 50;
+  // 7 days by default and 30 at most, in the user's branches (or the one asked for).
+  mock(
+    'listUnmatchedQuestions',
+    ({ url }) => {
+      const user = storeUser();
+      if (user instanceof Response) return user;
+      const scope = scopeOf(user, url.searchParams.get('branchId'));
+      if (scope instanceof Response) return scope;
+      const floor = Date.now() - 30 * 86_400_000;
+      const asked = url.searchParams.get('from');
+      const fromMs =
+        asked === null ? Date.now() - 7 * 86_400_000 : Date.parse(`${asked}T00:00:00+01:00`);
+      if (Number.isNaN(fromMs)) return apiError('SYS-400', 'from: a date (YYYY-MM-DD)');
+      const from = new Date(Math.max(fromMs, floor));
+      return json({
+        from: from.toISOString(),
+        data:
+          getScenario() === 'empty-states'
+            ? []
+            : helpChat.unmatched(user.organisationId, scope, from),
+      });
+    },
+    [
+      { headers: AS_STORE, signIn: MANAGER },
+      { headers: AS_STORE, signIn: HEAD, query: { from: '2026-11-01' } },
+      { headers: AS_STORE, signIn: HEAD, query: { branchId: IKEJA } },
+      { headers: AS_STORE, signIn: MANAGER, query: { branchId: IKEJA } },
+    ],
+  ),
+  // "Test the help chat" (gap 27): the answer a shopper would get, with nothing stored.
+  mock(
+    'testFaqMatch',
+    async ({ request }) => {
+      const user = storeUser();
+      if (user instanceof Response) return user;
+      const body = await readJson<{ query?: unknown }>(request);
+      const query = typeof body?.query === 'string' ? body.query.trim() : '';
+      if (query === '' || query.length > 300)
+        return apiError('SYS-400', 'query: 1–300 characters', {}, { field: 'query' });
+      const best = bestAnswer(query, { organisationId: user.organisationId, branchId: null });
+      return json(
+        best === null
+          ? {
+              matched: false,
+              faqId: null,
+              answer: null,
+              confidence: 0.2,
+              offerSupport: true,
+              questionId: null,
+            }
+          : {
+              matched: true,
+              faqId: best.faqId,
+              answer: best.answer,
+              confidence: best.confidence,
+              offerSupport: best.offerSupport,
+              questionId: null,
+            },
+      );
+    },
+    [
+      { headers: AS_STORE, signIn: MANAGER, body: { query: 'Where do I return something?' } },
+      { headers: AS_STORE, signIn: HEAD, body: { query: 'Is there parking?' } },
+      { headers: AS_STORE, signIn: HEAD, body: { query: '' } },
+    ],
+  ),
   mock(
     'deleteStoreFaq',
     ({ params }) => {

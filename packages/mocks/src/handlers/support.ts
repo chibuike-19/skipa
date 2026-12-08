@@ -20,6 +20,7 @@ function staffCaller(request: Request): { name: string; branchIds: readonly stri
 }
 
 const LK = fixtures.checkIn.branch.branchId;
+const IK = '0193a1f2-0000-7000-8000-0000000000a2';
 export const STORE_REPLY_AFTER_MS = 5_000;
 
 /** The seeded tickets' conversations. */
@@ -79,6 +80,25 @@ function storeFaqs(
   return db.storeFaqs.suggested(seed.branch.organisationId, screen, orderState);
 }
 
+/**
+ * An FAQ as shoppers get it: the branch's own answer in place of the store's (gap 26), and nothing
+ * of the dashboard's (branch answers, usage figures, topic).
+ */
+export function shopperFaq(faq: db.MockFaq, branchId: string | null) {
+  const own =
+    branchId === null ? undefined : faq.branchAnswers.find((b) => b.branchId === branchId);
+  return {
+    id: faq.id,
+    question: faq.question,
+    answer: own?.answer ?? faq.answer,
+    keywords: faq.keywords,
+    screens: faq.screens,
+    orderStates: faq.orderStates,
+    offerSupport: faq.offerSupport,
+    active: faq.active,
+  };
+}
+
 /** Skipa's own active answers (HP-02), as the super admin keeps them (SA-Support). */
 function platformFaqs(screen: string | null = null, orderState: string | null = null) {
   return db.storeFaqs.suggested(PLATFORM_FAQS, screen, orderState);
@@ -100,6 +120,50 @@ const words = (text: string) =>
     .replace(/[^a-z\s]/g, ' ')
     .split(/\s+/)
     .filter((w) => w.length > 3);
+
+/**
+ * The help chat's best answer for a question: the store's FAQs (with a branch's own answer at that
+ * branch, gap 26) then Skipa's. Shared by the shopper's chat and the dashboard's "Test the help
+ * chat" (which stores nothing).
+ */
+export function bestAnswer(
+  query: string,
+  store: { organisationId: string; branchId: string | null } | null,
+): {
+  faqId: string;
+  answer: string;
+  confidence: number;
+  offerSupport: boolean;
+  mine: boolean;
+} | null {
+  const q = query.toLowerCase();
+  const mine = store === null ? [] : db.storeFaqs.suggested(store.organisationId, null, null);
+  const faqs = [
+    ...mine.map((f) => ({ f, mine: true })),
+    ...platformFaqs().map((f) => ({ f, mine: false })),
+  ];
+  const asked = new Set(words(q));
+  let best: { f: (typeof faqs)[number]; score: number } | null = null;
+  for (const entry of faqs) {
+    const w = words(entry.f.question);
+    // A keyword phrase in the question counts as a full match ("other ways people ask").
+    const keyword = entry.f.keywords.some((k) => q.includes(k));
+    const score = keyword ? 1 : w.filter((x) => asked.has(x)).length / Math.max(1, w.length);
+    if (best === null || score > best.score) best = { f: entry, score };
+  }
+  if (best === null || best.score < 0.5) return null;
+  const own =
+    store?.branchId === null || store === null
+      ? undefined
+      : best.f.f.branchAnswers.find((b) => b.branchId === store.branchId);
+  return {
+    faqId: best.f.f.id,
+    answer: own?.answer ?? best.f.f.answer,
+    confidence: Math.round(best.score * 100) / 100,
+    offerSupport: best.f.f.offerSupport,
+    mine: best.f.mine,
+  };
+}
 
 export const supportMocks: MockDefinition[] = [
   mock(
@@ -125,26 +189,31 @@ export const supportMocks: MockDefinition[] = [
           paymentState: order.status,
         });
       }
-      const faqs = [
-        ...(typeof body?.branchId === 'string' ? storeFaqs(body.branchId) : []),
-        ...platformFaqs(),
-      ];
-      const asked = new Set(words(query));
-      let best: { faq: (typeof faqs)[number]; score: number } | null = null;
-      for (const faq of faqs) {
-        const w = words(faq.question);
-        // A keyword phrase in the question counts as a full match ("other ways people ask").
-        const keyword = 'keywords' in faq && faq.keywords.some((k) => query.includes(k));
-        const score = keyword ? 1 : w.filter((x) => asked.has(x)).length / Math.max(1, w.length);
-        if (best === null || score > best.score) best = { faq, score };
-      }
-      if (best !== null && best.score >= 0.5)
+      const seed = typeof body?.branchId === 'string' ? branchById(body.branchId) : undefined;
+      const store =
+        seed === undefined
+          ? null
+          : { organisationId: seed.branch.organisationId, branchId: seed.branch.branchId };
+      const best = bestAnswer(query, store);
+      // At a store, the question is kept (help_questions): which answer, or the scrubbed text.
+      const questionId =
+        store === null
+          ? null
+          : db.helpChat.record({
+              organisationId: store.organisationId,
+              branchId: store.branchId,
+              faqId: best?.faqId ?? null,
+              text: body?.query ?? '',
+              deviceId: null,
+            });
+      if (best !== null)
         return json({
           matched: true,
-          faqId: best.faq.id,
-          answer: best.faq.answer,
-          confidence: Math.round(best.score * 100) / 100,
-          offerSupport: 'offerSupport' in best.faq && best.faq.offerSupport,
+          faqId: best.faqId,
+          answer: best.answer,
+          confidence: best.confidence,
+          offerSupport: best.offerSupport,
+          questionId,
         });
       return json({
         matched: false,
@@ -152,11 +221,37 @@ export const supportMocks: MockDefinition[] = [
         answer: null,
         confidence: 0.2,
         offerSupport: true,
+        questionId,
       });
     },
     [
       { body: { query: 'What can I scan here?', screen: 'scan', branchId: LK } },
       { body: { query: 'Can I return the torch tomorrow?', screen: 'receipt' } },
+      { body: { query: 'What time do you close?', screen: 'help', branchId: IK } },
+      {
+        body: {
+          query: 'Do you sell gas cylinders? Call 08031234567',
+          screen: 'help',
+          branchId: LK,
+        },
+      },
+    ],
+  ),
+
+  // "Did this help?" (gap 24): the first answer from the device that asked counts.
+  mock(
+    'sendHelpFeedback',
+    async ({ request, params }) => {
+      const body = await readJson<{ helped?: unknown }>(request);
+      if (typeof body?.helped !== 'boolean') return apiError('SYS-400', 'helped is required');
+      const r = db.helpChat.feedback(params.questionId ?? '', null, body.helped);
+      if (r === 'not-found') return apiError('SYS-404', 'no such question');
+      if (r === 'unmatched') return apiError('SYS-409', 'no answer was given to this question');
+      return empty(204);
+    },
+    [
+      { params: { questionId: '0193a1f2-4444-7000-8000-000000000001' }, body: { helped: true } },
+      { params: { questionId: '0193a1f2-4444-7000-8000-0000000000ff' }, body: { helped: true } },
     ],
   ),
 

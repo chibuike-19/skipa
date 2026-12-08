@@ -54,7 +54,9 @@ export function SwitchDialog({
   const action = useCatalogueAction();
   const now = new Date();
   const period = baselinePeriod(now);
-  const askBaseline = on && pilot;
+  // A baseline already recorded at this branch isn't asked for again (gap 31).
+  const hasBaseline = category.branches.find((b) => b.branchId === branch.id)?.hasBaseline === true;
+  const askBaseline = on && pilot && !hasBaseline;
 
   const reasonBad = reason.trim().length < REASON_MIN;
   const salesKobo = kobo(sales);
@@ -142,6 +144,11 @@ export function SwitchDialog({
           setReason(e.target.value);
         }}
       />
+      {on && pilot && hasBaseline && (
+        <span className="t-d-caption text-secondary">
+          {c.switchOn.hasBaseline(category.name, branch.name)}
+        </span>
+      )}
       {askBaseline && (
         <div className="flex flex-col gap-3 rounded-md bg-sunken p-4">
           <b className="t-d-label">{c.switchOn.baselineTitle}</b>
