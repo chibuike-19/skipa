@@ -19,6 +19,9 @@ export type Reserve = Schema<'ReserveSummary'>;
 export type ReserveEntry = Reserve['entries'][number];
 export type ReserveEntryType = Schema<'ReserveEntryCreate'>['entryType'];
 export type Receivable = Schema<'Receivable'>;
+export type ReceivableItem = NonNullable<Receivable['items']>[number];
+export type AdminRefund = Schema<'Refund'>;
+export type ReconItem = Schema<'ReconItem'>;
 
 /** Pages of 25 read at most: 250 chargebacks is far beyond the pilot. */
 const MAX_PAGES = 10;
@@ -44,6 +47,32 @@ export const disputesQuery = queryOptions({
   staleTime: 15_000,
   refetchInterval: 60_000,
 });
+
+/** Every store's refunds, newest first (all pages; 8.4: who pays on each). */
+export const adminRefundsQuery = queryOptions({
+  queryKey: ['admin', 'refunds'] as const,
+  queryFn: async () => {
+    const all: AdminRefund[] = [];
+    let cursor: string | null = null;
+    for (let page = 0; page < MAX_PAGES; page += 1) {
+      const res: Schema<'PageRefund'> = await unwrap(
+        api.GET('/v1/admin/refunds', {
+          params: { query: cursor === null ? {} : { cursor } },
+        }),
+      );
+      all.push(...res.data);
+      cursor = res.nextCursor ?? null;
+      if (cursor === null) break;
+    }
+    return all;
+  },
+  staleTime: 15_000,
+  refetchInterval: 60_000,
+});
+
+/** A chargeback whose automatic evidence upload failed and hasn't gone since: "Upload failed × 3". */
+export const uploadFailed = (d: Dispute): boolean =>
+  (d.evidenceSubmittedAt ?? null) === null && (d.evidenceLastError ?? null) !== null;
 
 export const DISPUTE_TABS = ['all', 'open', 'bank', 'decided'] as const;
 export type DisputeTab = (typeof DISPUTE_TABS)[number];
@@ -159,6 +188,37 @@ export function matchedPct(days: readonly ReconDay[]): string | null {
   return pct.toLocaleString('en-NG', { maximumFractionDigits: 1 });
 }
 
+/** Every store's unmatched items still open, newest day first (all pages). */
+export const reconItemsQuery = queryOptions({
+  queryKey: ['admin', 'recon', 'items'] as const,
+  queryFn: async () => {
+    const all: ReconItem[] = [];
+    let cursor: string | null = null;
+    for (let page = 0; page < MAX_PAGES; page += 1) {
+      const res: Schema<'PageReconItem'> = await unwrap(
+        api.GET('/v1/admin/reconciliation/items', {
+          params: { query: cursor === null ? { status: 'open' } : { status: 'open', cursor } },
+        }),
+      );
+      all.push(...res.data);
+      cursor = res.nextCursor ?? null;
+      if (cursor === null) break;
+    }
+    return all;
+  },
+  staleTime: 60_000,
+});
+
+/** "Run again now": queue the match for a day that has ended, for every store (super admin). */
+export function useRunRecon() {
+  const refresh = useRefresh(['admin', 'recon']);
+  return useMutation({
+    mutationFn: (date: WatDate) =>
+      unwrap(api.POST('/v1/admin/reconciliation/run', { body: { date } })),
+    onSuccess: refresh,
+  });
+}
+
 // ---- billing -------------------------------------------------------------------------------------
 
 /** The 12 months before this one, newest first, as their first days ('2026-11-01'). */
@@ -228,6 +288,21 @@ export function koboOf(text: string, allowNegative: boolean): number | null {
   if (match[1] !== undefined && !allowNegative) return null;
   const kobo = Number(match[2]) * 100 + Number((match[3] ?? '').padEnd(2, '0'));
   return match[1] === undefined ? kobo : -kobo;
+}
+
+/** Record what a store paid back of what it owes (a new receivable_payment entry, audited). */
+export function useRecordReceivablePayment() {
+  const refresh = useRefresh(['admin', 'receivables'], ['admin', 'reserve'], ['admin', 'overview']);
+  return useMutation({
+    mutationFn: (input: { organisationId: string; amountKobo: number; reason: string }) =>
+      unwrap(
+        api.POST('/v1/admin/receivables/{organisationId}/payments', {
+          params: { path: { organisationId: input.organisationId } },
+          body: { amountKobo: input.amountKobo, reason: input.reason },
+        }),
+      ),
+    onSettled: refresh,
+  });
 }
 
 export function useAddReserveEntry() {

@@ -839,7 +839,7 @@ export const en = {
   // SA-Refunds (PY-09, 11.1): every store's chargebacks. Who pays follows the agreement (8.4).
   disputes: {
     title: 'Refunds and disputes',
-    sub: 'Every chargeback across all stores: deadlines, evidence sent, outcomes and who pays',
+    sub: 'Every chargeback and refund across all stores: deadlines, evidence sent, outcomes and who pays',
     loading: 'Loading chargebacks',
     tabsLabel: 'Chargebacks by state',
     tabs: { all: 'All', open: 'Open', bank: 'With the bank', decided: 'Decided' },
@@ -865,7 +865,7 @@ export const en = {
     },
     caption: (tab: string) => `Chargebacks: ${tab}, newest first`,
     columns: {
-      receipt: 'Order',
+      receipt: 'Order and store',
       amount: 'Amount',
       reason: 'Reason and evidence',
       deadline: 'Deadline',
@@ -875,6 +875,9 @@ export const en = {
     noReason: 'No reason given',
     sentOn: (date: string) => `Evidence sent ${date}`,
     notSent: 'Evidence not sent',
+    raisedOn: (date: string) => `Raised ${date}`,
+    uploadFailed: (n: number, at: string | null) =>
+      `Upload failed × ${String(n)}${at === null ? '' : ` · last ${at}`}`,
     dueIn: (left: string) => `In ${left}`,
     days: (n: number) => (n === 1 ? '1 day' : `${String(n)} days`),
     overdue: 'Past the deadline',
@@ -899,7 +902,45 @@ export const en = {
     emptyTab: 'Nothing here',
     emptyTabBody: 'No chargebacks are in this state.',
     whoPays:
-      'Who pays follows the agreement: Skipa pays for system faults (receipt without payment, double or wrong charges, price sync faults, missed chargeback deadlines); the store bears normal chargebacks and approved refunds (8.4). Refunds are approved and paid by each store; they’re on the store’s own dashboard.',
+      'Who pays follows the agreement: Skipa pays for system faults (receipt without payment, double or wrong charges, price sync faults, missed chargeback deadlines); the store bears normal chargebacks and approved refunds (8.4). Refunds are approved and paid by each store, on its own dashboard.',
+    refunds: {
+      title: 'Refunds',
+      loading: 'Loading refunds',
+      who: 'Who pays',
+      whoAll: 'Everyone',
+      caption: (who: string) => `Refunds at every store, newest first: ${who}`,
+      columns: {
+        raised: 'Asked',
+        receipt: 'Receipt',
+        amount: 'Amount',
+        reason: 'Reason',
+        who: 'Who pays',
+        status: 'Status',
+      },
+      reasons: {
+        charged_twice: 'Charged twice',
+        wrong_price: 'Wrong price',
+        item_missing: 'Item missing or damaged',
+        changed_mind: 'Changed their mind',
+        did_not_leave: 'Didn’t leave with the items',
+        other: 'Something else',
+      } as Record<string, string>,
+      liability: { store: 'Store', skipa: 'Skipa (system fault)' },
+      chips: {
+        requested: 'Refund requested',
+        awaiting_head_office: 'Waiting for head office',
+        approved: 'Approved, to pay',
+        declined: 'Declined',
+        paid: 'Refunded',
+      },
+      paidOn: (date: string) => `Paid ${date}`,
+      skipaTotal: (amount: string, n: number) =>
+        `Skipa pays ${amount} across ${n === 1 ? '1 refund' : `${String(n)} refunds`} shown`,
+      empty: 'No refunds yet',
+      emptyBody: 'When a store refunds a shopper, it appears here with who pays.',
+      emptyFilter: 'None for this choice',
+      emptyFilterBody: 'Choose “Everyone” to see every refund.',
+    },
   },
   // SA-Recon (11.1, PO-07): receipt vs POS sale vs Paystack settlement, every store, by day.
   recon: {
@@ -963,8 +1004,42 @@ export const en = {
     noDayBody: 'No store had Skipa sales to match.',
     empty: 'Nothing matched yet',
     emptyBody: 'Each store’s day is matched overnight once it has Skipa sales.',
+    run: {
+      label: (day: string) => `Run ${day} again`,
+      queued: (day: string, n: number) =>
+        n === 0
+          ? `No store had sales on ${day}, so nothing was queued.`
+          : `${day} queued again for ${n === 1 ? '1 store' : `${String(n)} stores`}. The figures update in about a minute.`,
+    },
+    items: {
+      title: 'Unmatched to investigate',
+      caption: 'Every store’s unmatched items still open, newest day first',
+      columns: {
+        day: 'Day',
+        store: 'Store',
+        reference: 'Reference',
+        cause: 'What doesn’t match',
+        amount: 'Amount',
+        who: 'Who pays',
+      },
+      causes: {
+        pos_missing: 'Not in the POS',
+        pos_amount_mismatch: 'POS amount differs',
+        price_mismatch: 'Price differs from the POS',
+        payout_missing: 'Not in a payout',
+        payout_amount_mismatch: 'Payout amount differs',
+        fee_split_mismatch: 'Fee split differs',
+        duplicate_charge: 'Paystack charged twice',
+        unknown_settlement_line: 'Payout line with no sale',
+        refund_not_recorded: 'Refund not recorded as paid',
+        refund_not_posted: 'Refund not in the POS',
+      } as Record<string, string>,
+      liability: { store: 'Store', skipa: 'Skipa' },
+      empty: 'Nothing to investigate',
+      emptyBody: 'Every receipt, POS sale and Paystack settlement agrees, or has been explained.',
+    },
     itemsNote:
-      'Unmatched items, with their cause, are on each store’s Reconciliation page, where the store retries or resolves them.',
+      'Each store retries or resolves its own items on its Reconciliation page; each fix is logged with a reason.',
   },
   // SA-Billing (11.1, SA-08, D-24): the platform fee per store per month, taken at settlement.
   billing: {
@@ -1083,9 +1158,33 @@ export const en = {
     totalDetail: (n: number) => (n === 1 ? 'By 1 store' : `By ${String(n)} stores`),
     totalDef: 'Lost chargebacks the store bears that Skipa’s reserve covered (AD-09).',
     caption: 'What each store owes Skipa, largest first',
-    columns: { store: 'Store', owed: 'Owed', items: 'Chargebacks' },
+    columns: { store: 'Store', owed: 'Owed', items: 'Chargebacks', latest: 'Latest' },
     empty: 'No store owes Skipa anything',
     emptyBody: 'When a store loses a chargeback it bears, the amount shows here until it’s paid.',
+    open: (store: string) => `Open what ${store} owes`,
+    panel: {
+      owes: (amount: string) => `Owes ${amount}`,
+      itemsTitle: 'Behind the balance',
+      itemsNote: 'The latest 20 chargebacks and payments, newest first.',
+      kinds: { chargeback: 'Chargeback', payment: 'Payment' },
+      by: (name: string) => `Recorded by ${name}`,
+      noItems: 'Nothing recorded yet.',
+      record: 'Record a payment',
+      readOnly: 'Only a super admin records what a store paid.',
+    },
+    form: {
+      amount: 'Amount paid',
+      amountHint: (owed: string) => `In naira, up to the ${owed} owed`,
+      reason: 'How and when it paid',
+      reasonHint: 'For example the bank transfer reference. Kept in the audit log.',
+      submit: 'Record payment',
+      done: (store: string, amount: string) => `${amount} recorded as paid by ${store}.`,
+      errors: {
+        amount: (owed: string) => `Enter an amount above ₦0, no more than ${owed}`,
+        reason: 'Say how and when it paid, in 10 characters or more',
+        over: 'That’s more than the store owes now. The balance is up to date; check the amount.',
+      },
+    },
   },
   analytics: {
     title: 'Platform analytics',

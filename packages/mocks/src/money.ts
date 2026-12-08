@@ -12,13 +12,32 @@ import { reserveEntryProblem, type DisputeStatus } from '@skipa/domain/disputes'
 import { billingStatus, previousMonth } from '@skipa/domain/recon';
 import { addWatDays, watDate, type WatDate } from '@skipa/domain/time';
 
-import { recon } from './recon.ts';
-import { ORG, type SeedDispute } from './seed.ts';
+import { recon, type MockReconItem } from './recon.ts';
+import { BRANCHES, ORG, type SeedDispute } from './seed.ts';
 
 export const BODES = '0193a1f2-0000-7000-8000-00000000000c';
 export const EKO = '0193a1f2-0000-7000-8000-00000000000d';
 
-type Dispute = SeedDispute['dispute'];
+type SeedFields = SeedDispute['dispute'];
+type Dispute = SeedFields & {
+  organisationId?: string;
+  storeName?: string;
+  branchId?: string;
+  branchName?: string;
+  evidenceAttempts?: number;
+  evidenceLastError?: string | null;
+  evidenceLastAttemptAt?: string | null;
+};
+
+const STORE_NAMES: Record<string, string> = {
+  [ORG.adunni]: 'Adunni Mart',
+  [ORG.harbour]: 'Harbour Grocers',
+  [BODES]: 'Bode’s Supermarket',
+  [EKO]: 'Eko Fresh Market',
+};
+const storeNameOf = (organisationId: string): string => STORE_NAMES[organisationId] ?? '';
+const branchOf = (branchId: string | null) =>
+  BRANCHES.find((b) => b.branch.branchId === branchId)?.branch;
 
 const id = (prefix: string, n: number) =>
   `0193a1f2-${prefix}-7000-8000-${String(n).padStart(12, '0')}`;
@@ -38,16 +57,28 @@ function seedPlatformDisputes(): PlatformDispute[] {
     organisationId: string,
     createdHoursAgo: number,
     dispute: Omit<Dispute, 'id' | 'orderId' | 'createdAt'>,
-  ): PlatformDispute => ({
-    organisationId,
-    createdAt: hoursFromNow(-createdHoursAgo),
-    dispute: {
-      id: id('d1d1', n),
-      orderId: id('e1e1', n),
+  ): PlatformDispute => {
+    const branch =
+      organisationId === ORG.harbour ? branchOf(BRANCHES[2]?.branch.branchId ?? '') : undefined;
+    return {
+      organisationId,
       createdAt: hoursFromNow(-createdHoursAgo),
-      ...dispute,
-    },
-  });
+      dispute: {
+        id: id('d1d1', n),
+        orderId: id('e1e1', n),
+        createdAt: hoursFromNow(-createdHoursAgo),
+        organisationId,
+        storeName: storeNameOf(organisationId),
+        ...(branch === undefined
+          ? {}
+          : { branchId: branch.branchId, branchName: branch.branchName }),
+        evidenceAttempts: dispute.evidenceSubmittedAt === null ? 0 : 1,
+        evidenceLastError: null,
+        evidenceLastAttemptAt: dispute.evidenceSubmittedAt,
+        ...dispute,
+      },
+    };
+  };
   return [
     d(1, ORG.harbour, 10, {
       orderNumber: 'SKP-VI-00912',
@@ -57,6 +88,10 @@ function seedPlatformDisputes(): PlatformDispute[] {
       evidenceSubmittedAt: null,
       liability: 'store',
       category: 'Goods not received',
+      // Canvas SA-Refunds: "Upload failed × 3".
+      evidenceAttempts: 3,
+      evidenceLastError: 'Paystack: the evidence upload timed out (504). Try again later.',
+      evidenceLastAttemptAt: hoursFromNow(-1),
     }),
     d(2, BODES, 30, {
       orderNumber: 'SKP-SU-00391',
@@ -116,17 +151,58 @@ function seedReserve(): ReserveEntry[] {
   ];
 }
 
+interface Movement {
+  id: string;
+  kind: 'chargeback' | 'payment';
+  /** + a chargeback_receivable row, − a receivable_payment row. */
+  amountKobo: number;
+  reason: string;
+  disputeId: string | null;
+  orderNumber: string | null;
+  createdAt: string;
+  recordedByName: string | null;
+}
+
 interface Receivable {
   organisationId: string;
   storeName: string;
-  /** chargeback_receivable rows (positive) and receivable_payment rows (negative). */
-  movements: number[];
+  movements: Movement[];
 }
 
 function seedReceivables(): Receivable[] {
+  const m = (
+    n: number,
+    daysAgo: number,
+    kind: Movement['kind'],
+    amountKobo: number,
+    reason: string,
+    dispute: number | null,
+    orderNumber: string | null,
+    recordedByName: string | null,
+  ): Movement => ({
+    id: id('7ec0', n),
+    kind,
+    amountKobo,
+    reason,
+    disputeId: dispute === null ? null : id('d1d1', dispute),
+    orderNumber,
+    createdAt: hoursFromNow(-daysAgo * 24),
+    recordedByName,
+  });
   return [
-    { organisationId: ORG.harbour, storeName: 'Harbour Grocers', movements: [1_850_000] },
-    { organisationId: BODES, storeName: 'Bode’s Supermarket', movements: [980_000, -980_000] },
+    {
+      organisationId: ORG.harbour,
+      storeName: 'Harbour Grocers',
+      movements: [m(1, 9, 'chargeback', 1_850_000, 'Chargeback lost', 3, 'SKP-VI-00744', null)],
+    },
+    {
+      organisationId: BODES,
+      storeName: 'Bode’s Supermarket',
+      movements: [
+        m(3, 22, 'chargeback', 980_000, 'Chargeback accepted', 4, 'SKP-SU-00377', null),
+        m(4, 5, 'payment', -980_000, 'Bank transfer, ref 000123456789', null, null, 'Tolu Adebayo'),
+      ],
+    },
   ];
 }
 
@@ -173,8 +249,15 @@ export function platformDisputes(
   const all = [
     ...money.disputes.map((d) => ({ dispute: d.dispute, at: d.createdAt })),
     ...storeDisputes.map((d) => ({
-      dispute: d,
-      at: new Date(Date.parse(d.dueAt) - 7 * 86_400_000).toISOString(),
+      dispute: {
+        organisationId: ORG.adunni,
+        storeName: storeNameOf(ORG.adunni),
+        evidenceAttempts: d.evidenceSubmittedAt === null ? 0 : 1,
+        evidenceLastError: null,
+        evidenceLastAttemptAt: d.evidenceSubmittedAt,
+        ...d,
+      },
+      at: d.createdAt,
     })),
   ]
     .filter((d) => statuses === null || statuses.includes(d.dispute.status))
@@ -203,12 +286,18 @@ export function resubmitEvidence(
   disputeId: string,
   storeDispute: Dispute | undefined,
 ): Dispute | 'not-found' | 'conflict' {
-  const found = money.disputes.find((d) => d.dispute.id === disputeId)?.dispute ?? storeDispute;
+  const found: Dispute | undefined =
+    money.disputes.find((d) => d.dispute.id === disputeId)?.dispute ?? storeDispute;
   if (found === undefined) return 'not-found';
   if (found.status !== 'open' || found.evidenceSubmittedAt !== null) return 'conflict';
   const before = { ...found };
+  // The job sends it at once here; the try that succeeds counts and clears the error.
+  const at = new Date().toISOString();
   found.status = 'evidence_submitted';
-  found.evidenceSubmittedAt = new Date().toISOString();
+  found.evidenceSubmittedAt = at;
+  found.evidenceAttempts = (found.evidenceAttempts ?? 0) + 1;
+  found.evidenceLastError = null;
+  found.evidenceLastAttemptAt = at;
   return before;
 }
 
@@ -258,17 +347,267 @@ export function addReserveEntry(input: {
   return null;
 }
 
-/** listReceivables: stores whose balance isn't zero, largest first. */
+const balanceOf = (r: Receivable): number => r.movements.reduce((n, m) => n + m.amountKobo, 0);
+
+/** listReceivables: stores whose balance isn't zero, largest first, with the 20 latest items. */
 export function receivables() {
   return money.receivables
     .map((r) => ({
       organisationId: r.organisationId,
       storeName: r.storeName,
-      balanceKobo: r.movements.reduce((n, m) => n + m, 0),
-      openItems: r.movements.filter((m) => m > 0).length,
+      balanceKobo: balanceOf(r),
+      openItems: r.movements.filter((m) => m.kind === 'chargeback').length,
+      items: [...r.movements]
+        .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
+        .slice(0, 20)
+        .map((m) => ({ ...m })),
     }))
     .filter((r) => r.balanceKobo !== 0)
     .sort((a, b) => b.balanceKobo - a.balanceKobo);
+}
+
+/**
+ * recordReceivablePayment: what a store paid back, with a reason of 10+ characters, never more
+ * than it owes (SYS-409). A new receivable_payment entry lowers the balance (CS-04).
+ */
+export function recordReceivablePayment(
+  organisationId: string,
+  input: { amountKobo?: unknown; reason?: unknown },
+  by: string,
+):
+  | 'nothing-owed'
+  | 'over'
+  | { field: string; message: string }
+  | ReturnType<typeof receivables>[number] {
+  const store = money.receivables.find((r) => r.organisationId === organisationId);
+  const amount = input.amountKobo;
+  if (typeof amount !== 'number' || !Number.isInteger(amount) || amount <= 0)
+    return { field: 'amountKobo', message: 'amount must be positive' };
+  const reason = typeof input.reason === 'string' ? input.reason.trim() : '';
+  if (reason.length < 10) return { field: 'reason', message: 'say how and when it paid' };
+  if (store === undefined || balanceOf(store) === 0) return 'nothing-owed';
+  if (amount > balanceOf(store)) return 'over';
+  money.entrySeq += 1;
+  store.movements.push({
+    id: id('7ec0', money.entrySeq),
+    kind: 'payment',
+    amountKobo: -amount,
+    reason,
+    disputeId: null,
+    orderNumber: null,
+    createdAt: new Date().toISOString(),
+    recordedByName: by,
+  });
+  const out = receivables().find((r) => r.organisationId === organisationId);
+  return (
+    out ?? {
+      organisationId,
+      storeName: store.storeName,
+      balanceKobo: 0,
+      openItems: store.movements.filter((m) => m.kind === 'chargeback').length,
+      items: [],
+    }
+  );
+}
+
+// ---- refunds across stores -----------------------------------------------------------------------
+
+/** Skipa pays for system faults (8.4): a double charge or a price that didn't sync. */
+const SKIPA_REASONS = new Set(['charged_twice', 'wrong_price']);
+
+interface StoreRefund {
+  id: string;
+  orderId: string;
+  receiptNumber: string;
+  amountKobo: number;
+  status: string;
+  reason: string;
+  createdAt: string;
+  [key: string]: unknown;
+}
+
+function seedOtherRefunds(): (StoreRefund & { organisationId: string; branchId?: string })[] {
+  const harbour = BRANCHES[2]?.branch;
+  return [
+    {
+      id: id('4ef0', 1),
+      orderId: id('e1e1', 21),
+      receiptNumber: 'BS-00377',
+      amountKobo: 980_000,
+      status: 'paid',
+      reason: 'wrong_price',
+      note: null,
+      createdAt: hoursFromNow(-18 * 24),
+      needsHeadOffice: false,
+      declineReason: null,
+      paymentMethod: 'bank_transfer',
+      paidAt: hoursFromNow(-17 * 24),
+      recordedByName: 'Kunle A.',
+      ticketId: null,
+      organisationId: BODES,
+    },
+    {
+      id: id('4ef0', 2),
+      orderId: id('e1e1', 22),
+      receiptNumber: 'VI-01341',
+      amountKobo: 640_000,
+      status: 'approved',
+      reason: 'item_missing',
+      note: null,
+      createdAt: hoursFromNow(-30),
+      needsHeadOffice: false,
+      declineReason: null,
+      paymentMethod: null,
+      paidAt: null,
+      recordedByName: null,
+      ticketId: null,
+      organisationId: ORG.harbour,
+      ...(harbour === undefined ? {} : { branchId: harbour.branchId }),
+    },
+  ];
+}
+
+/**
+ * listAdminRefunds: every store's refunds, newest first, 25 a page, with the store and who pays.
+ * `adunni` are Adunni Mart's from the store dashboard's state. No shopper label (masked).
+ */
+export function platformRefunds(
+  adunni: readonly (StoreRefund & { branchId?: string })[],
+  query: {
+    status: string | null;
+    liability: string | null;
+    organisationId: string | null;
+    cursor: string | null;
+  },
+): { data: Record<string, unknown>[]; nextCursor: string | null } | 'bad-cursor' {
+  const statuses =
+    query.status === null || query.status === ''
+      ? null
+      : query.status.split(',').map((x) => x.trim());
+  const all = [...adunni.map((r) => ({ ...r, organisationId: ORG.adunni })), ...seedOtherRefunds()]
+    .map((full) => {
+      // The super admin's list has no shopper label or findings: personal data stays masked.
+      const r: Record<string, unknown> & typeof full = { ...full };
+      delete r.shopperLabel;
+      delete r.findings;
+      const branch = branchOf(typeof r.branchId === 'string' ? r.branchId : null);
+      return {
+        ...r,
+        ...(branch === undefined ? {} : { branchName: branch.branchName }),
+        storeName: storeNameOf(r.organisationId),
+        liability: SKIPA_REASONS.has(r.reason) ? ('skipa' as const) : ('store' as const),
+      };
+    })
+    .filter(
+      (r) =>
+        (statuses === null || statuses.includes(r.status)) &&
+        (query.liability === null || query.liability === '' || r.liability === query.liability) &&
+        (query.organisationId === null || r.organisationId === query.organisationId),
+    )
+    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || b.id.localeCompare(a.id));
+  let start = 0;
+  if (query.cursor !== null) {
+    const at = all.findIndex((r) => r.id === query.cursor);
+    if (at < 0) return 'bad-cursor';
+    start = at + 1;
+  }
+  const page = all.slice(start, start + PAGE);
+  return {
+    data: page,
+    nextCursor: all.length > start + PAGE ? (page.at(-1)?.id ?? null) : null,
+  };
+}
+
+// ---- unmatched items across stores ---------------------------------------------------------------
+
+/** Bode's 20 Nov file missed one sale (canvas SA-Recon): the item behind its unmatched day. */
+function bodesItem(): MockReconItem {
+  return {
+    id: id('1e1e', 1),
+    organisationId: BODES,
+    branchId: null,
+    businessDate: addWatDays(watDate(new Date()), -5),
+    subjectType: 'order',
+    subjectId: id('e1e1', 31),
+    reference: 'SKP-SU-00402',
+    amountKobo: 265_000,
+    cause: 'pos_missing',
+    detail: 'Not in the end-of-day file the POS sent back.',
+    status: 'open',
+    receiptOk: true,
+    posOk: false,
+    paystackOk: true,
+    liability: 'store',
+    resolvedReason: null,
+  };
+}
+
+/** listAdminReconItems: every store's items, newest day first, 25 a page. */
+export function platformReconItems(query: {
+  status: string | null;
+  organisationId: string | null;
+  cause: string | null;
+  cursor: string | null;
+}): { data: Record<string, unknown>[]; nextCursor: string | null } | 'bad-cursor' {
+  const all = [...recon.items(), bodesItem()]
+    .filter(
+      (i) =>
+        (query.status === null || i.status === query.status) &&
+        (query.organisationId === null || i.organisationId === query.organisationId) &&
+        (query.cause === null || i.cause === query.cause),
+    )
+    .sort((a, b) =>
+      a.businessDate === b.businessDate
+        ? b.id.localeCompare(a.id)
+        : a.businessDate < b.businessDate
+          ? 1
+          : -1,
+    );
+  let start = 0;
+  if (query.cursor !== null) {
+    const at = all.findIndex((i) => i.id === query.cursor);
+    if (at < 0) return 'bad-cursor';
+    start = at + 1;
+  }
+  // The API's item has no resolution reason; that stays in the audit log.
+  const page = all.slice(start, start + PAGE).map((item) => ({
+    id: item.id,
+    subjectType: item.subjectType,
+    subjectId: item.subjectId,
+    reference: item.reference,
+    amountKobo: item.amountKobo,
+    cause: item.cause,
+    detail: item.detail,
+    status: item.status,
+    receiptOk: item.receiptOk,
+    posOk: item.posOk,
+    paystackOk: item.paystackOk,
+    liability: item.liability,
+    branchId: item.branchId,
+    branchName: branchOf(item.branchId)?.branchName ?? null,
+    businessDate: item.businessDate,
+    organisationId: item.organisationId,
+    storeName: storeNameOf(item.organisationId),
+  }));
+  return {
+    data: page,
+    nextCursor: all.length > start + PAGE ? (page.at(-1)?.id ?? null) : null,
+  };
+}
+
+/**
+ * runPlatformRecon: queue the match again for a day that has ended, for one store or every store
+ * with sales that day. Answers how many stores were queued.
+ */
+export function runPlatformRecon(
+  date: WatDate,
+  organisationId: string | null,
+): { date: WatDate; queued: number } | 'not-ended' {
+  if (date >= watDate(new Date())) return 'not-ended';
+  const stores = platformReconDay(date).filter(
+    (d) => organisationId === null || d.organisationId === organisationId,
+  );
+  return { date, queued: stores.length };
 }
 
 // ---- reconciliation ------------------------------------------------------------------------------

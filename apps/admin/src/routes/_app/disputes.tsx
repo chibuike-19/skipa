@@ -1,11 +1,10 @@
-// Refunds and disputes (SA-Refunds, PY-09, 11.1): every store's chargebacks with their deadline,
-// the evidence sent, who pays (8.4) and the outcome. Tabs by state are in the URL. A super admin
-// with `admin.billing` sends the evidence again when its automatic upload failed (open, never
-// sent); everyone else reads. Each order opens its trace.
-//
-// Not shown, for want of contract fields (progress log, gaps 85–87): the store on each row and the
-// date raised, refunds across stores, and why an evidence upload failed. "Export (logged)" comes
-// with exports in a later part.
+// Refunds and disputes (SA-Refunds, PY-09, 11.1): every store's chargebacks with the date raised,
+// the store, their deadline, the evidence sent (or why its upload failed and how often), who pays
+// (8.4) and the outcome. Tabs by state are in the URL. A super admin with `admin.billing` sends the
+// evidence again when it hasn't gone (open, never sent); everyone else reads. Each order opens its
+// trace. Below, every store's refunds with who pays, filtered to "Skipa pays" when asked (the
+// canvas's tab: the API lists refunds apart from chargebacks). "Export (logged)" comes with exports
+// in a later part.
 import { hasPermission } from '@skipa/domain/rbac';
 import { ApiError } from '@skipa/api-client';
 import {
@@ -21,6 +20,8 @@ import {
 } from '@skipa/ui';
 import { useQuery } from '@tanstack/react-query';
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router';
+
+import { Refunds } from '../../features/money/Refunds.tsx';
 import { useState } from 'react';
 
 import { describeError, ErrorScreen } from '../../errors.tsx';
@@ -33,12 +34,13 @@ import {
   dueSoon,
   inTab,
   useResendEvidence,
+  uploadFailed,
   type Dispute,
   type DisputeTab,
 } from '../../features/money/money.ts';
 import { en } from '../../i18n/en.ts';
 import { useFlash } from '../../lib/flash.ts';
-import { naira, useMinute, watDate } from '../../lib/format.ts';
+import { naira, useMinute, watDate, watTime } from '../../lib/format.ts';
 import { kpiLink } from '../../lib/kpiLink.tsx';
 import { useStaff } from '../../session.ts';
 
@@ -102,14 +104,22 @@ function Disputes() {
       id: 'receipt',
       header: t.columns.receipt,
       cell: (d) => (
-        <Link
-          to="/transactions/$orderId"
-          params={{ orderId: d.orderId }}
-          aria-label={t.trace(d.orderNumber ?? t.unknownOrder)}
-          className="t-ref text-[13px] text-primary underline-offset-2 hover:underline"
-        >
-          {d.orderNumber ?? t.unknownOrder}
-        </Link>
+        <span className="flex flex-col">
+          <Link
+            to="/transactions/$orderId"
+            params={{ orderId: d.orderId }}
+            aria-label={t.trace(d.orderNumber ?? t.unknownOrder)}
+            className="t-ref text-[13px] text-primary underline-offset-2 hover:underline"
+          >
+            {d.orderNumber ?? t.unknownOrder}
+          </Link>
+          <span className="t-d-caption text-secondary">
+            {[d.storeName, d.branchName].filter((x) => x !== undefined).join(' · ') || '—'}
+          </span>
+          {d.createdAt !== undefined && (
+            <span className="t-d-caption text-muted">{t.raisedOn(watDate(d.createdAt))}</span>
+          )}
+        </span>
       ),
     },
     {
@@ -121,10 +131,13 @@ function Disputes() {
     {
       id: 'reason',
       header: t.columns.reason,
+      // The canvas has no action column; "Send evidence again" sits under the evidence it sends.
       cell: (d) => {
         const sent = d.evidenceSubmittedAt ?? null;
+        const failed = uploadFailed(d);
+        const lastAt = d.evidenceLastAttemptAt ?? null;
         return (
-          <span className="flex flex-col">
+          <span className="flex max-w-[260px] flex-col items-start">
             <span>{d.category ?? t.noReason}</span>
             <span
               className={
@@ -133,8 +146,30 @@ function Disputes() {
                   : 't-d-caption text-secondary'
               }
             >
-              {sent === null ? t.notSent : t.sentOn(watDate(sent))}
+              {failed
+                ? t.uploadFailed(d.evidenceAttempts ?? 0, lastAt === null ? null : watTime(lastAt))
+                : sent === null
+                  ? t.notSent
+                  : t.sentOn(watDate(sent))}
             </span>
+            {failed && (
+              <span className="t-d-caption whitespace-normal text-muted">
+                {d.evidenceLastError}
+              </span>
+            )}
+            {canBill && canResend(d) && (
+              <span className="mt-2">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  label={t.resend}
+                  loading={resend.isPending && resend.variables === d.id}
+                  onClick={() => {
+                    send(d);
+                  }}
+                />
+              </span>
+            )}
           </span>
         );
       },
@@ -160,22 +195,8 @@ function Disputes() {
     {
       id: 'status',
       header: t.columns.status,
-      // The canvas has no action column; "Send evidence again" sits by the status it changes.
       cell: (d) => (
-        <span className="flex flex-wrap items-center gap-2">
-          <StatusChip status={DISPUTE_CHIP[d.status]} label={t.chips[d.status]} size="sm" />
-          {canBill && canResend(d) && (
-            <Button
-              variant="secondary"
-              size="sm"
-              label={t.resend}
-              loading={resend.isPending && resend.variables === d.id}
-              onClick={() => {
-                send(d);
-              }}
-            />
-          )}
-        </span>
+        <StatusChip status={DISPUTE_CHIP[d.status]} label={t.chips[d.status]} size="sm" />
       ),
     },
   ];
@@ -291,6 +312,7 @@ function Disputes() {
               />
             )}
           </Tabs>
+          <Refunds />
           <span className="t-d-caption text-muted">{t.whoPays}</span>
         </>
       )}
