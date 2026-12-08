@@ -7,13 +7,23 @@ import {
   normalisePhone,
   personById,
   personOut,
+  salesOf,
   searchPeople,
   suspendPerson,
 } from '../people.ts';
 import { storeSales } from '../receipts.ts';
 import { fixtures, ORG, SHOPPER, STAFF } from '../seed.ts';
 import { adminGate } from './admin.ts';
-import { salesPage, trace } from './receipts.ts';
+import { storeRefunds } from '../state.ts';
+import { listItem, salesPage, trace } from './receipts.ts';
+
+/** A refund still to pay on this sale (requested or waiting for head office). */
+const openRefund = (sale: { branchId: string; receiptNumber: string }): boolean => {
+  const refund = storeRefunds
+    .list([sale.branchId])
+    .find((r) => r.receiptNumber === sale.receiptNumber);
+  return refund !== undefined && refund.status !== 'paid' && refund.status !== 'declined';
+};
 
 const ADMIN = {
   headers: { 'X-Skipa-Client': 'admin/0.0.0' },
@@ -73,7 +83,7 @@ export const adminPeopleMocks: MockDefinition[] = [
       const grant = grantOf(request);
       return json({
         data: searchPeople({ phone, receiptNumber }).map((p) =>
-          personOut(p, covers(grant, ME, p.id)),
+          personOut(p, covers(grant, ME, p.id), openRefund),
         ),
         nextCursor: null,
       });
@@ -92,7 +102,25 @@ export const adminPeopleMocks: MockDefinition[] = [
       if (denied !== null) return denied;
       const p = personById(params.shopperId ?? '');
       if (p === undefined) return apiError('SYS-404', 'no such shopper');
-      return json(personOut(p, covers(grantOf(request), ME, p.id)));
+      return json(personOut(p, covers(grantOf(request), ME, p.id), openRefund));
+    },
+    [
+      { ...ADMIN, params: { shopperId: SHOPPER.id } },
+      { ...ADMIN, params: { shopperId: MISSING } },
+    ],
+  ),
+
+  mock(
+    'listShopperOrders',
+    ({ request, params }) => {
+      const denied = adminGate(request);
+      if (denied !== null) return denied;
+      const p = personById(params.shopperId ?? '');
+      if (p === undefined) return apiError('SYS-404', 'no such shopper');
+      // Where a shopper shops is personal data: only with a grant for them (RB-05, gap 84).
+      if (!covers(grantOf(request), ME, p.id))
+        return apiError('AUTH-005', 'open this shopper’s personal data first');
+      return json({ data: salesOf(p.id).map(listItem), nextCursor: null });
     },
     [
       { ...ADMIN, params: { shopperId: SHOPPER.id } },

@@ -2,9 +2,10 @@
 // are found by phone or a receipt they paid; names and numbers stay masked unless this admin holds
 // a 30-minute grant for that shopper, asked for with a reason; suspending needs a reason and signs
 // the shopper out (409 when not active).
-import { storeSales } from './receipts.ts';
+import { getOrganisation } from './admin.ts';
+import { storeSales, type MockSale } from './receipts.ts';
 import { allStoreShoppers } from './shoppers.ts';
-import { SHOPPER } from './seed.ts';
+import { ORG, SHOPPER } from './seed.ts';
 
 const GRANT_MS = 30 * 60_000;
 
@@ -68,12 +69,60 @@ export function resetPeople(): void {
   grants = new Map();
 }
 
-/** The shopper who paid this receipt: the seeded sales are spread over the seeded shoppers. */
+/**
+ * Who paid the nth seeded sale: Ada (SA-Shoppers' shopper) every fourth, at every store; the rest
+ * spread over the seeded shoppers.
+ */
+function ownerOf(n: number): string | undefined {
+  const harbour = storeSales.all().findIndex((s) => s.organisationId === ORG.harbour);
+  if ((n % 4 === 0 && n > 0) || n === harbour) return SHOPPER.id;
+  return people[n % people.length]?.id;
+}
+
+/** The shopper who paid this receipt. */
 function shopperOfReceipt(receiptNumber: string): string | undefined {
   const sales = storeSales.all();
   const i = sales.findIndex((s) => s.receiptNumber.toLowerCase() === receiptNumber.toLowerCase());
-  if (i < 0) return undefined;
-  return people[i % people.length]?.id;
+  return i < 0 ? undefined : ownerOf(i);
+}
+
+/** listShopperOrders (gap 84): the sales this shopper paid, across stores, newest first. */
+export function salesOf(shopperId: string): MockSale[] {
+  return storeSales
+    .all()
+    .filter((_, n) => ownerOf(n) === shopperId)
+    .sort((a, b) => Date.parse(b.paidAt) - Date.parse(a.paidAt));
+}
+
+/** The shopper's figures any admin sees, and the stores only a grant shows (gap 84). */
+function figures(p: AdminShopper, openRefunds: (sale: MockSale) => boolean) {
+  const sales = salesOf(p.id);
+  const byStore = new Map<string, MockSale[]>();
+  for (const sale of sales)
+    byStore.set(sale.organisationId, [...(byStore.get(sale.organisationId) ?? []), sale]);
+  const spent = sales.reduce((n, s) => n + s.totalKobo, 0);
+  // Stars split by what was spent at each store; the remainder to the store spent at most.
+  const stores = [...byStore].map(([organisationId, list], i) => ({
+    organisationId,
+    name: getOrganisation(organisationId)?.name ?? 'Store',
+    visits: list.length,
+    spentKobo: list.reduce((n, s) => n + s.totalKobo, 0),
+    lastPaidAt: list[0]?.paidAt ?? p.createdAt,
+    stars:
+      spent === 0 ? 0 : Math.floor((p.stars * list.reduce((n, s) => n + s.totalKobo, 0)) / spent),
+    sharesProfile: i % 2 === 0,
+  }));
+  stores.sort((a, b) => b.spentKobo - a.spentKobo);
+  const first = stores[0];
+  if (first !== undefined) first.stars += p.stars - stores.reduce((n, x) => n + x.stars, 0);
+  return {
+    lastVisitAt: sales[0]?.paidAt ?? null,
+    totalSpentKobo: spent,
+    openRefunds: sales.filter(openRefunds).length,
+    devices: p.id.endsWith('1') ? 2 : 1,
+    privacyNoticeVersion: 'v1.2',
+    stores,
+  };
 }
 
 /** repo.adminShoppers: phone and receipt are exact; newest first by id. */
@@ -111,8 +160,20 @@ export function covers(token: string | null, adminEmail: string, shopperId: stri
 }
 
 /** ShopperAdmin: the first name's initial and no number unless covered. */
-export function personOut(p: AdminShopper, unmasked: boolean) {
+export function personOut(
+  p: AdminShopper,
+  unmasked: boolean,
+  openRefunds: (sale: MockSale) => boolean = () => false,
+) {
+  const f = figures(p, openRefunds);
   return {
+    lastVisitAt: f.lastVisitAt,
+    totalSpentKobo: f.totalSpentKobo,
+    openRefunds: f.openRefunds,
+    devices: f.devices,
+    privacyNoticeVersion: f.privacyNoticeVersion,
+    // Which stores, and what they know, is personal data: only with a grant (RB-05).
+    stores: unmasked ? f.stores : null,
     id: p.id,
     name: unmasked ? p.name : `${p.name.slice(0, 1)}.`,
     phone: unmasked ? p.phone : null,

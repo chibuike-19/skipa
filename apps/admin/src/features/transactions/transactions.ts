@@ -15,11 +15,16 @@ export type OrderStatus = TransactionRow['status'];
 export const PERIODS = ['today', 'week', 'month', 'all'] as const;
 export type Period = (typeof PERIODS)[number];
 
+/** The API's channel filter: a transfer is `bank_transfer` there. */
+export const CHANNELS = ['card', 'bank_transfer', 'ussd'] as const;
+export type Channel = (typeof CHANNELS)[number];
+
 export interface TransactionFilter {
   period: Period;
   q?: string;
   organisationId?: string;
   status?: OrderStatus;
+  channel?: Channel;
 }
 
 /** The WAT days a period covers. */
@@ -51,6 +56,7 @@ export const transactionsQuery = (filter: TransactionFilter) =>
                 ? {}
                 : { organisationId: filter.organisationId }),
               ...(filter.status === undefined ? {} : { status: filter.status }),
+              ...(filter.channel === undefined ? {} : { channel: filter.channel }),
               ...(pageParam === null ? {} : { cursor: pageParam }),
             },
           },

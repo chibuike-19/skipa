@@ -63,12 +63,51 @@ describe('Transactions (SA-Transactions list)', () => {
     const rows = await bodyRows(/Orders across every store/);
     const [first, second] = rows.map(cells);
     expect(first?.[0]).toBe('LK-04831');
-    expect(first?.[1]).toBe('Adunni Mart Lekki Phase 1');
-    expect(first?.slice(3, 5)).toEqual(['₦14,900', 'Transfer']);
+    expect(first?.[1]).toBe('Adunni MartLekki Phase 1');
+    // The channel sits under the amount.
+    expect(first?.[3]).toBe('₦14,900Transfer');
     expect(second?.[0]).toBe('LK-04822');
-    expect(second?.slice(3, 5)).toEqual(['₦42,500', 'Card']);
+    expect(second?.[3]).toBe('₦42,500Card');
     // Both organisations are listed.
     expect(rows.map(cells).some((c) => c[1]?.startsWith('Harbour Grocers'))).toBe(true);
+  });
+
+  it('shows Paystack’s state and the POS posting, filters by channel, and opens a trace (gaps 81–82)', async () => {
+    const router = await openAt('/transactions', 'Transactions');
+    fireEvent.change(screen.getByLabelText('When'), { target: { value: 'all' } });
+    await waitFor(async () => {
+      expect((await bodyRows(/Orders across every store/)).length).toBeGreaterThan(15);
+    });
+    const byReceipt = async (receipt: string) => {
+      const row = (await bodyRows(/Orders across every store/)).find(
+        (r) => cells(r)[0] === receipt,
+      );
+      if (row === undefined) throw new Error(`no row ${receipt}`);
+      return cells(row);
+    };
+    // Paystack took a second payment (the shopper's refund says so); the till posted it.
+    expect((await byReceipt('LK-04818')).slice(4, 6)).toEqual(['Charged twice', 'Posted']);
+    // Ikeja's till has been failing: its sales today are queued after 5 tries.
+    expect((await byReceipt('IK-01905')).slice(4, 6)).toEqual(['Verified', 'Failed × 5']);
+    // Harbour takes an end-of-day file.
+    const harbour = (await bodyRows(/Orders across every store/))
+      .map(cells)
+      .find((c) => c[1]?.startsWith('Harbour Grocers'));
+    expect(harbour?.[5]).toBe('In end-of-day file');
+
+    fireEvent.change(screen.getByLabelText('Channel'), { target: { value: 'bank_transfer' } });
+    await waitFor(async () => {
+      const rows = await bodyRows(/Orders across every store/);
+      expect(rows.length).toBeGreaterThan(0);
+      expect(rows.every((r) => cells(r)[3]?.endsWith('Transfer'))).toBe(true);
+    });
+    fireEvent.change(screen.getByLabelText('Channel'), { target: { value: '' } });
+    const row = (await bodyRows(/Orders across every store/)).find(
+      (r) => cells(r)[0] === 'LK-04822',
+    );
+    fireEvent.click(within(row as HTMLElement).getByText('LK-04822'));
+    await screen.findByRole('heading', { name: 'LK-04822', level: 1 });
+    expect(router.state.location.pathname).toBe(`/transactions/${FIXTURE_ORDER}`);
   });
 
   it('filters by store and by the start of a reference', async () => {
@@ -110,13 +149,28 @@ describe('Transactions (SA-Transactions list)', () => {
 describe('order trace (SA-Transactions trace, 11.3)', () => {
   it('shows the order from creation to exit on one screen, with Paystack and the POS', async () => {
     await openAt(`/transactions/${FIXTURE_ORDER}`, 'LK-04822');
-    screen.getByText('Adunni Mart Lekki Phase 1 · ₦42,500 · Card');
+    screen.getByText(/^Adunni Mart Lekki Phase 1 · ₦42,500 · Card/);
+    // The request that made the order, for the API logs (gap 83).
+    screen.getByText(/^request ID req_/);
     const journey = screen.getByRole('list', { name: /Everything that happened/ });
     const steps = within(journey)
       .getAllByRole('listitem')
       .map((li) => li.querySelector('b')?.textContent);
-    // The exit check stands in for "Walked out"; the POS posting falls between paying and exit.
-    expect(steps).toEqual(['Order created', 'Payment started', 'Paid', 'Posted', 'Exit check']);
+    // Check-in and cart come first (gap 83); the exit check stands in for "Walked out"; the POS
+    // posting falls between paying and exit.
+    expect(steps).toEqual([
+      'Checked in',
+      'Cart',
+      'Order created',
+      'Payment started',
+      'Paid',
+      'Posted',
+      'Exit check',
+    ]);
+    within(journey).getByText('Entrance QR · web · chrome · app 1.4.2 · Lekki Phase 1');
+    within(journey).getByText(/^8 items scanned in \d+ min$/);
+    // Each step of the API's timeline carries its own request ID.
+    expect(within(journey).getAllByText(/^req_/)).toHaveLength(3);
     within(journey).getByText('Exit check by Chidi O. · cleared');
     within(journey).getByText('Posted to the POS · sale 778102');
 
@@ -178,7 +232,36 @@ describe('Shoppers (SA-Shoppers, RB-05)', () => {
     await screen.findByRole('heading', { name: 'Ada Nwosu', level: 1 });
     expect(router.state.location.pathname).toBe(`/shoppers/${ADA}`);
     screen.getByText(/^Personal data open · reason: “Support ticket” · until \d{2}:\d{2}/);
-    screen.getByText(/^\+234 803 123 4471 · joined .* · ada\.n@mail\.example$/);
+    screen.getByText(
+      /^\+234 803 123 4471 · joined .* · ada\.n@mail\.example · privacy notice v1\.2$/,
+    );
+  });
+
+  it('shows the shopper’s figures to any admin, and their stores and orders only when open (gap 84)', async () => {
+    await openAt(`/shoppers/${ADA}`, 'A.');
+    const stat = (label: string) =>
+      screen.getByText(label, { selector: 'span' }).parentElement?.textContent ?? '';
+    expect(stat('Visits')).toMatch(/^Visits11At|^Visits11Across/);
+    expect(stat('Total spent')).toMatch(/^Total spent₦[\d,]+(\.\d+)?Last visit /);
+    expect(stat('Refunds')).toMatch(/^Refunds(None open|\d open)/);
+    screen.getByText('2 devices signed in');
+    // Masked: no stores, no orders, no consent.
+    screen.getByText('Open the details to see which stores this shopper uses and their orders.');
+    screen.getByText('Shown with the details open.');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open details…' }));
+    const gate = await screen.findByRole('alertdialog');
+    fireEvent.change(within(gate).getByLabelText('Reason'), {
+      target: { value: 'Support ticket' },
+    });
+    fireEvent.click(within(gate).getByRole('button', { name: 'Open details' }));
+    await screen.findByRole('heading', { name: 'Ada Nwosu', level: 1 });
+    const orders = await bodyRows(/This shopper’s orders at every store/);
+    expect(orders.length).toBeGreaterThan(0);
+    const consent = screen.getByRole('region', { name: 'Consent' });
+    within(consent).getAllByText(/^(Shares details|Doesn’t share details)$/);
+    // Stars split by store, named.
+    expect(stat('Stars')).toMatch(/^Stars10\d+ \w/);
   });
 
   it('the reason and its reference are logged together', async () => {

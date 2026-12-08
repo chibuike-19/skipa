@@ -1,9 +1,7 @@
-// One order, check-in to payout (SA-Transactions trace, PRD 11.3, SA-06): its state history with
-// who did what, the exit check, the POS posting and the payout in one list, oldest first; beside
-// it Paystack, the POS, the basket, and any refund or chargeback.
-//
-// Not shown, for want of contract fields (progress log, gap 83): the check-in and cart steps, the
-// device, the request ID, and the payout batch.
+// One order, check-in to payout (SA-Transactions trace, PRD 11.3, SA-06): the check-in (entry,
+// device, app version) and cart, its state history with who did what and each step's request ID,
+// the exit check, the POS posting and the payout with its settlement, in one list, oldest first;
+// beside it Paystack, the POS, the basket, and any refund or chargeback (gap 83).
 import { ApiError } from '@skipa/api-client';
 import {
   Breadcrumbs,
@@ -45,6 +43,8 @@ interface Step {
   detail: string;
   glyph: Glyph;
   tone: 'done' | 'pending' | 'bad' | 'info';
+  /** The API request behind it, for the logs. */
+  requestId?: string | null;
 }
 
 const GLYPH: Record<string, Glyph> = {
@@ -71,8 +71,37 @@ const TONE_OF = (label: string): Step['tone'] =>
 
 const stamp = (iso: string) => `${watDate(iso)} ${watTime(iso)}`;
 
-/** Everything that happened, oldest first: the API's timeline, the exit checks, POS, payout. */
+/** Everything that happened, oldest first: check-in, cart, the API's timeline, exits, POS, payout. */
 function journey(trace: OrderTrace): Step[] {
+  const before: Step[] = [];
+  const checkIn = trace.checkIn ?? null;
+  if (checkIn !== null)
+    before.push({
+      at: checkIn.at,
+      when: stamp(checkIn.at),
+      label: t.steps.checkInLabel,
+      detail: t.steps.checkIn(
+        t.steps.entryPoints[checkIn.entryPoint] ?? checkIn.entryPoint,
+        checkIn.device,
+        checkIn.appVersion,
+        checkIn.branchName,
+      ),
+      glyph: 'scan',
+      tone: 'done',
+    });
+  const cart = trace.cart ?? null;
+  if (cart !== null) {
+    // The cart ends as the order is made: just before it, so it sorts first.
+    const at = new Date(Date.parse(trace.order.createdAt) - 1).toISOString();
+    before.push({
+      at,
+      when: stamp(trace.order.createdAt),
+      label: t.steps.cartLabel,
+      detail: t.steps.cart(cart.items, cart.minutes),
+      glyph: 'cart',
+      tone: 'done',
+    });
+  }
   const steps: Step[] = trace.timeline
     // The exit check below says more than "Walked out".
     .filter((s) => !(s.label === 'Walked out' && trace.exitChecks.length > 0))
@@ -83,7 +112,9 @@ function journey(trace: OrderTrace): Step[] {
       detail: s.actor,
       glyph: GLYPH[s.label] ?? 'info',
       tone: TONE_OF(s.label),
+      requestId: s.requestId ?? null,
     }));
+  steps.push(...before);
   for (const c of trace.exitChecks) {
     const at = c.completedAt ?? c.startedAt;
     const bad = c.result === 'mismatch' || c.result === 'invalid';
@@ -114,7 +145,10 @@ function journey(trace: OrderTrace): Step[] {
       at: `${trace.payout.date}T23:59:59+01:00`,
       when: calendarDate(trace.payout.date),
       label: t.paystack.payout,
-      detail: t.steps.settled(naira(trace.payout.payoutKobo)),
+      detail:
+        typeof trace.payout.batchKobo === 'number'
+          ? t.steps.settledIn(naira(trace.payout.payoutKobo), naira(trace.payout.batchKobo))
+          : t.steps.settled(naira(trace.payout.payoutKobo)),
       glyph: 'card',
       tone: 'done',
     });
@@ -167,6 +201,12 @@ function TracePage({ trace }: { trace: OrderTrace }) {
           </div>
           <span className="t-d-body text-secondary">
             {t.sub(store, naira(r.totalKobo), r.paymentMethod)}
+            {typeof trace.requestId === 'string' && (
+              <>
+                {' · '}
+                <span>{t.requestId(trace.requestId)}</span>
+              </>
+            )}
           </span>
         </div>
         {pay.reference !== '' && (
@@ -211,7 +251,12 @@ function TracePage({ trace }: { trace: OrderTrace }) {
                     {i < steps.length - 1 && <span className="w-[2px] flex-1 bg-(--sand-300)" />}
                   </span>
                   <b className="t-d-label pt-[3px]">{s.label}</b>
-                  <span className="t-d-body pt-[3px] pb-[14px] text-secondary">{s.detail}</span>
+                  <span className="t-d-body flex flex-col pt-[3px] pb-[14px] text-secondary">
+                    {s.detail}
+                    {typeof s.requestId === 'string' && (
+                      <span className="t-d-caption text-muted">{s.requestId}</span>
+                    )}
+                  </span>
                   <span className="t-d-caption pt-1 text-right text-muted [font-variant-numeric:tabular-nums] max-md:col-start-3 max-md:-mt-3 max-md:pb-3 max-md:text-left">
                     {s.when}
                   </span>
@@ -266,6 +311,19 @@ function TracePage({ trace }: { trace: OrderTrace }) {
                       naira(trace.payout.payoutKobo),
                     ),
               ],
+              ...(trace.payout !== null &&
+              trace.payout !== undefined &&
+              typeof trace.payout.batchKobo === 'number'
+                ? [
+                    [
+                      t.paystack.batch,
+                      t.paystack.batchOn(
+                        naira(trace.payout.batchKobo),
+                        calendarDate(trace.payout.settledOn ?? trace.payout.date),
+                      ),
+                    ] as [string, string],
+                  ]
+                : []),
             ]}
           />
           <Card
@@ -299,7 +357,17 @@ function TracePage({ trace }: { trace: OrderTrace }) {
                   t.dispute.amount,
                   `${naira(d.amountKobo)} · ${t.dispute.states[d.status] ?? d.status}`,
                 ],
-                [t.dispute.due, stamp(d.dueAt)],
+                ...(d.reference === undefined
+                  ? []
+                  : [
+                      [t.dispute.reference, <span className="t-ref">{d.reference}</span>] as [
+                        string,
+                        ReactNode,
+                      ],
+                    ]),
+                typeof d.resolvedAt === 'string'
+                  ? ([t.dispute.decided, stamp(d.resolvedAt)] as [string, string])
+                  : ([t.dispute.due, stamp(d.dueAt)] as [string, string]),
                 ...(d.liability === undefined
                   ? []
                   : [

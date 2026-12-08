@@ -2,6 +2,29 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-12-08 (super admin gaps, part 7: transactions and shoppers)
+
+### Done: gaps 81–84 (PR to `main`)
+
+| Gap | Screen       | Now                                                                                                                                                                                                                                             | PRD         |
+| --- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
+| 81  | Transactions | A row opens its trace (`orderId` on the list item)                                                                                                                                                                                              | 11.3        |
+| 82  | Transactions | Paystack ("Charged twice" in red, "Chargeback") and POS posting ("Failed × 5", "In end-of-day file", "Posted") columns, rows edged red when either needs a look, and a channel filter. The channel moved under the amount to fit                | 11.1        |
+| 83  | Trace        | "Checked in" (entry, device, app version, branch) and "Cart" (items, minutes) open the journey; the request ID sits in the header and under each step; the payout says its settlement; a chargeback shows Paystack's ID and when it was decided | 11.3        |
+| 84  | Shoppers     | The list has "Last visit". A shopper shows visits, total spent, stars, open refunds and devices to any admin; with the details open, stars by store, consent at each store and "Orders across stores" (each opens its trace)                    | 11.1, RB-05 |
+
+Mocks: list items carry `orderId`, `paymentState`, `posPostingStatus` and `posAttempts` (Ikeja's recent sales failed after 5 tries, Harbour's in the end-of-day file); the trace carries `requestId`, `checkIn`, `cart`, step request IDs, the payout batch and dispute `reference` and `resolvedAt`. Shoppers carry the new figures, `stores` only with a grant, and `listShopperOrders` (AUTH-005 without a grant). Ada owns every fourth seeded sale and one at Harbour, so her page shows two stores.
+
+### Decisions made (default, tell me if you want otherwise)
+
+- **The orders list and the store consent show only with the details open.** Without a grant the API refuses the orders (AUTH-005) and sends no stores, so the page says to open the details first.
+- **Devices is a count.** The API sends how many, not which ("Tecno Spark 10" on the canvas), so the card says so.
+- **"Verifying · 2 min" isn't in the Paystack column**: the list is receipts, so an order still verifying isn't in it (backend note, batch 7).
+
+### Watch
+
+- **Transfer is named two ways.** The list's `channel` filter takes `bank_transfer`, but list items say `transfer` in the mocks. The page shows both as "Transfer" and filters with `bank_transfer`; worth checking the API sends the same word both ways (backend).
+
 ## 2026-12-08 (super admin gaps, part 6b: store list, onboarding and banks)
 
 ### Done: gaps 78–80 (PR to `main`)
