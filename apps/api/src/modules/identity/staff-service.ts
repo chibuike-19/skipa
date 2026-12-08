@@ -56,6 +56,7 @@ export interface StaffDeps {
   logger: Logger;
   storeAppUrl: string;
   exitAppUrl: string;
+  adminAppUrl?: string;
   now?: () => Date;
 }
 
@@ -182,7 +183,12 @@ export class StaffService {
   }
 
   private inviteLink(role: Role, token: string) {
-    const base = role === 'exit_checker' ? this.deps.exitAppUrl : this.deps.storeAppUrl;
+    const base =
+      role === 'exit_checker'
+        ? this.deps.exitAppUrl
+        : isPlatformRole(role)
+          ? (this.deps.adminAppUrl ?? 'https://admin.skipa.ng')
+          : this.deps.storeAppUrl;
     return `${base.replace(/\/$/, '')}/invite/${token}`;
   }
 
@@ -412,7 +418,12 @@ export class StaffService {
   }
 
   /** GET /v1/admin/users (11.1): everyone with a Skipa staff account, newest first. */
-  async adminList(query: { q?: string; role?: string; cursor?: string }) {
+  async adminList(query: { q?: string; role?: string; scope?: string; cursor?: string }) {
+    if (query.scope && query.scope !== 'skipa_team' && query.scope !== 'live_sessions')
+      throw new AppError('SYS-400', {
+        message: 'scope is skipa_team or live_sessions',
+        details: { field: 'scope' },
+      });
     const before = query.cursor ? Buffer.from(query.cursor, 'base64url').toString('utf8') : null;
     if (before !== null && !/^[0-9a-f-]{36}$/.test(before))
       throw new AppError('SYS-400', { message: 'bad cursor', details: { field: 'cursor' } });
@@ -420,6 +431,7 @@ export class StaffService {
       repo.adminUsers(tx, {
         q: query.q?.trim() || null,
         role: query.role?.trim() || null,
+        scope: (query.scope || null) as 'skipa_team' | 'live_sessions' | null,
         before,
         limit: 51,
         now: this.now(),
@@ -669,6 +681,132 @@ export class StaffService {
     if (role !== 'super_admin') return;
     const flagOn = await repo.isFlagEnabled(tx, SECOND_STEP_FLAG);
     if (!flagOn && (await repo.countSuperAdmins(tx)) >= 1) throw new AppError('AUTH-010');
+  }
+
+  /** GET /v1/admin/users/summary (gap 100): the counts on the users screen's tabs. */
+  async adminSummary() {
+    return this.deps.db.withPlatformTx((tx) => repo.adminUserCounts(tx, this.now()));
+  }
+
+  /**
+   * POST /v1/admin/users (gap 100; lead, 8 Dec 2026): a super admin invites a Skipa team member.
+   * The link opens the admin app; it is single-use and lasts 7 days. A second super admin waits
+   * for the second sign-in step (AUTH-010).
+   */
+  async inviteSkipaTeam(
+    context: ActorContext,
+    input: { name: string; email: string; role: 'super_admin' | 'support_agent' },
+  ) {
+    const { actor } = context;
+    const name = input.name.trim();
+    if (name.length < 2 || name.length > 80)
+      throw invalid('name', 'length', 'name must be 2–80 characters');
+    const email = input.email.trim().toLowerCase();
+    const count = await this.deps.counters.hit('invite|skipa', 3_600_000);
+    if (count > INVITES_PER_ORG_PER_HOUR)
+      throw new AppError('SYS-429', { message: 'invites per hour exceeded' });
+    const now = this.now();
+    const token = randomBytes(32).toString('base64url');
+    const expiresAt = new Date(now.getTime() + INVITE_TTL_MS);
+    return this.deps.db.withPlatformTx(async (tx) => {
+      await this.assertCanInviteSkipaTeam(tx, input.role);
+      const existing = await repo.findUserByEmail(tx, email);
+      let userId: string;
+      if (existing) {
+        if (existing.organisationId !== null || existing.status !== 'removed')
+          throw invalid(
+            'email',
+            existing.status === 'pending' ? 'already_invited' : 'already_registered',
+            'this email already has a Skipa account or a pending invite',
+          );
+        userId = existing.id;
+        await repo.updateUser(
+          tx,
+          userId,
+          {
+            name,
+            role: input.role,
+            status: 'pending',
+            invitedBy: actor.id,
+            invitedAt: now,
+            activatedAt: null,
+          },
+          now,
+        );
+      } else {
+        userId = await repo.insertStaffUser(tx, {
+          organisationId: null,
+          email,
+          name,
+          role: input.role,
+          invitedBy: actor.id,
+          invitedAt: now,
+        });
+      }
+      await repo.cancelPendingInvites(tx, userId);
+      const inviteId = await repo.insertInvite(tx, {
+        organisationId: null,
+        userId,
+        email,
+        tokenHash: hashToken(token),
+        expiresAt,
+        invitedBy: actor.id,
+      });
+      await this.sendInvite(tx, {
+        userId,
+        inviteId,
+        email,
+        name,
+        role: input.role,
+        organisationId: null,
+        organisationName: 'Skipa',
+        inviterName: actor.name,
+        token,
+        expiresAt,
+      });
+      await this.audit(tx, context, null, 'staff.invite', userId, null, { role: input.role }, null);
+      return {
+        id: userId,
+        name,
+        email,
+        role: input.role,
+        organisationName: null,
+        status: 'pending' as const,
+        lastSignInAt: null,
+        activeSessions: 0,
+      };
+    });
+  }
+
+  /**
+   * DELETE /v1/admin/users/{id}/sessions (gap 100; lead, 8 Dec 2026): a super admin signs someone
+   * out everywhere, with a reason. Not their own account (they sign out). They can sign in again
+   * unless suspended.
+   */
+  async endAllSessions(context: ActorContext, userId: string, reason: string) {
+    const text = reason.trim();
+    if (text.length < 10)
+      throw invalid('reason', 'length', 'give a reason of at least 10 characters');
+    if (userId === context.actor.id)
+      throw new AppError('SYS-409', { message: 'sign out instead to end your own sessions' });
+    const now = this.now();
+    await this.deps.db.withPlatformTx(async (tx) => {
+      const user = await repo.findUser(tx, userId);
+      if (!user || user.status === 'removed')
+        throw new AppError('SYS-404', { message: 'no such user' });
+      const active = (await repo.activeUserSessions(tx, userId, now)).length;
+      await repo.revokeUserSessions(tx, userId, 'ended_by_admin', now);
+      await this.audit(
+        tx,
+        context,
+        user.organisationId,
+        'user.sessions.end',
+        userId,
+        { activeSessions: active },
+        { activeSessions: 0 },
+        text,
+      );
+    });
   }
 
   // ---- invites.expire (hourly) ------------------------------------------------------------------

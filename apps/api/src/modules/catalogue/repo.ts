@@ -632,7 +632,7 @@ export async function insertAudit(
   row: {
     actorId: string;
     actorRole: string;
-    organisationId: string;
+    organisationId: string | null;
     branchId: string | null;
     action: string;
     targetType: string;
@@ -838,6 +838,34 @@ export async function listStandardCategories(tx: Tx) {
     .select(standardColumns)
     .from(standardCategories)
     .orderBy(asc(standardCategories.sortOrder), asc(standardCategories.name));
+}
+
+/** Locked for an edit (gap 99). */
+export async function lockStandardCategory(tx: Tx, id: string) {
+  const [row] = await tx
+    .select(standardColumns)
+    .from(standardCategories)
+    .where(eq(standardCategories.id, id))
+    .for('update');
+  return row;
+}
+
+export async function updateStandardCategory(
+  tx: Tx,
+  id: string,
+  set: Partial<{
+    name: string;
+    description: string;
+    defaultCheckLevel: 'standard' | 'extra';
+    active: boolean;
+  }>,
+) {
+  const [row] = await tx
+    .update(standardCategories)
+    .set(set)
+    .where(eq(standardCategories.id, id))
+    .returning(standardColumns);
+  return row;
 }
 
 /** Null when the key is taken. */

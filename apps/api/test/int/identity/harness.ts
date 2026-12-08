@@ -107,6 +107,7 @@ export async function identityHarness(
     R2_PUBLIC_BASE_URL: 'https://assets.skipa.test',
     STORE_APP_URL: 'https://stores.skipa.test',
     EXIT_APP_URL: 'https://exit.skipa.test',
+    ADMIN_APP_URL: 'https://admin.skipa.test',
     FILES_DIR: mkdtempSync(join(tmpdir(), 'skipa-files-')),
     PAYSTACK_SECRET_KEY: undefined,
     PAYSTACK_PUBLIC_KEY: undefined,

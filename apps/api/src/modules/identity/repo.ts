@@ -825,11 +825,13 @@ export async function adminUsers(
   filter: {
     q: string | null;
     role: string | null;
+    scope?: 'skipa_team' | 'live_sessions' | null;
     before: string | null;
     limit: number;
     now: Date;
   },
 ) {
+  const scope = filter.scope ?? null;
   const like = filter.q === null ? null : `%${filter.q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
   const result = await tx.execute<{
     id: string;
@@ -850,6 +852,11 @@ export async function adminUsers(
      WHERE u.status <> 'removed'
        AND (${like}::text IS NULL OR u.name ILIKE ${like} OR u.email::text ILIKE ${like})
        AND (${filter.role}::text IS NULL OR u.role = ${filter.role})
+       AND (${scope}::text IS DISTINCT FROM 'skipa_team' OR u.organisation_id IS NULL)
+       AND (${scope}::text IS DISTINCT FROM 'live_sessions' OR EXISTS (
+              SELECT 1 FROM sessions s
+               WHERE s.subject_type = 'user' AND s.subject_id = u.id AND s.revoked_at IS NULL
+                 AND s.absolute_expires_at > ${filter.now.toISOString()}::timestamptz))
        AND (${filter.before}::uuid IS NULL OR u.id < ${filter.before}::uuid)
      ORDER BY u.id DESC
      LIMIT ${filter.limit}`);
@@ -1168,4 +1175,32 @@ export async function adminShopperOrders(
     itemCount: r.item_count,
     channel: r.channel,
   }));
+}
+
+/** The users screen's tabs (gap 100): everyone not removed, the Skipa team, and who is signed in. */
+export async function adminUserCounts(tx: Tx, now: Date) {
+  const result = await tx.execute<{
+    all: number;
+    skipa_team: number;
+    live_sessions: number;
+    pending: number;
+    suspended: number;
+  }>(sql`
+    SELECT count(*)::int AS all,
+           (count(*) FILTER (WHERE u.organisation_id IS NULL))::int AS skipa_team,
+           (count(*) FILTER (WHERE EXISTS (
+              SELECT 1 FROM sessions s
+               WHERE s.subject_type = 'user' AND s.subject_id = u.id AND s.revoked_at IS NULL
+                 AND s.absolute_expires_at > ${now.toISOString()}::timestamptz)))::int AS live_sessions,
+           (count(*) FILTER (WHERE u.status = 'pending'))::int AS pending,
+           (count(*) FILTER (WHERE u.status = 'suspended'))::int AS suspended
+      FROM users u WHERE u.status <> 'removed'`);
+  const r = result.rows[0];
+  return {
+    all: r?.all ?? 0,
+    skipaTeam: r?.skipa_team ?? 0,
+    liveSessions: r?.live_sessions ?? 0,
+    pending: r?.pending ?? 0,
+    suspended: r?.suspended ?? 0,
+  };
 }

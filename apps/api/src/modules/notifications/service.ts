@@ -424,8 +424,16 @@ export class NotificationsService {
         subject: b.subject,
         body: b.body,
         active: !saved.some((s) => s.key === b.key && s.channel === b.channel && s.active),
+        // Built into the code: no date or author.
+        updatedAt: null,
+        updatedByName: null,
       }));
-      return [...builtIn, ...saved].sort(
+      // Gap 99: each saved version's date and author ("last edited 18 Nov").
+      const versions = saved.map(({ createdAt, ...v }) => ({
+        ...v,
+        updatedAt: createdAt.toISOString(),
+      }));
+      return [...builtIn, ...versions].sort(
         (a, b) =>
           a.key.localeCompare(b.key) || a.channel.localeCompare(b.channel) || b.version - a.version,
       );
@@ -484,6 +492,8 @@ export class NotificationsService {
         subject,
         body: input.body,
         active,
+        updatedAt: now.toISOString(),
+        updatedByName: actor.name,
       };
     });
   }

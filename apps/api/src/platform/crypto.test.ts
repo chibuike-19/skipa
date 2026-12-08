@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 
 import { describe, expect, it } from 'vitest';
 
-import { maskEmail, maskPhone, normaliseNigerianPhone, PiiCrypto } from './crypto.ts';
+import { maskEmail, maskIp, maskPhone, normaliseNigerianPhone, PiiCrypto } from './crypto.ts';
 
 const key = () => randomBytes(32).toString('base64');
 
@@ -57,5 +57,16 @@ describe('phone and email helpers', () => {
   it('masks for display', () => {
     expect(maskPhone('+2348031181180')).toBe('+234 803 *** 1180');
     expect(maskEmail('tolu@skipa.ng')).toBe('t***@skipa.ng');
+  });
+});
+
+describe('maskIp (gap 100)', () => {
+  it('keeps the network only', () => {
+    expect(maskIp('102.89.34.7')).toBe('102.89.•.•');
+    expect(maskIp('::ffff:41.58.1.200')).toBe('41.58.•.•');
+    expect(maskIp('2c0f:f5c0:440:1a2::7')).toBe('2c0f:f5c0:•');
+    expect(maskIp('::1')).toBeNull();
+    expect(maskIp('not an ip')).toBeNull();
+    expect(maskIp(undefined)).toBeNull();
   });
 });

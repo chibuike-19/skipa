@@ -257,14 +257,52 @@ export type SettingsRow = {
 };
 export type SettingsColumn = keyof SettingsRow;
 
-/** A branch's settings; a branch without a row gets one with the schema defaults. */
+type NumericSetting = {
+  [K in keyof typeof settingsColumns]: (typeof settingsColumns)[K]['_']['data'] extends number
+    ? K
+    : never;
+}[keyof typeof settingsColumns];
+
+/**
+ * The super admin's defaults for new branches (gap 99): the numeric branch settings in the
+ * platform's `defaults`, and the random check rate (kept on the branch). Other keys are ignored.
+ */
+export async function branchDefaults(tx: Tx) {
+  const [row] = await platformSettingsFor(tx, ['defaults']);
+  const value = row?.value;
+  const settings: Partial<Record<NumericSetting, number>> = {};
+  let randomCheckRatePct: number | undefined;
+  if (value === null || typeof value !== 'object' || Array.isArray(value))
+    return { settings, randomCheckRatePct };
+  for (const [key, v] of Object.entries(value as Record<string, unknown>)) {
+    if (typeof v !== 'number' || !Number.isInteger(v)) continue;
+    if (key === 'randomCheckRatePct') randomCheckRatePct = v;
+    else if (key in settingsColumns && typeof v === 'number') settings[key as NumericSetting] = v;
+  }
+  return { settings, randomCheckRatePct };
+}
+
+/**
+ * A branch's settings; a branch without a row gets one with the platform's defaults (gap 99),
+ * else the schema's.
+ */
 export async function branchSettingsFor(
   tx: Tx,
   branchId: string,
   organisationId: string,
   lock = false,
 ): Promise<SettingsRow> {
-  await tx.insert(branchSettings).values({ branchId, organisationId }).onConflictDoNothing();
+  const [exists] = await tx
+    .select({ id: branchSettings.branchId })
+    .from(branchSettings)
+    .where(eq(branchSettings.branchId, branchId));
+  if (!exists) {
+    const { settings } = await branchDefaults(tx);
+    await tx
+      .insert(branchSettings)
+      .values({ branchId, organisationId, ...settings })
+      .onConflictDoNothing();
+  }
   const query = tx
     .select(settingsColumns)
     .from(branchSettings)
@@ -763,9 +801,10 @@ export async function insertBranch(
     openingHours: unknown;
   },
 ) {
+  const { randomCheckRatePct } = await branchDefaults(tx);
   const [created] = await tx
     .insert(branches)
-    .values(row)
+    .values({ ...row, ...(randomCheckRatePct !== undefined && { randomCheckRatePct }) })
     .onConflictDoNothing()
     .returning({ id: branches.id });
   return created?.id ?? null;
@@ -781,6 +820,9 @@ export async function listFeatureFlags(tx: Tx) {
       enabled: featureFlags.enabled,
       rollout: featureFlags.rollout,
       updatedAt: featureFlags.updatedAt,
+      updatedByName: sql<
+        string | null
+      >`(SELECT u.name FROM users u WHERE u.id = ${featureFlags.updatedBy})`,
     })
     .from(featureFlags)
     .orderBy(asc(featureFlags.key));
@@ -794,6 +836,9 @@ export async function lockFeatureFlag(tx: Tx, key: string) {
       enabled: featureFlags.enabled,
       rollout: featureFlags.rollout,
       updatedAt: featureFlags.updatedAt,
+      updatedByName: sql<
+        string | null
+      >`(SELECT u.name FROM users u WHERE u.id = ${featureFlags.updatedBy})`,
     })
     .from(featureFlags)
     .where(eq(featureFlags.key, key))

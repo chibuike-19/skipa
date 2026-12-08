@@ -62,6 +62,11 @@ import {
   ReconRunRequestSchema,
   ReconRunQueuedSchema,
   ReceivablePaymentRequestSchema,
+  UserAdminSchema,
+  UserSummarySchema,
+  SkipaTeamInviteSchema,
+  EndSessionsSchema,
+  StandardCategoryPatchSchema,
 } from '../schemas/components.ts';
 
 export const adminOperations = [
@@ -2484,6 +2489,12 @@ export const adminOperations = [
         schema: z.string(),
       },
       {
+        name: 'scope',
+        in: 'query',
+        required: false,
+        schema: z.enum(['skipa_team', 'live_sessions']),
+      },
+      {
         name: 'cursor',
         in: 'query',
         required: false,
@@ -2562,6 +2573,13 @@ export const adminOperations = [
         in: 'query',
         required: false,
         schema: z.string(),
+      },
+      {
+        name: 'q',
+        in: 'query',
+        required: false,
+        description: 'Free text: action, reason, who, store or type; a target ID exactly.',
+        schema: z.string().max(100),
       },
       {
         name: 'cursor',
@@ -3652,6 +3670,246 @@ export const adminOperations = [
       },
       '409': {
         $ref: '#/components/responses/E409',
+      },
+      '429': {
+        $ref: '#/components/responses/E429',
+      },
+      '500': {
+        $ref: '#/components/responses/E500',
+      },
+    },
+  }),
+  defineOperation('get', '/v1/admin/users/summary', {
+    operationId: 'getUserSummary',
+    tags: ['Admin'],
+    summary: 'Counts for the users tabs',
+    description: 'PRD: SA-01. Auth: super_admin, support_agent.',
+    'x-prd': ['SA-01'],
+    security: [
+      {
+        bearer: [],
+      },
+      {
+        cookie: [],
+      },
+    ],
+    parameters: [
+      {
+        $ref: '#/components/parameters/RequestId',
+      },
+    ],
+    responses: {
+      '200': {
+        description: 'OK',
+        headers: {
+          'X-Request-Id': {
+            $ref: '#/components/headers/RequestId',
+          },
+        },
+        content: {
+          'application/json': {
+            schema: UserSummarySchema,
+          },
+        },
+      },
+      '401': {
+        $ref: '#/components/responses/E401',
+      },
+      '403': {
+        $ref: '#/components/responses/E403',
+      },
+      '429': {
+        $ref: '#/components/responses/E429',
+      },
+      '500': {
+        $ref: '#/components/responses/E500',
+      },
+    },
+  }),
+  defineOperation('post', '/v1/admin/users', {
+    operationId: 'inviteSkipaTeamMember',
+    tags: ['Admin'],
+    summary: 'Invite a Skipa team member',
+    description: 'PRD: SA-01, AD-06.3. Auth: super_admin.',
+    'x-prd': ['SA-01', 'AD-06.3'],
+    security: [
+      {
+        bearer: [],
+      },
+      {
+        cookie: [],
+      },
+    ],
+    parameters: [
+      {
+        $ref: '#/components/parameters/RequestId',
+      },
+    ],
+    requestBody: {
+      required: true,
+      content: {
+        'application/json': {
+          schema: SkipaTeamInviteSchema,
+        },
+      },
+    },
+    responses: {
+      '201': {
+        description: 'OK',
+        headers: {
+          'X-Request-Id': {
+            $ref: '#/components/headers/RequestId',
+          },
+        },
+        content: {
+          'application/json': {
+            schema: UserAdminSchema,
+          },
+        },
+      },
+      '400': {
+        $ref: '#/components/responses/E400',
+      },
+      '401': {
+        $ref: '#/components/responses/E401',
+      },
+      '403': {
+        $ref: '#/components/responses/E403',
+      },
+      '409': {
+        $ref: '#/components/responses/E409',
+      },
+      '429': {
+        $ref: '#/components/responses/E429',
+      },
+      '500': {
+        $ref: '#/components/responses/E500',
+      },
+    },
+  }),
+  defineOperation('delete', '/v1/admin/users/{userId}/sessions', {
+    operationId: 'endUserSessions',
+    tags: ['Admin'],
+    summary: 'Sign someone out everywhere',
+    description: 'PRD: RB-04, SA-01. Auth: super_admin.',
+    'x-prd': ['RB-04', 'SA-01'],
+    security: [
+      {
+        bearer: [],
+      },
+      {
+        cookie: [],
+      },
+    ],
+    parameters: [
+      {
+        $ref: '#/components/parameters/RequestId',
+      },
+      {
+        name: 'userId',
+        in: 'path',
+        required: true,
+        schema: z.uuid(),
+      },
+    ],
+    requestBody: {
+      required: true,
+      content: {
+        'application/json': {
+          schema: EndSessionsSchema,
+        },
+      },
+    },
+    responses: {
+      '204': {
+        description: 'No content',
+        headers: {
+          'X-Request-Id': {
+            $ref: '#/components/headers/RequestId',
+          },
+        },
+      },
+      '400': {
+        $ref: '#/components/responses/E400',
+      },
+      '401': {
+        $ref: '#/components/responses/E401',
+      },
+      '403': {
+        $ref: '#/components/responses/E403',
+      },
+      '404': {
+        $ref: '#/components/responses/E404',
+      },
+      '409': {
+        $ref: '#/components/responses/E409',
+      },
+      '429': {
+        $ref: '#/components/responses/E429',
+      },
+      '500': {
+        $ref: '#/components/responses/E500',
+      },
+    },
+  }),
+  defineOperation('patch', '/v1/admin/standard-categories/{categoryId}', {
+    operationId: 'updateStandardCategory',
+    tags: ['Admin'],
+    summary: 'Change or retire a standard category',
+    description: 'PRD: 7.2. Auth: super_admin.',
+    'x-prd': ['7.2'],
+    security: [
+      {
+        bearer: [],
+      },
+      {
+        cookie: [],
+      },
+    ],
+    parameters: [
+      {
+        $ref: '#/components/parameters/RequestId',
+      },
+      {
+        name: 'categoryId',
+        in: 'path',
+        required: true,
+        schema: z.uuid(),
+      },
+    ],
+    requestBody: {
+      required: true,
+      content: {
+        'application/json': {
+          schema: StandardCategoryPatchSchema,
+        },
+      },
+    },
+    responses: {
+      '200': {
+        description: 'OK',
+        headers: {
+          'X-Request-Id': {
+            $ref: '#/components/headers/RequestId',
+          },
+        },
+        content: {
+          'application/json': {
+            schema: StandardCategorySchema,
+          },
+        },
+      },
+      '400': {
+        $ref: '#/components/responses/E400',
+      },
+      '401': {
+        $ref: '#/components/responses/E401',
+      },
+      '403': {
+        $ref: '#/components/responses/E403',
+      },
+      '404': {
+        $ref: '#/components/responses/E404',
       },
       '429': {
         $ref: '#/components/responses/E429',

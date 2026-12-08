@@ -12,6 +12,7 @@ const PAGE = 50;
 type Query = {
   organisationId?: string;
   action?: string;
+  q?: string;
   from?: string;
   to?: string;
   cursor?: string;
@@ -68,6 +69,11 @@ export class AuditService {
     };
   }
 
+  /** The super admin's log adds the store and the masked IP (gap 100). */
+  private platformOut(r: repo.AuditRow) {
+    return { ...this.out(r), organisationName: r.organisationName, ip: r.ipMasked };
+  }
+
   private out(r: repo.AuditRow) {
     return {
       id: r.id,
@@ -91,6 +97,7 @@ export class AuditService {
       repo.auditLog(tx, {
         organisationId: query.organisationId?.trim() || null,
         action: query.action?.trim() || null,
+        q: query.q?.trim().slice(0, 100) || null,
         from,
         to,
         before: this.cursor(query.cursor),
@@ -98,7 +105,7 @@ export class AuditService {
       }),
     );
     const page = this.page(rows);
-    return { data: page.data.map((r) => this.out(r)), nextCursor: page.nextCursor };
+    return { data: page.data.map((r) => this.platformOut(r)), nextCursor: page.nextCursor };
   }
 
   /** GET /v1/store/audit-log (RB-07, SD-20): the store's own changes (head office). */

@@ -7,6 +7,8 @@ export interface RequestContext {
   organisationId?: string;
   branchId?: string;
   role?: string;
+  /** maskIp() of the caller, stored on audit entries written in this request. */
+  ipMasked?: string;
 }
 
 const storage = new AsyncLocalStorage<RequestContext>();

@@ -7973,6 +7973,14 @@ paths:
         required: false
         schema:
           type: string
+      - name: scope
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - skipa_team
+          - live_sessions
       - name: cursor
         in: query
         required: false
@@ -7994,6 +8002,48 @@ paths:
           "$ref": "#/components/responses/E401"
         "403":
           "$ref": "#/components/responses/E403"
+        "429":
+          "$ref": "#/components/responses/E429"
+        "500":
+          "$ref": "#/components/responses/E500"
+    post:
+      operationId: inviteSkipaTeamMember
+      tags:
+      - Admin
+      summary: Invite a Skipa team member
+      description: "PRD: SA-01, AD-06.3. Auth: super_admin."
+      x-prd:
+      - SA-01
+      - AD-06.3
+      security:
+      - bearer: []
+      - cookie: []
+      parameters:
+      - "$ref": "#/components/parameters/RequestId"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$ref": "#/components/schemas/SkipaTeamInvite"
+      responses:
+        "201":
+          description: OK
+          headers:
+            X-Request-Id:
+              "$ref": "#/components/headers/RequestId"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/UserAdmin"
+        "400":
+          "$ref": "#/components/responses/E400"
+        "401":
+          "$ref": "#/components/responses/E401"
+        "403":
+          "$ref": "#/components/responses/E403"
+        "409":
+          "$ref": "#/components/responses/E409"
         "429":
           "$ref": "#/components/responses/E429"
         "500":
@@ -8033,6 +8083,13 @@ paths:
         required: false
         schema:
           type: string
+      - name: q
+        in: query
+        required: false
+        description: "Free text: action, reason, who, store or type; a target ID exactly."
+        schema:
+          type: string
+          maxLength: 100
       - name: cursor
         in: query
         required: false
@@ -8777,6 +8834,133 @@ paths:
           "$ref": "#/components/responses/E403"
         "409":
           "$ref": "#/components/responses/E409"
+        "429":
+          "$ref": "#/components/responses/E429"
+        "500":
+          "$ref": "#/components/responses/E500"
+  "/v1/admin/users/summary":
+    get:
+      operationId: getUserSummary
+      tags:
+      - Admin
+      summary: Counts for the users tabs
+      description: "PRD: SA-01. Auth: super_admin, support_agent."
+      x-prd:
+      - SA-01
+      security:
+      - bearer: []
+      - cookie: []
+      parameters:
+      - "$ref": "#/components/parameters/RequestId"
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Request-Id:
+              "$ref": "#/components/headers/RequestId"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/UserSummary"
+        "401":
+          "$ref": "#/components/responses/E401"
+        "403":
+          "$ref": "#/components/responses/E403"
+        "429":
+          "$ref": "#/components/responses/E429"
+        "500":
+          "$ref": "#/components/responses/E500"
+  "/v1/admin/users/{userId}/sessions":
+    delete:
+      operationId: endUserSessions
+      tags:
+      - Admin
+      summary: Sign someone out everywhere
+      description: "PRD: RB-04, SA-01. Auth: super_admin."
+      x-prd:
+      - RB-04
+      - SA-01
+      security:
+      - bearer: []
+      - cookie: []
+      parameters:
+      - "$ref": "#/components/parameters/RequestId"
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$ref": "#/components/schemas/EndSessions"
+      responses:
+        "204":
+          description: No content
+          headers:
+            X-Request-Id:
+              "$ref": "#/components/headers/RequestId"
+        "400":
+          "$ref": "#/components/responses/E400"
+        "401":
+          "$ref": "#/components/responses/E401"
+        "403":
+          "$ref": "#/components/responses/E403"
+        "404":
+          "$ref": "#/components/responses/E404"
+        "409":
+          "$ref": "#/components/responses/E409"
+        "429":
+          "$ref": "#/components/responses/E429"
+        "500":
+          "$ref": "#/components/responses/E500"
+  "/v1/admin/standard-categories/{categoryId}":
+    patch:
+      operationId: updateStandardCategory
+      tags:
+      - Admin
+      summary: Change or retire a standard category
+      description: "PRD: 7.2. Auth: super_admin."
+      x-prd:
+      - "7.2"
+      security:
+      - bearer: []
+      - cookie: []
+      parameters:
+      - "$ref": "#/components/parameters/RequestId"
+      - name: categoryId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$ref": "#/components/schemas/StandardCategoryPatch"
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Request-Id:
+              "$ref": "#/components/headers/RequestId"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/StandardCategory"
+        "400":
+          "$ref": "#/components/responses/E400"
+        "401":
+          "$ref": "#/components/responses/E401"
+        "403":
+          "$ref": "#/components/responses/E403"
+        "404":
+          "$ref": "#/components/responses/E404"
         "429":
           "$ref": "#/components/responses/E429"
         "500":
@@ -13257,6 +13441,14 @@ components:
           oneOf:
           - type: string
           - type: "null"
+        organisationName:
+          oneOf:
+          - type: string
+          - type: "null"
+        ip:
+          oneOf:
+          - type: string
+          - type: "null"
       required:
       - id
       - occurredAt
@@ -14100,6 +14292,10 @@ components:
         updatedAt:
           type: string
           format: date-time
+        updatedByName:
+          oneOf:
+          - type: string
+          - type: "null"
       required:
       - key
       - description
@@ -14123,6 +14319,20 @@ components:
       properties:
         defaults:
           type: object
+          properties:
+            priceThresholdKobo:
+              type: integer
+              minimum: 0
+              format: int64
+              description: "Amount in kobo (₦1 = 100 kobo)."
+            largeBasketItems:
+              type: integer
+            randomCheckRatePct:
+              type: integer
+            weightToleranceBps:
+              type: integer
+            stalePriceHours:
+              type: integer
         timeouts:
           type: object
         emailDailyReserve:
@@ -14158,6 +14368,77 @@ components:
       - name
       - defaultCheckLevel
       - active
+    StandardCategoryPatch:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 60
+        description:
+          type: string
+          maxLength: 300
+        defaultCheckLevel:
+          type: string
+          enum:
+          - standard
+          - extra
+        active:
+          type: boolean
+    UserSummary:
+      type: object
+      additionalProperties: false
+      properties:
+        all:
+          type: integer
+        skipaTeam:
+          type: integer
+        liveSessions:
+          type: integer
+          description: People signed in somewhere now.
+        pending:
+          type: integer
+        suspended:
+          type: integer
+      required:
+      - all
+      - skipaTeam
+      - liveSessions
+      - pending
+      - suspended
+    SkipaTeamInvite:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 80
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        role:
+          type: string
+          enum:
+          - super_admin
+          - support_agent
+      required:
+      - name
+      - email
+      - role
+    EndSessions:
+      type: object
+      additionalProperties: false
+      properties:
+        reason:
+          type: string
+          minLength: 10
+          maxLength: 500
+          description: Kept in the audit log.
+      required:
+      - reason
     Template:
       type: object
       additionalProperties: false
@@ -14181,6 +14462,15 @@ components:
           type: string
         active:
           type: boolean
+        updatedAt:
+          oneOf:
+          - type: string
+            format: date-time
+          - type: "null"
+        updatedByName:
+          oneOf:
+          - type: string
+          - type: "null"
       required:
       - key
       - channel

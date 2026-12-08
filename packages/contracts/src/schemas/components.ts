@@ -1995,6 +1995,13 @@ export const AuditEntrySchema = named(
     before: z.looseObject({}).nullable().optional(),
     after: z.looseObject({}).nullable().optional(),
     reason: z.string().nullable().optional(),
+    organisationName: z.string().nullable().optional().meta({
+      description: 'Super admin log only: the store, null for platform changes.',
+    }),
+    ip: z.string().nullable().optional().meta({
+      description:
+        'Super admin log only: the network the change came from, masked ("102.89.•.•"); null for jobs and entries before 8 Dec 2026.',
+    }),
   }),
 );
 
@@ -2368,6 +2375,9 @@ export const FeatureFlagSchema = named(
       percent: z.int().min(0).max(100).optional(),
     }),
     updatedAt: z.iso.datetime().optional(),
+    updatedByName: z.string().nullable().optional().meta({
+      description: "Who changed it last; null for Skipa's own setup.",
+    }),
   }),
 );
 
@@ -2383,7 +2393,19 @@ export const FeatureFlagPatchSchema = named(
 export const PlatformSettingsSchema = named(
   'PlatformSettings',
   z.strictObject({
-    defaults: z.looseObject({}).optional(),
+    defaults: z
+      .looseObject({
+        priceThresholdKobo: kobo.optional(),
+        largeBasketItems: z.int().optional(),
+        randomCheckRatePct: z.int().optional().meta({ description: '1, 2, 5, 10, 15 or 20.' }),
+        weightToleranceBps: z.int().optional(),
+        stalePriceHours: z.int().optional(),
+      })
+      .optional()
+      .meta({
+        description:
+          "What new branches start with (gap 99): any branch setting (these five and the others, e.g. cartMaxItems), each within that setting's own limits. Other keys are stored as numbers. Branches that exist keep their settings.",
+      }),
     timeouts: z.looseObject({}).optional(),
     emailDailyReserve: z.int().optional(),
     chargebackReserveLowWaterKobo: kobo.optional(),
@@ -2402,6 +2424,45 @@ export const StandardCategorySchema = named(
   }),
 );
 
+export const StandardCategoryPatchSchema = named(
+  'StandardCategoryPatch',
+  z.strictObject({
+    name: z.string().min(2).max(60).optional(),
+    description: z.string().max(300).optional(),
+    defaultCheckLevel: z.enum(['standard', 'extra']).optional(),
+    active: z.boolean().optional().meta({
+      description: 'false retires it: no new products go in it; those in it keep it.',
+    }),
+  }),
+);
+
+export const UserSummarySchema = named(
+  'UserSummary',
+  z.strictObject({
+    all: z.int(),
+    skipaTeam: z.int(),
+    liveSessions: z.int().meta({ description: 'People signed in somewhere now.' }),
+    pending: z.int(),
+    suspended: z.int(),
+  }),
+);
+
+export const SkipaTeamInviteSchema = named(
+  'SkipaTeamInvite',
+  z.strictObject({
+    name: z.string().min(2).max(80),
+    email: z.email().max(254),
+    role: z.enum(['super_admin', 'support_agent']),
+  }),
+);
+
+export const EndSessionsSchema = named(
+  'EndSessions',
+  z.strictObject({
+    reason: z.string().min(10).max(500).meta({ description: 'Kept in the audit log.' }),
+  }),
+);
+
 export const TemplateSchema = named(
   'Template',
   z.strictObject({
@@ -2411,6 +2472,10 @@ export const TemplateSchema = named(
     subject: z.string().nullable().optional(),
     body: z.string(),
     active: z.boolean(),
+    updatedAt: z.iso.datetime().nullable().optional().meta({
+      description: 'When this version was saved; null for the version built into Skipa.',
+    }),
+    updatedByName: z.string().nullable().optional(),
   }),
 );
 
