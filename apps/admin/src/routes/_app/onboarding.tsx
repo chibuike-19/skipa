@@ -1,8 +1,7 @@
 // Onboarding (SA-Onboarding, PRD 11.1): the stores still onboarding, and the chosen one's checklist
-// from agreement to go-live. Super admins tick steps and approve go-live; support reads only.
-//
-// The canvas's store contacts (head office, IT contact, Skipa lead, target go-live) and the staging
-// test result in the approval dialog need fields the contract doesn't have (progress log, gap 79).
+// from agreement to go-live, its contacts (head office, IT contact, Skipa lead, target go-live) and,
+// when approving, its staging test (gap 79). Super admins tick steps, change the contacts and
+// approve go-live; support reads only.
 import { hasPermission } from '@skipa/domain/rbac';
 import { Button, cx, Feedback, SkeletonRows, State } from '@skipa/ui';
 import { useQueries, useQuery } from '@tanstack/react-query';
@@ -11,6 +10,7 @@ import { useEffect, useState } from 'react';
 
 import { ErrorScreen } from '../../errors.tsx';
 import { Checklist } from '../../features/stores/Checklist.tsx';
+import { Contacts } from '../../features/stores/Contacts.tsx';
 import { AddStorePanel } from '../../features/stores/StoreForms.tsx';
 import {
   checklistQuery,
@@ -152,13 +152,25 @@ function Onboarding() {
                 }}
               />
             )}
-            <aside className="flex flex-col gap-3 rounded-lg border border-subtle bg-surface px-5 py-[18px]">
-              <h2 className="t-d-h3 m-0">{o.before.title}</h2>
-              <ul className="t-d-body m-0 flex flex-col gap-[6px] pl-[18px] text-secondary">
-                {o.before.items.map((item) => (
-                  <li key={item}>{item}</li>
-                ))}
-              </ul>
+            <aside className="flex flex-col gap-4">
+              {store.data !== undefined && checklist.data !== undefined && (
+                <Contacts
+                  store={store.data}
+                  checklist={checklist.data}
+                  canEdit={canEdit && store.data.status !== 'ended'}
+                  onSaved={() => {
+                    show(o.contacts.saved);
+                  }}
+                />
+              )}
+              <section className="flex flex-col gap-3 rounded-lg border border-subtle bg-surface px-5 py-[18px]">
+                <h2 className="t-d-h3 m-0">{o.before.title}</h2>
+                <ul className="t-d-body m-0 flex flex-col gap-[6px] pl-[18px] text-secondary">
+                  {o.before.items.map((item) => (
+                    <li key={item}>{item}</li>
+                  ))}
+                </ul>
+              </section>
             </aside>
           </div>
         </>

@@ -12,6 +12,8 @@ import {
   getOrganisation,
   listOrganisations,
   onboardingChecklist,
+  onboardingContext,
+  PAYSTACK_BANKS,
   platformState,
   setPlatformSwitch,
   updateOnboardingStep,
@@ -23,7 +25,8 @@ import {
 import { apiError, empty, json, mock, readJson, type MockDefinition } from '../http.ts';
 import { getScenario } from '../scenarios.ts';
 import { BRANCHES, fixtures, HEAD_OFFICE, ORG, SKIPA_DEFAULT_BRAND, STAFF } from '../seed.ts';
-import { adminBranchesNow, auth, branchSwitch, publish } from '../state.ts';
+import { adminBranchesNow, auth, branchSwitch, organisationNow, publish } from '../state.ts';
+import { listUsers } from '../users.ts';
 import { surfaceOf } from './platform.ts';
 import { TODAY } from './store.ts';
 
@@ -122,7 +125,45 @@ function overviewOrganisations() {
     });
 }
 
+/** Active super admins and support agents: who can lead a store's onboarding (gap 79). */
+function skipaStaff() {
+  const page = listUsers({ q: null, role: null, cursor: null });
+  return 'data' in page
+    ? page.data.filter(
+        (u) => (u.role === 'super_admin' || u.role === 'support_agent') && u.status === 'active',
+      )
+    : [];
+}
+
+/** getOnboarding: the checklist with its contacts, target, staging test and step detail. */
+function onboardingWithContext(id: string) {
+  const steps = onboardingChecklist(id);
+  const context = onboardingContext(id);
+  if (steps === undefined || context === undefined) return undefined;
+  const lead = skipaStaff().find((u) => u.id === context.leadUserId);
+  return {
+    organisationId: id,
+    steps: steps.map((s) => ({ ...s, detail: context.detail(s.key) })),
+    targetGoLiveOn: context.targetGoLiveOn,
+    contacts: {
+      headOffice: context.headOffice,
+      it: context.it,
+      skipaLead: lead === undefined ? null : { id: lead.id, name: lead.name },
+    },
+    stagingTest: context.stagingTest,
+  };
+}
+
 export const adminMocks: MockDefinition[] = [
+  mock(
+    'listBanks',
+    ({ request }) => {
+      const denied = adminGate(request);
+      return denied ?? json(PAYSTACK_BANKS);
+    },
+    [ADMIN],
+  ),
+
   mock(
     'enrolSecondStep',
     ({ request }) => {
@@ -234,7 +275,8 @@ export const adminMocks: MockDefinition[] = [
       if (denied !== null) return denied;
       const q = url.searchParams.get('q')?.trim().toLowerCase() ?? '';
       const status = url.searchParams.get('status');
-      const data = getScenario() === 'empty-states' ? [] : listOrganisations(q, status);
+      const data =
+        getScenario() === 'empty-states' ? [] : listOrganisations(q, status).map(organisationNow);
       return json({ data, nextCursor: null });
     },
     [ADMIN, { ...ADMIN, query: { status: 'onboarding' } }, { ...ADMIN, query: { q: 'harbour' } }],
@@ -310,7 +352,7 @@ export const adminMocks: MockDefinition[] = [
       const denied = adminGate(request);
       if (denied !== null) return denied;
       const org = getOrganisation(params.organisationId ?? '');
-      return org === undefined ? apiError('SYS-404', 'no such store') : json(org);
+      return org === undefined ? apiError('SYS-404', 'no such store') : json(organisationNow(org));
     },
     [
       { ...ADMIN, params: { organisationId: ORG.harbour } },
@@ -365,8 +407,12 @@ export const adminMocks: MockDefinition[] = [
       const denied = adminGate(request);
       if (denied !== null) return denied;
       const body = (await readJson<Record<string, unknown>>(request)) ?? {};
-      const result = updateOrganisation(params.organisationId ?? '', body);
-      return failed(result) ?? json(result);
+      const result = updateOrganisation(
+        params.organisationId ?? '',
+        body,
+        skipaStaff().map((u) => u.id),
+      );
+      return failed(result) ?? json('error' in result ? result : organisationNow(result));
     },
     [
       {
@@ -375,6 +421,21 @@ export const adminMocks: MockDefinition[] = [
         body: { status: 'paused', reason: 'Head office asked to pause' },
       },
       { ...ADMIN, params: { organisationId: ORG_IDS.eko }, body: { status: 'live', reason: 'ok' } },
+      {
+        ...ADMIN,
+        params: { organisationId: ORG_IDS.eko },
+        body: {
+          targetGoLiveOn: '2026-12-14',
+          itContact: { name: 'Musa Danjuma', email: 'musa@ekofresh.example' },
+          skipaLeadUserId: STAFF.admin.id,
+          reason: 'Agreed on the kick-off call',
+        },
+      },
+      {
+        ...ADMIN,
+        params: { organisationId: ORG_IDS.eko },
+        body: { itContact: null, skipaLeadUserId: ORG_IDS.eko, reason: 'Lead is not staff' },
+      },
       {
         ...ADMIN,
         params: { organisationId: ORG_IDS.missing },
@@ -503,10 +564,8 @@ export const adminMocks: MockDefinition[] = [
       const denied = adminGate(request);
       if (denied !== null) return denied;
       const id = params.organisationId ?? '';
-      const steps = onboardingChecklist(id);
-      return steps === undefined
-        ? apiError('SYS-404', 'no such store')
-        : json({ organisationId: id, steps });
+      const checklist = onboardingWithContext(id);
+      return checklist === undefined ? apiError('SYS-404', 'no such store') : json(checklist);
     },
     [
       { ...ADMIN, params: { organisationId: ORG_IDS.eko } },
@@ -523,7 +582,7 @@ export const adminMocks: MockDefinition[] = [
       const id = params.organisationId ?? '';
       const body = (await readJson<Record<string, unknown>>(request)) ?? {};
       const result = updateOnboardingStep(id, params.stepKey ?? '', body);
-      return failed(result) ?? json({ organisationId: id, steps: result });
+      return failed(result) ?? json(onboardingWithContext(id));
     },
     [
       {

@@ -1,9 +1,7 @@
-// Stores (SA-Stores list, PRD 11.1): every store with its plan and fee, branches, POS, sync, 30-day
-// sales, adoption and status. Search and status go to the API; plan and POS filter the list here
-// (the API has no filter for them). Super admins add a store from here; support reads only.
-//
-// The canvas also shows each store's city, branches live or onboarding, and sync failures in the
-// last 24 hours: the store list doesn't send them (progress log, gap 78).
+// Stores (SA-Stores list, PRD 11.1): every store with its city, plan and fee, branches live and
+// onboarding, POS, sync and its failures in the last 24 hours, 30-day sales, adoption and status.
+// Search and status go to the API; plan and POS filter the list here (the API has no filter for
+// them). Super admins add a store from here; support reads only.
 import { hasPermission } from '@skipa/domain/rbac';
 import { Button, SelectField, SkeletonTable, State, Table, TextField } from '@skipa/ui';
 import { useQuery } from '@tanstack/react-query';
@@ -183,7 +181,11 @@ function Stores() {
               cell: (o) => (
                 <span className="flex flex-col">
                   <b className="t-d-label">{o.name}</b>
-                  <span className="t-d-caption text-muted">{o.legalName}</span>
+                  <span className="t-d-caption text-muted">
+                    {o.city === null || o.city === undefined
+                      ? o.legalName
+                      : t.where(o.city, o.branches ?? 0)}
+                  </span>
                 </span>
               ),
             },
@@ -200,8 +202,10 @@ function Stores() {
             {
               id: 'branches',
               header: t.columns.branches,
-              align: 'right',
-              cell: (o) => String(o.branches ?? 0),
+              cell: (o) =>
+                o.branchesLive === undefined
+                  ? String(o.branches ?? 0)
+                  : t.branchesLive(o.branchesLive, o.branchesOnboarding ?? 0),
             },
             { id: 'pos', header: t.columns.pos, cell: pos },
             {
@@ -209,8 +213,20 @@ function Stores() {
               header: t.columns.sync,
               cell: (o) => {
                 const s = syncState(o);
+                const failures = o.syncFailures24h ?? 0;
                 return (
-                  <span className={`font-semibold ${SYNC_TONE[s]}`}>{t.filters.posStates[s]}</span>
+                  <span className="flex flex-col">
+                    <span className={`font-semibold ${SYNC_TONE[s]}`}>
+                      {t.filters.posStates[s]}
+                    </span>
+                    {s !== 'none' && o.syncFailures24h !== undefined && (
+                      <span
+                        className={`t-d-caption ${failures > 0 ? 'text-status-error-text' : 'text-muted'}`}
+                      >
+                        {t.failures(failures)}
+                      </span>
+                    )}
+                  </span>
                 );
               },
             },

@@ -2,6 +2,24 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-12-08 (super admin gaps, part 6b: store list, onboarding and banks)
+
+### Done: gaps 78–80 (PR to `main`)
+
+| Gap | Screen     | Now                                                                                                                                                                                                                                   | PRD   |
+| --- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
+| 78  | Stores     | Each store's city and branch count under its name, branches live and onboarding ("2 live · 1 onboarding"), and POS sync failures in the last 24 hours under the sync state (red when any)                                             | 11.1  |
+| 79  | Onboarding | A "Store contacts" card: head office, IT contact, Skipa lead and target go-live. Super admins change the IT contact, lead and target, with a reason. Each step shows the API's detail line; the go-live dialog shows the staging test | 11.1  |
+| 80  | Store      | "Set up Paystack" lists Paystack's banks from `GET /v1/admin/banks`, in place of the 15 the page carried                                                                                                                              | PY-12 |
+
+Mocks: stores carry `city`, `syncFailures24h`, `branchesLive` and `branchesOnboarding` (live means open with Skipa on, as on the overview). The checklist carries `targetGoLiveOn`, `contacts`, `stagingTest` and a `detail` per step. `OrganisationPatch` takes `targetGoLiveOn`, `itContact` and `skipaLeadUserId` (the lead must be an active super admin or support agent). `listBanks` returns 27 banks. The users list gains a Skipa support agent, Ngozi Bello, to choose as a lead.
+
+### Decisions made (default, tell me if you want otherwise)
+
+- **The staging test informs the go-live approval but doesn't block it.** A failed or missing test shows in red or amber in the dialog; the API decides whether approval goes through.
+- **The head office contact isn't edited from onboarding.** It is the store's first head office admin, as the API says, so it changes under Users and roles.
+- **The IT contact's phone is typed as a Nigerian number** (the field shows "NG +234") and sent as +234….
+
 ## 2026-12-08 (super admin gaps, part 6a: overview and branches)
 
 ### Done: gaps 74–77 (PR to `main`)

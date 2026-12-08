@@ -54,46 +54,46 @@ async function storeRows() {
 }
 
 describe('Stores (SA-Stores list)', () => {
-  it('lists every store with plan and fee, branches, POS, sync, sales, adoption and status', async () => {
+  it('lists every store with city, plan and fee, branches live, POS, sync failures, sales, adoption and status', async () => {
     await signInAt('/stores', 'Stores');
     const rows = await storeRows();
     expect(rows.map(cells)).toEqual([
       [
-        'Adunni MartAdunni Mart Limited',
+        'Adunni MartLagos · 2 branches',
         'PilotNo fee until 28 Feb 2027',
-        '2',
+        '2 live',
         'CSV export · API',
-        'Failing',
+        'Failing5 failures',
         '₦48,126,500',
         '—',
         'Pilot',
       ],
       [
-        'Harbour GrocersHarbour Grocers Nigeria Limited',
+        'Harbour GrocersLagos · 1 branch',
         'Paid2% of sales',
-        '1',
+        '1 live',
         'CSV export · file',
-        'OK',
+        'OK0 failures',
         '₦32,041,200',
         '—',
         'Live',
       ],
       [
-        'Bode’s SupermarketBode Stores Limited',
+        'Bode’s SupermarketLagos · 1 branch',
         'PilotNo fee until 31 Jan 2027',
-        '1',
+        '1 live',
         'CSV export · file',
-        'OK',
+        'OK0 failures',
         '₦19,663,000',
         '—',
         'Pilot',
       ],
       [
-        'Eko Fresh MarketEko Fresh Market Limited',
+        'Eko Fresh MarketLagos · 1 branch',
         'Paid2% of sales',
-        '1',
+        '1 onboarding',
         'CSV export · file',
-        'Testing',
+        'Testing0 failures',
         '₦0',
         '—',
         'Onboarding',
@@ -113,8 +113,8 @@ describe('Stores (SA-Stores list)', () => {
     fireEvent.change(screen.getByLabelText('Plan'), { target: { value: 'pilot' } });
     await waitFor(async () => {
       expect((await storeRows()).map((r) => cells(r)[0])).toEqual([
-        'Adunni MartAdunni Mart Limited',
-        'Bode’s SupermarketBode Stores Limited',
+        'Adunni MartLagos · 2 branches',
+        'Bode’s SupermarketLagos · 1 branch',
       ]);
     });
     fireEvent.change(screen.getByLabelText('POS'), { target: { value: 'failing' } });
@@ -246,6 +246,8 @@ describe('a store (SA-Stores detail)', () => {
     await signInAt(`/stores/${EKO}`, 'Eko Fresh Market');
     fireEvent.click(screen.getByRole('button', { name: 'Set up Paystack' }));
     const panel = await screen.findByRole('dialog', { name: 'Set up Paystack' });
+    // Paystack's banks come from the API (gap 80), beyond the 15 the page used to carry.
+    await within(panel).findByRole('option', { name: 'Kuda Bank' });
     fireEvent.change(within(panel).getByLabelText('Bank'), { target: { value: '058' } });
     fireEvent.change(within(panel).getByLabelText('Account number'), {
       target: { value: '0000000000' },
@@ -309,6 +311,8 @@ describe('Onboarding (SA-Onboarding)', () => {
       'Go-live approved',
     ]);
     within(steps[0] as HTMLElement).getByText(/Done \d{1,2} \w{3} \d{4} · Paid plan, 2% fee/);
+    // Each step's line of detail from the API (gap 79).
+    within(steps[3] as HTMLElement).getByText(/3,920 products · 41 departments mapped$/);
     within(steps[5] as HTMLElement).getByText('Not needed');
     expect(steps[1]?.getAttribute('aria-current')).toBe('step');
     within(steps[1] as HTMLElement).getByText('Skipa');
@@ -345,6 +349,11 @@ describe('Onboarding (SA-Onboarding)', () => {
     const dialog = await screen.findByRole('alertdialog', {
       name: 'Approve go-live for Eko Fresh Market?',
     });
+    // The staging test, from the last catalogue sync (file exchange: the sync is the test).
+    within(dialog).getByText(/^Staging test passed · /);
+    within(dialog).getByText(
+      '3,920 products synced · file exchange: the catalogue sync is the test',
+    );
     fireEvent.click(within(dialog).getByRole('button', { name: 'Approve go-live' }));
     await screen.findByText(
       'Go-live approved for Eko Fresh Market. Set its status to Pilot or Live on its page.',
@@ -363,6 +372,58 @@ describe('Onboarding (SA-Onboarding)', () => {
     });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
     await within(checklist).findByText('Signs come with the shelf refit');
+  });
+
+  it('shows the store’s contacts and target go-live, and changes them with a reason', async () => {
+    await signInAt('/onboarding', 'Onboarding');
+    const card = await screen.findByRole('region', { name: 'Store contacts' });
+    const rows = () =>
+      within(card)
+        .getAllByRole('definition')
+        .map((d) => d.textContent);
+    expect(rows()).toEqual([
+      'Ifeoma Nwankwo · ops@ekofresh.example',
+      'Musa Danjuma · +234 809 123 4567',
+      'Tolu Adebayo',
+      expect.stringMatching(/^\d{1,2} \w{3} \d{4}$/),
+    ]);
+    fireEvent.click(within(card).getByRole('button', { name: 'Edit' }));
+    const panel = await screen.findByRole('dialog', { name: 'Contacts for Eko Fresh Market' });
+    fireEvent.change(within(panel).getByLabelText(/IT contact email/), {
+      target: { value: 'musa@ekofresh' },
+    });
+    const lead = within(panel).getByLabelText('Skipa lead');
+    await within(lead).findByRole('option', { name: 'Ngozi Bello · Skipa support' });
+    fireEvent.change(lead, {
+      target: { value: lead.querySelectorAll('option')[2]?.getAttribute('value') },
+    });
+    // The field shows NG +234 itself: the number is edited without it.
+    expect(within(panel).getByLabelText<HTMLInputElement>(/IT contact phone/).value).toBe(
+      '08091234567',
+    );
+    fireEvent.change(within(panel).getByLabelText(/Target go-live/), {
+      target: { value: '2026-12-14' },
+    });
+    fireEvent.click(within(panel).getByRole('button', { name: 'Save contacts' }));
+    // Our own checks first: a reason, and a valid email.
+    within(panel).getByText('Give the IT contact a name, and a valid email if you add one.');
+    within(panel).getByText('Give a reason of at least 5 characters.');
+    fireEvent.change(within(panel).getByLabelText(/IT contact email/), {
+      target: { value: 'musa@ekofresh.example' },
+    });
+    fireEvent.change(within(panel).getByLabelText(/^Reason/), {
+      target: { value: 'Agreed on the kick-off call' },
+    });
+    fireEvent.click(within(panel).getByRole('button', { name: 'Save contacts' }));
+    await screen.findByText('Store contacts saved.');
+    await waitFor(() => {
+      expect(rows()).toEqual([
+        'Ifeoma Nwankwo · ops@ekofresh.example',
+        'Musa Danjuma · +234 809 123 4567 · musa@ekofresh.example',
+        'Ngozi Bello',
+        '14 Dec 2026',
+      ]);
+    });
   });
 
   it('empty: no stores onboarding', async () => {
