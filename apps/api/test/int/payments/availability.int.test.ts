@@ -138,7 +138,9 @@ describe('payments availability breaker (NF-05)', () => {
     expect(state).toMatchObject({ open: true, available: false, mode: 'auto' });
     expect(state?.reason).toMatch(/Paystack calls failed in 2 minutes/);
     const alert = await one<{ severity: string; status: string }>(
-      `SELECT severity, status FROM alerts WHERE dedupe_key = 'PAY-001:paystack'`,
+      // The newest: the monitoring tests force the same breaker and may leave a resolved one.
+      `SELECT severity, status FROM alerts WHERE dedupe_key = 'PAY-001:paystack'
+        ORDER BY id DESC LIMIT 1`,
     );
     expect(alert).toEqual({ severity: 'critical', status: 'open' });
 
@@ -200,7 +202,7 @@ describe('payments availability breaker (NF-05)', () => {
     h.clock.advance(61_000);
     expect(await breaker().tick()).toMatchObject({ open: false, available: true });
     const alert = await one<{ status: string }>(
-      `SELECT status FROM alerts WHERE dedupe_key = 'PAY-001:paystack' ORDER BY last_seen_at DESC`,
+      `SELECT status FROM alerts WHERE dedupe_key = 'PAY-001:paystack' ORDER BY id DESC`,
     );
     expect(alert.status).toBe('resolved');
     // The failures from before the close do not open it again.

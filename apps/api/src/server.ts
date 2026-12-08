@@ -66,6 +66,7 @@ const modules = composeModules({
   monitoring: {
     frontendDsns: config.SENTRY_FRONTEND_DSNS,
     glitchtipUrl: config.GLITCHTIP_URL,
+    grafanaUrl: config.GRAFANA_URL,
     errorIndex,
   },
 });

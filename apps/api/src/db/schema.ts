@@ -494,6 +494,7 @@ export const faqs = pgTable(
     orderStates: text('order_states').array().default(['']).notNull(),
     offerSupport: boolean('offer_support').default(false).notNull(),
     active: boolean().default(true).notNull(),
+    topic: text(),
     sortOrder: integer('sort_order').default(0).notNull(),
     searchVector: tsvector('search_vector').generatedAlwaysAs(
       sql`((setweight(to_tsvector('english'::regconfig, question), 'A'::"char") || setweight(to_tsvector('english'::regconfig, immutable_join(keywords)), 'B'::"char")) || setweight(to_tsvector('english'::regconfig, answer), 'C'::"char"))`,
@@ -717,6 +718,49 @@ export const exports = pgTable(
   ],
 );
 
+export const clientSessions = pgTable(
+  'client_sessions',
+  {
+    sid: text().primaryKey().notNull(),
+    release: text().notNull(),
+    startedAt: timestamp('started_at', { withTimezone: true, mode: 'date' }).notNull(),
+    errored: boolean().default(false).notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('client_sessions_started_idx').using('btree', table.startedAt.asc().nullsLast()),
+  ],
+);
+
+export const errorResolutions = pgTable(
+  'error_resolutions',
+  {
+    id: uuid()
+      .default(sql`uuidv7()`)
+      .primaryKey()
+      .notNull(),
+    code: text().notNull(),
+    release: text().notNull(),
+    note: text(),
+    resolvedBy: uuid('resolved_by').notNull(),
+    resolvedAt: timestamp('resolved_at', { withTimezone: true, mode: 'date' })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    index('error_resolutions_code_idx').using(
+      'btree',
+      table.code.asc().nullsLast(),
+      table.resolvedAt.desc().nullsFirst(),
+    ),
+    foreignKey({
+      columns: [table.resolvedBy],
+      foreignColumns: [users.id],
+      name: 'error_resolutions_resolved_by_fkey',
+    }),
+  ],
+);
+
 export const errorEvents = pgTable(
   'error_events',
   {
@@ -735,6 +779,8 @@ export const errorEvents = pgTable(
     browser: text(),
     requestId: text('request_id'),
     glitchtipUrl: text('glitchtip_url'),
+    role: text(),
+    device: text(),
     occurredAt: timestamp('occurred_at', { withTimezone: true, mode: 'date' })
       .defaultNow()
       .notNull(),

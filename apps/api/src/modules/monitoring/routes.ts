@@ -66,6 +66,31 @@ export function monitoringRoutes(monitoring: MonitoringService) {
         monitoring.listErrors(request.query as Parameters<MonitoringService['listErrors']>[0]),
       );
       addRoute(admin, 'getServiceHealth', { preHandler: guard }, () => monitoring.serviceHealth());
+      addRoute(admin, 'getErrorsSummary', { preHandler: guard }, (request) =>
+        monitoring.errorsSummary(request.query as { from?: string }),
+      );
+      addRoute(admin, 'getLatestError', { preHandler: guard }, (request) =>
+        monitoring.latestError(
+          (request.params as { code: string }).code,
+          request.query as { organisationId?: string },
+        ),
+      );
+      addRoute(
+        admin,
+        'resolveError',
+        {
+          preHandler: [requireSession({ surfaces: ['admin'] }), requirePermission('admin.config')],
+        },
+        (request) => {
+          const actor = request.auth.user;
+          if (!actor) throw new AppError('AUTH-001');
+          return monitoring.resolveError(
+            actor,
+            (request.params as { code: string }).code,
+            request.body as { release: string; note?: string | null },
+          );
+        },
+      );
       return Promise.resolve();
     });
     await app.register((tunnel: FastifyInstance) => {

@@ -68,6 +68,19 @@ const appendOnly: Record<string, RowMaker> = {
     );
     return { where: 'reason = $1', params: [reason] };
   },
+  error_resolutions: async () => {
+    const release = `test ${randomBytes(4).toString('hex')}`;
+    const { rows } = await owner.query<{ id: string }>(
+      `INSERT INTO users (organisation_id, email, name, role, status)
+       VALUES (NULL, $1, 'Invariant admin', 'super_admin', 'active') RETURNING id`,
+      [`inv.${randomBytes(4).toString('hex')}@skipa.test`],
+    );
+    await owner.query(
+      `INSERT INTO error_resolutions (code, release, resolved_by) VALUES ('SYS-001', $1, $2)`,
+      [release, rows[0]?.id],
+    );
+    return { where: 'release = $1', params: [release] };
+  },
   chargeback_reserve_ledger: async () => {
     const note = `test ${randomBytes(4).toString('hex')}`;
     await owner.query(

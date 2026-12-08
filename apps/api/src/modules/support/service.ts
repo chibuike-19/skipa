@@ -83,7 +83,10 @@ export interface FaqInput {
   orderStates?: string[] | undefined;
   offerSupport?: boolean | undefined;
   active?: boolean | undefined;
+  topic?: string | null | undefined;
 }
+
+type FaqTopic = 'payment' | 'refund' | 'wrong_price' | 'exit' | 'app' | 'account' | 'other';
 
 const noTicket = () => new AppError('SYS-404', { message: 'no such ticket' });
 const noFaq = () => new AppError('SYS-404', { message: 'no such FAQ' });
@@ -767,18 +770,60 @@ export class SupportService {
     const since = new Date(this.now().getTime() - 30 * DAY_MS);
     const { rows, usage } = await this.deps.db.withPlatformTx(async (tx) => ({
       rows: await repo.faqsOf(tx, organisationId),
-      // HP-15: how often each answer was shown at this store in 30 days and whether it helped.
-      usage: organisationId === null ? undefined : await repo.faqUsage(tx, organisationId, since),
+      // HP-15: how often each answer was shown in 30 days and whether it helped: at this store,
+      // or at every store for the super admin's platform list (gap 98).
+      usage:
+        organisationId === null
+          ? await repo.faqUsageAll(tx, since)
+          : await repo.faqUsage(tx, organisationId, since),
     }));
     return rows.map((r) => {
-      if (!usage) return toFaq(r);
       const u = usage.get(r.id);
       return {
         ...toFaq(r),
         askedCount: u?.asked ?? 0,
         helpedPct: u && u.rated > 0 ? Math.round((u.helped * 100) / u.rated) : null,
+        ...(organisationId === null && {
+          notHelpedCount: u && 'not_helped' in u ? u.not_helped : 0,
+        }),
       };
     });
+  }
+
+  /**
+   * GET /v1/admin/support/summary (gap 98): open and escalated tickets now; over 30 days the
+   * median first reply and the share of help chat questions the answer solved (the shopper said
+   * it helped).
+   */
+  async adminSummary() {
+    const since = new Date(this.now().getTime() - 30 * DAY_MS);
+    const f = await this.deps.db.withPlatformTx((tx) => repo.supportFigures(tx, since));
+    return {
+      from: since.toISOString(),
+      open: f?.open ?? 0,
+      escalated: f?.escalated ?? 0,
+      medianFirstReplyMinutes:
+        f === undefined || f.median_first_reply_minutes === null
+          ? null
+          : Math.round(Number(f.median_first_reply_minutes)),
+      questions: f?.questions ?? 0,
+      chatbotSolvedPct:
+        f && f.questions > 0 ? Math.round((f.solved * 1000) / f.questions) / 10 : null,
+    };
+  }
+
+  /**
+   * GET /v1/admin/support/tickets/{id} (gap 98): any store's ticket with its HP-08 snapshot and the
+   * whole thread, internal notes included, for the Skipa team (HP-13).
+   */
+  async adminTicket(ticketId: string) {
+    const exists = await this.deps.db.withPlatformTx((tx) => repo.ticketById(tx, ticketId));
+    if (!exists) throw noTicket();
+    const ticket = await this.view(ticketId, true);
+    const messages = await this.deps.db.withPlatformTx(async (tx) =>
+      (await repo.messages(tx, ticketId, true)).map((m) => toMessage(m, true)),
+    );
+    return { ticket, messages };
   }
 
   /** Store FAQs: the actor's organisation. Platform FAQs: `organisationId` null (super admin). */
@@ -1038,6 +1083,7 @@ function faqValues(input: FaqInput): repo.FaqValues {
     orderStates: clean(input.orderStates),
     offerSupport: input.offerSupport ?? false,
     active: input.active ?? true,
+    topic: input.topic ?? null,
   };
 }
 
@@ -1051,6 +1097,7 @@ function toFaq(r: repo.FaqRow) {
     orderStates: r.orderStates,
     offerSupport: r.offerSupport,
     active: r.active,
+    topic: r.topic as FaqTopic | null,
   };
 }
 

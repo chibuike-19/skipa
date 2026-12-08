@@ -302,6 +302,66 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/errors/{code}/latest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The newest event of an error code
+         * @description PRD: ER-11. Auth: super_admin, support_agent.
+         */
+        get: operations["getLatestError"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/errors/{code}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark an error code resolved in a release
+         * @description PRD: ER-11. Auth: super_admin.
+         */
+        post: operations["resolveError"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/errors/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Session error rate, releases and browsers
+         * @description PRD: ER-11, ER-12. Auth: super_admin, support_agent.
+         */
+        get: operations["getErrorsSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/exports": {
         parameters: {
             query?: never;
@@ -1010,6 +1070,26 @@ export type paths = {
         patch: operations["updateStandardCategory"];
         trace?: never;
     };
+    "/v1/admin/support/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Support figures across stores
+         * @description PRD: HP-12, HP-15, 11.1. Auth: super_admin, support_agent.
+         */
+        get: operations["getSupportSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/support/tickets": {
         parameters: {
             query?: never;
@@ -1022,6 +1102,26 @@ export type paths = {
          * @description PRD: 11.1, HP-13. Auth: super_admin (support_agent read-only where GET).
          */
         get: operations["listAllTickets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/support/tickets/{ticketId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A ticket with its thread
+         * @description PRD: HP-13, 11.1. Auth: super_admin, support_agent.
+         */
+        get: operations["getAdminTicket"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3718,6 +3818,11 @@ export type components = {
             switchedOffAt: string | null;
             switchedOffReason: string | null;
         };
+        AdminTicketDetail: {
+            /** @description Internal notes included. */
+            messages: components["schemas"]["TicketMessage"][];
+            ticket: components["schemas"]["Ticket"];
+        };
         Alert: {
             body: string;
             branchId?: string | null;
@@ -4209,14 +4314,90 @@ export type components = {
                 userMessage: string;
             };
         };
+        ErrorEvent: {
+            app: string;
+            branchName: string | null;
+            browser: string | null;
+            code: string;
+            device: string | null;
+            environment: string;
+            /** @description The event in GlitchTip, with the steps before it (breadcrumbs). */
+            glitchtipUrl: string | null;
+            /** Format: uuid */
+            id: string;
+            /** @description The request in the API logs (Grafana). */
+            logsUrl: string | null;
+            message: string;
+            /** Format: date-time */
+            occurredAt: string;
+            /** @description The request's Paystack calls in the API logs (Grafana). */
+            paystackLogsUrl: string | null;
+            release: string;
+            requestId: string | null;
+            resolution: {
+                note: string | null;
+                release: string;
+                /** Format: date-time */
+                resolvedAt: string;
+                resolvedByName: string | null;
+            } | null;
+            role: string | null;
+            /** @description Screen or API route, scrubbed. */
+            screen: string | null;
+            /** @enum {string} */
+            severity: "critical" | "high" | "medium" | "low";
+            storeName: string | null;
+        };
+        ErrorResolve: {
+            note?: string | null;
+            /** @description The release with the fix. */
+            release: string;
+        };
+        ErrorsSummary: {
+            byBrowser: {
+                browser: string;
+                events: number;
+            }[];
+            /** @description ER-12: raise it above this. */
+            errorRateAlertPct: number;
+            /** @description Null without sessions. */
+            errorRatePct: number | null;
+            /** Format: date-time */
+            from: string;
+            /** @description Newest first, at most 10: compare a release with the one before. */
+            releases: {
+                errorRatePct: number | null;
+                /** @description Indexed error events in this release. */
+                events: number;
+                /** Format: date-time */
+                firstSeenAt: string;
+                release: string;
+                sessions: number;
+                sessionsWithError: number;
+            }[];
+            /** @description Web app sessions (the SDK's session tracking). */
+            sessions: number;
+            sessionsWithError: number;
+            /** @description Null until the uptime monitor is set up (lead, 8 Dec 2026). */
+            uptime30dPct: number | null;
+        };
         ErrorSummary: {
+            browser?: string | null;
             code: string;
             count: number;
             glitchtipUrl?: string | null;
             /** Format: date-time */
             lastSeenAt: string;
             message: string;
+            organisationId?: string | null;
             release?: string;
+            resolution?: {
+                release: string;
+                /** @description Seen again after it was resolved, in another release. */
+                reopened: boolean;
+                /** Format: date-time */
+                resolvedAt: string;
+            } | null;
             /** @enum {string} */
             severity: "critical" | "high" | "medium" | "low";
             storeName?: string | null;
@@ -4331,10 +4512,12 @@ export type components = {
             /** Format: uuid */
             id: string;
             keywords?: string[];
+            notHelpedCount?: number;
             offerSupport?: boolean;
             orderStates?: string[];
             question: string;
             screens?: string[];
+            topic?: ("payment" | "refund" | "wrong_price" | "exit" | "app" | "account" | "other") | null;
         };
         FaqInput: {
             active?: boolean;
@@ -4344,6 +4527,7 @@ export type components = {
             orderStates?: string[];
             question: string;
             screens?: string[];
+            topic?: ("payment" | "refund" | "wrong_price" | "exit" | "app" | "account" | "other") | null;
         };
         FaqMatch: {
             answer?: string | null;
@@ -5648,6 +5832,18 @@ export type components = {
             accountNumber: string;
             bankCode: string;
         };
+        SupportSummary: {
+            /** @description Of those, the share whose answer the shopper said helped. */
+            chatbotSolvedPct: number | null;
+            /** @description Open and escalated to Skipa (HP-13). */
+            escalated: number;
+            /** Format: date-time */
+            from: string;
+            medianFirstReplyMinutes: number | null;
+            open: number;
+            /** @description Help chat questions in 30 days. */
+            questions: number;
+        };
         SuspendShopper: {
             reason: string;
         };
@@ -6522,6 +6718,8 @@ export interface operations {
     listErrors: {
         parameters: {
             query?: {
+                /** @description Browser name, e.g. Chrome. */
+                browser?: string;
                 from?: string;
                 module?: string;
                 organisationId?: string;
@@ -6544,6 +6742,108 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorSummary"][];
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            403: components["responses"]["E403"];
+            429: components["responses"]["E429"];
+            500: components["responses"]["E500"];
+        };
+    };
+    getLatestError: {
+        parameters: {
+            query?: {
+                organisationId?: string;
+            };
+            header?: {
+                /** @description Optional client-generated ID; the edge generates one if absent (ER-03). */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEvent"];
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            403: components["responses"]["E403"];
+            404: components["responses"]["E404"];
+            429: components["responses"]["E429"];
+            500: components["responses"]["E500"];
+        };
+    };
+    resolveError: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional client-generated ID; the edge generates one if absent (ER-03). */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ErrorResolve"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEvent"] | null;
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            403: components["responses"]["E403"];
+            404: components["responses"]["E404"];
+            429: components["responses"]["E429"];
+            500: components["responses"]["E500"];
+        };
+    };
+    getErrorsSummary: {
+        parameters: {
+            query?: {
+                /** @description A WAT date or an ISO time; default 7 days back. */
+                from?: string;
+            };
+            header?: {
+                /** @description Optional client-generated ID; the edge generates one if absent (ER-03). */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorsSummary"];
                 };
             };
             400: components["responses"]["E400"];
@@ -7914,6 +8214,34 @@ export interface operations {
             500: components["responses"]["E500"];
         };
     };
+    getSupportSummary: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional client-generated ID; the edge generates one if absent (ER-03). */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupportSummary"];
+                };
+            };
+            401: components["responses"]["E401"];
+            403: components["responses"]["E403"];
+            429: components["responses"]["E429"];
+            500: components["responses"]["E500"];
+        };
+    };
     listAllTickets: {
         parameters: {
             query?: {
@@ -7942,6 +8270,37 @@ export interface operations {
             400: components["responses"]["E400"];
             401: components["responses"]["E401"];
             403: components["responses"]["E403"];
+            429: components["responses"]["E429"];
+            500: components["responses"]["E500"];
+        };
+    };
+    getAdminTicket: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional client-generated ID; the edge generates one if absent (ER-03). */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path: {
+                ticketId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminTicketDetail"];
+                };
+            };
+            401: components["responses"]["E401"];
+            403: components["responses"]["E403"];
+            404: components["responses"]["E404"];
             429: components["responses"]["E429"];
             500: components["responses"]["E500"];
         };

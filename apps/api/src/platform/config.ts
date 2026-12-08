@@ -143,6 +143,9 @@ const envSchema = dbEnvSchema
     // GlitchTip's web address with the organisation, e.g. https://errors.skipa.ng/skipa: links from
     // the super admin Errors screen to a code's issues (ER-11).
     GLITCHTIP_URL: optionalText,
+    // Grafana's web address, e.g. https://grafana.skipa.ng: links from an error to its request in
+    // the API's logs in Loki (gap 97).
+    GRAFANA_URL: optionalText,
 
     R2_ACCOUNT_ID: optionalText,
     R2_ACCESS_KEY_ID: optionalText,

@@ -843,6 +843,14 @@ export const FaqSchema = named(
       description:
         'Store list: of the shoppers who said whether it helped in 30 days, the share who said yes; null when nobody said.',
     }),
+    topic: z
+      .enum(['payment', 'refund', 'wrong_price', 'exit', 'app', 'account', 'other'])
+      .nullable()
+      .optional(),
+    notHelpedCount: z.int().optional().meta({
+      description:
+        "Super admin list: times shoppers said it didn't help in 30 days, at every store (they are offered the store's support).",
+    }),
   }),
 );
 
@@ -879,6 +887,10 @@ export const FaqInputSchema = named(
     orderStates: z.array(z.string()).optional(),
     offerSupport: z.boolean().optional(),
     active: z.boolean().optional(),
+    topic: z
+      .enum(['payment', 'refund', 'wrong_price', 'exit', 'app', 'account', 'other'])
+      .nullable()
+      .optional(),
   }),
 );
 
@@ -2511,6 +2523,111 @@ export const ErrorSummarySchema = named(
     lastSeenAt: z.iso.datetime(),
     release: z.string().optional(),
     glitchtipUrl: z.string().nullable().optional(),
+    organisationId: z.uuid().nullable().optional(),
+    browser: z.string().nullable().optional().meta({ description: 'The most common browser.' }),
+    resolution: z
+      .strictObject({
+        release: z.string(),
+        resolvedAt: z.iso.datetime(),
+        reopened: z.boolean().meta({
+          description: 'Seen again after it was resolved, in another release.',
+        }),
+      })
+      .nullable()
+      .optional(),
+  }),
+);
+
+export const ErrorsSummarySchema = named(
+  'ErrorsSummary',
+  z.strictObject({
+    from: z.iso.datetime(),
+    sessions: z.int().meta({ description: "Web app sessions (the SDK's session tracking)." }),
+    sessionsWithError: z.int(),
+    errorRatePct: z.number().nullable().meta({ description: 'Null without sessions.' }),
+    errorRateAlertPct: z.number().meta({ description: 'ER-12: raise it above this.' }),
+    uptime30dPct: z.number().nullable().meta({
+      description: 'Null until the uptime monitor is set up (lead, 8 Dec 2026).',
+    }),
+    releases: z
+      .array(
+        z.strictObject({
+          release: z.string(),
+          firstSeenAt: z.iso.datetime(),
+          sessions: z.int(),
+          sessionsWithError: z.int(),
+          errorRatePct: z.number().nullable(),
+          events: z.int().meta({ description: 'Indexed error events in this release.' }),
+        }),
+      )
+      .meta({ description: 'Newest first, at most 10: compare a release with the one before.' }),
+    byBrowser: z.array(z.strictObject({ browser: z.string(), events: z.int() })),
+  }),
+);
+
+export const ErrorEventSchema = named(
+  'ErrorEvent',
+  z.strictObject({
+    id: z.uuid(),
+    code: z.string(),
+    message: z.string(),
+    severity: z.enum(['critical', 'high', 'medium', 'low']),
+    app: z.string(),
+    release: z.string(),
+    environment: z.string(),
+    occurredAt: z.iso.datetime(),
+    storeName: z.string().nullable(),
+    branchName: z.string().nullable(),
+    screen: z.string().nullable().meta({ description: 'Screen or API route, scrubbed.' }),
+    browser: z.string().nullable(),
+    device: z.string().nullable(),
+    role: z.string().nullable(),
+    requestId: z.string().nullable(),
+    glitchtipUrl: z.string().nullable().meta({
+      description: 'The event in GlitchTip, with the steps before it (breadcrumbs).',
+    }),
+    logsUrl: z.string().nullable().meta({ description: 'The request in the API logs (Grafana).' }),
+    paystackLogsUrl: z.string().nullable().meta({
+      description: "The request's Paystack calls in the API logs (Grafana).",
+    }),
+    resolution: z
+      .strictObject({
+        release: z.string(),
+        note: z.string().nullable(),
+        resolvedAt: z.iso.datetime(),
+        resolvedByName: z.string().nullable(),
+      })
+      .nullable(),
+  }),
+);
+
+export const ErrorResolveSchema = named(
+  'ErrorResolve',
+  z.strictObject({
+    release: z.string().min(1).max(120).meta({ description: 'The release with the fix.' }),
+    note: z.string().max(500).nullable().optional(),
+  }),
+);
+
+export const SupportSummarySchema = named(
+  'SupportSummary',
+  z.strictObject({
+    from: z.iso.datetime(),
+    open: z.int(),
+    escalated: z.int().meta({ description: 'Open and escalated to Skipa (HP-13).' }),
+    medianFirstReplyMinutes: z.int().nullable(),
+    questions: z.int().meta({ description: 'Help chat questions in 30 days.' }),
+    chatbotSolvedPct: z.number().nullable().meta({
+      description: 'Of those, the share whose answer the shopper said helped.',
+    }),
+  }),
+);
+
+export const AdminTicketDetailSchema = named(
+  'AdminTicketDetail',
+  z.strictObject({
+    ticket: TicketSchema,
+    messages: z.array(TicketMessageSchema).meta({ description: 'Internal notes included.' }),
   }),
 );
 
