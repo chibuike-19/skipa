@@ -37,6 +37,15 @@ async function one<T>(sql: string, params: unknown[] = []): Promise<T> {
 const dev = (device: string) => ({ 'x-skipa-device': device });
 const key = () => ({ 'idempotency-key': randomUUID() });
 
+async function adminOf(kind: string) {
+  const user = await one<{ id: string }>(
+    `INSERT INTO users (organisation_id, email, name, role, status)
+     VALUES (NULL, $1, 'Test super admin', $2, 'active') RETURNING id`,
+    [`${kind}.${tag}.${randomUUID().slice(0, 8)}@test.skipa`, kind],
+  );
+  return (await staffSession(h.sql, user.id, 'admin')).headers;
+}
+
 interface Refund {
   id: string;
   orderId: string;
@@ -443,6 +452,30 @@ describe('store-initiated refunds and the list (PY-07, HP-11)', () => {
       const next = await h.get(`/v1/store/refunds?cursor=${page.nextCursor}`, manager);
       expect(next.statusCode).toBe(200);
     }
+  });
+
+  it('the super admin sees refunds across stores with the store and who pays (gap 86)', async () => {
+    const r = await small();
+    await ask(r.device, r.receiptId);
+    const admin = await adminOf('support_agent');
+    const res = await h.get(`/v1/admin/refunds?organisationId=${fx.org}`, admin);
+    expect(res.statusCode).toBe(200);
+    const page = res.json<{ data: (Refund & Record<string, unknown>)[] }>();
+    expect(page.data.length).toBeGreaterThan(0);
+    expect(page.data[0]).toMatchObject({
+      organisationId: fx.org,
+      storeName: expect.any(String) as string,
+      branchName: expect.any(String) as string,
+      liability: 'store',
+    });
+    expect(page.data.some((x) => x.shopperLabel !== undefined)).toBe(false);
+    expect(
+      (await h.get(`/v1/admin/refunds?organisationId=${fx.org}&liability=skipa`, admin)).json<{
+        data: unknown[];
+      }>().data,
+    ).toEqual([]);
+    expect((await h.get('/v1/admin/refunds?status=lost', admin)).statusCode).toBe(400);
+    expect((await h.get('/v1/admin/refunds', manager)).statusCode).toBe(403);
   });
 });
 

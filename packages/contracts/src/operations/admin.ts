@@ -57,6 +57,11 @@ import {
   ViewAsRequestSchema,
   AdminBranchSchema,
   BankSchema,
+  PageRefundSchema,
+  PageReconItemSchema,
+  ReconRunRequestSchema,
+  ReconRunQueuedSchema,
+  ReceivablePaymentRequestSchema,
 } from '../schemas/components.ts';
 
 export const adminOperations = [
@@ -3373,6 +3378,280 @@ export const adminOperations = [
       },
       '404': {
         $ref: '#/components/responses/E404',
+      },
+      '429': {
+        $ref: '#/components/responses/E429',
+      },
+      '500': {
+        $ref: '#/components/responses/E500',
+      },
+    },
+  }),
+  defineOperation('get', '/v1/admin/refunds', {
+    operationId: 'listAdminRefunds',
+    tags: ['Admin'],
+    summary: 'Refunds across stores',
+    description: 'PRD: 8.4, 11.1. Auth: super_admin, support_agent.',
+    'x-prd': ['8.4', '11.1'],
+    security: [
+      {
+        bearer: [],
+      },
+      {
+        cookie: [],
+      },
+    ],
+    parameters: [
+      {
+        $ref: '#/components/parameters/RequestId',
+      },
+      {
+        name: 'status',
+        in: 'query',
+        required: false,
+        description: 'Comma-separated statuses.',
+        schema: z.string(),
+      },
+      {
+        name: 'liability',
+        in: 'query',
+        required: false,
+        schema: z.enum(['store', 'skipa']),
+      },
+      {
+        name: 'organisationId',
+        in: 'query',
+        required: false,
+        schema: z.uuid(),
+      },
+      {
+        name: 'cursor',
+        in: 'query',
+        required: false,
+        schema: z.string(),
+      },
+    ],
+    responses: {
+      '200': {
+        description: 'OK',
+        headers: {
+          'X-Request-Id': {
+            $ref: '#/components/headers/RequestId',
+          },
+        },
+        content: {
+          'application/json': {
+            schema: PageRefundSchema,
+          },
+        },
+      },
+      '400': {
+        $ref: '#/components/responses/E400',
+      },
+      '401': {
+        $ref: '#/components/responses/E401',
+      },
+      '403': {
+        $ref: '#/components/responses/E403',
+      },
+      '429': {
+        $ref: '#/components/responses/E429',
+      },
+      '500': {
+        $ref: '#/components/responses/E500',
+      },
+    },
+  }),
+  defineOperation('get', '/v1/admin/reconciliation/items', {
+    operationId: 'listAdminReconItems',
+    tags: ['Admin'],
+    summary: 'Unmatched items across stores',
+    description: 'PRD: 12.4, 11.1. Auth: super_admin, support_agent.',
+    'x-prd': ['12.4', '11.1'],
+    security: [
+      {
+        bearer: [],
+      },
+      {
+        cookie: [],
+      },
+    ],
+    parameters: [
+      {
+        $ref: '#/components/parameters/RequestId',
+      },
+      {
+        name: 'status',
+        in: 'query',
+        required: false,
+        schema: z.enum(['open', 'resolved']),
+      },
+      {
+        name: 'organisationId',
+        in: 'query',
+        required: false,
+        schema: z.uuid(),
+      },
+      {
+        name: 'cause',
+        in: 'query',
+        required: false,
+        schema: z.string(),
+      },
+      {
+        name: 'cursor',
+        in: 'query',
+        required: false,
+        schema: z.string(),
+      },
+    ],
+    responses: {
+      '200': {
+        description: 'OK',
+        headers: {
+          'X-Request-Id': {
+            $ref: '#/components/headers/RequestId',
+          },
+        },
+        content: {
+          'application/json': {
+            schema: PageReconItemSchema,
+          },
+        },
+      },
+      '400': {
+        $ref: '#/components/responses/E400',
+      },
+      '401': {
+        $ref: '#/components/responses/E401',
+      },
+      '403': {
+        $ref: '#/components/responses/E403',
+      },
+      '429': {
+        $ref: '#/components/responses/E429',
+      },
+      '500': {
+        $ref: '#/components/responses/E500',
+      },
+    },
+  }),
+  defineOperation('post', '/v1/admin/reconciliation/run', {
+    operationId: 'runPlatformRecon',
+    tags: ['Admin'],
+    summary: 'Match a past day again now',
+    description: 'PRD: PO-07. Auth: super_admin.',
+    'x-prd': ['PO-07'],
+    security: [
+      {
+        bearer: [],
+      },
+      {
+        cookie: [],
+      },
+    ],
+    parameters: [
+      {
+        $ref: '#/components/parameters/RequestId',
+      },
+    ],
+    requestBody: {
+      required: true,
+      content: {
+        'application/json': {
+          schema: ReconRunRequestSchema,
+        },
+      },
+    },
+    responses: {
+      '202': {
+        description: 'OK',
+        headers: {
+          'X-Request-Id': {
+            $ref: '#/components/headers/RequestId',
+          },
+        },
+        content: {
+          'application/json': {
+            schema: ReconRunQueuedSchema,
+          },
+        },
+      },
+      '400': {
+        $ref: '#/components/responses/E400',
+      },
+      '401': {
+        $ref: '#/components/responses/E401',
+      },
+      '403': {
+        $ref: '#/components/responses/E403',
+      },
+      '429': {
+        $ref: '#/components/responses/E429',
+      },
+      '500': {
+        $ref: '#/components/responses/E500',
+      },
+    },
+  }),
+  defineOperation('post', '/v1/admin/receivables/{organisationId}/payments', {
+    operationId: 'recordReceivablePayment',
+    tags: ['Admin'],
+    summary: "Record a store's payment of its chargeback balance",
+    description: 'PRD: AD-09, CS-04, 8.4. Auth: super_admin.',
+    'x-prd': ['AD-09', 'CS-04', '8.4'],
+    security: [
+      {
+        bearer: [],
+      },
+      {
+        cookie: [],
+      },
+    ],
+    parameters: [
+      {
+        $ref: '#/components/parameters/RequestId',
+      },
+      {
+        name: 'organisationId',
+        in: 'path',
+        required: true,
+        schema: z.uuid(),
+      },
+    ],
+    requestBody: {
+      required: true,
+      content: {
+        'application/json': {
+          schema: ReceivablePaymentRequestSchema,
+        },
+      },
+    },
+    responses: {
+      '201': {
+        description: 'OK',
+        headers: {
+          'X-Request-Id': {
+            $ref: '#/components/headers/RequestId',
+          },
+        },
+        content: {
+          'application/json': {
+            schema: ReceivableSchema,
+          },
+        },
+      },
+      '400': {
+        $ref: '#/components/responses/E400',
+      },
+      '401': {
+        $ref: '#/components/responses/E401',
+      },
+      '403': {
+        $ref: '#/components/responses/E403',
+      },
+      '409': {
+        $ref: '#/components/responses/E409',
       },
       '429': {
         $ref: '#/components/responses/E429',

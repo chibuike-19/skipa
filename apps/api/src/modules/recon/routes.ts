@@ -66,6 +66,34 @@ export function reconRoutes(recon: ReconService) {
       (request) => recon.platformDays((request.query as { date?: string }).date),
     );
 
+    addRoute(
+      app,
+      'listAdminReconItems',
+      { preHandler: [requireSession({ surfaces: ['admin'] }), requirePermission('admin.read')] },
+      (request) =>
+        recon.adminItems(
+          request.query as {
+            status?: string;
+            organisationId?: string;
+            cause?: string;
+            cursor?: string;
+          },
+        ),
+    );
+    addRoute(
+      app,
+      'runPlatformRecon',
+      { preHandler: [requireSession({ surfaces: ['admin'] }), requirePermission('admin.billing')] },
+      async (request, reply) => {
+        const queued = await recon.adminRun(
+          { actor: actorOf(request), ip: request.ip },
+          request.body as { date: string; organisationId?: string | null },
+        );
+        reply.code(202);
+        return queued;
+      },
+    );
+
     addRoute(app, 'getReconSummary', { preHandler: store('recon.read') }, (request) =>
       recon.summary(actorOf(request), request.query as { branchId?: string }),
     );

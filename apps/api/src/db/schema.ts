@@ -2206,6 +2206,12 @@ export const disputes = pgTable(
     evidenceSubmittedAt: timestamp('evidence_submitted_at', { withTimezone: true, mode: 'date' }),
     evidenceFiles: jsonb('evidence_files').default([]).notNull(),
     liability: text().default('store').notNull(),
+    evidenceAttempts: integer('evidence_attempts').default(0).notNull(),
+    evidenceLastError: text('evidence_last_error'),
+    evidenceLastAttemptAt: timestamp('evidence_last_attempt_at', {
+      withTimezone: true,
+      mode: 'date',
+    }),
     resolvedAt: timestamp('resolved_at', { withTimezone: true, mode: 'date' }),
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),

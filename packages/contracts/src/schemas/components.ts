@@ -444,6 +444,11 @@ export const RefundSchema = named(
       description:
         'Store lists only. "Ngozi A." when the shopper shares their profile with this store (ST-09), otherwise "Shopper · 803 *** 1180", or "Guest".',
     }),
+    organisationId: z.uuid().optional().meta({ description: 'Super admin list only.' }),
+    storeName: z.string().optional().meta({ description: 'Super admin list only.' }),
+    liability: z.enum(['store', 'skipa']).optional().meta({
+      description: "Super admin list only: skipa when it was Skipa's fault and Skipa pays (8.4).",
+    }),
     findings: z
       .strictObject({
         successfulCharges: z.int().meta({
@@ -768,6 +773,13 @@ export const DisputeSchema = named(
     resolvedAt: z.iso.datetime().nullable().optional().meta({
       description: 'When it was decided (won, lost or accepted).',
     }),
+    evidenceAttempts: z.int().optional().meta({
+      description: 'Tries to send the evidence to Paystack, the one that worked included (gap 87).',
+    }),
+    evidenceLastError: z.string().nullable().optional().meta({
+      description: 'Why the last try failed; null once sent or before any try.',
+    }),
+    evidenceLastAttemptAt: z.iso.datetime().nullable().optional(),
   }),
 );
 
@@ -1739,6 +1751,8 @@ export const ReconItemSchema = named(
     branchId: z.uuid().nullable().optional().meta({ description: 'Null for a store-wide item.' }),
     branchName: z.string().nullable().optional(),
     businessDate: z.iso.date().optional(),
+    organisationId: z.uuid().optional().meta({ description: 'Super admin list only.' }),
+    storeName: z.string().optional().meta({ description: 'Super admin list only.' }),
   }),
 );
 
@@ -2296,6 +2310,49 @@ export const ReceivableSchema = named(
     storeName: z.string().optional(),
     balanceKobo: z.int(),
     openItems: z.int().optional(),
+    items: z
+      .array(
+        z.strictObject({
+          id: z.uuid(),
+          kind: z.enum(['chargeback', 'payment']),
+          amountKobo: z.int().meta({ description: 'Signed: + a lost chargeback, − a payment.' }),
+          reason: z.string(),
+          disputeId: z.uuid().nullable(),
+          orderNumber: z.string().nullable(),
+          createdAt: z.iso.datetime(),
+          recordedByName: z.string().nullable(),
+        }),
+      )
+      .optional()
+      .meta({ description: 'The latest 20 chargebacks and payments behind the balance (gap 90).' }),
+  }),
+);
+
+export const ReceivablePaymentRequestSchema = named(
+  'ReceivablePaymentRequest',
+  z.strictObject({
+    amountKobo: kobo.meta({ description: 'What the store paid; no more than it owes.' }),
+    reason: z.string().min(10).max(500).meta({
+      description: 'How and when it paid, e.g. the bank transfer reference.',
+    }),
+  }),
+);
+
+export const ReconRunRequestSchema = named(
+  'ReconRunRequest',
+  z.strictObject({
+    date: z.iso.date().meta({ description: 'A day that has ended (WAT).' }),
+    organisationId: z.uuid().nullable().optional().meta({
+      description: 'One store; otherwise every store with sales or a payout that day.',
+    }),
+  }),
+);
+
+export const ReconRunQueuedSchema = named(
+  'ReconRunQueued',
+  z.strictObject({
+    date: z.iso.date(),
+    queued: z.int().meta({ description: 'Stores whose match was queued.' }),
   }),
 );
 

@@ -61,6 +61,22 @@ export function refundRoutes(refunds: RefundsService) {
       refunds.getMine(shopper(request), refundParam(request)),
     );
 
+    addRoute(
+      app,
+      'listAdminRefunds',
+      {
+        preHandler: [requireSession({ surfaces: ['admin'] }), requirePermission('admin.read')],
+      },
+      (request) =>
+        refunds.adminList(
+          request.query as {
+            status?: string;
+            liability?: string;
+            organisationId?: string;
+            cursor?: string;
+          },
+        ),
+    );
     addRoute(app, 'listRefunds', { preHandler: store('receipts.read') }, (request) =>
       refunds.list(
         staff(request),

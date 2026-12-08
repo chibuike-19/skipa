@@ -45,6 +45,7 @@ import * as repo from './repo.ts';
 
 const PAGE = 25;
 const RESERVE_ENTRIES = 50;
+const RECEIVABLE_ITEMS = 20;
 /** AD §6.6: Telegram when the reserve falls below ₦100,000 (platform setting overrides). */
 const DEFAULT_LOW_WATER_KOBO = 10_000_000;
 const LOW_WATER_KEY = 'chargebackReserveLowWaterKobo';
@@ -277,8 +278,30 @@ export class DisputesService {
 
   // ---- disputes.respond (PY-09): evidence without manual action ---------------------------------
 
-  /** Build the evidence PDF and contest the chargeback on Paystack. Retried by the queue. */
+  /**
+   * Build the evidence PDF and contest the chargeback on Paystack. Retried by the queue; each try
+   * that gets as far as sending is counted on the dispute, with the last failure (gap 87).
+   */
   async respond(disputeId: string) {
+    const progress = { sending: false };
+    try {
+      return await this.respondOnce(disputeId, () => {
+        progress.sending = true;
+      });
+    } catch (error) {
+      if (progress.sending) {
+        const message = (error instanceof Error ? error.message : String(error))
+          .replace(/\p{Cc}/gu, ' ')
+          .slice(0, 300);
+        await this.deps.db.withPlatformTx((tx) =>
+          repo.recordEvidenceAttempt(tx, disputeId, message || 'unknown error', this.now()),
+        );
+      }
+      throw error;
+    }
+  }
+
+  private async respondOnce(disputeId: string, onSending: () => void) {
     const now = this.now();
     const material = await this.deps.db.withPlatformTx(async (tx) => {
       const dispute = await repo.disputeById(tx, disputeId);
@@ -326,6 +349,7 @@ export class DisputesService {
             },
       generatedAt: now,
     });
+    onSending();
     const sha256 = createHash('sha256').update(pdf).digest('hex');
     const filename = `skipa-${receipt.receiptNumber}-${dispute.paystackDisputeId}.pdf`;
     // A copy stays with Skipa (FILES_DIR/evidence) for the dispute's record.
@@ -383,6 +407,7 @@ export class DisputesService {
         { status, evidenceSubmittedAt: now, evidenceFiles: files },
         now,
       );
+      await repo.recordEvidenceAttempt(tx, locked.id, null, now);
       for (const stage of ['late', 'critical'])
         await this.deps.notifications.resolveAlertIn(tx, `PAY-012:${locked.id}:${stage}`, now);
     });
@@ -572,15 +597,102 @@ export class DisputesService {
     });
   }
 
-  /** GET /v1/admin/receivables: what each store owes for lost chargebacks (8.4). */
+  /**
+   * GET /v1/admin/receivables: what each store owes for lost chargebacks (8.4), with the latest
+   * chargebacks and payments behind each balance (gap 90).
+   */
   async receivables() {
-    const rows = await this.deps.db.withPlatformTx((tx) => repo.receivables(tx));
+    return this.deps.db.withPlatformTx((tx) => this.receivablesIn(tx));
+  }
+
+  private async receivablesIn(tx: Tx, only?: string) {
+    const rows = (await repo.receivables(tx)).filter(
+      (r) => only === undefined || r.organisation_id === only,
+    );
+    const items = await repo.receivableItems(
+      tx,
+      rows.map((r) => r.organisation_id),
+      RECEIVABLE_ITEMS,
+    );
     return rows.map((r) => ({
       organisationId: r.organisation_id,
       storeName: r.store_name,
       balanceKobo: Number(r.balance_kobo),
       openItems: Number(r.open_items),
+      items: items
+        .filter((i) => i.organisation_id === r.organisation_id)
+        .map((i) => ({
+          id: i.id,
+          kind: i.kind === 'chargeback_receivable' ? ('chargeback' as const) : ('payment' as const),
+          amountKobo: Number(i.amount_kobo),
+          reason: i.reason,
+          disputeId: i.dispute_id,
+          orderNumber: i.order_number,
+          createdAt: new Date(i.created_at).toISOString(),
+          recordedByName: i.created_by_name,
+        })),
     }));
+  }
+
+  /**
+   * POST /v1/admin/receivables/{organisationId}/payments (gap 90; lead, 8 Dec 2026): a super admin
+   * records what the store paid, with a reason. A new entry that lowers the balance, never more
+   * than it; a mistake is put right by a new correcting entry, never an edit (CS-04).
+   */
+  async recordReceivablePayment(
+    actor: StaffIdentity,
+    organisationId: string,
+    input: { amountKobo: number; reason: string },
+  ) {
+    const reason = input.reason.trim();
+    if (reason.length < 10)
+      throw new AppError('SYS-400', {
+        message: 'give a reason of at least 10 characters',
+        details: { field: 'reason' },
+      });
+    if (!Number.isSafeInteger(input.amountKobo) || input.amountKobo <= 0)
+      throw new AppError('SYS-400', {
+        message: 'the amount is a whole number of kobo above 0',
+        details: { field: 'amountKobo' },
+      });
+    const now = this.now();
+    return this.deps.db.withPlatformTx(async (tx) => {
+      await repo.lockReceivable(tx, organisationId);
+      const before = await repo.receivableBalance(tx, organisationId);
+      if (before <= 0)
+        throw new AppError('SYS-409', { message: 'this store owes nothing for chargebacks' });
+      if (input.amountKobo > before)
+        throw new AppError('SYS-409', {
+          message: `the store owes ${naira(before)}; record no more than that`,
+          details: { balanceKobo: before },
+        });
+      await repo.insertAdjustment(tx, {
+        organisationId,
+        branchId: null,
+        orderId: null,
+        kind: 'receivable_payment',
+        amountKobo: -input.amountKobo,
+        reason,
+        referencesId: null,
+        createdBy: actor.id,
+        now,
+      });
+      await repo.insertAudit(tx, {
+        actorId: actor.id,
+        actorRole: actor.role,
+        organisationId,
+        action: 'receivable.payment',
+        targetType: 'organisation',
+        targetId: organisationId,
+        before: { balanceKobo: before },
+        after: { balanceKobo: before - input.amountKobo, paidKobo: input.amountKobo },
+        reason,
+        requestId: currentRequestId() ?? null,
+      });
+      // Paid in full, the store leaves the list: its balance is 0.
+      const [after] = await this.receivablesIn(tx, organisationId);
+      return after ?? { organisationId, balanceKobo: 0, openItems: 0, items: [] };
+    });
   }
 
   // ---- helpers ----------------------------------------------------------------------------------
@@ -684,6 +796,12 @@ function toView(r: repo.ListRow) {
     branchName: r.branch_name,
     reference: String(r.paystack_dispute_id),
     resolvedAt: r.resolved_at === null ? null : new Date(r.resolved_at).toISOString(),
+    evidenceAttempts: r.evidence_attempts,
+    evidenceLastError: r.evidence_last_error,
+    evidenceLastAttemptAt:
+      r.evidence_last_attempt_at === null
+        ? null
+        : new Date(r.evidence_last_attempt_at).toISOString(),
   };
 }
 

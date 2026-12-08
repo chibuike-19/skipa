@@ -762,6 +762,26 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/receivables/{organisationId}/payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record a store's payment of its chargeback balance
+         * @description PRD: AD-09, CS-04, 8.4. Auth: super_admin.
+         */
+        post: operations["recordReceivablePayment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/reconciliation": {
         parameters: {
             query?: never;
@@ -774,6 +794,66 @@ export type paths = {
          * @description PRD: 11.1, PO-07. Auth: super_admin (support_agent read-only where GET).
          */
         get: operations["listPlatformRecon"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/reconciliation/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Unmatched items across stores
+         * @description PRD: 12.4, 11.1. Auth: super_admin, support_agent.
+         */
+        get: operations["listAdminReconItems"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/reconciliation/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Match a past day again now
+         * @description PRD: PO-07. Auth: super_admin.
+         */
+        post: operations["runPlatformRecon"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/refunds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Refunds across stores
+         * @description PRD: 8.4, 11.1. Auth: super_admin, support_agent.
+         */
+        get: operations["listAdminRefunds"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4020,6 +4100,9 @@ export type components = {
             createdAt?: string;
             /** Format: date-time */
             dueAt: string;
+            evidenceAttempts?: number;
+            evidenceLastAttemptAt?: string | null;
+            evidenceLastError?: string | null;
             evidenceSubmittedAt?: string | null;
             /** Format: uuid */
             id: string;
@@ -4963,10 +5046,33 @@ export type components = {
         };
         Receivable: {
             balanceKobo: number;
+            items?: {
+                /** @description Signed: + a lost chargeback, − a payment. */
+                amountKobo: number;
+                /** Format: date-time */
+                createdAt: string;
+                disputeId: string | null;
+                /** Format: uuid */
+                id: string;
+                /** @enum {string} */
+                kind: "chargeback" | "payment";
+                orderNumber: string | null;
+                reason: string;
+                recordedByName: string | null;
+            }[];
             openItems?: number;
             /** Format: uuid */
             organisationId: string;
             storeName?: string;
+        };
+        ReceivablePaymentRequest: {
+            /**
+             * Format: int64
+             * @description What the store paid; no more than it owes.
+             */
+            amountKobo: number;
+            /** @description How and when it paid, e.g. the bank transfer reference. */
+            reason: string;
         };
         ReconDay: {
             /** Format: date */
@@ -5005,18 +5111,35 @@ export type components = {
             /** Format: uuid */
             id: string;
             liability?: ("store" | "skipa") | null;
+            /** Format: uuid */
+            organisationId?: string;
             paystackOk: boolean;
             posOk: boolean;
             receiptOk: boolean;
             reference?: string;
             /** @enum {string} */
             status: "open" | "resolved";
+            storeName?: string;
             /** Format: uuid */
             subjectId: string;
             subjectType: string;
         };
         ReconResolve: {
             reason: string;
+        };
+        ReconRunQueued: {
+            /** Format: date */
+            date: string;
+            /** @description Stores whose match was queued. */
+            queued: number;
+        };
+        ReconRunRequest: {
+            /**
+             * Format: date
+             * @description A day that has ended (WAT).
+             */
+            date: string;
+            organisationId?: string | null;
         };
         ReconSummary: {
             /** Format: date-time */
@@ -5053,10 +5176,14 @@ export type components = {
             };
             /** Format: uuid */
             id: string;
+            /** @enum {string} */
+            liability?: "store" | "skipa";
             needsHeadOffice?: boolean;
             note?: string | null;
             /** Format: uuid */
             orderId: string;
+            /** Format: uuid */
+            organisationId?: string;
             paidAt?: string | null;
             paymentMethod?: ("cash" | "bank_transfer" | "card_reversal" | "other") | null;
             reason: string;
@@ -5065,6 +5192,7 @@ export type components = {
             shopperLabel?: string;
             /** @enum {string} */
             status: "requested" | "awaiting_head_office" | "approved" | "declined" | "paid";
+            storeName?: string;
             ticketId?: string | null;
         };
         RefundDecision: {
@@ -7217,6 +7345,42 @@ export interface operations {
             500: components["responses"]["E500"];
         };
     };
+    recordReceivablePayment: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional client-generated ID; the edge generates one if absent (ER-03). */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path: {
+                organisationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReceivablePaymentRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            201: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Receivable"];
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            403: components["responses"]["E403"];
+            409: components["responses"]["E409"];
+            429: components["responses"]["E429"];
+            500: components["responses"]["E500"];
+        };
+    };
     listPlatformRecon: {
         parameters: {
             query?: {
@@ -7239,6 +7403,108 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReconDay"][];
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            403: components["responses"]["E403"];
+            429: components["responses"]["E429"];
+            500: components["responses"]["E500"];
+        };
+    };
+    listAdminReconItems: {
+        parameters: {
+            query?: {
+                cause?: string;
+                cursor?: string;
+                organisationId?: string;
+                status?: "open" | "resolved";
+            };
+            header?: {
+                /** @description Optional client-generated ID; the edge generates one if absent (ER-03). */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageReconItem"];
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            403: components["responses"]["E403"];
+            429: components["responses"]["E429"];
+            500: components["responses"]["E500"];
+        };
+    };
+    runPlatformRecon: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional client-generated ID; the edge generates one if absent (ER-03). */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReconRunRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            202: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReconRunQueued"];
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            403: components["responses"]["E403"];
+            429: components["responses"]["E429"];
+            500: components["responses"]["E500"];
+        };
+    };
+    listAdminRefunds: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                liability?: "store" | "skipa";
+                organisationId?: string;
+                /** @description Comma-separated statuses. */
+                status?: string;
+            };
+            header?: {
+                /** @description Optional client-generated ID; the edge generates one if absent (ER-03). */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageRefund"];
                 };
             };
             400: components["responses"]["E400"];

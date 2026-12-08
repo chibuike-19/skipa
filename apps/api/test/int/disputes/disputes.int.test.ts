@@ -281,7 +281,18 @@ describe('a chargeback is answered automatically (PY-09)', () => {
     await expect(h.modules.disputes.respond(id)).rejects.toThrow();
     h.paystack.failDisputesWith(undefined);
     expect((await disputeOf(r.orderId)).status).toBe('open');
+    // Gap 87: each try is counted, with the last failure, for "Upload failed × n".
+    const admin = await signedIn(ids.superAdmin, 'admin');
+    const shown = async () =>
+      (await h.get('/v1/admin/disputes', admin))
+        .json<{ data: (Dispute & Record<string, unknown>)[] }>()
+        .data.find((d) => d.id === id);
+    expect(await shown()).toMatchObject({
+      evidenceAttempts: 1,
+      evidenceLastError: expect.stringContaining('503') as string,
+    });
     expect(await h.modules.disputes.respond(id)).toBe('submitted');
+    expect(await shown()).toMatchObject({ evidenceAttempts: 2, evidenceLastError: null });
   });
 });
 
@@ -389,6 +400,72 @@ describe('the outcome (AD-09)', () => {
       (await h.sql.query(`SELECT 1 FROM financial_adjustments WHERE references_id = $1`, [id]))
         .rowCount,
     ).toBe(0);
+  });
+});
+
+describe('a store pays what it owes (gap 90; lead, 8 Dec 2026)', () => {
+  it('a super admin records a payment with a reason, never more than the balance', async () => {
+    const r = await paid();
+    const remote = h.paystack.openDispute(r.reference);
+    await disputeEvent(
+      'charge.dispute.create',
+      remote.id,
+      r.reference,
+      'awaiting-merchant-feedback',
+    );
+    const { id } = await disputeOf(r.orderId);
+    await h.modules.disputes.respond(id);
+    h.paystack.settleDispute(remote.id, 'resolved', 'merchant-accepted');
+    await disputeEvent('charge.dispute.resolve', remote.id, r.reference, 'resolved');
+
+    const admin = await signedIn(ids.superAdmin, 'admin');
+    type Receivable = {
+      organisationId: string;
+      balanceKobo: number;
+      items: { kind: string; amountKobo: number; disputeId: string | null; reason: string }[];
+    };
+    const mine = async () =>
+      (await h.get('/v1/admin/receivables', admin))
+        .json<Receivable[]>()
+        .find((x) => x.organisationId === fx.org);
+    const owed = await mine();
+    expect(owed?.items).toContainEqual(
+      expect.objectContaining({ kind: 'chargeback', amountKobo: PRICE, disputeId: id }),
+    );
+    const balance = owed?.balanceKobo ?? 0;
+    const pay = (body: unknown, headers = admin) =>
+      h.post(`/v1/admin/receivables/${fx.org}/payments`, body, headers);
+    expect((await pay({ amountKobo: 100, reason: 'short' })).statusCode).toBe(400);
+    expect(
+      (await pay({ amountKobo: balance + 1, reason: 'Transfer TRF-1 from the store' })).statusCode,
+    ).toBe(409);
+    expect(
+      (
+        await pay(
+          { amountKobo: 100, reason: 'Transfer TRF-1 from the store' },
+          await signedIn(ids.manager, 'store'),
+        )
+      ).statusCode,
+    ).toBe(403);
+
+    const part = await pay({ amountKobo: 100, reason: 'Transfer TRF-1 from the store' });
+    expect(part.statusCode).toBe(201);
+    expect(part.json<Receivable>()).toMatchObject({ balanceKobo: balance - 100 });
+    expect(part.json<Receivable>().items[0]).toMatchObject({
+      kind: 'payment',
+      amountKobo: -100,
+      reason: 'Transfer TRF-1 from the store',
+    });
+    const rest = await pay({ amountKobo: balance - 100, reason: 'Transfer TRF-2 closes it' });
+    expect(rest.json<Receivable>()).toMatchObject({ balanceKobo: 0 });
+    expect(await mine()).toBeUndefined();
+    expect((await pay({ amountKobo: 1, reason: 'Nothing left to pay here' })).statusCode).toBe(409);
+    const audit = await one<{ n: number }>(
+      `SELECT count(*)::int AS n FROM audit.audit_log
+        WHERE action = 'receivable.payment' AND organisation_id = $1`,
+      [fx.org],
+    );
+    expect(audit.n).toBe(2);
   });
 });
 
