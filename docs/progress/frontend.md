@@ -2,6 +2,28 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-12-08 (super admin gaps, part 8: money)
+
+### Done: gaps 85–90 (PR to `main`)
+
+| Gap | Screen               | Now                                                                                                                                                                                                    | PRD        |
+| --- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------- |
+| 85  | Refunds and disputes | Each chargeback shows its store and branch, and the date raised, under the order. The list is newest raised first                                                                                      | 11.1       |
+| 86  | Refunds and disputes | A "Refunds" table: every store's refunds with store, reason, who pays (Skipa in red) and status, filtered by "Who pays", with what Skipa pays across those shown. No shopper name                      | 8.4, 11.1  |
+| 87  | Refunds and disputes | A failed upload says "Upload failed × 3 · last 21:04" with Paystack's message; "Send evidence again" sits under it                                                                                     | PY-09      |
+| 88  | Reconciliation       | "Unmatched to investigate": every store's open items with day, store and branch, reference, cause and detail, amount and who pays                                                                      | 11.1       |
+| 89  | Reconciliation       | "Run 7 Dec 2026 again" (super admin) for the day picked: says how many stores were queued and reads the day again a minute later                                                                       | PO-07      |
+| 90  | Billing · Owed       | Each store's latest movement on the list; "Record a payment" opens what's behind the balance (chargebacks and payments) and a form: amount up to what's owed and how it paid (10+ characters), audited | 8.4, CS-04 |
+
+Mocks: `Dispute` has store, branch, raised date and the evidence attempts (Harbour's open chargeback failed 3 times; a resend counts and clears the error). `listAdminRefunds` merges Adunni's refunds from the store dashboard's state with one each at Bode's and Harbour, liability from the reason (charged twice and wrong price are Skipa's). `listAdminReconItems` has Adunni's items and the one behind Bode's unmatched day. `runPlatformRecon` refuses a day that hasn't ended. Receivables carry their items, and a payment above the balance is SYS-409.
+
+### Decisions made (default, tell me if you want otherwise)
+
+- **Refunds sit below the chargebacks, not as tabs beside them.** The canvas mixes both in one table with "Chargebacks", "Refunds" and "Skipa pays" tabs. The API lists them apart and their columns differ (a refund has no deadline or evidence), so the chargeback tabs stay and refunds get their own table, with "Who pays" in place of the "Skipa pays" tab.
+- **The date raised sits under the order, not in its own column**, so the status still fits at 1440 px.
+- **"Run again" runs the day picked in the grid** (yesterday at first) for every store; one store at a time isn't offered yet.
+- **Liability on refunds comes from the API**; the mock's rule (system faults by reason) is only the mock's.
+
 ## 2026-12-08 (super admin gaps, part 7: transactions and shoppers)
 
 ### Done: gaps 81–84 (PR to `main`)

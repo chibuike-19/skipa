@@ -1,28 +1,42 @@
 // Reconciliation (SA-Recon, 11.1, PO-07): receipt vs POS sale vs Paystack settlement for every
 // store, matched overnight for the day before. The last 7 days as a grid of stores by day (one
-// request per day, as the API answers a day at a time), the figures over the week, and every
-// store's figures for the day picked (yesterday at first).
-//
-// Not shown, for want of contract fields (progress log, gaps 88–89): the list of unmatched items
-// across stores (the canvas's "Unmatched to investigate") and "Run again now".
+// request per day, as the API answers a day at a time), the figures over the week, every store's
+// figures for the day picked (yesterday at first), and "Unmatched to investigate": every store's
+// open items. A super admin runs the day picked again ("Run again now", PO-07): the API queues
+// each store's match and audits it; the page reads the day again a minute later.
+import { hasPermission } from '@skipa/domain/rbac';
 import { addWatDays, watDate, type WatDate } from '@skipa/domain/time';
-import { Kpi, SkeletonTable, State, StatusChip, Table, cx, type Status } from '@skipa/ui';
-import { useQueries, useQuery } from '@tanstack/react-query';
+import {
+  Button,
+  Feedback,
+  Kpi,
+  SkeletonTable,
+  State,
+  StatusChip,
+  Table,
+  cx,
+  type Status,
+} from '@skipa/ui';
+import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
 
-import { ErrorScreen } from '../../errors.tsx';
+import { describeError, ErrorScreen } from '../../errors.tsx';
 import {
   cellKind,
   matchedPct,
   reconDayQuery,
   reconDays,
+  reconItemsQuery,
+  useRunRecon,
   type CellKind,
   type ReconDay,
 } from '../../features/money/money.ts';
 import { storesQuery } from '../../features/stores/stores.ts';
 import { en } from '../../i18n/en.ts';
+import { useFlash } from '../../lib/flash.ts';
 import { calendarDate, naira, useMinute } from '../../lib/format.ts';
 import { kpiLink } from '../../lib/kpiLink.tsx';
+import { useStaff } from '../../session.ts';
 
 const t = en.recon;
 
@@ -80,6 +94,12 @@ function Reconciliation() {
   const selected = picked !== undefined && dates.includes(picked) ? picked : yesterday;
   const days = useQueries({ queries: dates.map((d) => reconDayQuery(d)) });
   const stores = useQuery(storesQuery({ q: '', status: null }));
+  const items = useQuery(reconItemsQuery);
+  const staff = useStaff();
+  const canRun = staff !== null && hasPermission(staff.role, 'admin.billing');
+  const run = useRunRecon();
+  const queryClient = useQueryClient();
+  const [flash, show] = useFlash();
 
   const pending = days.some((q) => q.isPending);
   const failed = days.find((q) => q.isError);
@@ -119,12 +139,47 @@ function Reconciliation() {
   const dayRows = byDate.get(selected) ?? [];
   const dayName = calendarDate(selected);
 
+  const runAgain = () => {
+    run.mutate(selected, {
+      onSuccess: (queued) => {
+        show(t.run.queued(dayName, queued.queued));
+        // The jobs take about a minute; read the day and the items again then.
+        window.setTimeout(() => {
+          void queryClient.invalidateQueries({ queryKey: ['admin', 'recon'] });
+        }, 60_000);
+      },
+    });
+  };
+
   return (
     <main className="flex flex-col gap-4 px-6 py-5 xl:gap-6 xl:px-10 xl:py-7">
-      <div className="flex min-w-0 flex-col gap-1">
-        <h1 className="t-d-h1 m-0">{t.title}</h1>
-        <span className="t-d-body text-secondary">{t.sub}</span>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="flex min-w-0 flex-col gap-1">
+          <h1 className="t-d-h1 m-0">{t.title}</h1>
+          <span className="t-d-body text-secondary">{t.sub}</span>
+        </div>
+        {canRun && (
+          <Button
+            variant="secondary"
+            size="sm"
+            icon="refresh"
+            label={t.run.label(dayName)}
+            loading={run.isPending}
+            onClick={runAgain}
+          />
+        )}
       </div>
+      {flash !== null && <Feedback kind="toast" tone="success" title={flash} />}
+      {run.error !== null && (
+        <Feedback
+          kind="alert"
+          tone="error"
+          title={describeError(run.error).body}
+          onDismiss={() => {
+            run.reset();
+          }}
+        />
+      )}
 
       {failed !== undefined ? (
         <ErrorScreen
@@ -308,6 +363,79 @@ function Reconciliation() {
                         size="sm"
                       />
                     ),
+                  },
+                ]}
+              />
+            )}
+          </section>
+
+          <section className="flex flex-col gap-[10px]">
+            <h2 className="t-d-h3 m-0">{t.items.title}</h2>
+            {items.isError ? (
+              <Feedback
+                kind="alert"
+                tone="error"
+                title={describeError(items.error).body}
+                action={{ label: en.common.tryAgain, onClick: () => void items.refetch() }}
+              />
+            ) : items.isPending ? (
+              <SkeletonTable label={t.loading} rows={3} />
+            ) : (
+              <Table
+                caption={t.items.caption}
+                rows={items.data}
+                rowKey={(i) => i.id}
+                minWidth={900}
+                empty={<State art="receipt" title={t.items.empty} body={t.items.emptyBody} />}
+                columns={[
+                  {
+                    id: 'day',
+                    header: t.items.columns.day,
+                    cell: (i) =>
+                      i.businessDate === undefined ? '—' : dayLabel(i.businessDate as WatDate),
+                  },
+                  {
+                    id: 'store',
+                    header: t.items.columns.store,
+                    cell: (i) => (
+                      <span className="flex flex-col">
+                        <b className="t-d-label">{i.storeName ?? '—'}</b>
+                        {(i.branchName ?? null) !== null && (
+                          <span className="t-d-caption text-muted">{i.branchName}</span>
+                        )}
+                      </span>
+                    ),
+                  },
+                  {
+                    id: 'reference',
+                    header: t.items.columns.reference,
+                    cell: (i) => <span className="t-ref text-[13px]">{i.reference ?? '—'}</span>,
+                  },
+                  {
+                    id: 'cause',
+                    header: t.items.columns.cause,
+                    cell: (i) => (
+                      <span className="flex max-w-[360px] flex-col">
+                        <b>{t.items.causes[i.cause] ?? i.cause}</b>
+                        <span className="t-d-caption whitespace-normal text-secondary">
+                          {i.detail}
+                        </span>
+                      </span>
+                    ),
+                  },
+                  {
+                    id: 'amount',
+                    header: t.items.columns.amount,
+                    align: 'right',
+                    cell: (i) => (i.amountKobo === undefined ? '—' : <b>{naira(i.amountKobo)}</b>),
+                  },
+                  {
+                    id: 'who',
+                    header: t.items.columns.who,
+                    cell: (i) =>
+                      i.liability === 'skipa' || i.liability === 'store'
+                        ? t.items.liability[i.liability]
+                        : '—',
                   },
                 ]}
               />

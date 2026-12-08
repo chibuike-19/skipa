@@ -67,12 +67,17 @@ describe('Refunds and disputes (SA-Refunds)', () => {
     expect(rows).toHaveLength(7);
     const harbour = rowWith(rows, 'SKP-VI-00912');
     const [order, amount, reason, deadline, who, status] = cells(harbour);
-    expect(order).toBe('SKP-VI-00912');
+    // Gap 85: the store and the date raised; gap 87: why the upload failed and how often.
+    expect(order).toMatch(
+      /^SKP-VI-00912Harbour Grocers · Victoria IslandRaised \d{1,2} [A-Z][a-z]{2} \d{4}$/,
+    );
     expect(amount).toBe('₦46,200');
-    expect(reason).toBe('Goods not receivedEvidence not sent');
+    expect(reason).toMatch(
+      /^Goods not receivedUpload failed × 3 · last \d{2}:\d{2}Paystack: the evidence upload timed out.*Send evidence again$/,
+    );
     expect(deadline).toMatch(/^In (5|6) h/);
     expect(who).toBe('Store');
-    expect(status).toBe('OpenSend evidence again');
+    expect(status).toBe('Open');
     expect(cells(rowWith(rows, 'SKP-IK-01877'))).toContain('Skipa (system fault)');
     expect(cells(rowWith(rows, 'SKP-SU-00377'))).toContain('Accepted, not answered');
     // The order opens its trace.
@@ -90,7 +95,7 @@ describe('Refunds and disputes (SA-Refunds)', () => {
       expect(router.state.location.search).toEqual({ tab: 'bank' });
     });
     const rows = await rowsOf(/Chargebacks: With the bank/);
-    expect(rows.map((r) => cells(r)[0])).toEqual(['SKP-LK-04760', 'SKP-SU-00391']);
+    expect(rows.map((r) => cells(r)[0]?.slice(0, 12))).toEqual(['SKP-SU-00391', 'SKP-LK-04760']);
   });
 
   it('sends evidence again for an open chargeback whose upload failed, once', async () => {
@@ -114,10 +119,37 @@ describe('Refunds and disputes (SA-Refunds)', () => {
     expect(cells(rowWith(bank, 'SKP-VI-00912'))[2]).toMatch(/^Goods not receivedEvidence sent /);
   });
 
+  it('lists every store’s refunds with who pays, and narrows to Skipa (gap 86)', async () => {
+    await signInAt('/disputes', 'Refunds and disputes');
+    const rows = await rowsOf(/Refunds at every store/);
+    const bodes = cells(rowWith(rows, 'BS-00377'));
+    expect(bodes.slice(1)).toEqual([
+      'BS-00377Bode’s Supermarket',
+      '₦9,800',
+      'Wrong price',
+      'Skipa (system fault)',
+      expect.stringMatching(/^RefundedPaid /) as string,
+    ]);
+    expect(cells(rowWith(rows, 'VI-01341')).slice(1, 5)).toEqual([
+      'VI-01341Harbour Grocers · Victoria Island',
+      '₦6,400',
+      'Item missing or damaged',
+      'Store',
+    ]);
+    expect(cells(rowWith(rows, 'LK-04818'))[1]).toBe('LK-04818Adunni Mart · Lekki Phase 1');
+
+    fireEvent.change(screen.getByLabelText('Who pays'), { target: { value: 'skipa' } });
+    const skipa = await rowsOf(/Refunds at every store, newest first: Skipa/);
+    expect(skipa.every((r) => r.textContent.includes('Skipa (system fault)'))).toBe(true);
+    expect(skipa.some((r) => r.textContent.includes('VI-01341'))).toBe(false);
+    expect(screen.getByText(/^Skipa pays ₦[\d,]+ across \d+ refunds shown$/)).toBeTruthy();
+  });
+
   it('says so when there are none', async () => {
     setScenario('empty-states');
     await signInAt('/disputes', 'Refunds and disputes');
     expect(await screen.findByText('No chargebacks yet')).toBeTruthy();
+    expect(await screen.findByText('No refunds yet')).toBeTruthy();
   });
 });
 
@@ -150,6 +182,28 @@ describe('Reconciliation (SA-Recon)', () => {
     const b = cells(rowWith(picked, 'Bode’s'));
     expect(b[4]).toBe('₦2,650');
     expect(b.slice(-2)).toEqual(['1', 'Unmatched']);
+  });
+
+  it('lists every store’s unmatched items and runs a day again (gaps 88–89)', async () => {
+    await signInAt('/reconciliation', 'Reconciliation');
+    const items = await rowsOf(/Every store’s unmatched items still open/);
+    const bodes = cells(rowWith(items, 'SKP-SU-00402'));
+    expect(bodes.slice(1)).toEqual([
+      'Bode’s Supermarket',
+      'SKP-SU-00402',
+      'Not in the POSNot in the end-of-day file the POS sent back.',
+      '₦2,650',
+      'Store',
+    ]);
+    expect(cells(rowWith(items, 'SKP-IK-02219')).slice(1, 3)).toEqual([
+      'Adunni MartIkeja GRA',
+      'SKP-IK-02219',
+    ]);
+
+    fireEvent.click(screen.getByRole('button', { name: /^Run .+ again$/ }));
+    expect(
+      await screen.findByText(/queued again for 3 stores\. The figures update in about a minute\./),
+    ).toBeTruthy();
   });
 });
 
@@ -222,9 +276,47 @@ describe('Billing (SA-Billing)', () => {
     ]);
   });
 
-  it('lists what stores owe for lost chargebacks', async () => {
+  it('lists what stores owe, opens what’s behind it and records a payment (gap 90)', async () => {
     await signInAt('/billing/receivables', 'Billing');
     const rows = await rowsOf(/What each store owes/);
-    expect(rows.map(cells)).toEqual([['Harbour Grocers', '₦18,500', '1']]);
+    expect(rows.map(cells)).toEqual([
+      [
+        'Harbour Grocers',
+        '₦18,500',
+        '1',
+        expect.stringMatching(/^Chargeback \+₦18,500 · /) as string,
+        'Record a payment',
+      ],
+    ]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open what Harbour Grocers owes' }));
+    const panel = await screen.findByRole('dialog', { name: 'Harbour Grocers' });
+    expect(within(panel).getByText('Owes ₦18,500')).toBeTruthy();
+    const list = within(panel).getByRole('list', { name: 'Behind the balance' });
+    expect(within(list).getAllByRole('listitem')[0]?.textContent).toMatch(
+      /^ChargebackSKP-VI-00744.*Chargeback lost\+₦18,500$/,
+    );
+
+    // Checked here first: more than owed, and a reason too short.
+    const amount = within(panel).getByLabelText('Amount paid');
+    fireEvent.change(amount, { target: { value: '20,000' } });
+    fireEvent.change(within(panel).getByLabelText('How and when it paid'), {
+      target: { value: 'paid' },
+    });
+    fireEvent.click(within(panel).getByRole('button', { name: 'Record payment' }));
+    expect(within(panel).getByText('Enter an amount above ₦0, no more than ₦18,500')).toBeTruthy();
+    expect(
+      within(panel).getByText('Say how and when it paid, in 10 characters or more'),
+    ).toBeTruthy();
+
+    fireEvent.change(amount, { target: { value: '8,500' } });
+    fireEvent.change(within(panel).getByLabelText('How and when it paid'), {
+      target: { value: 'Bank transfer, ref 000987654321' },
+    });
+    fireEvent.click(within(panel).getByRole('button', { name: 'Record payment' }));
+    expect(await screen.findByText('₦8,500 recorded as paid by Harbour Grocers.')).toBeTruthy();
+    await waitFor(async () => {
+      expect(cells((await rowsOf(/What each store owes/))[0] as HTMLElement)[1]).toBe('₦10,000');
+    });
   });
 });

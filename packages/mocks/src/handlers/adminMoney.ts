@@ -6,9 +6,14 @@ import {
   billingMonth,
   dateParam,
   monthParam,
+  BODES,
   platformDisputes,
   platformReconDay,
+  platformReconItems,
+  platformRefunds,
   receivables,
+  recordReceivablePayment,
+  runPlatformRecon,
   reserveSummary,
   resubmitEvidence,
 } from '../money.ts';
@@ -37,6 +42,17 @@ const storeDisputes = () =>
   );
 
 const empty = () => getScenario() === 'empty-states';
+
+/** Adunni Mart's refunds, as its store dashboard has them (shared state), with their branch. */
+const storeRefundList = () =>
+  BRANCHES.filter((b) => b.branch.organisationId === ORG.adunni).flatMap((b) =>
+    storeRefunds.list([b.branch.branchId]).map((r) => ({ ...r, branchId: b.branch.branchId })),
+  );
+
+const param = (url: URL, name: string): string | null => {
+  const v = url.searchParams.get(name);
+  return v === null || v === '' ? null : v;
+};
 
 export const adminMoneyMocks: MockDefinition[] = [
   mock(
@@ -145,5 +161,127 @@ export const adminMoneyMocks: MockDefinition[] = [
       return json(empty() ? [] : billingMonth(month));
     },
     [ADMIN, { ...ADMIN, query: { month: '2026-13' } }],
+  ),
+
+  mock(
+    'listAdminRefunds',
+    ({ request, url }) => {
+      const denied = adminGate(request);
+      if (denied !== null) return denied;
+      if (empty()) return json({ data: [], nextCursor: null });
+      const liability = param(url, 'liability');
+      if (liability !== null && liability !== 'store' && liability !== 'skipa')
+        return apiError('SYS-400', 'liability is store or skipa', {}, { field: 'liability' });
+      const page = platformRefunds(storeRefundList(), {
+        status: param(url, 'status'),
+        liability,
+        organisationId: param(url, 'organisationId'),
+        cursor: param(url, 'cursor'),
+      });
+      if (page === 'bad-cursor')
+        return apiError('SYS-400', 'invalid cursor', {}, { field: 'cursor' });
+      return json(page);
+    },
+    [
+      ADMIN,
+      { ...ADMIN, query: { liability: 'skipa' } },
+      { ...ADMIN, query: { status: 'paid', organisationId: BODES } },
+      { ...ADMIN, query: { cursor: 'nope' } },
+    ],
+  ),
+
+  mock(
+    'listAdminReconItems',
+    ({ request, url }) => {
+      const denied = adminGate(request);
+      if (denied !== null) return denied;
+      if (empty()) return json({ data: [], nextCursor: null });
+      const status = param(url, 'status');
+      if (status !== null && status !== 'open' && status !== 'resolved')
+        return apiError('SYS-400', 'status is open or resolved', {}, { field: 'status' });
+      const page = platformReconItems({
+        status,
+        organisationId: param(url, 'organisationId'),
+        cause: param(url, 'cause'),
+        cursor: param(url, 'cursor'),
+      });
+      if (page === 'bad-cursor')
+        return apiError('SYS-400', 'invalid cursor', {}, { field: 'cursor' });
+      return json(page);
+    },
+    [
+      ADMIN,
+      { ...ADMIN, query: { status: 'open' } },
+      { ...ADMIN, query: { organisationId: BODES, cause: 'pos_missing' } },
+      { ...ADMIN, query: { cursor: 'nope' } },
+    ],
+  ),
+
+  mock(
+    'runPlatformRecon',
+    async ({ request }) => {
+      const denied = adminGate(request);
+      if (denied !== null) return denied;
+      const body = await readJson<{ date?: unknown; organisationId?: unknown }>(request);
+      const date = typeof body?.date === 'string' ? dateParam(body.date) : undefined;
+      if (date === undefined)
+        return apiError('SYS-400', 'date is like 2026-11-22', {}, { field: 'date' });
+      const organisationId = typeof body?.organisationId === 'string' ? body.organisationId : null;
+      const result = runPlatformRecon(date, organisationId);
+      if (result === 'not-ended')
+        return apiError(
+          'SYS-400',
+          'only a day that has ended can be matched',
+          {},
+          { field: 'date' },
+        );
+      return json(result, 202);
+    },
+    [
+      { ...ADMIN, body: { date: '2026-11-20' } },
+      { ...ADMIN, body: { date: '2026-11-20', organisationId: BODES } },
+      { ...ADMIN, body: { date: '2999-01-01' } },
+    ],
+  ),
+
+  mock(
+    'recordReceivablePayment',
+    async ({ request, params }) => {
+      const denied = adminGate(request);
+      if (denied !== null) return denied;
+      const body = await readJson<{ amountKobo?: unknown; reason?: unknown }>(request);
+      const result = recordReceivablePayment(
+        params.organisationId ?? '',
+        body ?? {},
+        'Tolu Adebayo',
+      );
+      if (result === 'nothing-owed') return apiError('SYS-409', 'this store owes nothing');
+      if (result === 'over') return apiError('SYS-409', 'more than the store owes');
+      if ('field' in result)
+        return apiError('SYS-400', result.message, {}, { field: result.field });
+      return json(result, 201);
+    },
+    [
+      {
+        ...ADMIN,
+        params: { organisationId: ORG.harbour },
+        body: { amountKobo: 600_000, reason: 'Bank transfer, ref 000987654321' },
+      },
+      {
+        ...ADMIN,
+        params: { organisationId: ORG.harbour },
+        body: { amountKobo: 99_000_000, reason: 'Bank transfer, ref 000987654321' },
+      },
+      {
+        ...ADMIN,
+        params: { organisationId: ORG.harbour },
+        body: { amountKobo: 0, reason: 'Bank transfer, ref 0' },
+      },
+      {
+        ...ADMIN,
+        params: { organisationId: MISSING },
+        body: { amountKobo: 100, reason: 'Bank transfer today' },
+      },
+    ],
   ),
 ];
