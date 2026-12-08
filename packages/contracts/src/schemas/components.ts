@@ -1190,6 +1190,60 @@ export const PlatformSwitchStateSchema = named(
     }),
 );
 
+export const LiveShoppersSchema = named(
+  'LiveShoppers',
+  z.strictObject({
+    total: z.int().meta({ description: 'Open sessions active in the last 30 minutes.' }),
+    data: z
+      .array(
+        z.strictObject({
+          sessionId: z.uuid(),
+          branchId: z.uuid(),
+          branchName: z.string(),
+          shopperLabel: z.string().meta({
+            description:
+              'First name and initial if the shopper shares their profile with the store, else the masked number, or Guest.',
+          }),
+          state: z.enum(['shopping', 'paying']),
+          itemCount: z.int(),
+          cartValueKobo: kobo,
+          startedAt: z.iso.datetime(),
+          lastActivityAt: z.iso.datetime(),
+        }),
+      )
+      .meta({ description: 'Longest in store first, at most 100.' }),
+  }),
+);
+
+export const LiveActivitySchema = named(
+  'LiveActivity',
+  z.strictObject({
+    from: z.iso.datetime(),
+    data: z
+      .array(
+        z.strictObject({
+          id: z.uuid().meta({ description: 'The session, order, exit check, refund or ticket.' }),
+          kind: z.enum(['check_in', 'paid', 'exit_check', 'refund_requested', 'ticket']),
+          at: z.iso.datetime(),
+          branchId: z.uuid(),
+          branchName: z.string(),
+          shopperLabel: z.string(),
+          amountKobo: kobo.nullable().meta({
+            description: 'paid and exit_check: the order total; refund_requested: the refund.',
+          }),
+          reference: z.string().nullable().meta({
+            description: 'The order number, or the ticket number for a ticket.',
+          }),
+          detail: z.string().nullable().meta({
+            description:
+              'check_in: entry point (store_qr, skipa_home_scan, resume); paid: channel (card, bank_transfer, ussd); exit_check: result (clear, match, mismatch, invalid, abandoned); refund_requested: reason; ticket: category.',
+          }),
+        }),
+      )
+      .meta({ description: 'Newest first, at most 50.' }),
+  }),
+);
+
 export const LiveSnapshotSchema = named(
   'LiveSnapshot',
   z.strictObject({

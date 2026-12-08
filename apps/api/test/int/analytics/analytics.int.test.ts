@@ -337,6 +337,105 @@ describe('live view and overview (SD-01, SD-04, SA-02)', () => {
     expect(typeof body.platform.on).toBe('boolean');
     expect((await h.get('/v1/admin/overview', ho)).statusCode).toBe(403);
   });
+
+  it('lists who is in the store now and the day’s activity, scoped and labelled (gaps 5, 6)', async () => {
+    const now = h.clock.now();
+    const shopperId = (
+      await one<{ id: string }>(
+        `INSERT INTO pii.shoppers (phone_hmac, phone_enc, phone_masked, name)
+         VALUES ($1, $2, '+234 803 *** 4417', 'Ngozi Adeyemi') RETURNING id`,
+        [randomBytes(32), randomBytes(48)],
+      )
+    ).id;
+    const paying = (
+      await one<{ id: string }>(
+        `INSERT INTO shopping_sessions (organisation_id, branch_id, device_id, shopper_id,
+           entry_point, status, cart_item_count, cart_value_kobo, started_at, last_activity_at)
+         VALUES ($1, $2, $3, $4, 'store_qr', 'checkout', 3, 450000, $5, $5) RETURNING id`,
+        [fx.org, fx.ik, fx.device, shopperId, now],
+      )
+    ).id;
+    // Gone quiet for over 30 minutes: not in the store any more.
+    await h.sql.query(
+      `INSERT INTO shopping_sessions (organisation_id, branch_id, device_id, entry_point, status,
+         started_at, last_activity_at)
+       VALUES ($1, $2, $3, 'store_qr', 'active', $4, $4)`,
+      [fx.org, fx.ik, fx.device, new Date(now.getTime() - 40 * 60_000)],
+    );
+    const order = (
+      await one<{ id: string }>(`SELECT id FROM orders WHERE order_number = $1`, [`LIVE-${tag}`])
+    ).id;
+    await h.sql.query(
+      `INSERT INTO exit_checks (organisation_id, branch_id, order_id, checker_user_id,
+         lookup_method, lookup_value_masked, decision, result, completed_at)
+       VALUES ($1, $2, $3, $4, 'qr', '…0001', 'clear', 'match', $5)`,
+      [fx.org, fx.lk, order, fx.managerId, now],
+    );
+
+    type Shoppers = {
+      total: number;
+      data: { sessionId: string; branchId: string; shopperLabel: string }[];
+    };
+    const all = await h.get('/v1/store/live/shoppers', ho);
+    expect(all.statusCode).toBe(200);
+    const rows = all.json<Shoppers>();
+    expect(rows.data.find((r) => r.sessionId === paying)).toMatchObject({
+      branchName: 'Ikeja',
+      shopperLabel: 'Shopper · 803 *** 4417',
+      state: 'paying',
+      itemCount: 3,
+      cartValueKobo: 450_000,
+    });
+    expect(rows.total).toBe(rows.data.length);
+    expect(rows.data.filter((r) => r.branchId === fx.ik)).toHaveLength(1);
+    const mine = (await h.get('/v1/store/live/shoppers', manager)).json<Shoppers>();
+    expect(mine.data.every((r) => r.branchId === fx.lk)).toBe(true);
+    expect((await h.get(`/v1/store/live/shoppers?branchId=${fx.ik}`, manager)).statusCode).toBe(
+      403,
+    );
+
+    type Feed = {
+      data: {
+        id: string;
+        kind: string;
+        branchId: string;
+        shopperLabel: string;
+        amountKobo: number | null;
+        reference: string | null;
+        detail: string | null;
+      }[];
+    };
+    const feed = await h.get('/v1/store/live/activity', ho);
+    expect(feed.statusCode).toBe(200);
+    const items = feed.json<Feed>().data;
+    expect(items.find((i) => i.id === paying)).toMatchObject({
+      kind: 'check_in',
+      shopperLabel: 'Shopper · 803 *** 4417',
+      detail: 'store_qr',
+    });
+    expect(items.find((i) => i.id === order)).toMatchObject({
+      kind: 'paid',
+      shopperLabel: 'Guest',
+      amountKobo: 250_000,
+      reference: `LIVE-${tag}`,
+    });
+    expect(items.find((i) => i.kind === 'exit_check')).toMatchObject({
+      reference: `LIVE-${tag}`,
+      detail: 'match',
+    });
+    const times = items.map((i) => (i as unknown as { at: string }).at);
+    expect([...times].sort().reverse()).toEqual(times);
+    const lkOnly = (await h.get('/v1/store/live/activity', manager)).json<Feed>().data;
+    expect(lkOnly.some((i) => i.id === order)).toBe(true);
+    expect(lkOnly.every((i) => i.branchId === fx.lk)).toBe(true);
+    for (const since of [
+      '2020-01-01T00:00:00Z',
+      'yesterday',
+      new Date(now.getTime() + 60_000).toISOString(),
+    ]) {
+      expect((await h.get(`/v1/store/live/activity?since=${since}`, ho)).statusCode).toBe(400);
+    }
+  });
 });
 
 describe('partitions and PostHog (AD §9.2, AN-07, AN-11)', () => {

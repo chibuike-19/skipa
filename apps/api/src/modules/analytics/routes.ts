@@ -69,6 +69,22 @@ export function analyticsRoutes(analytics: AnalyticsService) {
         return analytics.live(actor, (request.query as { branchId?: string }).branchId);
       },
     );
+    const liveRead = [
+      requireSession({ surfaces: ['store'] }),
+      requireStaff(),
+      requirePermission('live.read'),
+    ];
+    addRoute(app, 'listShoppersNow', { preHandler: liveRead }, (request) => {
+      const actor = request.auth.user;
+      if (!actor) throw new AppError('AUTH-001');
+      return analytics.shoppersNow(actor, (request.query as { branchId?: string }).branchId);
+    });
+    addRoute(app, 'listLiveActivity', { preHandler: liveRead }, (request) => {
+      const actor = request.auth.user;
+      if (!actor) throw new AppError('AUTH-001');
+      const q = request.query as { branchId?: string; since?: string };
+      return analytics.activity(actor, q.branchId, q.since);
+    });
 
     addRoute(
       app,

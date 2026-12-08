@@ -2453,3 +2453,30 @@ Additive: 5 operations and 5 schemas (now 207 operations and 176 schemas), and m
   unknown code, audit, reopened in a later release), the admin ticket thread with internal notes,
   the support figures, and the FAQ topic and usage. `error_resolutions` joins the append-only table
   checks.
+
+## 2026-12-08 (frontend gaps, batch 10: who is in the store and the live feed)
+
+### Shoppers in store now and the activity feed (contract-change)
+
+Additive: 2 operations and 2 schemas (now 209 operations and 178 schemas). There is no migration:
+both read tables that already exist. Closes frontend gaps 5 and 6 (SD-Live).
+
+- **Shoppers in store now (5).** New `GET /v1/store/live/shoppers` (`branchId` optional; `live.read`,
+  scoped like `getLive`).
+  - It lists open sessions active in the last 30 minutes, the same rule as the live count. Each
+    has the branch, the shopper label, the state (`shopping` or `paying`), items, cart value, start
+    time and last activity.
+  - Rows come longest in store first, at most 100, with the total.
+- **Live activity feed (6).** New `GET /v1/store/live/activity` (`branchId`, `since`).
+  - It returns the newest 50 of: check-ins, paid orders, finished exit checks, refund requests and
+    new tickets.
+  - Each item is typed (kind, time, branch, shopper label, amount, order or ticket number, and a
+    `detail` such as the payment channel or check result). The app writes the line from these.
+  - `since` defaults to the start of today in Lagos and must be within the last 7 days.
+- **Shopper labels.** Both use the existing store labels (lead, 7 Dec 2026): first name and
+  initial only for a shopper who shares their profile with the store, else the masked number, or
+  Guest. No new personal data reaches the store.
+- Tests: integration tests cover a paying shopper with their label, items and cart; a quiet
+  session left out; branch scope for a manager, including a 403 on another branch; and the feed's
+  check-in, payment and exit check items in newest-first order. They also check that a bad or
+  out-of-range `since` is refused.
