@@ -152,9 +152,40 @@ export function storeAdminRoutes(deps: {
         return created;
       },
     );
-    addRoute(app, 'listUsers', { preHandler: can('admin.read') }, (request) =>
-      staff.adminList(request.query as { q?: string; role?: string; cursor?: string }),
+    addRoute(app, 'updateStandardCategory', { preHandler: can('admin.config') }, (request) =>
+      catalogue.updateStandardCategory(
+        context(request),
+        (request.params as { categoryId: string }).categoryId,
+        request.body as Parameters<CatalogueService['updateStandardCategory']>[2],
+      ),
     );
+    addRoute(app, 'listUsers', { preHandler: can('admin.read') }, (request) =>
+      staff.adminList(
+        request.query as { q?: string; role?: string; scope?: string; cursor?: string },
+      ),
+    );
+    addRoute(app, 'getUserSummary', { preHandler: can('admin.read') }, () => staff.adminSummary());
+    addRoute(
+      app,
+      'inviteSkipaTeamMember',
+      { preHandler: can('admin.users') },
+      async (request, reply) => {
+        const user = await staff.inviteSkipaTeam(
+          { actor: context(request).actor, ip: request.ip },
+          request.body as { name: string; email: string; role: 'super_admin' | 'support_agent' },
+        );
+        reply.code(201);
+        return user;
+      },
+    );
+    addRoute(app, 'endUserSessions', { preHandler: can('admin.users') }, async (request, reply) => {
+      await staff.endAllSessions(
+        { actor: context(request).actor, ip: request.ip },
+        (request.params as { userId: string }).userId,
+        (request.body as { reason: string }).reason,
+      );
+      return reply.code(204).send();
+    });
     return Promise.resolve();
   };
 }

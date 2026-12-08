@@ -16,6 +16,8 @@ export interface AuditRow {
   before: Record<string, unknown> | null;
   after: Record<string, unknown> | null;
   reason: string | null;
+  organisationName: string | null;
+  ipMasked: string | null;
 }
 
 /** The audit log, newest first: one store's (organisationId) or everything (null). */
@@ -24,12 +26,18 @@ export async function auditLog(
   filter: {
     organisationId: string | null;
     action: string | null;
+    q?: string | null;
     from: Date | null;
     to: Date | null;
     before: string | null;
     limit: number;
   },
 ) {
+  // Free text (gap 100): what was done, why, by whom, to which store; a target ID exactly.
+  const q =
+    filter.q === undefined || filter.q === null
+      ? null
+      : `%${filter.q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
   const result = await tx.execute<{
     id: string;
     occurred_at: Date | string;
@@ -43,12 +51,19 @@ export async function auditLog(
     before: unknown;
     after: unknown;
     reason: string | null;
+    organisation_name: string | null;
+    ip_masked: string | null;
   }>(sql`
     SELECT a.id, a.occurred_at, u.name AS actor_name, a.actor_type, a.actor_role, a.action,
-           a.target_type, a.target_id, a.branch_id, a.before, a.after, a.reason
+           a.target_type, a.target_id, a.branch_id, a.before, a.after, a.reason,
+           og.name AS organisation_name, a.ip_masked
       FROM audit.audit_log a LEFT JOIN users u ON u.id = a.actor_id
+      LEFT JOIN organisations og ON og.id = a.organisation_id
      WHERE (${filter.organisationId}::uuid IS NULL OR a.organisation_id = ${filter.organisationId}::uuid)
        AND (${filter.action}::text IS NULL OR a.action LIKE ${filter.action} || '%')
+       AND (${q}::text IS NULL
+            OR a.action ILIKE ${q} OR a.reason ILIKE ${q} OR u.name ILIKE ${q}
+            OR og.name ILIKE ${q} OR a.target_type ILIKE ${q} OR a.target_id::text = ${filter.q ?? null})
        AND (${filter.from?.toISOString() ?? null}::timestamptz IS NULL
             OR a.occurred_at >= ${filter.from?.toISOString() ?? null}::timestamptz)
        AND (${filter.to?.toISOString() ?? null}::timestamptz IS NULL
@@ -73,6 +88,8 @@ export async function auditLog(
     before: object(r.before),
     after: object(r.after),
     reason: r.reason,
+    organisationName: r.organisation_name,
+    ipMasked: r.ip_masked,
   }));
 }
 

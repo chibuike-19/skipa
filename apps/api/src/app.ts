@@ -19,6 +19,7 @@ import type pg from 'pg';
 
 import { healthRoutes } from './modules/monitoring/routes.ts';
 import { runWithContext } from './platform/context.ts';
+import { maskIp } from './platform/crypto.ts';
 import { AppError, envelope } from './platform/errors.ts';
 import { registerAuth, type AuthDeps } from './platform/auth.ts';
 import { registerHttpPolicy } from './platform/http.ts';
@@ -112,6 +113,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       {
         requestId: request.id,
         route: `${request.method} ${request.routeOptions.url ?? '(unmatched)'}`,
+        ...(maskIp(request.ip) !== null && { ipMasked: maskIp(request.ip) ?? '' }),
       },
       done,
     );

@@ -6,6 +6,7 @@
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import pg from 'pg';
 
+import { currentContext } from './context.ts';
 import { AppError } from './errors.ts';
 
 export type Tx = NodePgDatabase & { $client: pg.PoolClient };
@@ -86,9 +87,11 @@ export class Database {
     let broken = false;
     try {
       await client.query('BEGIN');
-      await client.query(`SELECT set_config('statement_timeout', $1, true)`, [
-        String(this.statementTimeoutMs),
-      ]);
+      // The caller's masked IP, which audit entries take by default (migration 0020).
+      await client.query(
+        `SELECT set_config('statement_timeout', $1, true), set_config('skipa.ip_masked', $2, true)`,
+        [String(this.statementTimeoutMs), currentContext()?.ipMasked ?? ''],
+      );
       await prepare(client);
       const result = await fn(drizzle({ client }));
       await client.query('COMMIT');

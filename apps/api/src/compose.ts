@@ -93,6 +93,7 @@ export type ModuleConfig = Pick<
   | 'R2_PUBLIC_BASE_URL'
   | 'STORE_APP_URL'
   | 'EXIT_APP_URL'
+  | 'ADMIN_APP_URL'
   | 'FILES_DIR'
   | 'PAYSTACK_SECRET_KEY'
   | 'PAYSTACK_PUBLIC_KEY'
@@ -191,6 +192,7 @@ export function composeModules(deps: {
     logger,
     storeAppUrl: config.STORE_APP_URL,
     exitAppUrl: config.EXIT_APP_URL,
+    adminAppUrl: config.ADMIN_APP_URL,
     ...(deps.now && { now: deps.now }),
   });
   const tenancy = new TenancyService({

@@ -348,7 +348,12 @@ describe('templates (NT-03)', () => {
     const builtIn = list
       .json<{ key: string; channel: string; version: number; active: boolean }[]>()
       .find((t) => t.key === 'ticket_late' && t.channel === 'email');
-    expect(builtIn).toMatchObject({ version: 1, active: true });
+    expect(builtIn).toMatchObject({
+      version: 1,
+      active: true,
+      updatedAt: null,
+      updatedByName: null,
+    });
 
     const save = (body: unknown, path = 'ticket_late/email') =>
       h.put(`/v1/admin/templates/${path}`, body, admin);
@@ -365,6 +370,8 @@ describe('templates (NT-03)', () => {
       channel: 'email',
       version: 2,
       active: true,
+      updatedAt: expect.any(String) as string,
+      updatedByName: expect.any(String) as string,
     });
     const after = (await h.get('/v1/admin/templates', admin))
       .json<{ key: string; channel: string; version: number; active: boolean }[]>()

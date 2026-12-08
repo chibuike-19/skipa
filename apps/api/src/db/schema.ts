@@ -3207,6 +3207,7 @@ export const auditLogInAudit = audit.table(
     reason: text(),
     requestId: text('request_id'),
     ipHash: bytea('ip_hash'),
+    ipMasked: text('ip_masked').default(sql`NULLIF(current_setting('skipa.ip_masked', true), '')`),
   },
   (table) => [
     index('audit_action_idx').using(

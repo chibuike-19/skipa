@@ -8,6 +8,7 @@ import {
   readyToGoLive,
   type ManualStatus,
 } from '@skipa/domain/onboarding';
+import { SETTING_RULES, validateSettings } from '@skipa/domain/settings';
 import { watDate } from '@skipa/domain/time';
 
 import { ProviderError } from '../../integrations/http.ts';
@@ -746,6 +747,8 @@ export class StoreAdmin {
       enabled: f.enabled,
       rollout: f.rollout as { organisationIds?: string[]; branchIds?: string[]; percent?: number },
       updatedAt: f.updatedAt.toISOString(),
+      // Gap 99: who changed it last; null for Skipa's own setup.
+      updatedByName: f.updatedByName,
     };
   }
 
@@ -833,7 +836,20 @@ export class StoreAdmin {
   /** PATCH /v1/admin/settings: only the keys sent change; each is audited. */
   async updateSettings(context: AdminContext, input: Partial<Record<SettingKey, unknown>>) {
     const checks: Record<SettingKey, (v: unknown) => boolean> = {
-      defaults: (v) => typeof v === 'object' && v !== null && !Array.isArray(v),
+      // Gap 99: numbers only; a branch setting within its own limits, as new branches start with.
+      defaults: (v) => {
+        if (typeof v !== 'object' || v === null || Array.isArray(v)) return false;
+        const entries = Object.entries(v as Record<string, unknown>);
+        if (entries.some(([, x]) => typeof x !== 'number' || !Number.isInteger(x))) return false;
+        const branch = Object.fromEntries(entries.filter(([k]) => k in SETTING_RULES));
+        return (
+          validateSettings(branch, {
+            channelCardEnabled: true,
+            channelTransferEnabled: true,
+            channelUssdEnabled: true,
+          }).length === 0
+        );
+      },
       timeouts: (v) => typeof v === 'object' && v !== null && !Array.isArray(v),
       emailDailyReserve: (v) => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 100,
       chargebackReserveLowWaterKobo: (v) => Number.isInteger(v) && (v as number) >= 0,

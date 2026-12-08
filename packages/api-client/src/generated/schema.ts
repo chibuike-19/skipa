@@ -990,6 +990,26 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/standard-categories/{categoryId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change or retire a standard category
+         * @description PRD: 7.2. Auth: super_admin.
+         */
+        patch: operations["updateStandardCategory"];
+        trace?: never;
+    };
     "/v1/admin/support/tickets": {
         parameters: {
             query?: never;
@@ -1082,6 +1102,50 @@ export type paths = {
          * @description PRD: 11.1. Auth: super_admin (support_agent read-only where GET).
          */
         get: operations["listUsers"];
+        put?: never;
+        /**
+         * Invite a Skipa team member
+         * @description PRD: SA-01, AD-06.3. Auth: super_admin.
+         */
+        post: operations["inviteSkipaTeamMember"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/users/{userId}/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Sign someone out everywhere
+         * @description PRD: RB-04, SA-01. Auth: super_admin.
+         */
+        delete: operations["endUserSessions"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/users/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Counts for the users tabs
+         * @description PRD: SA-01. Auth: super_admin, support_agent.
+         */
+        get: operations["getUserSummary"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3682,8 +3746,10 @@ export type components = {
             branchId?: string | null;
             /** Format: uuid */
             id: string;
+            ip?: string | null;
             /** Format: date-time */
             occurredAt: string;
+            organisationName?: string | null;
             reason?: string | null;
             targetId?: string | null;
             targetType: string;
@@ -4123,6 +4189,10 @@ export type components = {
             /** Format: email */
             email?: string;
         };
+        EndSessions: {
+            /** @description Kept in the audit log. */
+            reason: string;
+        };
         Error: {
             error: {
                 /** @example PAY-007 */
@@ -4304,6 +4374,7 @@ export type components = {
             };
             /** Format: date-time */
             updatedAt?: string;
+            updatedByName?: string | null;
         };
         FeatureFlagPatch: {
             enabled?: boolean;
@@ -4804,7 +4875,17 @@ export type components = {
              * @description Amount in kobo (₦1 = 100 kobo).
              */
             chargebackReserveLowWaterKobo?: number;
-            defaults?: Record<string, never>;
+            defaults?: {
+                largeBasketItems?: number;
+                /**
+                 * Format: int64
+                 * @description Amount in kobo (₦1 = 100 kobo).
+                 */
+                priceThresholdKobo?: number;
+                randomCheckRatePct?: number;
+                stalePriceHours?: number;
+                weightToleranceBps?: number;
+            };
             emailDailyReserve?: number;
             timeouts?: Record<string, never>;
         };
@@ -5440,6 +5521,13 @@ export type components = {
             /** @enum {string} */
             status: "active" | "switched_off" | "payments_unavailable";
         };
+        SkipaTeamInvite: {
+            /** Format: email */
+            email: string;
+            name: string;
+            /** @enum {string} */
+            role: "super_admin" | "support_agent";
+        };
         StaffInvite: {
             branchIds: string[];
             /** Format: email */
@@ -5506,6 +5594,13 @@ export type components = {
             key: string;
             name: string;
         };
+        StandardCategoryPatch: {
+            active?: boolean;
+            /** @enum {string} */
+            defaultCheckLevel?: "standard" | "extra";
+            description?: string;
+            name?: string;
+        };
         Stars: {
             byStore: {
                 /** Format: uuid */
@@ -5566,6 +5661,8 @@ export type components = {
             channel: "email" | "sms" | "telegram" | "in_app";
             key: string;
             subject?: string | null;
+            updatedAt?: string | null;
+            updatedByName?: string | null;
             version: number;
         };
         TemplateInput: {
@@ -5744,6 +5841,14 @@ export type components = {
             /** @enum {string} */
             role: "exit_checker" | "store_manager" | "head_office_admin" | "super_admin" | "support_agent";
             status: string;
+        };
+        UserSummary: {
+            all: number;
+            /** @description People signed in somewhere now. */
+            liveSessions: number;
+            pending: number;
+            skipaTeam: number;
+            suspended: number;
         };
         ViewAsGrant: {
             /** Format: date-time */
@@ -6128,6 +6233,8 @@ export interface operations {
                 cursor?: string;
                 from?: string;
                 organisationId?: string;
+                /** @description Free text: action, reason, who, store or type; a target ID exactly. */
+                q?: string;
                 to?: string;
             };
             header?: {
@@ -7771,6 +7878,42 @@ export interface operations {
             500: components["responses"]["E500"];
         };
     };
+    updateStandardCategory: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional client-generated ID; the edge generates one if absent (ER-03). */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path: {
+                categoryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StandardCategoryPatch"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardCategory"];
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            403: components["responses"]["E403"];
+            404: components["responses"]["E404"];
+            429: components["responses"]["E429"];
+            500: components["responses"]["E500"];
+        };
+    };
     listAllTickets: {
         parameters: {
             query?: {
@@ -7912,6 +8055,7 @@ export interface operations {
                 cursor?: string;
                 q?: string;
                 role?: string;
+                scope?: "skipa_team" | "live_sessions";
             };
             header?: {
                 /** @description Optional client-generated ID; the edge generates one if absent (ER-03). */
@@ -7933,6 +8077,103 @@ export interface operations {
                 };
             };
             400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            403: components["responses"]["E403"];
+            429: components["responses"]["E429"];
+            500: components["responses"]["E500"];
+        };
+    };
+    inviteSkipaTeamMember: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional client-generated ID; the edge generates one if absent (ER-03). */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SkipaTeamInvite"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            201: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserAdmin"];
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            403: components["responses"]["E403"];
+            409: components["responses"]["E409"];
+            429: components["responses"]["E429"];
+            500: components["responses"]["E500"];
+        };
+    };
+    endUserSessions: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional client-generated ID; the edge generates one if absent (ER-03). */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EndSessions"];
+            };
+        };
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            403: components["responses"]["E403"];
+            404: components["responses"]["E404"];
+            409: components["responses"]["E409"];
+            429: components["responses"]["E429"];
+            500: components["responses"]["E500"];
+        };
+    };
+    getUserSummary: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional client-generated ID; the edge generates one if absent (ER-03). */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserSummary"];
+                };
+            };
             401: components["responses"]["E401"];
             403: components["responses"]["E403"];
             429: components["responses"]["E429"];

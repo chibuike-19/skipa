@@ -444,6 +444,10 @@ export async function templateVersions(tx: Tx) {
       subject: notificationTemplates.subject,
       body: notificationTemplates.body,
       active: notificationTemplates.active,
+      createdAt: notificationTemplates.createdAt,
+      updatedByName: sql<
+        string | null
+      >`(SELECT u.name FROM users u WHERE u.id = ${notificationTemplates.updatedBy})`,
     })
     .from(notificationTemplates)
     .where(eq(notificationTemplates.locale, 'en'))

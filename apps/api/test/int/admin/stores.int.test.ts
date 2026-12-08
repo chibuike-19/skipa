@@ -6,6 +6,7 @@ import { randomBytes } from 'node:crypto';
 
 import { beforeAll, describe, expect, it } from 'vitest';
 
+import { branchSettingsFor } from '../../../src/modules/tenancy/repo.ts';
 import { identityHarness, staffSession, type IdentityHarness } from '../identity/harness.ts';
 
 let h: IdentityHarness;
@@ -340,7 +341,11 @@ describe('platform configuration (SA-04, CS-06, 7.2)', () => {
       rollout: { organisationIds: [orgId] },
       reason: 'Pilot first',
     });
-    expect(on.json()).toMatchObject({ enabled: true, rollout: { organisationIds: [orgId] } });
+    expect(on.json()).toMatchObject({
+      enabled: true,
+      rollout: { organisationIds: [orgId] },
+      updatedByName: 'Test super_admin',
+    });
     expect(
       (await patch('/v1/admin/feature-flags/missing_flag', { enabled: true, reason: 'Turning on' }))
         .statusCode,
@@ -363,6 +368,51 @@ describe('platform configuration (SA-04, CS-06, 7.2)', () => {
     await h.sql.query(`DELETE FROM platform_settings WHERE key = 'chargebackReserveLowWaterKobo'`);
   });
 
+  it('platform defaults are checked like branch settings and start new branches (gap 99)', async () => {
+    const set = (defaults: unknown) => patch('/v1/admin/settings', { defaults });
+    expect((await set({ randomCheckRatePct: 7 })).statusCode).toBe(400);
+    expect((await set({ cartMaxItems: 'twenty' })).statusCode).toBe(400);
+    expect((await set({ cartMaxItems: 5000 })).statusCode).toBe(400);
+    expect((await set({ weightToleranceBps: 10 })).statusCode).toBe(400);
+    const defaults = {
+      priceThresholdKobo: 3_000_000,
+      largeBasketItems: 12,
+      randomCheckRatePct: 10,
+      weightToleranceBps: 250,
+      stalePriceHours: 12,
+    };
+    expect((await set(defaults)).statusCode).toBe(200);
+    try {
+      const res = await h.post(
+        `/v1/admin/organisations/${orgId}/branches`,
+        { code: 'LK', name: 'Lekki', addressLine: '2 Admiralty Way', area: 'Lekki' },
+        admin,
+      );
+      expect(res.statusCode).toBe(201);
+      const branch = await one<{ id: string; rate: number }>(
+        `SELECT id, random_check_rate_pct AS rate FROM branches
+          WHERE organisation_id = $1 AND code = 'LK'`,
+        [orgId],
+      );
+      expect(branch.rate).toBe(10);
+      // The settings row is made the first time anything reads the branch's settings.
+      await h.db.withPlatformTx((tx) => branchSettingsFor(tx, branch.id, orgId));
+      const row = await one<Record<string, number>>(
+        `SELECT price_threshold_kobo, large_basket_items, weight_tolerance_bps, stale_price_hours
+           FROM branch_settings WHERE branch_id = $1`,
+        [branch.id],
+      );
+      expect(row).toEqual({
+        price_threshold_kobo: '3000000',
+        large_basket_items: 12,
+        weight_tolerance_bps: 250,
+        stale_price_hours: 12,
+      });
+    } finally {
+      await h.sql.query(`DELETE FROM platform_settings WHERE key = 'defaults'`);
+    }
+  });
+
   it('standard categories are added once and listed', async () => {
     const body = {
       id: '00000000-0000-0000-0000-000000000000',
@@ -380,7 +430,118 @@ describe('platform configuration (SA-04, CS-06, 7.2)', () => {
         .json<{ key: string }[]>()
         .some((c) => c.key === `frozen_${tag}`),
     ).toBe(true);
+    // Gap 99: renamed and retired with an audit entry; the key stays.
+    const id = created.json<{ id: string }>().id;
+    const url = `/v1/admin/standard-categories/${id}`;
+    expect((await patch(url, {})).statusCode).toBe(400);
+    expect((await patch(url, { active: false }, agent)).statusCode).toBe(403);
+    expect(
+      (
+        await patch('/v1/admin/standard-categories/00000000-0000-4000-8000-000000000000', {
+          active: false,
+        })
+      ).statusCode,
+    ).toBe(404);
+    const retired = await patch(url, { name: 'Frozen and chilled', active: false });
+    expect(retired.statusCode).toBe(200);
+    expect(retired.json()).toMatchObject({
+      key: `frozen_${tag}`,
+      name: 'Frozen and chilled',
+      active: false,
+    });
+    const audit = await one<{ before: unknown; after: unknown }>(
+      `SELECT before, after FROM audit.audit_log
+        WHERE action = 'standard_category.update' AND target_id = $1`,
+      [id],
+    );
+    expect(audit).toEqual({
+      before: { name: 'Frozen food', active: true },
+      after: { name: 'Frozen and chilled', active: false },
+    });
     await h.sql.query(`DELETE FROM standard_categories WHERE key = $1`, [`frozen_${tag}`]);
+  });
+
+  it('invites the Skipa team, counts the tabs and ends sessions with a reason (gap 100)', async () => {
+    const before = (await h.get('/v1/admin/users/summary', agent)).json<{
+      all: number;
+      skipaTeam: number;
+      liveSessions: number;
+    }>();
+    expect(before.skipaTeam).toBeGreaterThan(0);
+    expect(before.liveSessions).toBeGreaterThan(0);
+
+    const email = `agent.${tag}@skipa.test`;
+    const invite = (body: unknown, headers = admin) => h.post('/v1/admin/users', body, headers);
+    const body = { name: 'Bisi Agent', email, role: 'support_agent' };
+    expect((await invite(body, agent)).statusCode).toBe(403);
+    const sent = await invite(body);
+    expect(sent.statusCode).toBe(201);
+    expect(sent.json()).toMatchObject({
+      email,
+      role: 'support_agent',
+      status: 'pending',
+      organisationName: null,
+    });
+    expect((await invite(body)).statusCode).toBe(400);
+    const message = await h.lastMessage(email);
+    expect(message?.text).toMatch(/https:\/\/admin\.skipa\.test\/invite\//);
+    expect((await h.get('/v1/admin/users/summary', agent)).json()).toMatchObject({
+      all: before.all + 1,
+      skipaTeam: before.skipaTeam + 1,
+    });
+    const team = await h.get(`/v1/admin/users?scope=skipa_team&q=${email}`, agent);
+    expect(team.json<{ data: { email: string }[] }>().data.map((u) => u.email)).toEqual([email]);
+    expect((await h.get('/v1/admin/users?scope=everyone', agent)).statusCode).toBe(400);
+
+    // Ending someone's sessions: super admin, a reason, not their own; audited with a masked IP.
+    const agentId = await user('support_agent');
+    await staffSession(h.sql, agentId, 'admin');
+    const end = (id: string, reason: string, headers = admin) =>
+      h.app.inject({
+        method: 'DELETE',
+        url: `/v1/admin/users/${id}/sessions`,
+        payload: { reason },
+        headers: { 'x-skipa-client': 'admin/1.0.0', ...headers },
+        remoteAddress: '102.89.34.7',
+      });
+    expect((await end(agentId, 'Lost laptop reported', agent)).statusCode).toBe(403);
+    expect((await end(agentId, 'short')).statusCode).toBe(400);
+    expect((await end(adminId, 'Ending my own sessions')).statusCode).toBe(409);
+    expect((await end(agentId, `Lost laptop reported ${tag}`)).statusCode).toBe(204);
+    const live = await one<{ n: number }>(
+      `SELECT count(*)::int AS n FROM sessions
+        WHERE subject_id = $1 AND revoked_at IS NULL`,
+      [agentId],
+    );
+    expect(live.n).toBe(0);
+    const log = await h.get(
+      `/v1/admin/audit-log?q=${encodeURIComponent(`laptop reported ${tag}`)}`,
+      agent,
+    );
+    expect(log.json<{ data: unknown[] }>().data).toEqual([
+      expect.objectContaining({
+        action: 'user.sessions.end',
+        targetId: agentId,
+        organisationName: null,
+        ip: '102.89.•.•',
+      }),
+    ]);
+    // A store change names its store; % and _ are searched as themselves.
+    const byStore = await h.get(
+      `/v1/admin/audit-log?q=${encodeURIComponent(`Harbour Grocers ${tag}`)}`,
+      agent,
+    );
+    expect(
+      byStore.json<{ data: { organisationName: string | null }[] }>().data.length,
+    ).toBeGreaterThan(0);
+    expect(
+      byStore
+        .json<{ data: { organisationName: string | null }[] }>()
+        .data.every((e) => e.organisationName === `Harbour Grocers ${tag}`),
+    ).toBe(true);
+    expect(
+      (await h.get('/v1/admin/audit-log?q=%25%25%25', agent)).json<{ data: unknown[] }>().data,
+    ).toEqual([]);
   });
 
   it('lists every staff account with its store', async () => {

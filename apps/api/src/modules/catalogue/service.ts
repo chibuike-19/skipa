@@ -1054,6 +1054,61 @@ export class CatalogueService {
     return this.deps.db.withPlatformTx((tx) => repo.listStandardCategories(tx));
   }
 
+  /**
+   * PATCH /v1/admin/standard-categories/{id} (gap 99): rename, describe, change the check level, or
+   * retire it (active false: no new products are put in it; products already in it keep it).
+   * The key never changes. Audited.
+   */
+  async updateStandardCategory(
+    context: { actor: StaffIdentity; ip: string },
+    id: string,
+    patch: {
+      name?: string | undefined;
+      description?: string | undefined;
+      defaultCheckLevel?: 'standard' | 'extra' | undefined;
+      active?: boolean | undefined;
+    },
+  ) {
+    const set: Parameters<typeof repo.updateStandardCategory>[2] = {};
+    if (patch.name !== undefined) {
+      const name = patch.name.trim();
+      if (name.length < 2 || name.length > 60)
+        throw new AppError('SYS-400', {
+          message: 'name is 2–60 characters',
+          details: { field: 'name' },
+        });
+      set.name = name;
+    }
+    if (patch.description !== undefined) set.description = patch.description.trim();
+    if (patch.defaultCheckLevel !== undefined) set.defaultCheckLevel = patch.defaultCheckLevel;
+    if (patch.active !== undefined) set.active = patch.active;
+    if (Object.keys(set).length === 0)
+      throw new AppError('SYS-400', { message: 'nothing to change' });
+    return this.deps.db.withPlatformTx(async (tx) => {
+      const before = await repo.lockStandardCategory(tx, id);
+      if (!before) throw new AppError('SYS-404', { message: 'no such category' });
+      const after = await repo.updateStandardCategory(tx, id, set);
+      if (!after) throw new Error('category vanished');
+      await repo.insertAudit(tx, {
+        actorId: context.actor.id,
+        actorRole: context.actor.role,
+        organisationId: null,
+        branchId: null,
+        action: 'standard_category.update',
+        targetType: 'standard_category',
+        targetId: id,
+        before: Object.fromEntries(
+          Object.keys(set).map((k) => [k, before[k as keyof typeof before]]),
+        ),
+        after: set,
+        reason: null,
+        requestId: currentRequestId() ?? null,
+        ipHash: this.deps.crypto.lookupKey('ip', context.ip),
+      });
+      return after;
+    });
+  }
+
   /** POST /v1/admin/standard-categories: a new one (the key is unique, 409). */
   async createStandardCategory(input: {
     key: string;

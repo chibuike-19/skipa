@@ -2362,3 +2362,49 @@ carried `organisationId`, `storeName` and `createdAt` since the admin dispute li
   the manual run (permission, today refused, job and audit), the attempt count and error after a
   Paystack failure and its clearing, and the payment rules (short reason, over the balance, a store
   user refused, part then full payment, nothing left, audit).
+
+## 2026-12-08 (frontend gaps, batch 9a: super admin users and configuration)
+
+### Skipa team invites, ending sessions, audit search and IP, configuration authors and defaults (contract-change)
+
+Additive: 4 operations and 4 schemas (now 202 operations and 171 schemas), and migration
+0020_audit_ip_masked. Closes frontend gaps 99 and 100. Gaps 96–98 (errors and support) follow in
+their own PR.
+
+- **Users (100; lead, 8 Dec 2026).**
+  - New `POST /v1/admin/users` (`admin.users`, so super admin only) invites a super admin or
+    support agent.
+    - The link opens the admin app and is single-use for 7 days, like store invites.
+    - A second super admin still needs the second sign-in step switched on (AUTH-010).
+    - Removed team members can be invited back. It is rate-limited and audited.
+  - New `GET /v1/admin/users/summary` gives counts: all, Skipa team, signed in now, pending and
+    suspended. `listUsers` takes `scope` (`skipa_team` or `live_sessions`).
+  - New `DELETE /v1/admin/users/{id}/sessions` (super admin) signs someone out everywhere.
+    - It takes a reason of at least 10 characters and is audited with it.
+    - It is refused on your own account (sign out instead). The person can sign in again unless
+      suspended.
+- **Audit log (100; lead, 8 Dec 2026: store a masked IP).**
+  - `getAuditLog` takes `q`: free text over the action, reason, who, the store and the target
+    type, or a target ID exactly. `%` and `_` are matched as themselves.
+  - The super admin's entries add `organisationName` and `ip`.
+  - The IP is the caller's network only (`102.89.•.•`, or the first two IPv6 groups), from new
+    column `audit.audit_log.ip_masked`.
+    - Each request sets `skipa.ip_masked` in its transactions, and the column defaults to it, so
+      every audit write records it without code changes.
+    - Jobs, and entries from before this migration, have none.
+  - The store's own log is unchanged.
+- **Configuration (99).**
+  - `FeatureFlag` adds `updatedByName`. `Template` adds `updatedAt` and `updatedByName` (null for
+    the version built into Skipa).
+  - New `PATCH /v1/admin/standard-categories/{id}` changes the name, description or check level,
+    or retires a category (`active: false`). The key never changes. It is audited.
+  - The platform's `defaults` are now checked: numbers only, and any branch setting within that
+    setting's own limits.
+  - They are what new branches start with: the branch settings row when first made, and the
+    branch's random check rate when created. Branches that exist keep their settings.
+  - Other keys (for example `platformFeeBps`) are stored as before.
+- Tests: a `maskIp` unit test. Integration tests cover the invite (permission, admin link,
+  duplicate, counts and scope), ending sessions (permission, reason, own account, revoked, audited
+  with the masked IP), audit search (by reason, by store, wildcards), the flag and template authors,
+  category edit and retire (audit before and after), and defaults (limits, then a new branch's
+  rate and settings).

@@ -77,6 +77,21 @@ export function maskPhone(e164: string): string {
   return `+234 ${e164.slice(4, 7)} *** ${e164.slice(-4)}`;
 }
 
+/**
+ * "102.89.•.•" (IPv4) or "2c0f:f5c0:•" (IPv6): the network only, for the audit log (gap 100; lead,
+ * 8 Dec 2026). Not enough to find a person; null for anything that isn't an IP.
+ */
+export function maskIp(ip: string | undefined): string | null {
+  if (ip === undefined) return null;
+  const v4 = /^(?:::ffff:)?(\d{1,3})\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/i.exec(ip);
+  if (v4) return `${v4[1] ?? ''}.${v4[2] ?? ''}.•.•`;
+  if (/^[0-9a-f:]+$/i.test(ip) && ip.includes(':')) {
+    const [a = '', b = ''] = ip.split(':');
+    return a === '' ? null : `${a}:${b || '0'}:•`;
+  }
+  return null;
+}
+
 /** "t***@skipa.ng". */
 export function maskEmail(email: string): string {
   const [local = '', domain = ''] = email.split('@');
