@@ -1,11 +1,9 @@
 // A support ticket (SD-Support ticket, HP-08–13): the conversation with the shopper and the store's
 // internal notes, a composer for a reply or a note ("Send and mark waiting" too), the details
 // attached when the ticket was opened, and the actions: refund the order in full, escalate to
-// Skipa (platform fault), mark resolved or reopen. Updates live from the branch stream.
-//
-// Not shown, for want of contract fields (progress log, F5 gaps): the shopper's name and masked
-// phone; the canvas's escalation reason and note for Skipa (the escalate call takes no body); and
-// whether the ticket was already escalated (no field on Ticket; the API ignores a second one).
+// Skipa (platform fault) with what went wrong and a note, mark resolved or reopen. The header gives
+// the shopper's store label and when the first reply came if it was late; once escalated, the
+// page says when instead of offering it again. Updates live from the branch stream.
 import { REFUNDABLE_ORDER_STATUSES } from '@skipa/domain/refunds';
 import { Breadcrumbs, Button, Feedback, Segmented, StatusChip, TextArea } from '@skipa/ui';
 import { useQuery } from '@tanstack/react-query';
@@ -20,6 +18,7 @@ import { useFlash } from '../../features/shell/flash.ts';
 import { categoryLabel, TICKET_CHIP } from '../../features/support/labels.ts';
 import {
   isLate,
+  lateReply,
   messagesQuery,
   readContext,
   ticketQuery,
@@ -186,14 +185,26 @@ function TicketPage() {
   const order = context.order;
   const late = isLate(x, now);
   const branch = scope.branches.find((b) => b.id === x.branchId)?.name ?? x.storeName ?? '';
+  const replyAfter = lateReply(x);
+  const targetMin =
+    x.firstReplyDueAt === undefined
+      ? null
+      : Math.round((Date.parse(x.firstReplyDueAt) - Date.parse(x.createdAt)) / 60_000);
   const sub = [
+    ...(x.shopperLabel === undefined ? [] : [x.shopperLabel]),
     x.ticketNumber,
     branch,
     k.opened(watTime(x.createdAt)),
-    ...(x.status === 'new' && x.firstReplyDueAt !== undefined
-      ? [k.dueBy(watTime(x.firstReplyDueAt))]
+    ...(replyAfter !== null
+      ? [`${k.repliedAfter(replyAfter)}${targetMin === null ? '' : ` ${k.target(targetMin)}`}`]
+      : x.status === 'new' && x.firstReplyDueAt !== undefined
+        ? [k.dueBy(watTime(x.firstReplyDueAt))]
+        : []),
+    ...(typeof x.escalatedToHeadOfficeAt === 'string'
+      ? [k.headOfficeAt(watTime(x.escalatedToHeadOfficeAt))]
       : []),
   ].join(' · ');
+  const escalatedAt = typeof x.escalatedAt === 'string' ? x.escalatedAt : null;
   // The order already has a refund: say so. Otherwise a whole-order refund needs a paid order
   // (the API's rule) and its amount.
   const refunded = order !== null && order.refund !== null;
@@ -217,7 +228,9 @@ function TicketPage() {
           )}
         />
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="t-d-h1 m-0">{categoryLabel(x.category)}</h1>
+          <h1 className="t-d-h1 m-0">
+            {x.subject === undefined || x.subject === '' ? categoryLabel(x.category) : x.subject}
+          </h1>
           <StatusChip status={TICKET_CHIP[x.status]} label={t.status[x.status]} />
           {late && <StatusChip status="past-target" label={t.pastTarget} />}
         </div>
@@ -260,15 +273,21 @@ function TicketPage() {
                 />
               )
             )}
-            <Button
-              variant="secondary"
-              icon="alert"
-              full
-              label={k.escalate}
-              onClick={() => {
-                setDialog('escalate');
-              }}
-            />
+            {escalatedAt === null ? (
+              <Button
+                variant="secondary"
+                icon="alert"
+                full
+                label={k.escalate}
+                onClick={() => {
+                  setDialog('escalate');
+                }}
+              />
+            ) : (
+              <span className="t-d-caption text-secondary">
+                {k.escalatedAt(watTime(escalatedAt))}
+              </span>
+            )}
             {x.status === 'resolved' ? (
               <Button
                 variant="secondary"
@@ -313,8 +332,8 @@ function TicketPage() {
             escalate.reset();
             setDialog(null);
           }}
-          onConfirm={() => {
-            escalate.mutate(undefined, {
+          onConfirm={(input) => {
+            escalate.mutate(input, {
               onSuccess: () => {
                 setDialog(null);
                 setDone(k.done.escalated);

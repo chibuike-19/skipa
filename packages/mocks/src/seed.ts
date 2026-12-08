@@ -242,7 +242,12 @@ type MockRefundFields = Omit<
   paidAt: string | null;
   recordedByName: string | null;
   ticketId: string | null;
+  /** Store views only (added by the handler): when it was approved, who, what we found. */
+  approvedAt?: string | null;
+  shopperLabel?: string;
+  findings?: { successfulCharges: number; exitResult: ExitResult | null };
 };
+type ExitResult = 'clear' | 'match' | 'mismatch' | 'invalid' | 'abandoned';
 export interface SeedRefund {
   refund: MockRefundFields;
   branchId: string;
@@ -283,6 +288,8 @@ export function seedStoreRefunds(): SeedRefund[] {
         reason: 'charged_twice',
         note: 'I was charged twice at 14:12.',
         createdAt: minutesAgo(64),
+        shopperLabel: 'Halima S.',
+        findings: { successfulCharges: 2, exitResult: 'match' },
       }),
     },
     {
@@ -294,11 +301,18 @@ export function seedStoreRefunds(): SeedRefund[] {
         reason: 'other',
         note: 'The bread was damaged.',
         createdAt: minutesAgo(151),
+        shopperLabel: 'Kemi O.',
+        findings: { successfulCharges: 1, exitResult: 'match' },
       }),
     },
     {
       branchId: lekki.branchId,
-      refund: { ...structuredClone(fixtures.refund), createdAt: minutesAgo(120) },
+      refund: {
+        ...structuredClone(fixtures.refund),
+        createdAt: minutesAgo(120),
+        shopperLabel: 'Shopper · 803 *** 0091',
+        findings: { successfulCharges: 1, exitResult: null },
+      },
     },
     {
       branchId: lekki.branchId,
@@ -309,6 +323,10 @@ export function seedStoreRefunds(): SeedRefund[] {
         reason: 'wrong_price',
         note: 'The app showed ₦9,300 for the rice; the shelf said ₦8,100.',
         createdAt: minutesAgo(26 * 60),
+        // Approved yesterday: past the 24 hours to pay (PAY-022).
+        approvedAt: minutesAgo(25 * 60),
+        shopperLabel: 'Ibrahim M.',
+        findings: { successfulCharges: 1, exitResult: 'clear' },
       }),
     },
     {
@@ -320,6 +338,9 @@ export function seedStoreRefunds(): SeedRefund[] {
         reason: 'item_missing',
         createdAt: minutesAgo(4 * 24 * 60),
         paymentMethod: 'cash',
+        approvedAt: minutesAgo(4 * 24 * 60 - 30),
+        shopperLabel: 'Guest',
+        findings: { successfulCharges: 1, exitResult: 'match' },
         paidAt: minutesAgo(3 * 24 * 60),
         recordedByName: 'Bisi Kalu',
       }),
@@ -333,6 +354,8 @@ export function seedStoreRefunds(): SeedRefund[] {
         reason: 'item_missing',
         createdAt: minutesAgo(5 * 24 * 60),
         declineReason: 'Our exit check matched all 4 items when you left.',
+        shopperLabel: 'Shopper · 816 *** 4471',
+        findings: { successfulCharges: 1, exitResult: 'match' },
       }),
     },
     {
@@ -343,6 +366,8 @@ export function seedStoreRefunds(): SeedRefund[] {
         status: 'requested',
         reason: 'item_missing',
         createdAt: minutesAgo(40),
+        shopperLabel: 'Guest',
+        findings: { successfulCharges: 1, exitResult: 'clear' },
       }),
     },
   ];
@@ -360,6 +385,8 @@ export interface SeedDispute {
     evidenceSubmittedAt: string | null;
     liability: 'store' | 'skipa';
     category: string | null;
+    /** When the shopper's bank raised it. */
+    createdAt: string;
   };
 }
 
@@ -376,6 +403,7 @@ export function seedStoreDisputes(): SeedDispute[] {
         amountKobo: 3_130_000,
         status: 'evidence_submitted',
         dueAt: days(7),
+        createdAt: days(-14),
         evidenceSubmittedAt: days(-1),
         liability: 'store',
         category: 'Goods not received',
@@ -390,6 +418,7 @@ export function seedStoreDisputes(): SeedDispute[] {
         amountKobo: 2_275_000,
         status: 'won',
         dueAt: days(-12),
+        createdAt: days(-26),
         evidenceSubmittedAt: days(-19),
         liability: 'store',
         category: 'Fraudulent transaction',
@@ -404,6 +433,7 @@ export function seedStoreDisputes(): SeedDispute[] {
         amountKobo: 740_000,
         status: 'lost',
         dueAt: days(-22),
+        createdAt: days(-36),
         evidenceSubmittedAt: days(-29),
         liability: 'skipa',
         category: 'Duplicate charge',
@@ -756,7 +786,14 @@ export function seedCheckerSignals(): SeedCheckerSignal[] {
         userId: TOBI.id,
         name: 'Tobi Adewale',
         signal: 'fast_flagged_checks',
-        metrics: { checks: 212, fast_flagged: 4 },
+        metrics: {
+          flaggedChecks: 18,
+          mismatchRateBps: 0,
+          branchMismatchRateBps: 260,
+          medianDurationMs: 9_000,
+          largeBaskets: 7,
+          notWeighed: 2,
+        },
         windowEnd: minutesAgo(5),
       },
     },
@@ -822,11 +859,14 @@ export function seedStoreTickets(): SeedStoreTicket[] {
     itemCount,
     paidAt: paidMinutesAgo === null ? null : minutesAgo(paidMinutesAgo),
     receiptNumber: paidMinutesAgo === null ? null : orderNumber.replace(/^SKP-/, ''),
+    // The API's keys (batch 2): reference, channel, status, amountKobo, createdAt.
     payments: [
       {
+        reference: `T28491${String(1000 + n)}`,
         channel: 'card',
         status: paidMinutesAgo === null ? 'pending' : 'success',
-        reference: `T28491${String(1000 + n)}`,
+        amountKobo: totalKobo,
+        createdAt: minutesAgo((paidMinutesAgo ?? 4) + 1),
       },
     ],
     refund: null,
@@ -865,7 +905,11 @@ export function seedStoreTickets(): SeedStoreTicket[] {
     deviceId: null,
     registered: true,
     order: o,
-    chatTranscript: Array.from({ length: chat }, (_, i) => ({ role: i % 2 ? 'bot' : 'shopper' })),
+    chatTranscript: Array.from({ length: chat }, (_, i) =>
+      i % 2 === 1
+        ? { from: 'bot', text: 'I’ve asked the store team to look.' }
+        : { from: 'shopper', text: 'I need help with my order.' },
+    ),
     recentRequestIds: ['req_3c9e77a1'],
   });
   const lk = { branchId: lekki.branchId, storeName: 'Adunni Mart Lekki Phase 1' };

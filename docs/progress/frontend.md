@@ -2,6 +2,60 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-12-08 (store gaps, part 2: refunds, exit checks, support, receipts, invites)
+
+### Done: gaps 8–11, 13–19, 21, 38 (store list), 39–41 (PR to `main`)
+
+| Gap    | Now                                                                                                                                                                                                                | PRD          |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------ |
+| 8      | Refunds: the shopper's store label under the receipt, and "What we found" (more than one Paystack charge, the latest exit check)                                                                                   | PY-07        |
+| 9      | Refunds and chargebacks name the branch on All branches; chargebacks follow the branch in the top bar (`branchId`)                                                                                                 | AD-07        |
+| 10     | To record: "Approved 25 h ago", in red past the 24 hours to pay (PAY-022)                                                                                                                                          | PY-08        |
+| 11     | Chargebacks: the "Raised" column                                                                                                                                                                                   | PY-09        |
+| 13     | Exit checks: "Review checks" sets the checker against the branch (checks, mismatch rate, median flagged check, weighed when large) and lists their fastest flagged checks; the signal banner gives its own figures | EX-08        |
+| 14     | Exit checks: a Checker filter                                                                                                                                                                                      | EX-06        |
+| 15     | Exit checks: the fourth figure is median time from payment to exit                                                                                                                                                 | EX-06        |
+| 16     | Tickets read the documented `TicketContext` keys                                                                                                                                                                   | HP-08        |
+| 17     | Inbox: Shopper column, the shopper's first message as the subject, and the latest message; the ticket's title is the subject and its header names the shopper                                                      | HP-10        |
+| 18     | "Late" uses `firstRepliedAt`; a late first reply shows "first reply after 22 min (target 15)"; once escalated, "Escalated to Skipa at 14:31" replaces the button                                                   | HP-12, HP-13 |
+| 19     | Escalate sends "What went wrong" and a note for Skipa                                                                                                                                                              | HP-13        |
+| 21     | Resend or cancel on an invite already accepted (SYS-400 `no_pending_invite`) says so, instead of a generic error                                                                                                   | RB-01        |
+| 38, 39 | Receipts: Shopper column; the exit result in words with its colour (Clear, Matched, Mismatch, Invalid, Not finished, Waiting)                                                                                      | SD-05        |
+| 40     | Receipts: one box also finds an amount (₦8,950) or the last 4 digits of the shopper's phone                                                                                                                        | SD-05        |
+| 41     | Receipts: the heading counts every receipt the filters match (`totals` on the first page)                                                                                                                          | SD-05        |
+
+Mocks: refunds carry `branchId`, `branchName`, `approvedAt` (set on approval), `shopperLabel` and
+`findings`; chargebacks `createdAt` and their branch, with `branchId` on the list; exit checks
+`checkerId` and `paidAt`; checker signals the documented metrics; tickets `subject`,
+`lastMessagePreview`, `firstRepliedAt`, `escalatedAt`, `escalatedToHeadOfficeAt` and
+`shopperLabel` (not on the super admin's list, RB-05), with the HP-08 snapshot in the API's keys and
+escalation taking `{ reason, note }`; store receipts `orderId`, `exitResult`, `shopperLabel`,
+`totals`, and search by amount and last 4 digits; resend and cancel on an accepted invite answer
+SYS-400 `no_pending_invite`, as the API does. `mocks:validate`: 14,589 checks, 0 failures.
+
+### Decisions made (default, tell me if you want otherwise)
+
+- **On All branches the branch goes under the receipt**, beside the shopper, not in its own column:
+  a column pushed the refund actions and the chargeback status off the table at 1440.
+- **The checker comparison is a section on the page**, above the log, not the canvas's side panel:
+  it shows while the log is narrowed to that checker, beside the checks it describes. "Add a note"
+  and "Retrain and watch" are left out (no contract for them).
+- **The log is fetched once per period and narrowed to a checker in the page** (`checkerId` isn't
+  sent), so the branch's figures are there to compare with.
+- **A figure stands out in red** when the checker's mismatch rate or median flagged check is under
+  half the branch's, or fewer than 90% of their large baskets were weighed.
+- **"What went wrong" is a list of six** (from the canvas and the common faults); the text is sent
+  as the reason.
+- **Past a day, To record counts in hours** ("Approved 25 h ago"): the 24 hours to pay are what
+  matter.
+- **Receipts: the left bar on mismatch rows is the table's row tone alone**; the extra bar made two.
+
+### Not built
+
+- Gap 12 (paid and declined refunds on this page) and gap 42 (payout account, check-in device):
+  no change, as the backend's batch 2 says.
+- Gap 20 (staff sessions) comes with part 3.
+
 ## 2026-12-08 (store gaps, part 1: Live view)
 
 The backend closed the frontend's contract gaps in #104–#115. I'm taking them up screen by screen,

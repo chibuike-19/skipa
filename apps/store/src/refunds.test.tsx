@@ -250,6 +250,36 @@ describe('chargebacks (PY-09)', () => {
   });
 });
 
+describe('who asked, what we found, which branch (batch 2)', () => {
+  it('shows the shopper and what Skipa found; To record counts from approval, red past 24 h', async () => {
+    await openRefunds();
+    await screen.findByText('LK-04809');
+    expect(rows()[0]).toContain('Kemi O.');
+    expect(rows()[0]).toContain('Exit check matched every item');
+    expect(rows()[1]).toContain('Halima S.');
+    expect(rows()[1]).toContain('2 Paystack charges');
+    choose(/To record/);
+    await screen.findByText('LK-04815');
+    expect(rows()[0]).toContain('Ibrahim M.');
+    expect(rows()[0]).toContain('Left without an exit check');
+    const approved = screen.getByText(/^Approved 25 h ago/);
+    expect(approved.className).toContain('text-status-error-text');
+    expect(approved.textContent).toContain('Past the 24 hours to pay');
+  });
+
+  it('names the branch for head office, and gives chargebacks their raised date', async () => {
+    await openRefunds(HEAD_OFFICE.email);
+    await screen.findByText('IK-01902');
+    // The branch follows the shopper under the receipt.
+    expect(rows().find((r) => r.includes('IK-01902'))).toContain('Guest · Ikeja GRA');
+    choose(/Chargebacks/);
+    await screen.findByText('SKP-IK-01877');
+    expect(screen.getByRole('columnheader', { name: 'Raised' })).toBeTruthy();
+    expect(rows()).toHaveLength(3);
+    expect(rows().find((r) => r.includes('SKP-IK-01877'))).toContain('Ikeja GRA');
+  });
+});
+
 describe('nothing to do', () => {
   it('says so on each tab', async () => {
     setScenario('empty-states');

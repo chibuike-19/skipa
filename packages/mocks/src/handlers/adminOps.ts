@@ -118,7 +118,12 @@ export const adminOpsMocks: MockDefinition[] = [
           : storeSupport.all(flag === null ? null : flag === 'true');
       const page = all.slice(start, start + PAGE);
       return json({
-        data: page.map(toStoreTicket),
+        // The store's label stays in store views; the super admin's lists stay masked (RB-05).
+        data: page.map((t) => {
+          const ticket: Partial<ReturnType<typeof toStoreTicket>> = toStoreTicket(t);
+          delete ticket.shopperLabel;
+          return ticket;
+        }),
         nextCursor: start + PAGE < all.length ? cursorOf(start + PAGE) : null,
       } as never);
     },

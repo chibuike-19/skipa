@@ -948,6 +948,7 @@ export const storeRefunds = {
     publishToBranch(input.branchId, 'refund.updated', { refundId: refund.id });
     return refund;
   },
+  disputeBranch: (id: string): string => state.disputes.get(id)?.branchId ?? '',
   disputes(branchIds: readonly string[]): SeedDispute['dispute'][] {
     return [...state.disputes.values()]
       .filter((d) => branchIds.includes(d.branchId))
@@ -1047,7 +1048,11 @@ export const storeSupport = {
       );
   },
   /** HP-13: once per ticket; a system note says who asked. */
-  escalate(id: string, by: string): MockTicket | undefined {
+  escalate(
+    id: string,
+    by: string,
+    said: { reason: string; note: string } = { reason: '', note: '' },
+  ): MockTicket | undefined {
     const found = storeSupport.get(id);
     if (found === undefined) return undefined;
     const { ticket, meta } = found;
@@ -1059,7 +1064,11 @@ export const storeSupport = {
         {
           id: crypto.randomUUID(),
           authorType: 'system',
-          body: `${by} asked Skipa to look into this.`,
+          body: [
+            `${by} asked Skipa to look into this.`,
+            ...(said.reason === '' ? [] : [`What went wrong: ${said.reason}.`]),
+            ...(said.note === '' ? [] : [`Note: ${said.note}`]),
+          ].join(' '),
           internalNote: true,
           createdAt: meta.escalatedAt,
         },
@@ -1186,14 +1195,16 @@ export const storeStaff = {
   resend(actor: Actor, id: string): StaffFailure | null {
     const m = target(actor, id);
     if ('code' in m) return m;
-    if (m.status !== 'pending') return { code: 'SYS-404' };
+    // As the API: SYS-400 with reason no_pending_invite (the contract lists the 400, gap 21).
+    if (m.status !== 'pending') return failure('userId', 'no_pending_invite');
     m.invitedAt = new Date().toISOString();
     return null;
   },
   cancel(actor: Actor, id: string): StaffFailure | null {
     const m = target(actor, id);
     if ('code' in m) return m;
-    if (m.status !== 'pending') return { code: 'SYS-404' };
+    // As the API: SYS-400 with reason no_pending_invite (the contract lists the 400, gap 21).
+    if (m.status !== 'pending') return failure('userId', 'no_pending_invite');
     m.status = 'removed';
     return null;
   },

@@ -59,19 +59,28 @@ export const messagesQuery = (ticketId: string) =>
     staleTime: 0,
   });
 
-/** HP-12: no first reply by the due time, and not resolved. The list can't tell whether a reply
- * was sent, so a ticket counts as late while it is still New past its due time. */
+/** HP-12: no first reply by the due time, and not resolved. */
 export function isLate(ticket: Ticket, now: Date): boolean {
-  return (
-    ticket.status === 'new' &&
-    ticket.firstReplyDueAt !== undefined &&
-    Date.parse(ticket.firstReplyDueAt) < now.getTime()
-  );
+  if (ticket.firstReplyDueAt === undefined || ticket.status === 'resolved') return false;
+  // Without the reply time (an older API), a ticket still New past its due time is late.
+  const replied =
+    ticket.firstRepliedAt === undefined ? ticket.status !== 'new' : ticket.firstRepliedAt !== null;
+  return !replied && Date.parse(ticket.firstReplyDueAt) < now.getTime();
+}
+
+/** Minutes from opening to the first reply, when it came after the target, else null. */
+export function lateReply(ticket: Ticket): number | null {
+  const replied = ticket.firstRepliedAt;
+  const due = ticket.firstReplyDueAt;
+  if (typeof replied !== 'string' || due === undefined) return null;
+  if (Date.parse(replied) <= Date.parse(due)) return null;
+  return Math.round((Date.parse(replied) - Date.parse(ticket.createdAt)) / 60_000);
 }
 
 // ---------- the HP-08 snapshot ----------
-// `Ticket.context` is an open object in the contract (progress log gap 16), so every field is
-// read with a check and anything unexpected is left out.
+// `TicketContext` lists the snapshot's keys (order, payments, chatTranscript, appVersion,
+// recentRequestIds) but still allows others, so each field is read with a check and anything
+// unexpected is left out.
 
 export interface TicketContext {
   order: {
@@ -176,13 +185,15 @@ export function useSetStatus(ticketId: string) {
   });
 }
 
+/** Escalate to Skipa with what went wrong and an optional note (both go to Skipa only). */
 export function useEscalate(ticketId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: () =>
+    mutationFn: (input: { reason: string; note: string }) =>
       unwrap(
         api.POST('/v1/store/support/tickets/{ticketId}/escalate', {
           params: { path: { ticketId } },
+          body: { reason: input.reason, ...(input.note === '' ? {} : { note: input.note }) },
         }),
       ),
     onSettled: () => {

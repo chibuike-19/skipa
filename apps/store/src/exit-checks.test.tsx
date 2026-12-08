@@ -70,7 +70,8 @@ describe('exit check log (SD-Exit)', () => {
     expect(stat('Flagged')).toContain('63.6%');
     expect(stat('Flagged')).toContain('7 baskets');
     expect(stat('Mismatch rate')).toContain('33.3%');
-    expect(stat('Median flagged check')).toContain('38 s');
+    // From payment to the exit: the mocks pay 95–275 s before each check.
+    expect(stat('Median time to exit')).toMatch(/\d min \d+ sFrom payment$/);
     expect(rows()).toHaveLength(11);
     expect(rows()[0]).toContain('LK-04822');
     expect(rows()[0]).toContain('Clear');
@@ -93,13 +94,26 @@ describe('exit check log (SD-Exit)', () => {
     await openLog();
     const banner = await screen.findByRole('region', { name: 'Unusual pattern · Tobi Adewale' });
     expect(within(banner).getByText(/This doesn’t mean wrongdoing/)).toBeTruthy();
+    // The signal's own figures (batch 2's typed metrics).
+    expect(within(banner).getByText(/18 flagged checks, median 9 s\./)).toBeTruthy();
     fireEvent.click(within(banner).getByRole('button', { name: 'Review checks' }));
     await screen.findByText('Showing checks by Tobi Adewale');
     await waitFor(() => {
       expect(rows().every((r) => r.includes('Tobi A.'))).toBe(true);
     });
     expect(rows()).toHaveLength(6);
-    expect(logCalls().at(-1)?.searchParams.get('checkerId')).toMatch(/^[0-9a-f-]{36}$/);
+    // Set against the branch (gap 13): the signal's figures, then the fastest flagged checks.
+    const panel = screen.getByRole('region', { name: 'Tobi Adewale · compared with the branch' });
+    const figure = (label: string) =>
+      within(panel).getByText(label).closest('div')?.textContent ?? '';
+    expect(figure('Checks')).toMatch(/^Checks6Branch: \d+ avg$/);
+    expect(figure('Mismatch rate')).toBe('Mismatch rate0.0%Branch: 2.6%');
+    expect(figure('Median flagged check')).toMatch(/^Median flagged check9 sBranch: \d+ s$/);
+    expect(figure('Weighed when large')).toBe('Weighed when large71.4%7 large baskets');
+    expect(within(panel).getAllByRole('listitem').length).toBeGreaterThan(0);
+    // The page picks the checker's checks out of the period's log itself.
+    expect(logCalls().every((u) => !u.searchParams.has('checkerId'))).toBe(true);
+    expect(screen.getByLabelText<HTMLSelectElement>('Checker').value).toMatch(/^[0-9a-f-]{36}$/);
     fireEvent.click(screen.getByRole('button', { name: 'Show all checkers' }));
     await waitFor(() => {
       expect(rows()).toHaveLength(11);

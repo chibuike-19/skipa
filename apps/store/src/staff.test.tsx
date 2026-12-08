@@ -6,6 +6,7 @@ import { HEAD_OFFICE, resetState, STAFF } from '@skipa/mocks';
 import { createMockServer } from '@skipa/mocks/node';
 import { setScenario } from '@skipa/mocks/scenarios';
 import { QueryClientProvider } from '@tanstack/react-query';
+import { http, HttpResponse } from 'msw';
 import { createMemoryHistory, RouterProvider } from '@tanstack/react-router';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -41,6 +42,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  server.resetHandlers();
   resetState();
   localStorage.clear();
 });
@@ -230,6 +232,31 @@ describe('inviting (RB-03, AD-04)', () => {
     await waitFor(() => {
       expect(screen.queryByText('Amaka Eze')).toBeNull();
     });
+  });
+});
+
+describe('an invite dealt with elsewhere (gap 21)', () => {
+  it('says the invite was already accepted (SYS-400 no_pending_invite), not a generic error', async () => {
+    await openStaff();
+    // Amaka accepted her invite after this page loaded: the API answers the contract's 400.
+    server.use(
+      http.post('*/v1/store/staff/:userId/invite/resend', () =>
+        HttpResponse.json(
+          {
+            error: {
+              code: 'SYS-400',
+              message: 'no pending invite to resend',
+              userMessage: 'Something in the request isn’t right.',
+              details: { field: 'userId', reason: 'no_pending_invite' },
+              requestId: 'req_test',
+            },
+          },
+          { status: 400 },
+        ),
+      ),
+    );
+    fireEvent.click(within(row('Amaka Eze')).getByRole('button', { name: 'Resend invite' }));
+    await screen.findByText('That invite was already accepted. The list is up to date now.');
   });
 });
 

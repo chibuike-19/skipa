@@ -43,17 +43,22 @@ export const refundsQuery = (branchId: string | null) =>
     staleTime: 0,
   });
 
-/** Chargebacks in the person's branches (the contract has no branch filter for them). */
-export const disputesQuery = () =>
+/** Chargebacks for the branch in view, or all of head office's branches. */
+export const disputesQuery = (branchId: string | null) =>
   queryOptions({
-    queryKey: ['store', 'disputes'] as const,
+    queryKey: ['store', 'disputes', branchId ?? 'all'] as const,
     queryFn: async () => {
       const all: Dispute[] = [];
       let cursor: string | null = null;
       for (let page = 0; page < MAX_PAGES; page += 1) {
         const res: Schema<'PageDispute'> = await unwrap(
           api.GET('/v1/store/disputes', {
-            params: { query: cursor === null ? {} : { cursor } },
+            params: {
+              query: {
+                ...(branchId === null ? {} : { branchId }),
+                ...(cursor === null ? {} : { cursor }),
+              },
+            },
           }),
         );
         all.push(...res.data);

@@ -41,7 +41,7 @@ function ErrorAlert({ error }: { error: unknown }) {
 }
 
 /** A field the API named in a SYS-400 (details.field), and why. */
-function fieldError(error: unknown): { field: string; reason: string } | null {
+export function fieldError(error: unknown): { field: string; reason: string } | null {
   if (!(error instanceof ApiError) || error.code !== 'SYS-400') return null;
   const field = error.detail('field');
   const reason = error.detail('reason');

@@ -84,7 +84,10 @@ describe('support inbox (SD-Support)', () => {
     const { router } = await openInbox();
     await screen.findByText('T-LK-1049');
     expect(rows()).toHaveLength(1);
-    expect(rows()[0]).toContain('Payment problem');
+    // The shopper's store label, what they asked, and the latest message (gap 17).
+    expect(rows()[0]).toContain('Ngozi A.');
+    expect(rows()[0]).toContain('Payment is taking long');
+    expect(rows()[0]).toContain('Your payment of ₦31,300 is being confirmed');
     expect(rows()[0]).toContain('SKP-LK-04823');
     expect(rows()[0]).toContain('3 min');
     expect(screen.getByRole('tab', { name: /New/ }).textContent).toBe('New1');
@@ -119,7 +122,8 @@ describe('support inbox (SD-Support)', () => {
 describe('a ticket (HP-08–11)', () => {
   it('shows the conversation and the details attached when it was opened', async () => {
     await openTicket('T-LK-1049');
-    expect(screen.getByRole('heading', { name: 'Payment problem' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Payment is taking long' })).toBeTruthy();
+    expect(screen.getByText(/^Ngozi A\. · T-LK-1049 · Lekki Phase 1 · opened /)).toBeTruthy();
     expect(within(thread()).getByText('Payment is taking long')).toBeTruthy();
     expect(within(thread()).getByText(/^Skipa assistant · /)).toBeTruthy();
     const attached = screen.getByRole('region', { name: 'Attached automatically' });
@@ -191,10 +195,24 @@ describe('a ticket (HP-08–11)', () => {
     await openTicket('T-LK-1049');
     fireEvent.click(screen.getByRole('button', { name: 'Escalate to Skipa (platform fault)' }));
     const dialog = await screen.findByRole('alertdialog', { name: 'Escalate T-LK-1049 to Skipa?' });
+    // What went wrong and a note for Skipa (gap 19).
+    fireEvent.change(within(dialog).getByLabelText('What went wrong'), {
+      target: { value: 'Charged twice' },
+    });
+    fireEvent.change(within(dialog).getByLabelText(/Note for Skipa/), {
+      target: { value: 'Paystack shows two charges at 14:12.' },
+    });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Escalate' }));
     await screen.findByText('Sent to Skipa support. You stay the shopper’s contact.');
-    expect(sent('POST', '/escalate')).toHaveLength(1);
-    await within(thread()).findByText('Bisi Kalu asked Skipa to look into this.');
+    expect(sent('POST', '/escalate').map((r) => r.body)).toEqual([
+      { reason: 'Charged twice', note: 'Paystack shows two charges at 14:12.' },
+    ]);
+    await within(thread()).findByText(
+      'Bisi Kalu asked Skipa to look into this. What went wrong: Charged twice. Note: Paystack shows two charges at 14:12.',
+    );
+    // Escalated once: the page says when instead of offering it again (gap 18).
+    await screen.findByText(/^Escalated to Skipa at \d\d:\d\d\. Skipa replies here\.$/);
+    expect(screen.queryByRole('button', { name: 'Escalate to Skipa (platform fault)' })).toBeNull();
   });
 
   it('refunds the order in full from the ticket (HP-11): approved within the limit', async () => {

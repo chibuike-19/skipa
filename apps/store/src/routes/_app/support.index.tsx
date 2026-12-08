@@ -1,9 +1,7 @@
 // Support inbox (Store-B06, SD-Support, HP-10, HP-12): tickets by status, oldest unanswered
-// first in New, with what they're about, the order, the branch (head office's all branches), how
-// long they've waited (red past the first-reply target) and their status. Updates live.
-//
-// Not shown, for want of contract fields (progress log, F5 gaps): the shopper's name and the last
-// message on each row (the canvas's "Shopper" column and subject line); the category stands in.
+// first in New, with the shopper's store label, what they asked and the latest message, the
+// order, the branch (head office's all branches), how long they've waited (red past the
+// first-reply target) and their status. Updates live.
 import { SkeletonTable, State, StatusChip, Table, Tabs, type TableColumn } from '@skipa/ui';
 import { useQuery } from '@tanstack/react-query';
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router';
@@ -72,9 +70,23 @@ function Inbox() {
       ),
     },
     {
+      id: 'shopper',
+      header: t.columns.shopper,
+      cell: (x) => x.shopperLabel ?? t.none,
+    },
+    {
       id: 'subject',
       header: t.columns.subject,
-      cell: (x) => <b className="t-d-label">{categoryLabel(x.category)}</b>,
+      cell: (x) => (
+        <span className="flex max-w-[300px] flex-col whitespace-normal">
+          <b className="t-d-label">
+            {x.subject === undefined || x.subject === '' ? categoryLabel(x.category) : x.subject}
+          </b>
+          {typeof x.lastMessagePreview === 'string' && (
+            <span className="t-d-caption line-clamp-1 text-muted">{x.lastMessagePreview}</span>
+          )}
+        </span>
+      ),
     },
     {
       id: 'order',
@@ -167,7 +179,7 @@ function Inbox() {
             onRowClick={(x) => {
               void navigate({ to: '/support/$ticketId', params: { ticketId: x.id } });
             }}
-            minWidth={880}
+            minWidth={1040}
             empty={<State art="inbox" title={t.empty.title} body={t.empty.body} />}
           />
         )}

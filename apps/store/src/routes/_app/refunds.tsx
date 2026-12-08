@@ -1,11 +1,8 @@
 // Refunds and disputes (Store-B05, SD-Refunds, AD-07, AD-08, PY-07–10): four tabs (brief §6.3):
 // to decide, waiting for head office, to record, chargebacks. The store decides, pays the shopper
 // back itself and records how; Skipa moves no money and reverses no fee. For the branch in the top
-// bar or, for head office, all branches. Updates from the stream like Live view.
-//
-// Not shown, for want of contract fields (progress log, F5 gaps): the shopper's name and "what we
-// found" (Paystack charges, the exit check) on each refund, the branch on a refund or chargeback,
-// and when a refund was approved (so "to record" can't show how long it has waited).
+// bar or, for head office, all branches (with a branch column). Updates from the stream like Live
+// view.
 import { Feedback, SkeletonTable, Tabs } from '@skipa/ui';
 import { useQuery } from '@tanstack/react-query';
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
@@ -52,7 +49,7 @@ function Refunds() {
   const { tab = 'decide' } = Route.useSearch();
   const now = useMinute();
   const refunds = useQuery(refundsQuery(scope.branchId));
-  const disputes = useQuery({ ...disputesQuery(), enabled: tab === 'chargebacks' });
+  const disputes = useQuery({ ...disputesQuery(scope.branchId), enabled: tab === 'chargebacks' });
   const [open, setOpen] = useState<Open>(null);
   const [done, setDone] = useFlash();
   useLiveUpdates(storeChannel(scope.branchId, staff?.organisationId), UPDATE_KEYS);
@@ -60,6 +57,7 @@ function Refunds() {
   if (staff === null) return null;
   const may = (p: string) => staff.permissions.includes(p);
   const mayHeadOffice = may('refunds.approve_head_office');
+  const allBranches = scope.branchId === null && scope.branches.length > 1;
   const where = scope.branchId === null ? en.live.allBranches(scope.branches.length) : scope.name;
 
   const all = [...(refunds.data ?? [])].sort(oldestFirst);
@@ -117,13 +115,10 @@ function Refunds() {
       return (
         <>
           <p className="t-d-body m-0 text-secondary">{r.chargebacks.intro}</p>
-          {scope.branchId !== null && scope.branches.length > 1 && (
-            <p className="t-d-caption m-0 text-muted">{r.chargebacks.allBranches}</p>
-          )}
           {disputes.isPending ? (
             <SkeletonTable label={r.loading} rows={3} />
           ) : (
-            <Chargebacks disputes={disputes.data} now={now} />
+            <Chargebacks disputes={disputes.data} now={now} allBranches={allBranches} />
           )}
         </>
       );
@@ -173,6 +168,7 @@ function Refunds() {
             refunds={table.rows}
             now={now}
             action={table.action}
+            allBranches={allBranches}
             {...(tab === 'head-office' && !mayHeadOffice
               ? { waitingFor: r.headOfficeDecides }
               : {})}
