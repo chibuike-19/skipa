@@ -429,3 +429,90 @@ export async function platformToday(tx: Tx, day: Range, now: Date) {
     })),
   };
 }
+
+// ---- who is in the store now and the activity feed (SD-Live, gaps 5 and 6) ----------------------
+
+type LiveScope = { organisationId: string; branchIds: readonly string[] | null };
+const inScope = (scope: LiveScope, alias: string) =>
+  sql`${sql.raw(alias)}.organisation_id = ${scope.organisationId}::uuid AND (${scope.branchIds === null}
+      OR ${sql.raw(alias)}.branch_id = ANY(${uuids(scope.branchIds ?? [])}))`;
+
+/** Open sessions active since `activeSince` (the live view's 30 minutes), longest in store first. */
+export async function shoppersNow(tx: Tx, scope: LiveScope, activeSince: Date, limit: number) {
+  const result = await tx.execute<{
+    id: string;
+    branch_id: string;
+    branch_name: string;
+    shopper_id: string | null;
+    status: 'active' | 'checkout';
+    cart_item_count: number;
+    cart_value_kobo: string;
+    started_at: Date | string;
+    last_activity_at: Date | string;
+    total: number;
+  }>(sql`
+    SELECT s.id, s.branch_id, b.name AS branch_name, s.shopper_id, s.status, s.cart_item_count,
+           s.cart_value_kobo, s.started_at, s.last_activity_at, count(*) OVER ()::int AS total
+      FROM shopping_sessions s JOIN branches b ON b.id = s.branch_id
+     WHERE ${inScope(scope, 's')} AND s.status IN ('active', 'checkout')
+       AND s.last_activity_at >= ${ts(activeSince)}
+     ORDER BY s.started_at, s.id
+     LIMIT ${limit}`);
+  return result.rows;
+}
+
+export type ActivityKind = 'check_in' | 'paid' | 'exit_check' | 'refund_requested' | 'ticket';
+export type ActivityRow = {
+  id: string;
+  kind: ActivityKind;
+  at: Date | string;
+  branch_id: string;
+  branch_name: string;
+  organisation_id: string;
+  shopper_id: string | null;
+  amount_kobo: string | null;
+  reference: string | null;
+  detail: string | null;
+};
+
+/**
+ * The newest events since `since`: check-ins, paid orders (with how they were paid), finished exit
+ * checks, refund requests and new tickets. Each names its kind and figures; the app writes the line.
+ */
+export async function activity(tx: Tx, scope: LiveScope, since: Date, limit: number) {
+  const result = await tx.execute<ActivityRow>(sql`
+    SELECT x.*, b.name AS branch_name FROM (
+      SELECT s.id, 'check_in' AS kind, s.started_at AS at, s.branch_id, s.organisation_id,
+             s.shopper_id, NULL::bigint AS amount_kobo, NULL::text AS reference,
+             s.entry_point AS detail
+        FROM shopping_sessions s
+       WHERE ${inScope(scope, 's')} AND s.started_at >= ${ts(since)}
+      UNION ALL
+      SELECT o.id, 'paid', o.paid_at, o.branch_id, o.organisation_id, o.shopper_id, o.total_kobo,
+             o.order_number,
+             (SELECT coalesce(a.channel_paid, a.channel_requested) FROM payment_attempts a
+               WHERE a.order_id = o.id AND a.status = 'success'
+               ORDER BY a.paid_at DESC NULLS LAST LIMIT 1)
+        FROM orders o
+       WHERE ${inScope(scope, 'o')} AND o.paid_at >= ${ts(since)}
+         AND o.status NOT IN ('created', 'pending', 'failed')
+      UNION ALL
+      SELECT e.id, 'exit_check', e.completed_at, e.branch_id, e.organisation_id, o.shopper_id,
+             o.total_kobo, o.order_number, e.result
+        FROM exit_checks e LEFT JOIN orders o ON o.id = e.order_id
+       WHERE ${inScope(scope, 'e')} AND e.completed_at >= ${ts(since)} AND e.result IS NOT NULL
+      UNION ALL
+      SELECT r.id, 'refund_requested', r.created_at, r.branch_id, r.organisation_id,
+             o.shopper_id, r.amount_kobo, o.order_number, r.reason
+        FROM refunds r JOIN orders o ON o.id = r.order_id
+       WHERE ${inScope(scope, 'r')} AND r.created_at >= ${ts(since)}
+      UNION ALL
+      SELECT t.id, 'ticket', t.created_at, t.branch_id, t.organisation_id, t.shopper_id,
+             NULL, t.ticket_number, t.category
+        FROM support_tickets t
+       WHERE ${inScope(scope, 't')} AND t.created_at >= ${ts(since)}
+    ) x JOIN branches b ON b.id = x.branch_id
+    ORDER BY x.at DESC, x.id DESC
+    LIMIT ${limit}`);
+  return result.rows;
+}

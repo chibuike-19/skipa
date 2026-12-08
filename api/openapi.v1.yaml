@@ -2731,6 +2731,96 @@ paths:
           "$ref": "#/components/responses/E429"
         "500":
           "$ref": "#/components/responses/E500"
+  "/v1/store/live/shoppers":
+    get:
+      operationId: listShoppersNow
+      tags:
+      - "Store · Live"
+      summary: Shoppers in the store now
+      description: "PRD: SD-01. Auth: store_manager or head_office_admin (branch-scoped)."
+      x-prd:
+      - SD-01
+      security:
+      - bearer: []
+      - cookie: []
+      parameters:
+      - "$ref": "#/components/parameters/RequestId"
+      - name: branchId
+        in: query
+        required: false
+        description: "Omit for all your branches (head office: every branch)."
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Request-Id:
+              "$ref": "#/components/headers/RequestId"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/LiveShoppers"
+        "400":
+          "$ref": "#/components/responses/E400"
+        "401":
+          "$ref": "#/components/responses/E401"
+        "403":
+          "$ref": "#/components/responses/E403"
+        "429":
+          "$ref": "#/components/responses/E429"
+        "500":
+          "$ref": "#/components/responses/E500"
+  "/v1/store/live/activity":
+    get:
+      operationId: listLiveActivity
+      tags:
+      - "Store · Live"
+      summary: Recent activity for the live feed
+      description: "PRD: SD-01, SD-04. Auth: store_manager or head_office_admin (branch-scoped)."
+      x-prd:
+      - SD-01
+      - SD-04
+      security:
+      - bearer: []
+      - cookie: []
+      parameters:
+      - "$ref": "#/components/parameters/RequestId"
+      - name: branchId
+        in: query
+        required: false
+        description: "Omit for all your branches (head office: every branch)."
+        schema:
+          type: string
+          format: uuid
+      - name: since
+        in: query
+        required: false
+        description: "Default: the start of today (Lagos); at most 7 days back."
+        schema:
+          type: string
+          format: date-time
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Request-Id:
+              "$ref": "#/components/headers/RequestId"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/LiveActivity"
+        "400":
+          "$ref": "#/components/responses/E400"
+        "401":
+          "$ref": "#/components/responses/E401"
+        "403":
+          "$ref": "#/components/responses/E403"
+        "429":
+          "$ref": "#/components/responses/E429"
+        "500":
+          "$ref": "#/components/responses/E500"
   "/v1/store/receipts":
     get:
       operationId: listReceipts
@@ -11850,6 +11940,129 @@ components:
       - reason
       - by
       description: "Skipa for every store (SA-05, gap 76). Changes are also sent as platform.switched on the platform channel."
+    LiveShoppers:
+      type: object
+      additionalProperties: false
+      properties:
+        total:
+          type: integer
+          description: Open sessions active in the last 30 minutes.
+        data:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              sessionId:
+                type: string
+                format: uuid
+              branchId:
+                type: string
+                format: uuid
+              branchName:
+                type: string
+              shopperLabel:
+                type: string
+                description: "First name and initial if the shopper shares their profile with the store, else the masked number, or Guest."
+              state:
+                type: string
+                enum:
+                - shopping
+                - paying
+              itemCount:
+                type: integer
+              cartValueKobo:
+                type: integer
+                minimum: 0
+                format: int64
+                description: "Amount in kobo (₦1 = 100 kobo)."
+              startedAt:
+                type: string
+                format: date-time
+              lastActivityAt:
+                type: string
+                format: date-time
+            required:
+            - sessionId
+            - branchId
+            - branchName
+            - shopperLabel
+            - state
+            - itemCount
+            - cartValueKobo
+            - startedAt
+            - lastActivityAt
+          description: "Longest in store first, at most 100."
+      required:
+      - total
+      - data
+    LiveActivity:
+      type: object
+      additionalProperties: false
+      properties:
+        from:
+          type: string
+          format: date-time
+        data:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              id:
+                type: string
+                format: uuid
+                description: "The session, order, exit check, refund or ticket."
+              kind:
+                type: string
+                enum:
+                - check_in
+                - paid
+                - exit_check
+                - refund_requested
+                - ticket
+              at:
+                type: string
+                format: date-time
+              branchId:
+                type: string
+                format: uuid
+              branchName:
+                type: string
+              shopperLabel:
+                type: string
+              amountKobo:
+                oneOf:
+                - type: integer
+                  minimum: 0
+                  format: int64
+                  description: "Amount in kobo (₦1 = 100 kobo)."
+                - type: "null"
+                description: "paid and exit_check: the order total; refund_requested: the refund."
+              reference:
+                oneOf:
+                - type: string
+                - type: "null"
+                description: "The order number, or the ticket number for a ticket."
+              detail:
+                oneOf:
+                - type: string
+                - type: "null"
+                description: "check_in: entry point (store_qr, skipa_home_scan, resume); paid: channel (card, bank_transfer, ussd); exit_check: result (clear, match, mismatch, invalid, abandoned); refund_requested: reason; ticket: category."
+            required:
+            - id
+            - kind
+            - at
+            - branchId
+            - branchName
+            - shopperLabel
+            - amountKobo
+            - reference
+            - detail
+          description: "Newest first, at most 50."
+      required:
+      - from
+      - data
     LiveSnapshot:
       type: object
       additionalProperties: false

@@ -2870,6 +2870,46 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/v1/store/live/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Recent activity for the live feed
+         * @description PRD: SD-01, SD-04. Auth: store_manager or head_office_admin (branch-scoped).
+         */
+        get: operations["listLiveActivity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/store/live/shoppers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Shoppers in the store now
+         * @description PRD: SD-01. Auth: store_manager or head_office_admin (branch-scoped).
+         */
+        get: operations["listShoppersNow"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/store/loss-counts": {
         parameters: {
             query?: never;
@@ -4587,6 +4627,58 @@ export type components = {
             role: "exit_checker" | "store_manager" | "head_office_admin" | "super_admin" | "support_agent";
             /** @enum {string} */
             status: "pending" | "accepted" | "cancelled" | "expired";
+        };
+        LiveActivity: {
+            /** @description Newest first, at most 50. */
+            data: {
+                /** @description paid and exit_check: the order total; refund_requested: the refund. */
+                amountKobo: number | null;
+                /** Format: date-time */
+                at: string;
+                /** Format: uuid */
+                branchId: string;
+                branchName: string;
+                /** @description check_in: entry point (store_qr, skipa_home_scan, resume); paid: channel (card, bank_transfer, ussd); exit_check: result (clear, match, mismatch, invalid, abandoned); refund_requested: reason; ticket: category. */
+                detail: string | null;
+                /**
+                 * Format: uuid
+                 * @description The session, order, exit check, refund or ticket.
+                 */
+                id: string;
+                /** @enum {string} */
+                kind: "check_in" | "paid" | "exit_check" | "refund_requested" | "ticket";
+                /** @description The order number, or the ticket number for a ticket. */
+                reference: string | null;
+                shopperLabel: string;
+            }[];
+            /** Format: date-time */
+            from: string;
+        };
+        LiveShoppers: {
+            /** @description Longest in store first, at most 100. */
+            data: {
+                /** Format: uuid */
+                branchId: string;
+                branchName: string;
+                /**
+                 * Format: int64
+                 * @description Amount in kobo (₦1 = 100 kobo).
+                 */
+                cartValueKobo: number;
+                itemCount: number;
+                /** Format: date-time */
+                lastActivityAt: string;
+                /** Format: uuid */
+                sessionId: string;
+                /** @description First name and initial if the shopper shares their profile with the store, else the masked number, or Guest. */
+                shopperLabel: string;
+                /** Format: date-time */
+                startedAt: string;
+                /** @enum {string} */
+                state: "shopping" | "paying";
+            }[];
+            /** @description Open sessions active in the last 30 minutes. */
+            total: number;
         };
         LiveSnapshot: {
             branches?: {
@@ -11413,6 +11505,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LiveSnapshot"];
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            403: components["responses"]["E403"];
+            429: components["responses"]["E429"];
+            500: components["responses"]["E500"];
+        };
+    };
+    listLiveActivity: {
+        parameters: {
+            query?: {
+                /** @description Omit for all your branches (head office: every branch). */
+                branchId?: string;
+                /** @description Default: the start of today (Lagos); at most 7 days back. */
+                since?: string;
+            };
+            header?: {
+                /** @description Optional client-generated ID; the edge generates one if absent (ER-03). */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveActivity"];
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            403: components["responses"]["E403"];
+            429: components["responses"]["E429"];
+            500: components["responses"]["E500"];
+        };
+    };
+    listShoppersNow: {
+        parameters: {
+            query?: {
+                /** @description Omit for all your branches (head office: every branch). */
+                branchId?: string;
+            };
+            header?: {
+                /** @description Optional client-generated ID; the edge generates one if absent (ER-03). */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveShoppers"];
                 };
             };
             400: components["responses"]["E400"];

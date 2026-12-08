@@ -121,6 +121,16 @@ export class AnalyticsService {
     now?: (() => Date) | undefined;
     /** The platform switch, for the admin overview (gap 76). */
     platform?: { platformSwitchStateIn(tx: Tx): Promise<unknown> } | undefined;
+    /** How the store sees each shopper (first name and initial, masked number or Guest). */
+    identity?:
+      | {
+          storeShopperLabelsIn(
+            tx: Tx,
+            organisationId: string,
+            shopperIds: readonly (string | null)[],
+          ): Promise<(shopperId: string | null) => string>;
+        }
+      | undefined;
   };
 
   constructor(deps: AnalyticsService['deps']) {
@@ -237,7 +247,8 @@ export class AnalyticsService {
   }
 
   /** GET /v1/store/live (SD-01, SD-04): one branch, or all the person may see. */
-  async live(actor: StaffIdentity, branchId: string | undefined) {
+  /** The actor's organisation, and their branches or the one asked for (head office: all). */
+  private liveScope(actor: StaffIdentity, branchId: string | undefined) {
     const organisationId = actor.organisationId;
     if (organisationId === null) throw new AppError('AUTH-005');
     let branchIds: readonly string[] | null =
@@ -247,6 +258,92 @@ export class AnalyticsService {
         throw new AppError('AUTH-005', { message: 'not your branch' });
       branchIds = [branchId];
     }
+    return { organisationId, branchIds };
+  }
+
+  /** Labels for the shoppers named in some rows of one organisation. */
+  private async labelsFor(organisationId: string, shopperIds: readonly (string | null)[]) {
+    const identity = this.deps.identity;
+    if (!identity) return () => 'Guest';
+    return this.deps.db.withPlatformTx((tx) =>
+      identity.storeShopperLabelsIn(tx, organisationId, shopperIds),
+    );
+  }
+
+  /**
+   * GET /v1/store/live/shoppers (SD-Live, gap 5): open sessions active in the last 30 minutes (as
+   * the live count), longest in store first, at most 100, with the total.
+   */
+  async shoppersNow(actor: StaffIdentity, branchId: string | undefined) {
+    const scope = this.liveScope(actor, branchId);
+    const now = this.now();
+    const rows = await this.deps.db.withScopedTx(
+      { organisationIds: [scope.organisationId] },
+      (tx) => repo.shoppersNow(tx, scope, new Date(now.getTime() - 30 * 60_000), 100),
+    );
+    const label = await this.labelsFor(
+      scope.organisationId,
+      rows.map((r) => r.shopper_id),
+    );
+    return {
+      total: rows[0]?.total ?? 0,
+      data: rows.map((r) => ({
+        sessionId: r.id,
+        branchId: r.branch_id,
+        branchName: r.branch_name,
+        shopperLabel: label(r.shopper_id),
+        state: r.status === 'checkout' ? ('paying' as const) : ('shopping' as const),
+        itemCount: r.cart_item_count,
+        cartValueKobo: Number(r.cart_value_kobo),
+        startedAt: new Date(r.started_at).toISOString(),
+        lastActivityAt: new Date(r.last_activity_at).toISOString(),
+      })),
+    };
+  }
+
+  /**
+   * GET /v1/store/live/activity (SD-Live, gap 6): the newest 50 events since `since` (default the
+   * start of today in Lagos, at most 7 days back), newest first.
+   */
+  async activity(actor: StaffIdentity, branchId: string | undefined, since: string | undefined) {
+    const scope = this.liveScope(actor, branchId);
+    const now = this.now();
+    let from = watDayRange(watDate(now), watDate(now)).start;
+    if (since !== undefined && since !== '') {
+      const t = Date.parse(since);
+      if (Number.isNaN(t) || t < now.getTime() - 7 * 86_400_000 || t > now.getTime())
+        throw new AppError('SYS-400', {
+          message: 'since must be a time in the last 7 days',
+          details: { field: 'since' },
+        });
+      from = new Date(t);
+    }
+    const rows = await this.deps.db.withScopedTx(
+      { organisationIds: [scope.organisationId] },
+      (tx) => repo.activity(tx, scope, from, 50),
+    );
+    const label = await this.labelsFor(
+      scope.organisationId,
+      rows.map((r) => r.shopper_id),
+    );
+    return {
+      from: from.toISOString(),
+      data: rows.map((r) => ({
+        id: r.id,
+        kind: r.kind,
+        at: new Date(r.at).toISOString(),
+        branchId: r.branch_id,
+        branchName: r.branch_name,
+        shopperLabel: label(r.shopper_id),
+        amountKobo: r.amount_kobo === null ? null : Number(r.amount_kobo),
+        reference: r.reference,
+        detail: r.detail,
+      })),
+    };
+  }
+
+  async live(actor: StaffIdentity, branchId: string | undefined) {
+    const { organisationId, branchIds } = this.liveScope(actor, branchId);
     const now = this.now();
     const day = watDate(now);
     return this.deps.db.withScopedTx({ organisationIds: [organisationId] }, async (tx) =>
