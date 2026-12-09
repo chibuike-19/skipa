@@ -2,6 +2,31 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-12-09 (H1: journey P8, head office publishes branding; P1–P8 done)
+
+### Done (PR to `main`, includes #141–#144)
+
+- **P8 in Playwright** (`apps/store/e2e/p8-branding-publish.spec.ts`), following the canvas's [Proto-P8](https://claude.ai/artifact/YQNrXAXnjqDJ521Ji6zHJH#artboard-Proto-P8). Femi Ogunleye (head office):
+  - opens Branding: the draft with its live preview, "Readable. You can publish #7A1F4A."
+  - types a primary colour white text can't be read on (#F2C94C). Publishing is blocked ("fix 1 colour", 1.5 : 1), the nearest readable shade is suggested, and the preview keeps the published colours (BR-04).
+  - taps "Use this shade" and saves. The preview shows the draft and Publish turns on.
+  - publishes: "Version 4 is live at both branches", and Publish turns off again.
+  - axe runs on every state: no serious or critical issues.
+- **The colour field's sample** (`BrandInput`'s "Pay" chip, `aria-hidden`) shows an unreadable draft colour on purpose, so head office can see the problem. It now has `data-contrast-sample`, and the dashboard journeys' axe check skips it. Nothing else is excluded.
+- **Lint:** the frontend preset already lets tests use raw colours. It now covers the journeys too (`apps/*/e2e/**`), so the shopper's fake camera drops its two per-line exemptions.
+- **No app bugs found on this path.**
+- **H1 journeys P1–P8 are all automated** on the mocks, with axe on every screen:
+  - shopper P1–P5 (#138–#140, #141, #142)
+  - exit P6 at phone and tablet size (#143)
+  - store P7–P8 (#144, this PR)
+
+  CI's `ui` job runs them all.
+
+### Next (H1)
+
+- Run the journeys against staging (`test:e2e:staging`) once each area's endpoints are live there.
+- Device lab runs and `docs/perf-log.md` (brief §12). These need the phones and staging.
+
 ## 2026-12-09 (H1: journey P7, a manager approves a refund and answers a ticket)
 
 ### Done (PR to `main`, includes #141–#143)

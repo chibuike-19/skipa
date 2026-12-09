@@ -56,7 +56,6 @@ export function fakeCamera(): void {
   const draw = (): void => {
     if (ctx !== null) {
       // The printed label: black bars on white paper, not UI colour.
-      // eslint-disable-next-line no-restricted-syntax
       ctx.fillStyle = '#fff';
       ctx.fillRect(0, 0, 1280, 720);
       const code = w.__barcode;
@@ -64,7 +63,6 @@ export function fakeCamera(): void {
         const b = bits(code);
         const bar = 6;
         const x0 = (1280 - b.length * bar) / 2;
-        // eslint-disable-next-line no-restricted-syntax
         ctx.fillStyle = '#000';
         for (let i = 0; i < b.length; i++)
           if (b[i] === '1') ctx.fillRect(x0 + i * bar, 240, bar, 240);
