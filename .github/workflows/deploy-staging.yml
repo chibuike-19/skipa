@@ -94,6 +94,8 @@ jobs:
           VITE_RELEASE: ${{ matrix.app }}@0.0.0+${{ github.sha }}
           # Never ship the mock layer, whatever a local .env says.
           VITE_USE_MOCKS: 'false'
+          # Super admin's "View as store" opens the store dashboard here, not production's (gap 103).
+          VITE_STORE_URL: https://stores-staging.skipa.ng
           # Public by design (it is in the bundle); errors go through the API's tunnel to GlitchTip.
           VITE_SENTRY_DSN: ${{ vars[format('STAGING_SENTRY_DSN_{0}', matrix.app)] }}
         run: pnpm turbo run build --filter=@skipa/${{ matrix.app }}
