@@ -288,7 +288,7 @@ function CheckIn() {
   const { qrCode } = Route.useParams();
   const { from } = Route.useSearch();
   const navigate = useNavigate();
-  const { shopper, status } = useSession();
+  const { shopper, status, device, offline } = useSession();
   const queryClient = useQueryClient();
   const valid = isStoreCode(qrCode);
   const entryPoint = from === undefined ? 'store_qr' : ENTRY[from];
@@ -318,7 +318,9 @@ function CheckIn() {
       }
       return { session, first, carried };
     },
-    enabled: valid && status === 'ready',
+    // The check-in needs only the device (a signed-in shopper is known by the cookie), so it goes
+    // out alongside GET /v1/me rather than after it: one round trip less on a first open (H1, 3G).
+    enabled: valid && (device !== null || offline),
     staleTime: Infinity,
     gcTime: Infinity,
   });
@@ -344,7 +346,8 @@ function CheckIn() {
         />
       </main>
     );
-  if (session === undefined) return <Loading />;
+  // The screen still waits for the profile, so a returning shopper is never shown the guest one.
+  if (session === undefined || status !== 'ready') return <Loading />;
   if (session.status === 'switched_off') return <SwitchedOff session={session} />;
   if (session.status === 'payments_unavailable')
     return (

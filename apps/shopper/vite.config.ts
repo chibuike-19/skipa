@@ -23,6 +23,26 @@ export default defineConfig(({ command, mode }) => {
       react(),
       tailwindcss(),
       preloadInter(),
+      // First open on 3G (brief §12): the API's connection (DNS, TLS) opens while the bundle
+      // downloads, so device registration and check-in don't wait for it. Credentialed, as the
+      // API client's requests are (credentials: 'include').
+      {
+        name: 'preconnect-api',
+        transformIndexHtml: () =>
+          !mocks && /^https:\/\//.test(env.VITE_API_URL ?? '')
+            ? [
+                {
+                  tag: 'link',
+                  attrs: {
+                    rel: 'preconnect',
+                    href: new URL(env.VITE_API_URL ?? '').origin,
+                    crossorigin: 'use-credentials',
+                  },
+                  injectTo: 'head-prepend',
+                },
+              ]
+            : [],
+      },
       // Dev with mocks: serve MSW's worker script (never in a build).
       ...(mocks ? [msw({ mode: 'worker-only' })] : []),
       VitePWA({
