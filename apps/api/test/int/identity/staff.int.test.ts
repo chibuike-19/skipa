@@ -157,6 +157,19 @@ describe('exit checkers (RB-06, AD-04)', () => {
     expect(exitDevice.rows).toEqual([{ label: 'Exit phone 1', branch_id: fx.branch }]);
   });
 
+  it('names an exit phone signed in with a blank label "Exit phone N" for its branch', async () => {
+    const checker = await fx.user('exit_checker');
+    const { rows: before } = await h.sql.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM exit_devices WHERE branch_id = $1`,
+      [fx.branch],
+    );
+    const { device } = await signIn(checker.email, { app: 'exit', exitDeviceLabel: '   ' });
+    const exitDevice = await h.sql.query(`SELECT label FROM exit_devices WHERE device_id = $1`, [
+      device.split('.')[0],
+    ]);
+    expect(exitDevice.rows).toEqual([{ label: `Exit phone ${String((before[0]?.n ?? 0) + 1)}` }]);
+  });
+
   it('ac-RB-06: hand-over ends the shift session', async () => {
     const checker = await fx.user('exit_checker');
     const { verify } = await signIn(checker.email, { app: 'exit' });

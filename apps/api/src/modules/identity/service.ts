@@ -435,7 +435,7 @@ export class IdentityService {
           organisationId: user.organisationId,
           branchId,
           deviceId,
-          label: input.exitDeviceLabel.trim().slice(0, 60) || 'Exit phone',
+          label: input.exitDeviceLabel.trim().slice(0, 60) || null,
         });
       }
     }

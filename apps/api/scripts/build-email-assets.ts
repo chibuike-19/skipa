@@ -42,5 +42,5 @@ for (const [name, fg, accent, height] of files) {
     .png({ compressionLevel: 9 })
     .toBuffer();
   await writeFile(join(out, name), png);
-  console.log(name, png.length, 'bytes');
+  process.stdout.write(`${name} ${String(png.length)} bytes\n`);
 }

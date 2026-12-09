@@ -873,7 +873,6 @@ export class ExitService {
           organisationId,
           branchId,
           deviceId,
-          label: 'Exit phone',
         });
       if (!device)
         throw new AppError('SYS-400', {

@@ -1,8 +1,16 @@
+import Fastify from 'fastify';
 import { describe, expect, it } from 'vitest';
 
 import { fromHeader } from '../../integrations/email/resend.ts';
 import { customEmail, designEmail } from './email-designs.ts';
-import { escapeHtml, renderEmailHtml, safeUrl, type EmailDoc } from './email-layout.ts';
+import { emailAssetRoutes, emailAssetsUrl } from './email-assets.ts';
+import {
+  EMAIL_ASSETS,
+  escapeHtml,
+  renderEmailHtml,
+  safeUrl,
+  type EmailDoc,
+} from './email-layout.ts';
 import { emailParts } from './service.ts';
 import { changeOn, hourRange, summaryLine, summaryView } from './summary.ts';
 import { BUILT_IN_TEMPLATES, placeholders, render, type TemplateKey } from './templates.ts';
@@ -295,5 +303,54 @@ describe('daily summary figures (SD-Email)', () => {
     ).toBe(
       'Ikeja GRA (IK): 10 sales, ₦1,000 · 9 exit checks, 1 mismatch · POS sync failing (+1 more)',
     );
+  });
+});
+
+describe('dark mode and the hosted wordmark (EM-F00)', () => {
+  const doc: EmailDoc = {
+    preview: 'No connection since 15:54.',
+    header: { kind: 'skipa' },
+    label: 'Adunni Mart · Lekki Phase 1',
+    headline: 'Exit phone 1 is offline',
+    cta: { label: 'Open exit phones', url: 'https://stores.skipa.ng/exit-devices' },
+    footer: ['You get this as a manager of this branch.'],
+    powered: true,
+  };
+  const assetsUrl = 'https://api.skipa.ng/email-assets';
+
+  it('paints the header and button colours as images too, so Gmail dark mode keeps them', () => {
+    const html = renderEmailHtml(doc, 'Subject', { assetsUrl });
+    expect(html).toContain('background:#23336B;background-image:linear-gradient(#23336B,#23336B)');
+    expect(html.match(/linear-gradient\(#23336B,#23336B\)/g)).toHaveLength(2);
+  });
+
+  it('shows the wordmark as a hosted PNG with alt text', () => {
+    const html = renderEmailHtml(doc, 'Subject', { assetsUrl });
+    expect(html).toContain(
+      '<img src="https://api.skipa.ng/email-assets/wordmark-header@2x.png" width="60" height="26" alt="Skipa"',
+    );
+    expect(html).toContain('src="https://api.skipa.ng/email-assets/wordmark-footer@2x.png"');
+  });
+
+  it('falls back to the text wordmark without an assets URL', () => {
+    const html = renderEmailHtml(doc, 'Subject');
+    expect(html).not.toContain('<img');
+    expect(html).toContain('Skip<span style="color:#E8A317">a</span>');
+  });
+
+  it('serves the wordmarks and nothing else', async () => {
+    const app = Fastify();
+    await app.register(emailAssetRoutes);
+    const png = await app.inject({
+      method: 'GET',
+      url: `/email-assets/${EMAIL_ASSETS.headerWordmark}`,
+    });
+    expect(png.statusCode).toBe(200);
+    expect(png.headers['content-type']).toBe('image/png');
+    expect(png.rawPayload.subarray(1, 4).toString()).toBe('PNG');
+    const other = await app.inject({ method: 'GET', url: '/email-assets/..%2Fservice.ts' });
+    expect(other.statusCode).not.toBe(200);
+    expect(emailAssetsUrl('https://api.skipa.ng/')).toBe(assetsUrl);
+    await app.close();
   });
 });

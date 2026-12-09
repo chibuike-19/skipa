@@ -5,10 +5,18 @@
 // label/value rows and makes the button full width (EM-01m, EM-11m); clients that drop it still
 // get a readable 600 px email. Colours are the tokens.css v1.1 values written out. No web fonts are
 // loaded (that would tell Google every time someone opens an email); Inter and Bricolage Grotesque
-// are named first for people who have them, then Arial. No images, so every email reads the same
-// with images off.
+// are named first for people who have them, then Arial. The only images are the Skipa wordmarks
+// (hosted PNG, EM-F00), with alt text, so every email still reads well with images off.
 //
 // Every value is HTML-escaped here; designs pass plain text only.
+
+/** Email images served at `<PUBLIC_API_URL>/email-assets/<name>` (email-assets.ts). */
+export const EMAIL_ASSETS = {
+  /** Cream wordmark with amber dots, for the indigo header; shown at 60 × 26. */
+  headerWordmark: 'wordmark-header@2x.png',
+  /** Indigo wordmark for "Powered by" in the footer; shown at 32 × 14. */
+  footerWordmark: 'wordmark-footer@2x.png',
+} as const;
 
 export type Tone = 'success' | 'warning' | 'error' | 'info' | 'neutral';
 
@@ -130,7 +138,29 @@ function textHtml(text: string): string {
   return escapeHtml(text).replaceAll('\n', '<br>');
 }
 
-function header(doc: EmailDoc): string {
+export interface RenderOptions {
+  /** Public base URL of the email images (EM-F00: wordmark as hosted PNG). Without it, text. */
+  assetsUrl?: string;
+}
+
+/**
+ * A solid colour that dark mode leaves alone. Gmail's iPhone and Android apps invert every colour
+ * written into an email (the light-only colour-scheme meta does not stop them) but not background
+ * images, so the colour is also painted as a one-colour gradient image (EM-F00: "header colours
+ * stay, white body may invert"). `bgcolor` stays for Outlook on Windows, which ignores both.
+ */
+function fixedBackground(colour: string): string {
+  return `background:${colour};background-image:linear-gradient(${colour},${colour})`;
+}
+
+function wordmark(opts: RenderOptions): string {
+  if (opts.assetsUrl === undefined)
+    return `<span style="font:800 24px/28px ${DISPLAY};letter-spacing:-0.02em;color:${C.wordmark}">Skip<span style="color:${C.wordmarkAccent}">a</span></span>`;
+  // Alt text styled like the wordmark, for people with images off.
+  return `<img src="${safeUrl(`${opts.assetsUrl}/${EMAIL_ASSETS.headerWordmark}`)}" width="60" height="26" alt="Skipa" style="display:block;border:0;outline:none;font:800 20px/26px ${DISPLAY};color:${C.wordmark}">`;
+}
+
+function header(doc: EmailDoc, opts: RenderOptions): string {
   const h = doc.header;
   const bg = h.kind === 'store' ? h.primary : h.kind === 'critical' ? C.critical : C.indigo;
   const fg = h.kind === 'store' ? h.onPrimary : C.white;
@@ -139,9 +169,9 @@ function header(doc: EmailDoc): string {
       ? `<span style="font:800 20px/26px ${DISPLAY};color:${fg}">${escapeHtml(h.storeName)}</span>`
       : h.kind === 'critical'
         ? `<span style="font:800 18px/24px ${FONT};letter-spacing:0.04em;color:${C.white}">&#9888; CRITICAL</span>`
-        : `<span style="font:800 24px/28px ${DISPLAY};letter-spacing:-0.02em;color:${C.wordmark}">Skip<span style="color:${C.wordmarkAccent}">a</span></span>`;
+        : wordmark(opts);
   const labelColour = h.kind === 'skipa' ? C.onDarkMuted : fg;
-  return `<tr><td class="sk-px sk-hd" bgcolor="${bg}" style="background:${bg};padding:20px 32px">
+  return `<tr><td class="sk-px sk-hd" bgcolor="${bg}" style="${fixedBackground(bg)};padding:20px 32px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
 <td align="left" valign="middle">${left}</td>
 <td align="right" valign="middle" style="font:600 13px/18px ${FONT};color:${labelColour};opacity:0.9">${escapeHtml(doc.label)}</td>
@@ -226,7 +256,7 @@ function tiles(list: NonNullable<EmailDoc['tiles']>): string {
 
 function button(link: EmailLink, bg: string, fg: string): string {
   return `<table role="presentation" class="sk-btn" cellpadding="0" cellspacing="0" border="0"><tr>
-<td align="center" bgcolor="${bg}" style="background:${bg};border-radius:999px">
+<td align="center" bgcolor="${bg}" style="${fixedBackground(bg)};border-radius:999px">
 <a href="${safeUrl(link.url)}" style="display:inline-block;padding:14px 26px;font:700 16px/20px ${FONT};color:${fg};text-decoration:none;border-radius:999px">${escapeHtml(link.label)}</a>
 </td></tr></table>`;
 }
@@ -276,7 +306,7 @@ a{color:${C.link}}
 }`;
 
 /** The whole HTML document for one email. */
-export function renderEmailHtml(doc: EmailDoc, subject: string): string {
+export function renderEmailHtml(doc: EmailDoc, subject: string, opts: RenderOptions = {}): string {
   const h = doc.header;
   const accent = h.kind === 'store' ? h.primary : C.indigo;
   const subtle = h.kind === 'store' ? tintOf(h.primary) : '#E9EBF0';
@@ -316,7 +346,11 @@ export function renderEmailHtml(doc: EmailDoc, subject: string): string {
     .concat(
       doc.powered === true
         ? [
-            `<div style="padding:4px 0 0 0">Powered by <b style="font:800 13px/18px ${DISPLAY};color:${C.indigo}">Skip<span style="color:${C.wordmarkAccent}">a</span></b></div>`,
+            `<div style="padding:4px 0 0 0">Powered by ${
+              opts.assetsUrl === undefined
+                ? `<b style="font:800 13px/18px ${DISPLAY};color:${C.indigo}">Skip<span style="color:${C.wordmarkAccent}">a</span></b>`
+                : `<img src="${safeUrl(`${opts.assetsUrl}/${EMAIL_ASSETS.footerWordmark}`)}" width="32" height="14" alt="Skipa" style="border:0;outline:none;vertical-align:middle;font:800 13px/14px ${DISPLAY};color:${C.indigo}">`
+            }</div>`,
           ]
         : [],
     )
@@ -338,7 +372,7 @@ export function renderEmailHtml(doc: EmailDoc, subject: string): string {
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${C.page}" style="background:${C.page}">
 <tr><td class="sk-wrap" align="center" style="padding:24px 12px">
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;background:${C.white};border-radius:12px;overflow:hidden">
-${header(doc)}
+${header(doc, opts)}
 <tr><td class="sk-px" style="padding:32px 32px 12px 32px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
 ${body.join('\n')}

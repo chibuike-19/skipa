@@ -77,6 +77,8 @@ export function emailParts(
   input: Pick<MessageInput, 'templateKey' | 'params' | 'extras'>,
   message: { subject: string | null; text: string },
   custom: boolean,
+  /** The public base URL of the email images; without it the wordmark is text. */
+  assetsUrl?: string,
 ): Pick<SealedMessage, 'html' | 'sender' | 'headers'> {
   const subject = message.subject ?? '';
   const designed = custom
@@ -87,7 +89,7 @@ export function emailParts(
     : designEmail(input.templateKey, input.params, input.extras);
   if (designed === null) return { html: null };
   return {
-    html: renderEmailHtml(designed.doc, subject),
+    html: renderEmailHtml(designed.doc, subject, assetsUrl === undefined ? {} : { assetsUrl }),
     sender: designed.sender,
     ...(designed.headers && { headers: designed.headers }),
   };
@@ -103,11 +105,20 @@ export class NotificationsService {
   /** The alert centre, preferences and templates read through it (worker-only uses omit it). */
   private readonly db: Database | undefined;
   private readonly now: () => Date;
+  private readonly emailAssetsUrl: string | undefined;
 
-  constructor(deps: { queue: Enqueuer; crypto: PiiCrypto; db?: Database; now?: () => Date }) {
+  constructor(deps: {
+    queue: Enqueuer;
+    crypto: PiiCrypto;
+    db?: Database;
+    now?: () => Date;
+    /** Public base URL of the email images (`<PUBLIC_API_URL>/email-assets`). */
+    emailAssetsUrl?: string;
+  }) {
     this.queue = deps.queue;
     this.crypto = deps.crypto;
     this.db = deps.db;
+    this.emailAssetsUrl = deps.emailAssetsUrl;
     this.now = deps.now ?? (() => new Date());
   }
 
@@ -202,7 +213,10 @@ export class NotificationsService {
         input.organisationId
       )
         extras.organisationName = await repo.organisationName(tx, input.organisationId);
-      Object.assign(message, emailParts({ ...input, extras }, message, saved !== undefined));
+      Object.assign(
+        message,
+        emailParts({ ...input, extras }, message, saved !== undefined, this.emailAssetsUrl),
+      );
     }
     const id = await repo.insertNotification(tx, {
       organisationId: input.organisationId ?? null,

@@ -93,6 +93,7 @@ export async function identityHarness(
   );
   const config = {
     RELEASE: 'api@0.0.0+test',
+    PUBLIC_API_URL: 'http://localhost:4000',
     APP_ENV: 'test' as const,
     OTP_PEPPER: key(),
     OTP_DEV_FIXED_CODE: undefined,

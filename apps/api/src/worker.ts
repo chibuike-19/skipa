@@ -19,6 +19,7 @@ import {
   type JobHandlers,
 } from './platform/worker-runtime.ts';
 import { composeModules } from './compose.ts';
+import { emailAssetsUrl } from './modules/notifications/email-assets.ts';
 
 let config;
 try {
@@ -83,6 +84,7 @@ const handlers: JobHandlers = {
     telegram: messaging.telegram,
     platformAlertEmail: config.PLATFORM_ALERT_EMAIL,
     adminAppUrl: config.ADMIN_APP_URL,
+    emailAssetsUrl: emailAssetsUrl(config.PUBLIC_API_URL),
   }),
   ...createAnalyticsJobs({
     db,
