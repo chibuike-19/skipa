@@ -3,7 +3,13 @@
 import { setupWorker } from 'msw/browser';
 
 import { readMockConfig, type MockEnv } from './config.ts';
-import { exitReceipt, handlersFor, settlePayment, storeActsOnRefund } from './index.ts';
+import {
+  exitReceipt,
+  handlersFor,
+  settlePayment,
+  storeActsOnRefund,
+  storeReplies,
+} from './index.ts';
 import { getScenario, initScenarioFromBrowser } from './scenarios.ts';
 
 export async function startBrowserMocks(
@@ -20,12 +26,14 @@ export async function startBrowserMocks(
     quiet: true,
   });
   // What another party would do, for journeys in the browser: the exit checker's scan marks a
-  // receipt used (P1), Paystack's late answer confirms a pending payment (P3), and the store
-  // approves a refund and records paying it back (P4).
+  // receipt used (P1), Paystack's late answer confirms a pending payment (P3), the store
+  // approves a refund and records paying it back (P4), and a manager answers a support message,
+  // optionally marking it resolved (P5).
   (window as Window & { __skipaMocks?: unknown }).__skipaMocks = {
     exitReceipt: (receiptId: string) => exitReceipt(receiptId) !== undefined,
     settlePayment,
     storeActsOnRefund,
+    storeReplies,
   };
   // eslint-disable-next-line no-console -- dev-only notice that mocks are on
   console.info(
