@@ -864,6 +864,9 @@ export function rateReceipt(id: string, rating: { score: number; comment?: strin
 
 export const ratingFor = (id: string) => state.ratings.get(id);
 
+/** Tests: the shopper's "Did this help?" on the latest question asked at a store (null: not said). */
+export const lastHelpFeedback = (): boolean | null | undefined => helpQuestions.at(-1)?.helped;
+
 export function emailReceipt(id: string, to: string): boolean {
   if (!state.receipts.has(id)) return false;
   state.emailed.set(id, to);

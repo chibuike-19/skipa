@@ -2,6 +2,14 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-12-09 (shopper: "Did this help?", gap 24)
+
+### Done (PR to `main`)
+
+- The help chat's "That helped" and "I still need help" now send `sendHelpFeedback` (`{ helped }`) for the answer's `questionId`, so the store's FAQ "Helped" column counts real shoppers (HP-15). Only answers given at a store have a question; Skipa home answers send nothing. The first answer counts; a failed send isn't retried (no outbox), as one lost vote doesn't matter.
+- No visible change: the buttons and their replies are as before, so no new screenshots.
+- Mocks: `lastHelpFeedback()` for tests. Tests: shopper 189 (one new: "I still need help" records "didn't help", then opens the form).
+
 ## 2026-12-09 (super admin gaps, part 11: analytics)
 
 ### Done: gaps 91 to 95 (PR to `main`)
