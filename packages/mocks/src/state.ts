@@ -1025,6 +1025,29 @@ export const storeRefunds = {
   },
 };
 
+/**
+ * What the store does with a shopper's refund, for journeys in the browser (P4): a manager
+ * approves it, then records paying the shopper back in cash (AD-07). Only the next step applies.
+ */
+export function storeActsOnRefund(refundId: string, step: 'approve' | 'pay'): boolean {
+  const refund = state.storeRefunds.get(refundId)?.refund;
+  if (refund === undefined) return false;
+  if (step === 'approve') {
+    if (refund.status !== 'requested' && refund.status !== 'awaiting_head_office') return false;
+    Object.assign(refund, { status: 'approved', approvedAt: new Date().toISOString() });
+  } else {
+    if (refund.status !== 'approved') return false;
+    Object.assign(refund, {
+      status: 'paid',
+      paymentMethod: 'cash',
+      paidAt: new Date().toISOString(),
+      recordedByName: 'Bisi Kalu',
+    });
+  }
+  storeRefunds.changed(refundId);
+  return true;
+}
+
 /** Receipts issued in this tab (paid orders), as ReceiptListItem rows. */
 export function issuedReceipts() {
   return [...state.receipts.values()]

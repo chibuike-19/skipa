@@ -7,7 +7,7 @@ import { unwrap } from '@skipa/api-client';
 import { Button, Feedback, Icon, StarRating, TextArea } from '@skipa/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { track } from '../../analytics.ts';
 import { api } from '../../api.ts';
@@ -17,7 +17,7 @@ import { useSession } from '../../session.tsx';
 import { StarsBadge } from '../home/bits.tsx';
 import { InstallPrompt, useInstallOffer } from '../install/InstallPrompt.tsx';
 import { queueRating } from '../outbox/mutations.ts';
-import type { Receipt } from './receipt-cache.ts';
+import { saveReceipt, type LoadedReceipt, type Receipt } from './receipt-cache.ts';
 
 type Sent = 'no' | 'sending' | 'sent' | 'queued';
 
@@ -51,6 +51,23 @@ export function ExitedView({
     offerInstall();
   }, [offerInstall]);
 
+  // Once rated, opening this receipt again shows the receipt, not the rating: on leaving, the copy
+  // in memory and the one on the phone learn the score (sent now or waiting in the outbox).
+  const ratedScore = useRef<number | null>(null);
+  useEffect(
+    () => () => {
+      const score = ratedScore.current;
+      if (score === null) return;
+      const key = ['receipt', receipt.id];
+      const cached = queryClient.getQueryData<LoadedReceipt>(key);
+      if (cached === undefined) return;
+      const updated = { ...cached.receipt, rating: score, ratingPrompt: false };
+      queryClient.setQueryData<LoadedReceipt>(key, { ...cached, receipt: updated });
+      void saveReceipt(updated);
+    },
+    [queryClient, receipt.id],
+  );
+
   const rated = sent === 'sent' || sent === 'queued';
   const goHome = () => void navigate({ to: '/' });
 
@@ -68,9 +85,11 @@ export function ExitedView({
           body,
         }),
       );
+      ratedScore.current = score;
       setSent('sent');
     } catch {
       await queueRating(receipt.id, body).catch(() => undefined);
+      ratedScore.current = score;
       setSent('queued');
     }
   };

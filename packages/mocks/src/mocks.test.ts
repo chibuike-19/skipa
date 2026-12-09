@@ -14,6 +14,7 @@ import {
   reportedUnknownBarcodes,
   resetState,
   settlePayment,
+  storeActsOnRefund,
 } from './state.ts';
 
 const API = 'http://localhost:4000';
@@ -125,6 +126,33 @@ describe('payments: only the server marks an order Paid (SH-19, PY-02)', () => {
     expect(paid.receiptId).not.toBeNull();
     // Only a pending order is settled.
     expect(settlePayment(order.id)).toBe(false);
+  });
+
+  it('storeActsOnRefund: the store approves, then records paying back, in order (P4)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const order = await placeOrder();
+    await pay(order.id);
+    vi.setSystemTime(Date.now() + PAYMENT_SETTLE_MS);
+    const { receiptId } = await fetchOrder(order.id);
+    const res = await post(
+      `/v1/receipts/${receiptId ?? ''}/refund-requests`,
+      { reason: 'charged_twice', clientRequestId: crypto.randomUUID() },
+      { 'Idempotency-Key': crypto.randomUUID() },
+    );
+    expect(res.status).toBe(201);
+    const { id } = await getJson<{ id: string }>(res);
+    const mine = async () =>
+      getJson<{ status: string; recordedByName: string | null }>(
+        await fetch(`${API}/v1/me/refunds/${id}`),
+      );
+    expect((await mine()).status).toBe('requested');
+    // Nothing to record before it is approved.
+    expect(storeActsOnRefund(id, 'pay')).toBe(false);
+    expect(storeActsOnRefund(id, 'approve')).toBe(true);
+    expect((await mine()).status).toBe('approved');
+    expect(storeActsOnRefund(id, 'pay')).toBe(true);
+    expect(await mine()).toMatchObject({ status: 'paid', recordedByName: 'Bisi Kalu' });
+    expect(storeActsOnRefund('no-such-refund', 'approve')).toBe(false);
   });
 
   it('payment-failed: the order fails and no receipt exists', async () => {
