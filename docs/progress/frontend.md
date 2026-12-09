@@ -2,6 +2,25 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-12-09 (H1: journey P5, help chat to store support)
+
+### Done (PR to `main`, includes #141)
+
+- **P5 in Playwright** (`apps/shopper/e2e/p5-help-to-support.spec.ts`), following the canvas's [Proto-P5](https://claude.ai/artifact/YQNrXAXnjqDJ521Ji6zHJH#artboard-Proto-P5). A guest on the scanner opens Need help:
+  - "What can I scan here?" is answered from the store's FAQs, and "That helped" is recorded.
+  - A typed question the bot can't answer gets "I'm not sure", then "Message store support". The form offers an optional email for guests and never a phone number or SMS (AD-03, AD-10), and says the chat is attached.
+  - "Message sent" names the ticket (`T-LK-n`), and "See the conversation" opens the thread.
+  - A manager's reply appears in the thread. When the store marks it resolved, the shopper rates the support 5.
+  - axe runs on every step (need help, answer, not sure, form, sent, replied, resolved, rated): no serious or critical issues. `help_opened`, `help_chat_question_asked` and `help_chat_resolved` arrive with nothing personal.
+- **Mocks:** `storeReplies` (already used by unit tests) is on the dev-only `window.__skipaMocks`, standing in for the manager at the dashboard. P7 drives the dashboard side.
+- **No app bugs found on this path.**
+- **Canvas note:** the prototype's step says "Store replied (also SMS)". AD-03 says no SMS, so the journey checks that no SMS is mentioned.
+- All six shopper journeys pass locally, one after another (P5 in 10 s).
+
+### Next
+
+- P6 (every exit result, in `apps/exit`), then P7 and P8 (store dashboard).
+
 ## 2026-12-09 (H1: journey P4, a refund request)
 
 ### Done (PR to `main`)
