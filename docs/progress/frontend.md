@@ -2,6 +2,13 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-12-09 (fix: favicons on the staff apps)
+
+### Done (PR to `main`)
+
+- Exit, store and admin had no icon: no `public/` folder and no `<link rel="icon">`, so browsers showed a blank tab. Each now ships Skipa's 192 and 512 px icons (the shopper's, from the logo kit) with `icon` and `apple-touch-icon` links. Checked in each build's `dist/`.
+- The staff apps stay ordinary web pages, not installable: no manifest or service worker (brief: the PWA is the shopper app).
+
 ## 2026-12-09 (fix: staff sign-in on staging, AUTH-001 "device token required")
 
 ### Done (PR to `main`)
