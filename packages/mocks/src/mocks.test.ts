@@ -35,7 +35,8 @@ afterEach(() => vi.useRealTimers());
 const post = (path: string, body: unknown, headers: Record<string, string> = {}) =>
   fetch(`${API}${path}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...headers },
+    // Every app sends its device (sign-in codes are bound to it).
+    headers: { 'Content-Type': 'application/json', 'X-Skipa-Device': 'mock.device', ...headers },
     body: JSON.stringify(body),
   });
 const getJson = async <T>(res: Response): Promise<T> => (await res.json()) as T;
@@ -449,6 +450,22 @@ describe('scenarios', () => {
 
 describe('sign-in', () => {
   const asExit = { 'X-Skipa-Client': 'exit/0.0.0' };
+
+  it('refuses a sign-in code without the device, as the API does (AUTH-001)', async () => {
+    const res = await fetch(`${API}/v1/auth/otp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...asExit },
+      body: JSON.stringify({
+        destination: 'chidi.o@adunnimart.example',
+        purpose: 'staff_sign_in',
+        surface: 'exit',
+      }),
+    });
+    expect(res.status).toBe(401);
+    expect(await getJson<{ error: { code: string; message: string } }>(res)).toMatchObject({
+      error: { code: 'AUTH-001', message: 'device token required' },
+    });
+  });
 
   it('staff session: 401 until the emailed code is verified (AD-04)', async () => {
     expect((await fetch(`${API}/v1/auth/session`, { headers: asExit })).status).toBe(401);

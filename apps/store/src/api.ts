@@ -15,6 +15,8 @@ export const api = createApiClient({
   baseUrl: import.meta.env.VITE_API_URL,
   app: APP,
   version: APP_VERSION,
+  // The API binds sign-in to this browser's device (AUTH-001 "device token required" without it).
+  device: { storageKey: 'skipa.store.device', appVersion: `store@${APP_VERSION}` },
   // "View as store" (SA-03): the Skipa team's read-only token for this tab, when one is open.
   headers: viewAsHeaders,
   onError: reportApiError,

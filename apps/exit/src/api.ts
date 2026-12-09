@@ -18,6 +18,8 @@ export const api = createApiClient({
   baseUrl: import.meta.env.VITE_API_URL,
   app: APP,
   version: APP_VERSION,
+  // The API binds sign-in to this browser's device (AUTH-001 "device token required" without it).
+  device: { storageKey: 'skipa.exit.device', appVersion: `exit@${APP_VERSION}` },
   onError: reportApiError,
   // Every request tells the connectivity controller whether Skipa answered (EX-10): any HTTP
   // response means reachable; a network failure counts towards pausing checks.

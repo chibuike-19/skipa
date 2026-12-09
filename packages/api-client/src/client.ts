@@ -3,6 +3,14 @@
 // logs, GlitchTip and the user's short reference (AD §10.2).
 import createClient, { type Client } from 'openapi-fetch';
 
+import {
+  createDeviceRegistry,
+  DEVICE_HEADER,
+  isRegistration,
+  needsDevice,
+  type DeviceOptions,
+  type DeviceRegistry,
+} from './device.ts';
 import { ApiError, errorFromResponse, networkError } from './errors.ts';
 import type { paths } from './generated/schema.ts';
 
@@ -18,6 +26,11 @@ export interface ApiClientOptions {
   onError?: (error: ApiError, request: { method: string; path: string; requestId: string }) => void;
   /** Extra headers per request, e.g. the shopper's `X-Skipa-Device` token (contract: Device). */
   headers?: () => Record<string, string>;
+  /**
+   * This browser's device (device.ts): registered before the first sign-in call (or up front with
+   * `deviceOf(client).ensure()`), then sent as `X-Skipa-Device` with every call.
+   */
+  device?: DeviceOptions;
   /** For tests. Defaults to the global fetch at call time (so MSW can intercept it). */
   fetch?: (request: Request) => Promise<Response>;
 }
@@ -25,18 +38,78 @@ export interface ApiClientOptions {
 export type ApiClient = Client<paths>;
 
 const lastRequestIds = new WeakMap<Request, string>();
+const devices = new WeakMap<ApiClient, DeviceRegistry>();
+
+/** The client's device (the `device` option), to register it up front or read it. */
+export const deviceOf = (client: ApiClient): DeviceRegistry | undefined => devices.get(client);
+
+/** The API's answer when a call needs a device and the token is missing or no longer known. */
+async function deviceRefused(response: Response): Promise<boolean> {
+  if (response.status !== 401) return false;
+  const body: unknown = await response
+    .clone()
+    .json()
+    .catch(() => undefined);
+  const error = (body as { error?: { code?: unknown; message?: unknown } } | undefined)?.error;
+  return error?.code === 'AUTH-001' && error.message === 'device token required';
+}
 
 export function createApiClient(options: ApiClientOptions): ApiClient {
+  const base = options.fetch ?? ((request: Request) => globalThis.fetch(request));
+  const label = `${options.app}/${options.version}`;
+  const device: DeviceRegistry | null =
+    options.device === undefined
+      ? null
+      : createDeviceRegistry(options.device, async (body) => {
+          const response = await base(
+            new Request(`${options.baseUrl}/v1/devices`, {
+              method: 'POST',
+              credentials: 'include',
+              headers: {
+                'Content-Type': 'application/json',
+                'X-Skipa-Client': label,
+                'X-Request-Id': crypto.randomUUID(),
+              },
+              body: JSON.stringify(body),
+            }),
+          );
+          if (!response.ok) return null;
+          const d = (await response.json()) as { deviceId?: unknown; deviceToken?: unknown };
+          return typeof d.deviceId === 'string' && typeof d.deviceToken === 'string'
+            ? { deviceId: d.deviceId, deviceToken: d.deviceToken }
+            : null;
+        });
   const client = createClient<paths>({
     baseUrl: options.baseUrl,
     credentials: 'include',
-    fetch: options.fetch ?? ((request: Request) => globalThis.fetch(request)),
+    fetch:
+      device === null
+        ? base
+        : async (request: Request) => {
+            const path = new URL(request.url).pathname;
+            const again = needsDevice(path) ? request.clone() : null;
+            const response = await base(request);
+            // A token the API no longer knows (a reset database): register again, once.
+            if (again === null || !(await deviceRefused(response))) return response;
+            device.forget();
+            const token = await device.ensure();
+            if (token === null) return response;
+            again.headers.set(DEVICE_HEADER, token);
+            return base(again);
+          },
   });
   client.use({
-    onRequest({ request }) {
-      request.headers.set('X-Skipa-Client', `${options.app}/${options.version}`);
+    async onRequest({ request }) {
+      request.headers.set('X-Skipa-Client', label);
       if (!request.headers.has('X-Request-Id'))
         request.headers.set('X-Request-Id', crypto.randomUUID());
+      if (device !== null) {
+        const path = new URL(request.url).pathname;
+        if (!isRegistration(path)) {
+          const token = needsDevice(path) ? await device.ensure() : device.token();
+          if (token !== null) request.headers.set(DEVICE_HEADER, token);
+        }
+      }
       for (const [name, value] of Object.entries(options.headers?.() ?? {}))
         request.headers.set(name, value);
       lastRequestIds.set(request, request.headers.get('X-Request-Id') ?? '');
@@ -65,6 +138,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
       return undefined;
     },
   });
+  if (device !== null) devices.set(client, device);
   return client;
 }
 

@@ -1,5 +1,6 @@
 export {
   createApiClient,
+  deviceOf,
   unwrap,
   type ApiClient,
   type ApiClientOptions,
@@ -12,6 +13,12 @@ export {
   shortRef,
   type ApiErrorKind,
 } from './errors.ts';
+export {
+  DEVICE_HEADER,
+  type DeviceOptions,
+  type DeviceRegistry,
+  type StoredDevice,
+} from './device.ts';
 export { idempotentAction, idempotencyHeader, type IdempotentAction } from './idempotency.ts';
 export {
   subscribeRealtime,

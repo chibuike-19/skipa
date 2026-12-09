@@ -2,6 +2,18 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-12-09 (fix: staff sign-in on staging, AUTH-001 "device token required")
+
+### Done (PR to `main`)
+
+The backend's report (backend log, 6 Dec): exit, store and super admin sign-in failed on staging, because `requestOtp` and `verifyOtp` need `X-Skipa-Device` and the staff apps never registered a device. The mocks didn't check, so it only showed against the real API. Confirmed on staging (`api@3ac7806`): a staff code request without a device gets AUTH-001, and with a registered device it gets 201.
+
+- **`packages/api-client`** has a `device` option (`device.ts`). Before the first sign-in code it registers this browser once (`POST /v1/devices`, `{ platform: 'web', appVersion: '<app>@<version>' }`), keeps the token in `localStorage` (`skipa.<app>.device`) and sends it with every call after. Calls made together share one registration. If the API no longer knows the token (a reset database), it registers again and retries the call once.
+- **Exit, store and admin** pass the option, so sign-in, invites and the admin second step all carry the device.
+- **The shopper** uses the same registry for its device (`skipa.device`, as before). This closes a race where a fast "Send code" went out before the device was registered, which the stricter mocks showed.
+- **Mocks** refuse `requestOtp` and `verifyOtp` without the header (AUTH-001), as the API does, so this is caught locally.
+- Tests: api-client 3 new (registration, re-registration, failed registration), mocks 1 new. Exit 127, store 233, admin 202, shopper 189 and mocks 66 pass. The api-client stream test ("delivers order.updated…") times out locally on `main` too.
+
 ## 2026-12-09 (shopper: "Did this help?", gap 24)
 
 ### Done (PR to `main`)
