@@ -91,7 +91,7 @@ export function ExitedView({
         ) : (
           <p className="t-body m-0 rounded-md border border-subtle bg-surface px-4 py-3">
             {en.exited.guest}{' '}
-            <Link to="/register" className="text-link">
+            <Link to="/register" className="text-link underline">
               {en.exited.register}
             </Link>
           </p>

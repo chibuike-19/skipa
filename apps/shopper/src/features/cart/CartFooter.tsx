@@ -5,6 +5,7 @@ import { CartBar, Sheet, Wordmark, type CartBarState, type Glyph } from '@skipa/
 import { useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 
+import { track } from '../../analytics.ts';
 import { en } from '../../i18n/en.ts';
 import { naira } from '../../lib/format.ts';
 import { lineTotal, totals, unitPrice, type CartQuote } from './cart-model.ts';
@@ -30,6 +31,8 @@ export function CartFooter({
   const goPay = () => void navigate({ to: '/s/$sessionId/pay', params: { sessionId } });
 
   async function pay(): Promise<void> {
+    // Pay tapped (AD §9.1), with the cart as the shopper saw it.
+    track('checkout_started', { cart_value_kobo: totalKobo, item_count: itemCount });
     setChecking(true);
     setFailed(false);
     try {
