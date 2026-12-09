@@ -80,6 +80,7 @@ export { SCENARIOS, getScenario, setScenario, isScenario, type Scenario } from '
 export {
   emailedTo,
   getTicket,
+  lastHelpFeedback,
   storeReplies,
   ticketMessages,
   ticketsOpened,

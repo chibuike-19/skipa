@@ -74,6 +74,8 @@ export function HelpOverlay({
   const [question, setQuestion] = useState('');
   const [asking, setAsking] = useState(false);
   const [feedback, setFeedback] = useState(false);
+  // The answer's question at a store, for "Did this help?" (HP-15).
+  const [questionId, setQuestionId] = useState<string | null>(null);
   const [offerStore, setOfferStore] = useState(false);
   const [message, setMessage] = useState('');
   const [email, setEmail] = useState('');
@@ -136,6 +138,7 @@ export function HelpOverlay({
         }),
       );
       track('help_chat_resolved', { matched_faq_id: m.faqId ?? null, confidence: m.confidence });
+      setQuestionId(m.questionId ?? null);
       const state = m.paymentState;
       if (m.matched && typeof m.answer === 'string') {
         setLines((l) => [
@@ -158,6 +161,19 @@ export function HelpOverlay({
     } finally {
       setAsking(false);
     }
+  }
+
+  /** "Did this help?": the first answer counts; a lost one isn't worth retrying (HP-15). */
+  function answered(helped: boolean): void {
+    setFeedback(false);
+    if (questionId === null) return;
+    void api
+      .POST('/v1/help/questions/{questionId}/feedback', {
+        params: { path: { questionId } },
+        body: { helped },
+      })
+      .catch(() => undefined);
+    setQuestionId(null);
   }
 
   async function send(): Promise<void> {
@@ -269,7 +285,7 @@ export function HelpOverlay({
                   icon="check"
                   label={en.help.helped}
                   onClick={() => {
-                    setFeedback(false);
+                    answered(true);
                     setLines((l) => [...l, { from: 'bot', text: en.help.glad }]);
                   }}
                 />
@@ -277,7 +293,7 @@ export function HelpOverlay({
                   variant="tertiary"
                   label={en.help.stillNeed}
                   onClick={() => {
-                    setFeedback(false);
+                    answered(false);
                     if (store === null)
                       setLines((l) => [...l, { from: 'bot', text: en.help.notSureSkipa }]);
                     else setPhase('form');

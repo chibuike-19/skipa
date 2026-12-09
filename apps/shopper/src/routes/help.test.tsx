@@ -1,5 +1,12 @@
 // Need help and support (SH-F08, SH-F10 10.5; HP-01–09, HP-11, HP-14, AD-10, AD-03) on the mocks.
-import { getTicket, setScenario, storeReplies, ticketMessages, ticketsOpened } from '@skipa/mocks';
+import {
+  getTicket,
+  lastHelpFeedback,
+  setScenario,
+  storeReplies,
+  ticketMessages,
+  ticketsOpened,
+} from '@skipa/mocks';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -63,6 +70,10 @@ describe('Need help (HP-01–06)', () => {
     await within(dialog).findByText(/You can scan drinks, packaged food/);
     fireEvent.click(within(dialog).getByRole('button', { name: 'That helped' }));
     await within(dialog).findByText('Glad that helped.');
+    // The store's FAQ list counts it (HP-15).
+    await waitFor(() => {
+      expect(lastHelpFeedback()).toBe(true);
+    });
     const events = await sentEvents();
     expect(events).toContainEqual(
       expect.objectContaining({ name: 'help_opened', properties: { screen: 'scan' } }),
@@ -70,6 +81,18 @@ describe('Need help (HP-01–06)', () => {
     expect(events.map((e) => e.name)).toEqual(
       expect.arrayContaining(['help_chat_question_asked', 'help_chat_resolved']),
     );
+  });
+
+  it('“I still need help” tells the store the answer didn’t help, then opens the form', async () => {
+    await openScanner();
+    const dialog = await openHelp();
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'What can I scan here?' }));
+    await within(dialog).findByText(/You can scan drinks, packaged food/);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'I still need help' }));
+    await within(dialog).findByRole('heading', { name: 'Message Adunni Mart support' });
+    await waitFor(() => {
+      expect(lastHelpFeedback()).toBe(false);
+    });
   });
 
   it('isn’t sure → messages the store with the chat attached; guests may leave an email', async () => {
