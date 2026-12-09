@@ -2,6 +2,24 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-12-09 (H1: journey P7, a manager approves a refund and answers a ticket)
+
+### Done (PR to `main`, includes #141–#143)
+
+- **The store dashboard has Playwright now**: `apps/store/e2e/` and `pnpm test:e2e`, on the dev server with mocks (port 5192), at 1440 × 1024. CI's `ui` job runs it after exit mode's. The shared helpers are in `e2e/dashboard.ts` (sign-in, sidebar, axe, events). Before running axe, the helper waits until dialogs have finished fading in; a half-faded dialog reads as low contrast. Endless animations such as the live dot are left alone.
+- **P7 in Playwright** (`apps/store/e2e/p7-refund-and-ticket.spec.ts`), following the canvas's [Proto-P7](https://claude.ai/artifact/YQNrXAXnjqDJ521Ji6zHJH#artboard-Proto-P7). Bisi Kalu, the Lekki manager:
+  - starts at the Live view's Needs action.
+  - in Refunds and disputes, sees only Lekki's requests and approves LK-04818. The dialog says "Within your limit" and that the store pays the shopper back directly, and has no fee line (AD-08).
+  - records the store paying LK-04815 back in cash, in the "Record refund payment" panel (AD-07).
+  - in the Support inbox, opens T-LK-1049 and sees the details attached automatically. She replies to the shopper, then escalates a platform fault to Skipa ("Charged twice", with a note) and stays the shopper's contact.
+  - axe runs on every screen and dialog: no serious or critical issues. `dashboard_viewed` arrives for live, refunds and support with nothing personal.
+- The store's mocks toolbar now has `data-mock-toolbar`. `@playwright/test` 1.65.1 and `@axe-core/playwright` 4.14.1 are added to the store's dev dependencies.
+- **No app bugs found on this path.**
+
+### Next
+
+- P8 (head office publishes branding).
+
 ## 2026-12-09 (H1: journey P6, every exit result)
 
 ### Done (PR to `main`, includes #141 and #142)
