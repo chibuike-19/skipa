@@ -276,6 +276,17 @@ function ReceiptScreen() {
                 </Link>
               )
             )}
+            {/* Through the exit: the visit is over, so the way out is home. */}
+            {state === 'used' && (
+              <Button
+                variant="tertiary"
+                size="lg"
+                full
+                icon="home"
+                label={en.common.goHome}
+                onClick={() => void navigate({ to: '/' })}
+              />
+            )}
           </main>
           <EmailReceiptSheet
             receiptId={r.id}

@@ -74,6 +74,20 @@ describe('Overview (SA-Overview)', () => {
     });
   });
 
+  it('opens a POS or reconciliation alert on the store’s page, not "can’t find"', async () => {
+    const { router } = renderAt('/');
+    await signIn();
+    const section = await needsAction();
+    const row = (
+      await within(section).findByText('POS sync failing · Adunni Mart Ikeja GRA')
+    ).closest('li') as HTMLElement;
+    fireEvent.click(within(row).getByRole('button'));
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/stores/0193a1f2-0000-7000-8000-00000000000a');
+    });
+    expect(screen.queryByRole('heading', { name: 'This aisle is empty' })).toBeNull();
+  });
+
   it('shows the platform’s figures, each linked to its records', async () => {
     renderAt('/');
     await signIn();

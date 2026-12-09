@@ -1,11 +1,12 @@
 // After exit (SH-F05 05.4–05.5; SH-24, ST-01, Q03): shown when the exit check reaches the phone.
 // Registered shoppers see today's star; guests are invited to register and claim it. The rating is
 // optional; with no signal it is kept and sent later. Then, once, the offer to add Skipa to the
-// home screen (SH-F09: "after a completed visit, never during payment").
+// home screen (SH-F09: "after a completed visit, never during payment"). The visit is over, so Skipa
+// home is always one tap away, and the main button once the rating is in.
 import { unwrap } from '@skipa/api-client';
 import { Button, Feedback, Icon, StarRating, TextArea } from '@skipa/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link } from '@tanstack/react-router';
+import { Link, useNavigate } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 
 import { track } from '../../analytics.ts';
@@ -28,6 +29,7 @@ export function ExitedView({
   onViewReceipt: () => void;
 }) {
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const { shopper } = useSession();
   const registered = shopper !== null;
   const stars = useQuery({ ...starsQuery, enabled: registered });
@@ -48,6 +50,9 @@ export function ExitedView({
   useEffect(() => {
     offerInstall();
   }, [offerInstall]);
+
+  const rated = sent === 'sent' || sent === 'queued';
+  const goHome = () => void navigate({ to: '/' });
 
   const words = en.exited.rateWords;
   const send = async () => {
@@ -91,7 +96,7 @@ export function ExitedView({
             </Link>
           </p>
         )}
-        {sent === 'sent' || sent === 'queued' ? (
+        {rated ? (
           <Feedback
             kind="alert"
             tone="success"
@@ -123,7 +128,9 @@ export function ExitedView({
         )}
       </main>
       <div className="flex flex-col gap-2 bg-page p-4">
-        {(sent === 'no' || sent === 'sending') && (
+        {rated ? (
+          <Button size="lg" full icon="home" label={en.common.goHome} onClick={goHome} />
+        ) : (
           <Button
             size="lg"
             full
@@ -140,6 +147,9 @@ export function ExitedView({
           label={en.receipt.viewReceipt}
           onClick={onViewReceipt}
         />
+        {!rated && (
+          <Button variant="tertiary" size="lg" full label={en.common.goHome} onClick={goHome} />
+        )}
       </div>
       <InstallPrompt open={install.open} onOpenChange={install.setOpen} storeName={store} />
     </>

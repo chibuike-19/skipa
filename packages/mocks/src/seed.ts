@@ -192,7 +192,8 @@ export function seedStoreAlerts(): StoreAlert[] {
       title: 'Mismatch at exit · SKP-LK-04821',
       body: 'Red wine 75 cl in the bag, not on the receipt. Shopper sent to till 2.',
       firstSeenAt: minutesAgo(11),
-      linkPath: '/exit-checks',
+      // The API's own paths; the dashboard maps them to its screens.
+      linkPath: '/exit-log?check=0193a1f2-0000-7000-8000-0000000e4821',
       branchId: lekki.branchId,
     },
     {
@@ -214,7 +215,7 @@ export function seedStoreAlerts(): StoreAlert[] {
       title: 'Record the refund payment · SKP-LK-04815',
       body: 'Approved yesterday. Record how the store paid the shopper back.',
       firstSeenAt: minutesAgo(64),
-      linkPath: '/refunds',
+      linkPath: '/refunds/0193a1f2-0000-7000-8000-0000000f4815',
       branchId: lekki.branchId,
     },
     {
@@ -225,7 +226,7 @@ export function seedStoreAlerts(): StoreAlert[] {
       title: 'Refund waiting for head office · ₦24,800',
       body: 'SKP-LK-04790 · above the ₦20,000 branch limit.',
       firstSeenAt: minutesAgo(95),
-      linkPath: '/refunds',
+      linkPath: '/refunds/0193a1f2-0000-7000-8000-0000000f4790',
       branchId: null,
     },
   ];
