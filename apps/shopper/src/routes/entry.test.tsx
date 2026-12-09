@@ -2,6 +2,7 @@
 // welcome, registration with consent, sign-in on a new phone, and code lock-out.
 import { MAX_CODE_ATTEMPTS } from '@skipa/mocks';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { http } from 'msw';
 import { describe, expect, it } from 'vitest';
 
 import { recordVisit } from '../lib/visits.ts';
@@ -14,7 +15,7 @@ import {
   setupMockApi,
 } from '../test/harness.tsx';
 
-setupMockApi();
+const server = setupMockApi();
 
 const LEKKI = '/q/QR-ADU-LKI-01';
 
@@ -50,6 +51,28 @@ describe('check-in', () => {
     // The visit is remembered for Skipa home's shortcut (D-15).
     renderAt('/');
     expect(await screen.findAllByText('Continue at Adunni Mart Lekki Phase 1')).toHaveLength(1);
+  });
+
+  it('checks in without waiting for the profile, and shows the screen once both are back', async () => {
+    // Hold GET /v1/me: on 3G each round trip counts, so the check-in goes out alongside it (H1).
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    server.use(
+      // Returning nothing falls through to the mocks' own /v1/me.
+      http.get('*/v1/me', async () => {
+        await held;
+      }),
+    );
+    renderAt(LEKKI);
+    await waitFor(() => {
+      expect(sent.some((r) => r.url.endsWith('/v1/check-ins'))).toBe(true);
+    });
+    // Still loading: a returning shopper must not see the guest's screen first.
+    expect(screen.queryByRole('button', { name: 'Start shopping' })).toBeNull();
+    release();
+    await screen.findByRole('button', { name: 'Start shopping' });
   });
 
   it('a returning guest gets the welcome, not the intro', async () => {

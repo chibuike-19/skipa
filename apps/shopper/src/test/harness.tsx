@@ -26,7 +26,8 @@ export interface SentRequest {
 
 export const sent: SentRequest[] = [];
 
-export function setupMockApi(): void {
+/** Starts the mocks for a test file; returns the server for a test that overrides a handler. */
+export function setupMockApi(): ReturnType<typeof createMockServer> {
   const server = createMockServer();
   beforeAll(() => {
     server.events.on('request:start', ({ request }) => {
@@ -52,6 +53,7 @@ export function setupMockApi(): void {
   });
   afterEach(async () => {
     cleanup();
+    server.resetHandlers();
     forgetCarts();
     await clearShopDb();
     resetState();
@@ -64,6 +66,7 @@ export function setupMockApi(): void {
     tracker.stop();
     server.close();
   });
+  return server;
 }
 
 export function renderAt(path: string, scenario: Scenario = 'default') {

@@ -1,0 +1,44 @@
+# Journeys on staging (brief §6 and §18, H1): nightly, and by hand from the Actions tab. The
+# shopper's guest journeys run against the deployed shop-staging.skipa.ng with the real API, the
+# seed data and Paystack test mode. Journeys that need a member of staff (the exit, the store's
+# decisions and replies) can't sign in on staging yet: codes are emailed to seeded addresses.
+# No secrets: everything a run needs is public test data.
+name: e2e-staging
+
+on:
+  schedule:
+    # 01:30 UTC (02:30 WAT), after the day's merges have deployed the web apps.
+    - cron: '30 1 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-staging
+  cancel-in-progress: false
+
+jobs:
+  shopper:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.1-noble
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup-pnpm
+      - name: What staging is running
+        run: |
+          release=$(curl -fsS https://api-staging.skipa.ng/health/live | sed -E 's/.*"release":"([^"]*)".*/\1/')
+          echo "API release on staging: \`$release\`" >> "$GITHUB_STEP_SUMMARY"
+      - name: Shopper journeys on staging (P1, P4, P5 as a guest, axe on every screen)
+        working-directory: apps/shopper
+        run: pnpm test:e2e:staging
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: e2e-staging-report
+          path: |
+            apps/shopper/dist/playwright-staging-report
+            apps/shopper/dist/test-results-staging
+          retention-days: 14

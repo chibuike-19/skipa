@@ -2,6 +2,40 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-12-09 (H1: journeys and budgets on staging)
+
+### Done (PR to `main`)
+
+- **Staging journeys** (`apps/shopper/e2e/staging/`, `pnpm test:e2e:staging`). They run against the deployed `shop-staging.skipa.ng`, using the real API, the seed data and Paystack test mode. A new `e2e-staging.yml` workflow runs them nightly at 02:30 WAT, and by hand. It needs no secrets. Covered so far, as a guest:
+  - **P1:** entrance QR, typed barcode, cart, Paystack's test "Success", "Paid · valid for exit". Payment was confirmed 6.8 s after Paystack handed back.
+  - **P4:** a refund request from the receipt.
+  - **P5:** the help assistant answers from the FAQs and says when it isn't sure, then the guest messages the store and gets a `T-LK-n` ticket.
+  - axe runs on every screen: no serious or critical issues on staging. Each run leaves a paid order, a refund request and a ticket at the seeded Lekki branch.
+- **Budgets on staging** (`budgets.staging.spec.ts`; numbers in the new `docs/perf-log.md`), measured on emulated 3G with the CPU slowed 4×:
+  - first load 5.2–7.6 s, **over the 4 s budget**;
+  - cached load 0.95 s, within budget;
+  - store branding: **the images 404**, so it can't be measured.
+- **First load, two fixes:**
+  - The check-in now goes out alongside `GET /v1/me` instead of after it. The screen still waits for both, so a returning shopper never sees the guest screen. A test holds `/v1/me` open to pin this; it fails on the old order.
+  - The page preconnects to the API while the bundle downloads.
+
+  `setupMockApi()` now returns the mock server, so a test can override a handler; the handlers are reset after each test.
+
+- Every contract route answers on staging (210 operations probed). The API release there is `9ade154`, 26 commits behind `main`.
+
+### Found on staging (not frontend; for the backend and lead)
+
+- **Brand images 404 on staging.** `R2_PUBLIC_BASE_URL` isn't set, so the API returns `/dev-assets/…` URLs that only the local API serves. Shoppers see the alt text instead of the logo and cover.
+- **Guests never get live updates.** Guests authenticate only with the `X-Skipa-Device` header, and `EventSource` can't send headers, so `GET /v1/stream` is always 401 for them. The app falls back to polling every 3 s. Fixing it needs a contract change (for example a short-lived stream ticket in the query string).
+- **Device registration is limited to 30 per hour per IP** (`registerDevice`, `byIp(30, 60 min)`). Many shoppers on a store's Wi-Fi or behind a carrier's shared address would hit it. When it's hit, the check-in goes out without a device, and the guest sees "Please sign in again" (AUTH-001) instead of "try again in a moment".
+- **Staff can't sign in to staging from an automated run.** Codes are emailed through Resend to seeded addresses (`@<org>.test`, `tolu@skipa.test`) that can't receive mail. A fixed code is refused outside local. So the exit (P6), the store's decisions and replies (rest of P4, P5, P7, P8) and the returning shopper (P2) can't run on staging yet. P3 needs the server to hold a payment pending, which only the mocks can do.
+
+### Next (H1)
+
+- Decide how staff sign in on staging for automated runs (above), then add P2, P6, P7, P8 and the second halves of P4 and P5.
+- First load: after these fixes deploy, measure again. If it's still over 4 s, load Sentry after the first screen and Dexie on first use.
+- Device lab: the phones and `docs/perf-log.md`'s table.
+
 ## 2026-12-09 (H1: journey P8, head office publishes branding; P1–P8 done)
 
 ### Done (PR to `main`, includes #141–#144)

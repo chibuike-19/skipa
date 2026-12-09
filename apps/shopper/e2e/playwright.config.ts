@@ -4,6 +4,8 @@ import { defineConfig, devices } from '@playwright/test';
 // a drawn barcode through a fake camera, so the real reader, catalogue lookup and cart run.
 export default defineConfig({
   testDir: '.',
+  // The staging journeys have their own config (staging/playwright.config.ts).
+  testIgnore: 'staging/**',
   forbidOnly: !!process.env.CI,
   reporter: process.env.CI
     ? [['github'], ['html', { open: 'never', outputFolder: '../dist/playwright-report' }]]
