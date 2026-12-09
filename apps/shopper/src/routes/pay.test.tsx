@@ -6,7 +6,14 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { PaystackHandlers, PaystackStart } from '../features/pay/paystack.ts';
-import { openScanner, renderAt, scanAndWait, sent, setupMockApi } from '../test/harness.tsx';
+import {
+  openScanner,
+  renderAt,
+  scanAndWait,
+  sent,
+  sentEvents,
+  setupMockApi,
+} from '../test/harness.tsx';
 import { EXPIRING_MS, receiptState } from './receipts.$receiptId.tsx';
 
 const paystack = vi.hoisted(() => ({
@@ -44,6 +51,21 @@ async function toPay(scenario: Scenario = 'default') {
 }
 
 describe('pay (SH-17, 8.5 AC)', () => {
+  it('sends web_app_loaded when the catalogue is ready and checkout_started on Pay (AD §9.1)', async () => {
+    await toPay();
+    const events = await sentEvents();
+    const loaded = events.find((e) => e.name === 'web_app_loaded');
+    expect(Object.keys(loaded?.properties ?? {}).sort()).toEqual(['cached', 'load_ms']);
+    expect(typeof loaded?.properties.load_ms).toBe('number');
+    expect(typeof loaded?.properties.cached).toBe('boolean');
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        name: 'checkout_started',
+        properties: { cart_value_kobo: 235_000, item_count: 2 },
+      }),
+    );
+  });
+
   it('a double tap on Pay sends one order and one payment attempt, each with one key', async () => {
     await toPay();
     const pay = screen.getByRole('button', { name: 'Pay ₦2,350 by card' });

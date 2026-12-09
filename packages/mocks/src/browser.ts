@@ -3,7 +3,7 @@
 import { setupWorker } from 'msw/browser';
 
 import { readMockConfig, type MockEnv } from './config.ts';
-import { handlersFor } from './index.ts';
+import { exitReceipt, handlersFor } from './index.ts';
 import { getScenario, initScenarioFromBrowser } from './scenarios.ts';
 
 export async function startBrowserMocks(
@@ -19,6 +19,11 @@ export async function startBrowserMocks(
     onUnhandledFrame: 'bypass',
     quiet: true,
   });
+  // What another device would do, for journeys in the browser (e2e P1): the exit checker's scan
+  // marks a receipt used, which the shopper's page then hears over the mocked stream.
+  (window as Window & { __skipaMocks?: unknown }).__skipaMocks = {
+    exitReceipt: (receiptId: string) => exitReceipt(receiptId) !== undefined,
+  };
   // eslint-disable-next-line no-console -- dev-only notice that mocks are on
   console.info(
     `[mocks] on · scenario ${getScenario()} · live tags: ${[...config.liveTags].join(', ') || 'none'}`,
