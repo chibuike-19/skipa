@@ -26,7 +26,7 @@ import { addWatDays, watDate, type WatDate } from '@skipa/domain/time';
 
 import { dayCounts } from './analytics.ts';
 import { BODES } from './money.ts';
-import { BRANCHES, CATALOGUE_CATEGORIES, ORG } from './seed.ts';
+import { BRANCHES, CATALOGUE_CATEGORIES, ORG, TOBI } from './seed.ts';
 
 const LK = BRANCHES[0]?.branch.branchId ?? '';
 const IK = BRANCHES[1]?.branch.branchId ?? '';
@@ -52,6 +52,8 @@ interface Store {
   /** Shoppers' average rating and the mismatch rate at its exits (the canvas's figures). */
   rating: number;
   mismatchRate: number;
+  /** Check-in to paid at this store (the canvas's figures; the day counts share one rate). */
+  conversion: number;
 }
 
 function sum(...days: Record<string, number>[]): Record<string, number> {
@@ -72,6 +74,7 @@ const STORES: readonly Store[] = [
     day: (d, today) => sum(dayCounts(LK, d, today), dayCounts(IK, d, today)),
     rating: 4.6,
     mismatchRate: 0.026,
+    conversion: 0.71,
   },
   {
     organisationId: ORG.harbour,
@@ -80,6 +83,7 @@ const STORES: readonly Store[] = [
     day: (d, today) => dayCounts(VI, d, today),
     rating: 4.7,
     mismatchRate: 0.018,
+    conversion: 0.74,
   },
   {
     organisationId: BODES,
@@ -88,6 +92,7 @@ const STORES: readonly Store[] = [
     day: (d, today) => scaled(dayCounts(IK, d, today), 0.6),
     rating: 4.2,
     mismatchRate: 0.031,
+    conversion: 0.61,
   },
 ];
 
@@ -188,9 +193,9 @@ function lossCategories() {
   const cat = (i: number) => NAMES[i] ?? { id: `cat-${String(i)}`, name: 'Other' };
   const rows: [string, string, string, number, number, number, number][] = [
     // store, branchId, branch, category index, loss %, baseline %, sales ₦
-    ['Bode’s Supermarket', BODES_BRANCH, 'Wuse 2', 0, 1.6, 0.8, 1_400_000],
-    ['Adunni Mart', LK, 'Lekki Phase 1', 0, 1.2, 0.9, 3_100_000],
-    ['Adunni Mart', LK, 'Lekki Phase 1', 1, 0.4, 1.1, 2_200_000],
+    ['Bode’s Supermarket', BODES_BRANCH, 'Wuse 2', 1, 1.6, 0.8, 1_400_000],
+    ['Adunni Mart', LK, 'Lekki Phase 1', 1, 1.2, 0.9, 3_100_000],
+    ['Adunni Mart', LK, 'Lekki Phase 1', 3, 0.4, 1.1, 2_200_000],
     ['Adunni Mart', IK, 'Ikeja GRA', 2, 0.5, 0.6, 2_600_000],
     ['Bode’s Supermarket', BODES_BRANCH, 'Wuse 2', 2, 0.6, 0.7, 900_000],
   ];
@@ -232,11 +237,13 @@ function extras(
   const share = days.length / 30;
   switch (report) {
     case 'growth': {
-      const active = part(sums.visitors ?? 0, 0.58);
+      // The growth report has no visitors series: active shoppers are the stores' visitors.
+      const visitors = storeSums(days, today).reduce((n, s) => n + (s.sums.visitors ?? 0), 0);
+      const active = empty ? 0 : part(visitors, 0.58);
       return {
         active_shoppers: active,
         cross_store_shoppers: part(active, 0.09),
-        registered_shoppers: empty ? 0 : 2_286,
+        registered_shoppers: part(active, 0.41),
         week2_retention: empty ? null : 0.44,
         cohorts: empty ? [] : cohorts(range.from, range.to),
       };
@@ -278,20 +285,30 @@ function extras(
       };
     }
     case 'revenue': {
+      const stores = storeSums(days, today);
       const sales = sums.sales_kobo ?? 0;
-      const paid = sums.paid ?? 0;
-      const pilots = storeSums(days, today)
+      const paid = stores.reduce((n, s) => n + (s.sums.paid ?? 0), 0);
+      const pilots = stores
         .filter((s) => s.store.plan === 'pilot')
         .reduce((n, s) => n + (s.sums.sales_kobo ?? 0), 0);
+      // Whole naira per channel, the last taking the rest so the channels add up to sales.
+      const card = part(sales / 100, 0.64) * 100;
+      const transfer = part(sales / 100, 0.28) * 100;
+      const cardReceipts = part(paid, 0.62);
+      const transferReceipts = part(paid, 0.27);
       return {
         skipa_cost_kobo: empty ? 0 : part(2_945_000, share),
         pilot_sales_kobo: pilots,
         byChannel: empty
           ? []
           : [
-              { channel: 'card', receipts: part(paid, 0.62), salesKobo: part(sales, 0.64) },
-              { channel: 'transfer', receipts: part(paid, 0.27), salesKobo: part(sales, 0.28) },
-              { channel: 'ussd', receipts: part(paid, 0.11), salesKobo: part(sales, 0.08) },
+              { channel: 'card', receipts: cardReceipts, salesKobo: card },
+              { channel: 'transfer', receipts: transferReceipts, salesKobo: transfer },
+              {
+                channel: 'ussd',
+                receipts: paid - cardReceipts - transferReceipts,
+                salesKobo: sales - card - transfer,
+              },
             ],
       };
     }
@@ -322,10 +339,7 @@ function extras(
             sessions: x.sessions ?? 0,
             // Skipa has no till transaction counts to measure adoption against.
             adoptionPct: null,
-            conversionRate:
-              (x.sessions ?? 0) === 0
-                ? null
-                : Math.round(((x.paid ?? 0) / (x.sessions ?? 1)) * 10_000) / 10_000,
+            conversionRate: (x.sessions ?? 0) === 0 ? null : store.conversion,
             averageRating: store.rating,
             mismatchRate: store.mismatchRate,
           }))
@@ -342,8 +356,8 @@ function extras(
           ? []
           : [
               {
-                checkerId: '0193a1f2-0000-7000-8000-00000000c005',
-                checkerName: 'Tobi Adewale',
+                checkerId: TOBI.id,
+                checkerName: TOBI.name,
                 organisationId: ORG.adunni,
                 storeName: 'Adunni Mart',
                 branchName: 'Lekki Phase 1',
@@ -352,7 +366,7 @@ function extras(
               },
               {
                 checkerId: '0193a1f2-0000-7000-8000-00000000c006',
-                checkerName: 'Yemi Lawal',
+                checkerName: 'Ngozi E.',
                 organisationId: ORG.adunni,
                 storeName: 'Adunni Mart',
                 branchName: 'Ikeja GRA',

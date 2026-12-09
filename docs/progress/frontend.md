@@ -2,6 +2,27 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-12-09 (super admin gaps, part 11: analytics)
+
+### Done: gaps 91 to 95 (PR to `main`)
+
+| Gap | Screen                                | Now                                                                                                                                                                                                                                                                       | PRD               |
+| --- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
+| 91  | Analytics: Growth, Retention          | Growth shows active and registered shoppers (share of active). Retention replaces Engagement: week-2 retention, active and cross-store shoppers, registered of new devices, and the weekly cohort table shaded by share                                                   | 13.4              |
+| 92  | Analytics: Conversion                 | Check-in to paid by network and by browser, each with its check-ins; red when 10 points or more under all stores                                                                                                                                                          | 13.4, AN-09       |
+| 93  | Analytics: Revenue                    | The refund and chargeback cost Skipa bore, pilot sales (no fee), and sales by channel with receipts                                                                                                                                                                       | 13.4, SA-08       |
+| 94  | Analytics: Product health, comparison | p75 page load (target 3 s) and scan to cart (target 1 s), payment confirmation, errors per 100 sessions and POS sync success. Stores side by side: sales, check-ins, adoption, conversion, rating, mismatch rate; best rating and best conversion; mismatch rate by store | 13.4              |
+| 95  | Loss and exit checks                  | The canvas's four figures (pilot categories above margin, mismatch rate, random checks, checker alerts); loss by store and category for the last full week against baseline and margin; exit checks by store; checker patterns                                            | 11.1, EX-08, D-21 |
+
+Mocks: the platform reports carry each gap's totals as the API's breakdowns send them (cohorts, network and browser splits, channels, p75 timings, `stores`, loss `categories`, `checkerAlerts` and `byStore`), empty in the empty-states scenario.
+
+### Decisions made (default, tell me if you want otherwise)
+
+- **Retention reads the growth report** (the cohorts are on `growth`); `/analytics/engagement` now opens Retention, and check-ins per visitor is gone with the Engagement tab.
+- **Adoption shows "Not measured"** while the API sends null (no till transaction counts).
+- **Mismatch rate and random checks across all stores** are the stores' rates weighted by their checks; "red above 3%" follows the canvas.
+- **No "Fee by store" table or per-store product health**: the API has no per-store fee or timing split; the fee stays on its own chart.
+
 ## 2026-12-08 (super admin gaps, part 10: errors and support)
 
 ### Done: gaps 96, 97 and 98 (PR to `main`)

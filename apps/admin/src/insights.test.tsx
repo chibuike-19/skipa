@@ -68,9 +68,9 @@ describe('Platform analytics (SA-Analytics)', () => {
     await waitFor(() => {
       expect(router.state.location.pathname).toBe('/analytics/compare');
     });
-    const ranked = (
-      await screen.findByText('Adunni Mart', { selector: '[role=rowheader]' })
-    ).closest('[role=table]') as HTMLElement;
+    const ranked = within(await screen.findByRole('figure', { name: 'Stores by sales' })).getByRole(
+      'table',
+    );
     expect(
       within(ranked)
         .getAllByRole('rowheader')
@@ -110,6 +110,56 @@ describe('Platform analytics (SA-Analytics)', () => {
     });
   });
 
+  it('shows retention with weekly cohorts, and sends Engagement there', async () => {
+    const router = await signInAt('/analytics/engagement', 'Platform analytics');
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/analytics/retention');
+    });
+    within(await tile('Week-2 retention')).getByText('44%');
+    expect(within(await tile('Cross-store shoppers')).getAllByText(/^[1-9][\d,]*$/).length).toBe(1);
+    const cohorts = screen.getByRole('table', { name: 'Weekly cohorts' });
+    expect(within(cohorts).getByRole('columnheader', { name: 'Week 1' })).toBeTruthy();
+    expect(within(cohorts).getAllByText(/^\d+%$/).length).toBeGreaterThan(3);
+  });
+
+  it('splits conversion by network and browser, marking the weak ones', async () => {
+    await signInAt('/analytics/conversion', 'Platform analytics');
+    const network = await screen.findByRole('figure', { name: 'Check-in to paid by network' });
+    within(network).getByText('4G');
+    within(network).getByText('Not reported');
+    const browser = screen.getByRole('figure', { name: 'Check-in to paid by browser' });
+    within(browser).getByText('Opera Mini');
+  });
+
+  it('shows revenue by channel, the cost Skipa bore and pilot sales', async () => {
+    await signInAt('/analytics/revenue', 'Platform analytics');
+    within(await tile('Refund and chargeback cost we bore')).getByText(/^₦[\d,.]+$/);
+    within(await tile('Pilot sales (no fee)')).getByText(/^₦[\d,.]+$/);
+    const channels = screen.getByRole('figure', { name: 'Sales by channel' });
+    for (const c of ['Card', 'Transfer', 'USSD']) within(channels).getByText(c);
+    expect(within(channels).queryByText('0 receipts')).toBeNull();
+  });
+
+  it('shows product health timings against their targets', async () => {
+    await signInAt('/analytics/health', 'Platform analytics');
+    const load = await tile('Page load, shopper app');
+    within(load).getByText('1.9 s');
+    expect(load.className).not.toMatch(/status-error/);
+    within(await tile('Scan to cart')).getByText('0.4 s');
+    within(await tile('Errors per 100 sessions')).getByText('1.2');
+    within(await tile('POS sync success')).getByText('98%');
+  });
+
+  it('puts the stores side by side, adoption not measured and high mismatches marked', async () => {
+    await signInAt('/analytics/compare', 'Platform analytics');
+    const table = await screen.findByRole('table', { name: 'Stores side by side' });
+    const bodes = within(table).getByText('Bode’s Supermarket').closest('tr') as HTMLElement;
+    within(bodes).getByText('4.2');
+    within(bodes).getByText('Not measured');
+    expect(within(bodes).getByText('3.1%').className).toMatch(/status-error/);
+    within(await tile('Best rating')).getByText('Harbour Grocers');
+  });
+
   it('shows dashes where there is nothing to divide', async () => {
     setScenario('empty-states');
     await signInAt('/analytics/conversion', 'Platform analytics');
@@ -133,12 +183,28 @@ describe('Loss and exit checks (SA-Loss)', () => {
     within(counted).getByText(/^₦[\d,]+$/);
     within(await tile('Loss a counted week')).getByText(/^Over [34] weeks counted$/);
     expect(screen.getByRole('figure', { name: 'Loss counted' })).toBeTruthy();
-    expect(screen.getByText(/each category against its baseline and agreed margin/)).toBeTruthy();
+    expect(screen.getByText(/held to its baseline plus the agreed margin/)).toBeTruthy();
+  });
+
+  it('shows each pilot category against its margin, exit checks by store and checker patterns', async () => {
+    await signInAt('/loss', 'Loss and exit checks');
+    within(await tile('Pilot categories above margin')).getByText('2 of 5');
+    const categories = screen.getByRole('table', { name: 'Loss by store and category' });
+    expect(within(categories).getAllByText('Above margin')).toHaveLength(2);
+    const exits = screen.getByRole('table', { name: 'Exit checks by store' });
+    const bodes = within(exits).getByText('Bode’s Supermarket').closest('tr') as HTMLElement;
+    within(bodes).getByText('3 min 05 s');
+    expect(within(bodes).getByText('3.1%').className).toMatch(/status-error/);
+    within(await tile('Checker alerts')).getByText('2');
+    screen.getByText('Finds far fewer mismatches than the branch');
+    screen.getByText('Cleared large baskets without a weight check');
   });
 
   it('says no week is counted when there are none', async () => {
     setScenario('empty-states');
     await signInAt('/loss', 'Loss and exit checks');
     within(await tile('Loss a counted week')).getByText('No week counted yet');
+    screen.getByText('No pilot store has counted a week yet.');
+    screen.getByText('No checker pattern raised in this period.');
   });
 });

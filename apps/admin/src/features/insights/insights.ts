@@ -10,10 +10,11 @@ import { queryOptions } from '@tanstack/react-query';
 
 import { api } from '../../api.ts';
 
-/** Analytics tabs in the canvas's order, and the API report each reads. */
+/** Analytics tabs in the canvas's order, and the API report each reads (Retention reads the growth
+ * report's cohorts). */
 export const TABS = {
   growth: 'growth',
-  engagement: 'engagement',
+  retention: 'growth',
   conversion: 'conversion',
   revenue: 'revenue',
   health: 'product_health',
@@ -81,6 +82,69 @@ export function total(report: Report | undefined, key: string): number | null {
 
 export function series(report: Report | undefined, key: string): ReportPoint[] {
   return report?.series.find((s) => s.key === key)?.points ?? [];
+}
+
+/** A list in a report's totals (the gap 91–95 breakdowns); empty when absent. */
+export function list<T>(report: Report | undefined, key: string): T[] {
+  const v = report?.totals[key];
+  return Array.isArray(v) ? (v as T[]) : [];
+}
+
+export interface Cohort {
+  week: string;
+  shoppers: number;
+  /** Shoppers back 1, 2, … weeks after their first week, for the weeks already over. */
+  retained: number[];
+}
+export interface ConversionSplit {
+  network?: string | null;
+  browser?: string | null;
+  sessions: number;
+  paid: number;
+  conversionRate: number | null;
+}
+export interface Channel {
+  channel: string;
+  receipts: number;
+  salesKobo: number;
+}
+export interface StoreRow {
+  organisationId: string;
+  name: string;
+  salesKobo: number;
+  sessions: number;
+  adoptionPct: number | null;
+  conversionRate: number | null;
+  averageRating: number | null;
+  mismatchRate: number | null;
+}
+export interface LossCategory {
+  storeName: string | null;
+  branchId: string;
+  branchName: string;
+  categoryId: string;
+  categoryName: string;
+  lossKobo: number | null;
+  lossRateBps: number | null;
+  allowedBps: number | null;
+  status: 'within' | 'over' | 'no_baseline' | 'no_count' | 'no_sales';
+}
+export interface CheckerAlert {
+  checkerId: string;
+  checkerName: string;
+  storeName: string;
+  branchName: string;
+  signal: string;
+  raisedAt: string;
+}
+export interface ExitByStore {
+  organisationId: string;
+  name: string;
+  checks: number;
+  flagged: number;
+  randomRate: number | null;
+  mismatchRate: number | null;
+  medianSecondsToExit: number | null;
 }
 
 /** The API's metric definition (AN-08). */
