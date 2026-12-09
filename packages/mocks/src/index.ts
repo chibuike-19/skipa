@@ -88,6 +88,7 @@ export {
   ratingFor,
   reportedUnknownBarcodes,
   resetState,
+  settlePayment,
   viewAsToken,
   type UnknownBarcode,
 } from './state.ts';

@@ -61,3 +61,29 @@ export async function expectEvents(events: SentEvent[], names: string[]): Promis
 export async function hideMockToolbar(page: Page): Promise<void> {
   await page.addStyleTag({ content: '[data-mock-toolbar] { display: none !important; }' });
 }
+
+/**
+ * From the entrance QR to a ready scanner as a guest: intro, guest, camera, and the first-visit
+ * tour skipped. P1 walks these screens with axe; the other journeys start from here.
+ */
+export async function startAsGuest(page: Page, query = ''): Promise<void> {
+  await page.goto(`/q/QR-ADU-LKI-01${query}`);
+  await hideMockToolbar(page);
+  await page.getByRole('button', { name: 'Start shopping' }).click();
+  await page.getByRole('button', { name: 'Continue as guest' }).click();
+  await page.getByRole('button', { name: 'Allow camera' }).click();
+  await page.getByRole('button', { name: 'Skip tour' }).click();
+  await page.getByText('Point at a barcode. Hold still.').waitFor();
+}
+
+/** Paystack's late answer: the mocks' dev hook confirms a pending order, as the webhook would. */
+export async function paystackConfirmsLate(page: Page, orderId: string): Promise<void> {
+  const done = await page.evaluate(
+    (id) =>
+      (
+        window as Window & { __skipaMocks?: { settlePayment: (o: string) => boolean } }
+      ).__skipaMocks?.settlePayment(id) ?? false,
+    orderId,
+  );
+  expect(done).toBe(true);
+}
