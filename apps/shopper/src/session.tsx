@@ -5,7 +5,7 @@ import { ApiError, unwrap, type Schema } from '@skipa/api-client';
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { createContext, useContext, type ReactNode } from 'react';
 
-import { api, APP_VERSION, storedDevice, storeDevice, type StoredDevice } from './api.ts';
+import { api, ensureDevice, type StoredDevice } from './api.ts';
 
 export type Shopper = Schema<'ShopperProfile'>;
 
@@ -29,16 +29,6 @@ const Ctx = createContext<ShopperSession>({
 
 export function useSession(): ShopperSession {
   return useContext(Ctx);
-}
-
-async function ensureDevice(): Promise<StoredDevice> {
-  const existing = storedDevice();
-  if (existing !== null) return existing;
-  const device = await unwrap(
-    api.POST('/v1/devices', { body: { platform: 'web', appVersion: `shopper@${APP_VERSION}` } }),
-  );
-  storeDevice(device);
-  return device;
 }
 
 async function loadShopper(): Promise<Shopper | null> {

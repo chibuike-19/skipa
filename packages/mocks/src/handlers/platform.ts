@@ -12,6 +12,15 @@ export function surfaceOf(request: Request): Surface | undefined {
     : undefined;
 }
 
+/**
+ * Sign-in codes are bound to the device that asked (identity/routes.ts): without `X-Skipa-Device`
+ * the API refuses `requestOtp` and `verifyOtp`, for staff too.
+ */
+const noDevice = (request: Request): Response | null =>
+  request.headers.has('X-Skipa-Device') ? null : apiError('AUTH-001', 'device token required');
+
+const DEVICE = { 'X-Skipa-Device': 'mock.device' };
+
 const minutesFromNow = (m: number): string => new Date(Date.now() + m * 60_000).toISOString();
 
 function mask(destination: string): string {
@@ -67,6 +76,8 @@ export const platformMocks: MockDefinition[] = [
   mock(
     'requestOtp',
     async ({ request }) => {
+      const refused = noDevice(request);
+      if (refused !== null) return refused;
       const body = await readJson<{
         destination?: string;
         purpose?: string;
@@ -94,20 +105,25 @@ export const platformMocks: MockDefinition[] = [
       );
     },
     [
-      { body: { destination: '+2348030004471', purpose: 'shopper_sign_in' } },
+      { headers: DEVICE, body: { destination: '+2348030004471', purpose: 'shopper_sign_in' } },
       {
+        headers: DEVICE,
         body: {
           destination: 'chidi.o@adunnimart.example',
           purpose: 'staff_sign_in',
           surface: 'exit',
         },
       },
+      // No device: AUTH-001, as the API answers.
+      { body: { destination: 'chidi.o@adunnimart.example', purpose: 'staff_sign_in' } },
     ],
   ),
 
   mock(
     'verifyOtp',
     async ({ request }) => {
+      const refused = noDevice(request);
+      if (refused !== null) return refused;
       const body = await readJson<{ challengeId?: string; code?: string }>(request);
       const challenge =
         body?.challengeId === undefined ? undefined : auth.challenge(body.challengeId);
@@ -138,7 +154,12 @@ export const platformMocks: MockDefinition[] = [
       });
     },
     // Unknown challenge in a fresh state: exercises the AUTH-003 path against the contract.
-    [{ body: { challengeId: '0193a1f2-0000-7000-8000-0000000000ff', code: '123456' } }],
+    [
+      {
+        headers: DEVICE,
+        body: { challengeId: '0193a1f2-0000-7000-8000-0000000000ff', code: '123456' },
+      },
+    ],
   ),
 
   // Staff invites (RB-03): `inv-exit` is Chidi's pending exit invite; `inv-used` was accepted.
