@@ -743,6 +743,21 @@ function progress(order: Order): void {
     publish(`order:${order.id}`, 'order.updated', { orderId: order.id, status: order.status });
     return;
   }
+  markPaid(order);
+}
+
+/**
+ * Paystack's late answer (journey P3): the bank confirms an order that has been pending, whatever
+ * the scenario, as the API would on the webhook or verify. False when the order isn't pending.
+ */
+export function settlePayment(orderId: string): boolean {
+  const order = state.orders.get(orderId);
+  if (order?.status !== 'pending') return false;
+  markPaid(order);
+  return true;
+}
+
+function markPaid(order: Order): void {
   const now = new Date();
   order.status = 'paid';
   order.paidAt = now.toISOString();

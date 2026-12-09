@@ -2,6 +2,23 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-12-09 (H1: journey P3, payment pending then confirmed)
+
+### Done (PR to `main`)
+
+- **P3 in Playwright** (`apps/shopper/e2e/p3-payment-pending.spec.ts`), following the canvas's [Proto-P3](https://claude.ai/artifact/YQNrXAXnjqDJ521Ji6zHJH#artboard-Proto-P3). A guest pays by card with the mocks' `payment-pending-long` scenario on:
+  - After Paystack hands back, the screen says "Confirming your payment". It never shows success and offers no way to pay again, and the status sits in a polite live region.
+  - The page's clock moves on 2 minutes (`page.clock`), and the copy changes to "This is taking longer than usual" with "Don't pay again; we're still checking" (PAY-007). Still no success state, and no Pay or Try again button.
+  - Paystack's late answer then arrives, as the webhook would. The server says Paid, and only then do "Payment confirmed" and the receipt with its exit code appear.
+  - axe runs on choose-how-to-pay, confirming, taking longer and confirmed: no serious or critical issues.
+- **Mocks:** `settlePayment(orderId)` confirms a pending order whatever the scenario, as the API does on the webhook or verify. It is exposed on the dev-only `window.__skipaMocks` beside `exitReceipt` and has a unit test.
+- **Journey helpers:** `startAsGuest` (QR to a ready scanner as a guest) and `paystackConfirmsLate`.
+- No app bugs found on this path. All four journeys passed twice locally (P3 in 6 s).
+
+### Next
+
+- P4 (refund request), P5 (help chat to store support).
+
 ## 2026-12-09 (H1: journey P2, a returning shopper with stars)
 
 ### Done (PR to `main`)

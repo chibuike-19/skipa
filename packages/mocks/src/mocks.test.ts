@@ -13,6 +13,7 @@ import {
   PENDING_TOO_LONG_MS,
   reportedUnknownBarcodes,
   resetState,
+  settlePayment,
 } from './state.ts';
 
 const API = 'http://localhost:4000';
@@ -109,6 +110,21 @@ describe('payments: only the server marks an order Paid (SH-19, PY-02)', () => {
     expect(await fetchOrder(order.id)).toMatchObject({ status: 'pending', pendingTooLong: false });
     vi.setSystemTime(Date.now() + 1_000);
     expect(await fetchOrder(order.id)).toMatchObject({ status: 'pending', pendingTooLong: true });
+  });
+
+  it('settlePayment: a late answer confirms a long-pending order and issues the receipt (P3)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    setScenario('payment-pending-long');
+    const order = await placeOrder();
+    await pay(order.id);
+    vi.setSystemTime(Date.now() + PENDING_TOO_LONG_MS);
+    expect(await fetchOrder(order.id)).toMatchObject({ status: 'pending', pendingTooLong: true });
+    expect(settlePayment(order.id)).toBe(true);
+    const paid = await fetchOrder(order.id);
+    expect(paid.status).toBe('paid');
+    expect(paid.receiptId).not.toBeNull();
+    // Only a pending order is settled.
+    expect(settlePayment(order.id)).toBe(false);
   });
 
   it('payment-failed: the order fails and no receipt exists', async () => {
