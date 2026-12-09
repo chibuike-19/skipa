@@ -3,41 +3,16 @@
 // the mock Paystack window pays, and the exit checker's scan is the mocks' hook (it would come from
 // another phone). Every screen is checked with axe (no serious or critical issues, brief §13), and
 // the events the prototype names are checked to arrive with no personal data (AN-06).
-import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 
 import { fakeCamera, show } from './fake-camera.ts';
-
-interface SentEvent {
-  name: string;
-  properties?: Record<string, unknown>;
-}
-
-/** Every event the page sends to POST /v1/events, in order. */
-function recordEvents(page: Page): SentEvent[] {
-  const sent: SentEvent[] = [];
-  page.on('request', (request) => {
-    if (request.method() !== 'POST' || new URL(request.url()).pathname !== '/v1/events') return;
-    const body = request.postDataJSON() as { events?: SentEvent[] } | null;
-    sent.push(...(body?.events ?? []));
-  });
-  return sent;
-}
-
-/** axe on the screen as it is now: WCAG 2.2 AA, no serious or critical issues. */
-async function checkA11y(page: Page, screen: string): Promise<void> {
-  const { violations } = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-    // The mocks' dev toolbar is not part of the app.
-    .exclude('[data-mock-toolbar]')
-    .analyze();
-  const bad = violations
-    .filter((v) => v.impact === 'serious' || v.impact === 'critical')
-    .map(
-      (v) => `${v.id} (${v.impact ?? ''}): ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`,
-    );
-  expect(bad, `axe on ${screen}`).toEqual([]);
-}
+import {
+  checkA11y,
+  exitAtTheDoor,
+  expectEvents,
+  hideMockToolbar,
+  recordEvents,
+} from './journey.ts';
 
 test('P1: guest first visit, scan, pay, receipt, exit, rate, home', async ({ page }) => {
   test.setTimeout(90_000);
@@ -46,8 +21,7 @@ test('P1: guest first visit, scan, pay, receipt, exit, rate, home', async ({ pag
 
   // 1. Scans the entrance QR; the store loads.
   await page.goto('/q/QR-ADU-LKI-01');
-  // The mocks' dev toolbar sits over the bottom buttons at phone width.
-  await page.addStyleTag({ content: '[data-mock-toolbar] { display: none !important; }' });
+  await hideMockToolbar(page);
 
   // 2. First-visit intro.
   const start = page.getByRole('button', { name: 'Start shopping' });
@@ -110,14 +84,7 @@ test('P1: guest first visit, scan, pay, receipt, exit, rate, home', async ({ pag
   await checkA11y(page, '05 receipt and exit QR');
 
   // 12. Through the exit (the checker's scan, from another phone), then rate the visit.
-  const exited = await page.evaluate(
-    (id) =>
-      (
-        window as Window & { __skipaMocks?: { exitReceipt: (r: string) => boolean } }
-      ).__skipaMocks?.exitReceipt(id) ?? false,
-    receiptId,
-  );
-  expect(exited).toBe(true);
+  await exitAtTheDoor(page, receiptId);
   await page.getByRole('heading', { name: 'You’re all done' }).waitFor({ timeout: 15_000 });
   await checkA11y(page, '05 through the exit');
   await page.getByRole('radio', { name: '4 of 5, Good' }).check();
@@ -130,7 +97,7 @@ test('P1: guest first visit, scan, pay, receipt, exit, rate, home', async ({ pag
   await page.waitForURL((url) => url.pathname === '/');
 
   // The events the prototype names, each once at least, and nothing personal in any of them.
-  const expected = [
+  await expectEvents(events, [
     'qr_code_scanned',
     'web_app_loaded',
     'continued_as_guest',
@@ -138,14 +105,5 @@ test('P1: guest first visit, scan, pay, receipt, exit, rate, home', async ({ pag
     'cart_item_added',
     'checkout_started',
     'rating_submitted',
-  ];
-  await expect
-    .poll(() => expected.filter((name) => !events.some((e) => e.name === name)), {
-      timeout: 15_000,
-    })
-    .toEqual([]);
-  const personal = /phone|email|name$|latitude|longitude|lat$|lng$|card/i;
-  for (const e of events)
-    for (const key of Object.keys(e.properties ?? {}))
-      expect(personal.test(key), `${e.name}.${key}`).toBe(false);
+  ]);
 });
