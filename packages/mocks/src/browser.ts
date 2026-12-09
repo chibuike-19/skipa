@@ -10,7 +10,7 @@ import {
   storeActsOnRefund,
   storeReplies,
 } from './index.ts';
-import { getScenario, initScenarioFromBrowser } from './scenarios.ts';
+import { getScenario, initScenarioFromBrowser, isScenario, setScenario } from './scenarios.ts';
 
 export async function startBrowserMocks(
   env: MockEnv,
@@ -28,12 +28,18 @@ export async function startBrowserMocks(
   // What another party would do, for journeys in the browser: the exit checker's scan marks a
   // receipt used (P1), Paystack's late answer confirms a pending payment (P3), the store
   // approves a refund and records paying it back (P4), and a manager answers a support message,
-  // optionally marking it resolved (P5).
+  // optionally marking it resolved (P5). `setScenario` changes what the next answer is without a
+  // reload (the mocks' sessions live in the page), so one journey can meet every exit result (P6).
   (window as Window & { __skipaMocks?: unknown }).__skipaMocks = {
     exitReceipt: (receiptId: string) => exitReceipt(receiptId) !== undefined,
     settlePayment,
     storeActsOnRefund,
     storeReplies,
+    setScenario: (scenario: string) => {
+      if (!isScenario(scenario)) return false;
+      setScenario(scenario);
+      return true;
+    },
   };
   // eslint-disable-next-line no-console -- dev-only notice that mocks are on
   console.info(
