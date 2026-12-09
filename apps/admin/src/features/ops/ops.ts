@@ -262,10 +262,6 @@ export function useAcknowledge() {
   });
 }
 
-/** Only paths inside this app: links come from the server, never followed off-site. */
-export const internalPath = (path: string | null | undefined): string | null =>
-  typeof path === 'string' && path.startsWith('/') && !path.startsWith('//') ? path : null;
-
 // ---- support (11.1, HP-13) ---------------------------------------------------------------------
 
 export const SUPPORT_TABS = ['all', 'escalated', 'faqs'] as const;

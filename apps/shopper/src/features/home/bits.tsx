@@ -1,4 +1,5 @@
 // Small pieces shared by Skipa home's screens.
+import { useState } from 'react';
 import { Icon, cx } from '@skipa/ui';
 
 import { en } from '../../i18n/en.ts';
@@ -30,7 +31,8 @@ function initials(name: string): string {
 
 /**
  * A store's square logo (BrandTokens.logoSquareUrl, hashed R2 URL), or its initials on Skipa's
- * colour when it has none (BR-07). Decorative: the store's name is always written next to it.
+ * colour when it has none (BR-07) or the image doesn't load. Decorative: the store's name is
+ * always written next to it.
  */
 export function StoreMark({
   name,
@@ -41,10 +43,15 @@ export function StoreMark({
   logoUrl: string | null | undefined;
   size?: number;
 }) {
-  if (logoUrl !== null && logoUrl !== undefined && logoUrl !== '')
+  // The URL that failed, so a new URL (another store, a republished logo) is tried again.
+  const [failed, setFailed] = useState<string | null>(null);
+  if (logoUrl !== null && logoUrl !== undefined && logoUrl !== '' && failed !== logoUrl)
     return (
       <img
         src={logoUrl}
+        onError={() => {
+          setFailed(logoUrl);
+        }}
         alt=""
         width={size}
         height={size}

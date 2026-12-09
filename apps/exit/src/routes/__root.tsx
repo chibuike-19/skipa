@@ -1,5 +1,5 @@
-import { BrandScope } from '@skipa/ui';
-import { createRootRouteWithContext, Outlet, useRouter } from '@tanstack/react-router';
+import { BrandScope, NotFound as NotFoundPage } from '@skipa/ui';
+import { createRootRouteWithContext, Outlet, useNavigate, useRouter } from '@tanstack/react-router';
 import { lazy, Suspense } from 'react';
 
 import { ErrorScreen } from '../errors.tsx';
@@ -48,12 +48,15 @@ function RouteError({ error, reset }: { error: unknown; reset: () => void }) {
   );
 }
 
+/** A link that leads nowhere: say so kindly, and offer the way home. */
 function NotFound() {
+  const navigate = useNavigate();
   return (
-    <main className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
-      <h1 className="t-h2 m-0">{en.notFound.title}</h1>
-      <p className="t-body m-0 text-secondary">{en.notFound.body}</p>
-    </main>
+    <NotFoundPage
+      title={en.notFound.title}
+      body={en.notFound.body}
+      action={{ label: en.notFound.home, onClick: () => void navigate({ to: '/' }) }}
+    />
   );
 }
 

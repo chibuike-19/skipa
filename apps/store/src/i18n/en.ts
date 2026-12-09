@@ -2640,8 +2640,9 @@ export const en = {
     placeholder: 'This section is being built.',
   },
   notFound: {
-    title: 'We can’t find that page',
-    body: 'The link may be old. Use the menu to find what you need.',
+    title: 'This aisle is empty',
+    body: 'We looked on every shelf, but this page isn’t here. The link may be old or the page may have moved.',
+    home: 'Back to the dashboard',
   },
   errors: {
     titles: {

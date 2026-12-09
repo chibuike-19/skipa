@@ -2,6 +2,22 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-12-09 (fix: Live chip, home after the exit, alert links and the not-found page)
+
+### Done (PR to `main`)
+
+- **Stores tab: the Live chip filled the card's width.** `StatusChip` sat in a column and stretched across it. It is now as wide as its words (`w-fit`) everywhere.
+- **Store logos showed a broken image on staging.** The seed's logos (`/dev-assets/o/adunni/logo-sq.3f9a.webp`) answer 404 on staging. `StoreMark` now falls back to the store's initials when an image doesn't load.
+- **A way home after the visit (SH-24).** Once the rating is sent (or saved offline), "Go to Skipa home" is the main button on "You're all done". Before rating, it sits under "View receipt" for those who skip. A receipt already used at the exit also has "Go to Skipa home".
+- **Super admin: opening a reconciliation or POS alert said "We can't find that page".** The API's alert links use its own paths (`/organisations/{id}`, `/orders/{id}`, `/disputes/{id}`, `/support/{id}`, `/config/…`). The mocks used the app's paths, so this only showed against staging. Each app now maps an alert's link to its own screen (`lib/alertLink.ts`): a store opens its page and an order its trace. A dispute, ticket or setting opens its list. Links with a query (`/reconciliation?date=…`, `/billing?month=…`) are now followed with `href`, so the date survives. The store dashboard does the same for `/refunds/{id}`, `/exit-log?check=…` and `/exit-devices`. The mocks now send the API's paths.
+- **A friendlier not-found page in all four apps.** New `NotFound` in `packages/ui`: an empty shelf with a "404" price tag and a tomato rolling off (token colours, no motion), then one button home: "Go to Skipa home", "Back to scanning", "Back to the dashboard" or "Back to the overview".
+- Tests: admin 206, store 236, shopper 190, exit 127; ui 695. Budgets unchanged in practice (shopper entry 79.0 KB gz). `mocks:validate`: 17,757 checks, 0 failures. The mocks' errors browser-filter test had been failing on `main` since 9 Dec: the seeded resolution was dated from the real clock and its events from the test's. It is now dated from the caller's clock. The SSE stream test still times out on this machine only (it passes in CI).
+
+### For the backend agent
+
+- **Staging logos 404.** Every seeded `logoUrl` under `/dev-assets/` answers 404 on staging. Either serve the seed's brand images there or seed no logo (the apps show initials).
+- **Alert link paths.** The admin and store apps now map the API's paths, so nothing is needed, but new alert links should use a path from this list or one the apps already route.
+
 ## 2026-12-09 (fix: favicons on the staff apps)
 
 ### Done (PR to `main`)

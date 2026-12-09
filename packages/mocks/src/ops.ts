@@ -326,15 +326,29 @@ interface Resolution {
   resolvedByName: string | null;
 }
 
+/** A resolution as kept: a seeded one is dated relative to the caller's clock, like the events. */
+interface Kept extends Omit<Resolution, 'resolvedAt'> {
+  resolvedAt: string | { agoMs: number };
+}
+
+const dated = (k: Kept, now: Date): Resolution => ({
+  ...k,
+  resolvedAt:
+    typeof k.resolvedAt === 'string'
+      ? k.resolvedAt
+      : new Date(now.getTime() - k.resolvedAt.agoMs).toISOString(),
+});
+
 /** error_resolutions, newest per code. SCAN-002 was fixed in 1.4.1 and came back in 1.4.2. */
-const resolutions = new Map<string, Resolution>();
+const resolutions = new Map<string, Kept>();
 
 export function resetOps(): void {
   resolutions.clear();
   resolutions.set('SCAN-002', {
     release: 'shopper@1.4.1',
     note: 'Catalogue sync now retries barcodes with a leading zero.',
-    resolvedAt: new Date(Date.now() - 4 * DAY).toISOString(),
+    // 4 days before "now", so it always sits between the 1.4.1 and 1.4.2 events.
+    resolvedAt: { agoMs: 4 * DAY },
     resolvedByName: 'Tolu Adebayo',
   });
 }
@@ -342,8 +356,9 @@ resetOps();
 
 /** Reopened: seen after it was resolved, in another release. */
 function resolutionOf(code: string, e: SeedError, now: Date): ErrorSummary['resolution'] {
-  const r = resolutions.get(code);
-  if (r === undefined) return null;
+  const kept = resolutions.get(code);
+  if (kept === undefined) return null;
+  const r = dated(kept, now);
   const after = SEED.filter((x) => x.code === code).some(
     (x) =>
       x.release !== r.release &&
@@ -419,7 +434,7 @@ export function latestEvent(code: string, organisationId: string | null, now = n
     paystackLogsUrl: e.code.startsWith('PAY-')
       ? grafana(`{app="api", component="paystack"} |= "${requestId}"`)
       : null,
-    resolution: r === undefined ? null : { ...r },
+    resolution: r === undefined ? null : dated(r, now),
   };
 }
 

@@ -304,8 +304,9 @@ export const en = {
   },
 
   notFound: {
-    title: 'We can’t find that page',
-    body: 'Go back to scanning.',
+    title: 'Nothing to check here',
+    body: 'This page isn’t here. Head back and keep the line moving.',
+    home: 'Back to scanning',
   },
   errors: {
     titles: {

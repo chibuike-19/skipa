@@ -180,7 +180,9 @@ describe('frame (DashNav)', () => {
     await screen.findByRole('heading', { name: 'Live view' });
     cleanup();
     renderAt('/no-such-section');
-    await screen.findByRole('heading', { name: 'We can’t find that page' });
+    await screen.findByRole('heading', { name: 'This aisle is empty' });
+    fireEvent.click(screen.getByRole('button', { name: 'Back to the dashboard' }));
+    await screen.findByRole('heading', { name: 'Live view' });
   });
 
   it('a call that answers AUTH-001 ends the session and returns to sign-in', async () => {

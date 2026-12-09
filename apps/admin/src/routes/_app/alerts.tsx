@@ -23,7 +23,6 @@ import {
   ALERT_CHIP,
   ALERT_TABS,
   alertsQuery,
-  internalPath,
   isAlertTab,
   useAcknowledge,
   type Alert,
@@ -31,6 +30,7 @@ import {
 } from '../../features/ops/ops.ts';
 import { SeverityChip } from '../../features/ops/SeverityChip.tsx';
 import { en } from '../../i18n/en.ts';
+import { alertHref } from '../../lib/alertLink.ts';
 import { useFlash } from '../../lib/flash.ts';
 import { age, useMinute } from '../../lib/format.ts';
 import { useStaff } from '../../session.ts';
@@ -106,7 +106,7 @@ function Alerts() {
       header: t.columns.action,
       align: 'right',
       cell: (a) => {
-        const href = internalPath(a.linkPath);
+        const href = alertHref(a.linkPath);
         return (
           <span className="flex flex-wrap justify-end gap-2">
             {canAck && a.status === 'open' && (
@@ -128,7 +128,7 @@ function Alerts() {
                 label={t.open}
                 aria-label={t.openLabel(a.title)}
                 onClick={() => {
-                  void navigate({ to: href });
+                  void navigate({ href });
                 }}
               />
             )}

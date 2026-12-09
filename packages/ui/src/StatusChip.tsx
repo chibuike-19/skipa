@@ -79,7 +79,7 @@ export function StatusChip({ status, size = 'md', label, className }: StatusChip
   return (
     <span
       className={cx(
-        'sk inline-flex items-center gap-[6px] whitespace-nowrap rounded-pill pr-[10px] pl-2 font-ui font-semibold',
+        'sk inline-flex w-fit items-center gap-[6px] whitespace-nowrap rounded-pill pr-[10px] pl-2 font-ui font-semibold',
         sm ? 'h-[24px] text-[12px]/[16px]' : 'h-[28px] text-[13px]/[18px]',
         TONE[tone],
         className,

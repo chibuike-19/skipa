@@ -262,7 +262,9 @@ describe('frame (DashNav sidebar-admin)', () => {
     await screen.findByRole('heading', { name: 'Overview' });
     cleanup();
     renderAt('/no-such-section');
-    await screen.findByRole('heading', { name: 'We can’t find that page' });
+    await screen.findByRole('heading', { name: 'This aisle is empty' });
+    fireEvent.click(screen.getByRole('button', { name: 'Back to the overview' }));
+    await screen.findByRole('heading', { name: 'Overview' });
   });
 
   it('sign out (name menu) returns to sign-in', async () => {

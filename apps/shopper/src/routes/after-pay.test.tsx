@@ -119,6 +119,25 @@ describe('after the exit (SH-24, ST-01)', () => {
     await screen.findByText('Already used for exit');
   }, 20_000);
 
+  it('once rated, Skipa home is the main button, and the used receipt leads home too', async () => {
+    const { path, receiptId } = await paidReceipt();
+    exitReceipt(receiptId);
+    const { router } = renderAt(path);
+    await screen.findByRole('heading', { name: 'You’re all done' });
+    // Before rating, home is there for those who skip it.
+    expect(screen.getByRole('button', { name: 'Go to Skipa home' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('radio', { name: '5 of 5, Excellent' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send rating' }));
+    await screen.findByText('Thanks for your rating');
+    expect(screen.queryByRole('button', { name: 'Send rating' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'View receipt' }));
+    await screen.findByText('Already used for exit');
+    fireEvent.click(screen.getByRole('button', { name: 'Go to Skipa home' }));
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/');
+    });
+  }, 20_000);
+
   it('registered: today’s star, and the email is filled in', async () => {
     await signInSeededShopper();
     const { path, receiptId } = await paidReceipt();

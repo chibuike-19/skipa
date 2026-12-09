@@ -744,8 +744,9 @@ export const en = {
     version: '2026-11',
   },
   notFound: {
-    title: 'We can’t find that page',
-    body: 'The link may be old. Go back to Skipa home and try again.',
+    title: 'This aisle is empty',
+    body: 'We looked on every shelf, but this page isn’t here. The link may be old.',
+    home: 'Go to Skipa home',
   },
   errors: {
     titles: {
