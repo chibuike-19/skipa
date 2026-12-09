@@ -2,6 +2,27 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-12-09 (H1: journey P2, a returning shopper with stars)
+
+### Done (PR to `main`)
+
+- **P2 in Playwright** (`apps/shopper/e2e/p2-returning-shopper.spec.ts`), the canvas's [Proto-P2](https://claude.ai/artifact/YQNrXAXnjqDJ521Ji6zHJH#artboard-Proto-P2): Ada Nwosu, the seeded registered shopper, on her own phone:
+  - signs in ("I've used Skipa before", SH-08) and lands on Skipa home.
+  - scans the store's QR and is welcomed back by name with her stars, with no guest-or-register step.
+  - scans two items, pays (confirmed by the server), and after the exit gets "+1 star for today's visit" (ST-01).
+  - rates the visit 4 and goes home in one tap.
+- axe runs on every screen (sign in, code, Skipa home, welcome back, cart, through the exit, rated): no serious or critical issues. The events must arrive with nothing personal, and `continued_as_guest` must not be sent.
+- No app bugs found on this path.
+- **Shared journey helpers** moved to `e2e/journey.ts` (axe, events, the exit hook, hiding the mocks toolbar); P1 now uses them.
+- **Notes on the mocks, written into the spec:**
+  - The mocks' signed-in session lives in the page, so the QR link is followed in place rather than with a page load. On a phone, the API's cookie keeps the session.
+  - "First visit" is per phone, so the journey marks Lekki as already visited on Ada's phone, as the prototype assumes.
+- All three journeys passed twice in a row locally (P2 in 28 s).
+
+### Next
+
+- P3 (payment pending, then confirmed, including the 2-minute PAY-007 copy), P4 (refund request), P5 (help chat to store support).
+
 ## 2026-12-09 (gap 103: view as store on staging)
 
 ### Done (PR to `main`)
