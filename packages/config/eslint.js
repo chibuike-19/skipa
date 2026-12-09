@@ -94,6 +94,7 @@ export const react = defineConfig(
       'packages/ui/src/art/**',
       'packages/ui/gallery/**',
       'apps/*/src/**/*.test.{ts,tsx}',
+      'apps/*/e2e/**',
       'packages/ui/src/**/*.test.{ts,tsx}',
     ],
     rules: { 'no-restricted-syntax': ['error', ...MONEY_SELECTORS] },

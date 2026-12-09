@@ -76,7 +76,7 @@ jobs:
     # Frontend (brief §7 F0, §8.2, §13): CSS colour lint, then the component gallery screenshotted in
     # the three brand modes (Skipa, Adunni Mart, Harbour Grocers) with axe on every page and overlay,
     # then the shopper's journeys (P1–P5, axe on every screen), scan → cart timing (brief §12, SH-10)
-    # exit mode's journey (P6) and the store dashboard's (P7) on the dev servers with mocks.
+    # exit mode's journey (P6) and the store dashboard's (P7, P8) on the dev servers with mocks.
     # Runs in the Playwright image on x64 so screenshots render the same way every run. Missing
     # baselines are written and uploaded as the `ui-screenshots` artifact, and the job fails until
     # they are reviewed and committed to packages/ui/e2e/__screenshots__.
@@ -101,7 +101,7 @@ jobs:
       - name: Exit journey (P6, every result, phone and tablet, axe on every screen)
         working-directory: apps/exit
         run: pnpm test:e2e
-      - name: Store dashboard journey (P7, axe on every screen)
+      - name: Store dashboard journeys (P7, P8, axe on every screen)
         working-directory: apps/store
         run: pnpm test:e2e
       - name: Screenshot baselines are committed

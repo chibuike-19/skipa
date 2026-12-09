@@ -231,8 +231,11 @@ export function ColourField({
             aria-describedby={msgId}
             className="h-[48px] min-w-0 flex-1 rounded-sm border-[1.5px] border-strong px-3 font-ui text-[15px]/[22px] font-semibold tracking-[0.04em] outline-none focus:shadow-focus"
           />
+          {/* The colour as a button, readable or not: an unreadable one is shown on purpose
+              (BR-04), so accessibility checks skip this sample by its data attribute. */}
           <span
             aria-hidden
+            data-contrast-sample
             className="flex h-[48px] flex-none items-center rounded-pill px-[14px] text-[14px]/[20px] font-bold"
             style={{ background: hex, color: contrast.onColour }}
           >

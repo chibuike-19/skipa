@@ -8,6 +8,10 @@ export const BISI = {
   id: '0193a1f2-0000-7000-8000-00000000c002',
   email: 'bisi.kalu@adunnimart.example',
 };
+export const HEAD_OFFICE = {
+  id: '0193a1f2-0000-7000-8000-00000000c004',
+  email: 'femi.o@adunnimart.example',
+};
 const CODE = '482913';
 
 export interface SentEvent {
@@ -40,6 +44,8 @@ export async function checkA11y(page: Page, screen: string): Promise<void> {
   const { violations } = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
     .exclude('[data-mock-toolbar]')
+    // A colour field's sample shows an unreadable draft colour on purpose (BR-04).
+    .exclude('[data-contrast-sample]')
     .analyze();
   const bad = violations
     .filter((v) => v.impact === 'serious' || v.impact === 'critical')
