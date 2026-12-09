@@ -1,12 +1,10 @@
 // Platform analytics (Admin-A08, SA-Analytics; 13.4, AN-08–10): every store's figures together,
-// from Skipa's own records, for a period, in seven reports. Each tile carries its definition and
-// change on the period before; each chart reads as a table. Read with `admin.read` (support agents
-// too).
+// from Skipa's own records, for a period, in the canvas's six reports plus Skipa home. Each tile
+// carries its definition and change on the period before; each chart reads as a table. Retention
+// reads the growth report's weekly cohorts (gap 91). Read with `admin.read` (support agents too).
 //
-// Not shown, for want of contract fields (progress log, gaps 91–94): cohort retention (the canvas's
-// Retention tab is Engagement here), monthly active and registered shoppers, conversion by network
-// and browser, sales by channel, refund and chargeback cost, page-load and payment-confirmation
-// times, errors per session, and adoption and rating per store. "Export" comes with exports later.
+// Adoption per store shows "Not measured": Skipa has no till transaction counts to divide by (the
+// API sends null). "Export" comes with exports later.
 import { SelectField, SkeletonTable, Tabs } from '@skipa/ui';
 import { useQuery } from '@tanstack/react-query';
 import { createFileRoute, redirect, useNavigate } from '@tanstack/react-router';
@@ -65,7 +63,7 @@ function Analytics() {
         />
       );
     if (current.data === undefined) return <SkeletonTable label={a.loading} rows={6} />;
-    const { tiles, charts } = analyticsPanel(tab, {
+    const { tiles, charts, wide } = analyticsPanel(tab, {
       report: current.data,
       previous: previous.data,
       before: a.before[period],
@@ -73,7 +71,10 @@ function Analytics() {
     return (
       <div className="flex flex-col gap-4 xl:gap-6">
         <Tiles tiles={tiles} before={a.before[period]} href={`/analytics/${tab}`} />
-        <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-2">{charts}</div>
+        {wide}
+        {charts.length > 0 && (
+          <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-2">{charts}</div>
+        )}
       </div>
     );
   };
@@ -125,6 +126,9 @@ export const Route = createFileRoute('/_app/analytics/$report')({
   beforeLoad: ({ params }) => {
     // The API's loss report has its own page.
     if (params.report === 'loss') throw redirect({ to: '/loss', replace: true });
+    // Engagement stood in for Retention before the cohorts came (gap 91).
+    if (params.report === 'engagement')
+      throw redirect({ to: '/analytics/$report', params: { report: 'retention' }, replace: true });
     if (!isTab(params.report))
       throw redirect({ to: '/analytics/$report', params: { report: 'growth' }, replace: true });
   },
