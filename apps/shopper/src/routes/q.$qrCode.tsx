@@ -152,7 +152,8 @@ function Intro({ session, onStart }: { session: ShoppingSession; onStart: () => 
         />
         <span className="t-caption py-[6px] text-center text-muted">
           {en.checkIn.privacyPrefix}{' '}
-          <a href={PRIVACY_NOTICE_URL} target="_blank" rel="noreferrer">
+          {/* Underlined: inside a sentence, colour alone isn’t enough (WCAG 1.4.1). */}
+          <a href={PRIVACY_NOTICE_URL} target="_blank" rel="noreferrer" className="underline">
             {en.checkIn.privacyLink}
           </a>
           .

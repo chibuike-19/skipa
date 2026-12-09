@@ -9,6 +9,46 @@ Updated at the end of every working session: done, next, blocked. Times are WAT.
 - `deploy-staging.yml` builds with `VITE_STORE_URL: https://stores-staging.skipa.ng`, so the super admin's "View as store" on staging opens the staging store dashboard, not production's (where the staging token is refused). Only the admin reads it. Production sets `https://stores.skipa.ng` when its workflow exists; until then the code's fallback is that address.
 - Workflows are the backend agent's (brief §1); this is the one-line change gap 103 asked for, sent as a PR for their review.
 
+## 2026-12-09 (H1: journey P1, a guest's first visit, automated)
+
+### Done (PR to `main`, includes #136)
+
+- **P1 in Playwright** (`apps/shopper/e2e/p1-guest-first-visit.spec.ts`), the canvas's [Proto-P1](https://claude.ai/artifact/YQNrXAXnjqDJ521Ji6zHJH#artboard-Proto-P1) step by step, on the mocks in Chrome at phone size:
+  - entrance QR, first-visit intro, guest, camera permission, scanner (a drawn barcode through the fake camera and the zxing reader), item added, cart, choose how to pay, the mock Paystack window, confirmed, receipt with exit QR.
+  - Then through the exit, the rating, and "Go to Skipa home" (#136).
+  - The exit checker's scan comes from a dev-only hook in the mocks (`window.__skipaMocks.exitReceipt`), standing in for the second phone. It ships only in mocks builds.
+- **axe on every screen** of the journey (WCAG 2.2 AA, no serious or critical issues), and the events the prototype names arrive with no personal-looking property names.
+- **What it found, now fixed:**
+  - Two links inside sentences were told apart by colour alone (axe `link-in-text-block`): the privacy notice on the first-visit intro and "Register" after the exit. Both are underlined.
+  - **`web_app_loaded` and `checkout_started` were never sent**, though both are in the tracking plan (brief §14).
+    - `checkout_started` now goes when Pay is tapped, with the cart's value and item count.
+    - `web_app_loaded` now goes once per branch per page load, when the catalogue is ready after check-in (AD §9.1). It carries `load_ms`, the catalogue load's duration, and `cached`, true when the phone's copy was still current or used offline.
+    - A unit test checks both events' properties.
+- The fake camera moved to `e2e/fake-camera.ts`, shared by both journeys. The mocks' toolbar has a `data-mock-toolbar` attribute, so tests hide it without relying on its classes.
+- CI's `ui` job already runs every shopper journey (`pnpm test:e2e`); only the step's name changed.
+- `@axe-core/playwright` 4.14.1 (the version `packages/ui` pins) added to the shopper's dev dependencies.
+- Tests: shopper 191 unit tests, and both journeys pass locally (P1 in 16 s).
+
+### Next
+
+- P2 (a returning shopper with stars), then P3–P5 on the shopper, P6 on exit mode, P7–P8 on the store dashboard: one PR each.
+
+## 2026-12-09 (fix: Live chip, home after the exit, alert links and the not-found page)
+
+### Done (PR to `main`)
+
+- **Stores tab: the Live chip filled the card's width.** `StatusChip` sat in a column and stretched across it. It is now as wide as its words (`w-fit`) everywhere.
+- **Store logos showed a broken image on staging.** The seed's logos (`/dev-assets/o/adunni/logo-sq.3f9a.webp`) answer 404 on staging. `StoreMark` now falls back to the store's initials when an image doesn't load.
+- **A way home after the visit (SH-24).** Once the rating is sent (or saved offline), "Go to Skipa home" is the main button on "You're all done". Before rating, it sits under "View receipt" for those who skip. A receipt already used at the exit also has "Go to Skipa home".
+- **Super admin: opening a reconciliation or POS alert said "We can't find that page".** The API's alert links use its own paths (`/organisations/{id}`, `/orders/{id}`, `/disputes/{id}`, `/support/{id}`, `/config/…`). The mocks used the app's paths, so this only showed against staging. Each app now maps an alert's link to its own screen (`lib/alertLink.ts`): a store opens its page and an order its trace. A dispute, ticket or setting opens its list. Links with a query (`/reconciliation?date=…`, `/billing?month=…`) are now followed with `href`, so the date survives. The store dashboard does the same for `/refunds/{id}`, `/exit-log?check=…` and `/exit-devices`. The mocks now send the API's paths.
+- **A friendlier not-found page in all four apps.** New `NotFound` in `packages/ui`: an empty shelf with a "404" price tag and a tomato rolling off (token colours, no motion), then one button home: "Go to Skipa home", "Back to scanning", "Back to the dashboard" or "Back to the overview".
+- Tests: admin 206, store 236, shopper 190, exit 127; ui 695. Budgets unchanged in practice (shopper entry 79.0 KB gz). `mocks:validate`: 17,757 checks, 0 failures. The mocks' errors browser-filter test had been failing on `main` since 9 Dec: the seeded resolution was dated from the real clock and its events from the test's. It is now dated from the caller's clock. The SSE stream test still times out on this machine only (it passes in CI).
+
+### For the backend agent
+
+- **Staging logos 404.** Every seeded `logoUrl` under `/dev-assets/` answers 404 on staging. Either serve the seed's brand images there or seed no logo (the apps show initials).
+- **Alert link paths.** The admin and store apps now map the API's paths, so nothing is needed, but new alert links should use a path from this list or one the apps already route.
+
 ## 2026-12-09 (fix: favicons on the staff apps)
 
 ### Done (PR to `main`)

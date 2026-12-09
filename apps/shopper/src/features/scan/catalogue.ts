@@ -5,6 +5,7 @@
 import { ApiError, errorFromResponse } from '@skipa/api-client';
 import { ERRORS } from '@skipa/contracts/errors';
 
+import { track } from '../../analytics.ts';
 import { api } from '../../api.ts';
 import { barcodeKey, lookupKeys, type BarcodeFormat } from '../../lib/barcode.ts';
 import { shopDb, type StoredCatalogue, type StoredProduct } from './shop-db.ts';
@@ -46,11 +47,29 @@ async function stored(branchId: string): Promise<Catalogue | null> {
   return inMemory(meta, products, true);
 }
 
+/** Branches whose catalogue load was reported this page load (web_app_loaded, once each). */
+const reported = new Set<string>();
+
 /**
  * Network first, then the phone's copy. Resolves with the catalogue to scan against; rejects only
- * when there is none anywhere.
+ * when there is none anywhere. The first load per branch sends web_app_loaded (AD §9.1: "catalogue
+ * cached after check-in"): how long it took and whether the phone's copy was still current.
  */
 export async function loadCatalogue(branchId: string): Promise<Catalogue> {
+  const started = performance.now();
+  const before = await shopDb().catalogues.get(branchId);
+  const cat = await fetchCatalogue(branchId);
+  if (!reported.has(branchId)) {
+    reported.add(branchId);
+    track('web_app_loaded', {
+      load_ms: Math.round(performance.now() - started),
+      cached: cat.offline || before?.version === cat.version,
+    });
+  }
+  return cat;
+}
+
+async function fetchCatalogue(branchId: string): Promise<Catalogue> {
   const db = shopDb();
   const meta = await db.catalogues.get(branchId);
   let result;

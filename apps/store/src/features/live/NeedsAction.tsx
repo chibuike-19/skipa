@@ -6,6 +6,7 @@ import { Button, cx, Icon, State, type Glyph } from '@skipa/ui';
 import { useNavigate } from '@tanstack/react-router';
 
 import { en } from '../../i18n/en.ts';
+import { alertHref } from '../../lib/alertLink.ts';
 import { age } from '../../lib/format.ts';
 import type { Alert } from './live.ts';
 
@@ -36,10 +37,6 @@ function withBranch(a: Alert, showBranch: boolean): string {
   if (!showBranch || typeof branch !== 'string' || a.body.includes(branch)) return a.body;
   return `${a.body} · ${branch}`;
 }
-
-/** Only paths inside this app: links come from the server, never followed off-site. */
-const internal = (path: string | null | undefined): string | null =>
-  typeof path === 'string' && path.startsWith('/') && !path.startsWith('//') ? path : null;
 
 export function NeedsAction({
   alerts,
@@ -78,7 +75,7 @@ export function NeedsAction({
         <ul className="m-0 list-none p-0">
           {sorted.map((a) => {
             const l = look(a.code);
-            const href = internal(a.linkPath);
+            const href = alertHref(a.linkPath);
             return (
               <li
                 key={a.id}
@@ -117,7 +114,7 @@ export function NeedsAction({
                     label={l.cta}
                     aria-describedby={`alert-${a.id}`}
                     onClick={() => {
-                      void navigate({ to: href });
+                      void navigate({ href });
                     }}
                   />
                 )}

@@ -5,6 +5,7 @@ import { Button, cx, Icon, State, type Glyph } from '@skipa/ui';
 import { useNavigate } from '@tanstack/react-router';
 
 import { en } from '../../i18n/en.ts';
+import { alertHref } from '../../lib/alertLink.ts';
 import { age } from '../../lib/format.ts';
 import type { Alert } from './overview.ts';
 
@@ -14,10 +15,6 @@ const TONE = {
   mismatch: { bar: 'bg-exit-mismatch', disc: 'bg-exit-mismatch-bg text-exit-mismatch-text' },
   info: { bar: 'bg-status-info', disc: 'bg-status-info-bg text-status-info-text' },
 } as const;
-
-/** Only paths inside this app: links come from the server, never followed off-site. */
-const internal = (path: string | null | undefined): string | null =>
-  typeof path === 'string' && path.startsWith('/') && !path.startsWith('//') ? path : null;
 
 const SECTION: Record<string, { cta: string; glyph: Glyph }> = {
   disputes: { cta: en.overview.cta.disputes, glyph: 'refund' },
@@ -29,7 +26,7 @@ const SECTION: Record<string, { cta: string; glyph: Glyph }> = {
 };
 
 function look(a: Alert, href: string | null) {
-  const section = SECTION[href?.split('/')[1] ?? ''] ?? {
+  const section = SECTION[href?.split(/[/?#]/)[1] ?? ''] ?? {
     cta: en.overview.cta.open,
     glyph: 'flag',
   };
@@ -70,7 +67,7 @@ export function NeedsAction({ alerts, now }: { alerts: Alert[]; now: Date }) {
       ) : (
         <ul className="m-0 list-none p-0">
           {alerts.map((a) => {
-            const href = internal(a.linkPath);
+            const href = alertHref(a.linkPath);
             const l = look(a, href);
             return (
               <li
@@ -110,7 +107,7 @@ export function NeedsAction({ alerts, now }: { alerts: Alert[]; now: Date }) {
                     label={l.cta}
                     aria-describedby={`alert-${a.id}`}
                     onClick={() => {
-                      void navigate({ to: href });
+                      void navigate({ href });
                     }}
                   />
                 )}

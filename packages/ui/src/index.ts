@@ -117,6 +117,7 @@ export {
 } from './Overlay.tsx';
 export { Sheet, type SheetAction, type SheetProps, type SheetTone } from './Sheet.tsx';
 export { State, type StateArt, type StateProps } from './State.tsx';
+export { NotFound, type NotFoundProps } from './NotFound.tsx';
 export { STATUSES, StatusChip, type Status, type StatusChipProps } from './StatusChip.tsx';
 export { TabBar, type HomeTab, type TabBarItem, type TabBarProps } from './TabBar.tsx';
 export { Tour, type TourCopy, type TourProps } from './Tour.tsx';

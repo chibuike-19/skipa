@@ -116,7 +116,8 @@ function seedPlatformAlerts(): PlatformAlert[] {
       status: 'open',
       title: 'Chargeback response failed · Harbour Grocers',
       body: 'Paystack rejected the evidence upload for SKP-HG-00912 (₦46,200). Deadline in 6 h; Skipa pays if missed.',
-      linkPath: '/disputes',
+      // The API's own paths (as on staging); the admin app maps them to its screens.
+      linkPath: '/disputes/0193a1f2-0000-7000-8000-0000000d1500',
       firstSeenAt: minutesAgo(12),
     }),
     alert(2, {
@@ -135,7 +136,7 @@ function seedPlatformAlerts(): PlatformAlert[] {
       status: 'open',
       title: 'POS sync failing · Adunni Mart Ikeja GRA',
       body: '17 sales queued since 19:02. Retrying every 10 min; head office alerted.',
-      linkPath: '/stores',
+      linkPath: `/organisations/${ORG.adunni}`,
       occurrences: 5,
       firstSeenAt: minutesAgo(42),
     }),
@@ -145,7 +146,7 @@ function seedPlatformAlerts(): PlatformAlert[] {
       status: 'open',
       title: 'Ticket escalated to Skipa · Adunni Mart Lekki Phase 1',
       body: '“Charged twice for one basket” · T-LK-1046',
-      linkPath: '/support',
+      linkPath: '/support/0193a1f2-0000-7000-8000-0000000c1046',
       firstSeenAt: minutesAgo(25),
     }),
     alert(5, {
@@ -154,7 +155,7 @@ function seedPlatformAlerts(): PlatformAlert[] {
       status: 'acknowledged',
       title: 'Payments unavailable · Bode’s Supermarket',
       body: 'Paystack subaccount check failed at 09:14. Shoppers were sent to the tills for 6 minutes.',
-      linkPath: '/stores',
+      linkPath: '/organisations/0193a1f2-0000-7000-8000-00000000000c',
       firstSeenAt: minutesAgo(5 * 60),
     }),
   ];
