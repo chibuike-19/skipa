@@ -2,6 +2,13 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-12-09 (gap 103: view as store on staging)
+
+### Done (PR to `main`)
+
+- `deploy-staging.yml` builds with `VITE_STORE_URL: https://stores-staging.skipa.ng`, so the super admin's "View as store" on staging opens the staging store dashboard, not production's (where the staging token is refused). Only the admin reads it. Production sets `https://stores.skipa.ng` when its workflow exists; until then the code's fallback is that address.
+- Workflows are the backend agent's (brief §1); this is the one-line change gap 103 asked for, sent as a PR for their review.
+
 ## 2026-12-09 (fix: favicons on the staff apps)
 
 ### Done (PR to `main`)
