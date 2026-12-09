@@ -2,6 +2,26 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-12-09 (H1: journey P4, a refund request)
+
+### Done (PR to `main`)
+
+- **P4 in Playwright** (`apps/shopper/e2e/p4-refund-request.spec.ts`), following the canvas's [Proto-P4](https://claude.ai/artifact/YQNrXAXnjqDJ521Ji6zHJH#artboard-Proto-P4). A guest shops, pays, goes through the exit and rates the visit, then:
+  - opens Profile → "Receipts on this phone" → the receipt, and taps "Request a refund".
+  - asks for the whole order back (Q04) with "Charged twice" and a note. The screen says the store pays the shopper back directly and not to share card details (AD-07). No fee line appears anywhere (AD-08).
+  - sees "Request sent" with "Store reviewing", then "Refund approved", then "Refund paid by the store" ("in cash", "Recorded by Bisi Kalu").
+  - axe runs on receipts, receipt detail, the request, and each status: no serious or critical issues.
+- **Mocks:** `storeActsOnRefund(refundId, 'approve' | 'pay')` does what a manager does at the dashboard: it approves the refund, then records paying it back in cash. It is on the dev-only `window.__skipaMocks` and has a unit test. P7 drives the dashboard side for real.
+- **What it found, now fixed:**
+  - **Receipt rows didn't open.** Profile → Receipts and the recent receipts on Skipa home listed receipts but weren't links, so there was no way from the account to a receipt or its refund (SH-21, SH-22). Each row now opens its receipt, with a chevron.
+  - **A rated receipt asked for the rating again.** After rating, the receipt kept its cached copy (rating null), so opening it again later in the same visit showed "You're all done" and the stars again. On leaving that screen, the cached copy and the one on the phone now take the score, whether it was sent or is waiting in the outbox.
+  - Unit tests cover both fixes (home's recent receipts link, and re-opening a rated receipt).
+- All five shopper journeys pass locally, one after another (P4 in 13 s).
+
+### Next
+
+- P5 (help chat to store support), then P6 (exit), P7 and P8 (store dashboard).
+
 ## 2026-12-09 (H1: journey P3, payment pending then confirmed)
 
 ### Done (PR to `main`)

@@ -89,6 +89,7 @@ export {
   reportedUnknownBarcodes,
   resetState,
   settlePayment,
+  storeActsOnRefund,
   viewAsToken,
   type UnknownBarcode,
 } from './state.ts';

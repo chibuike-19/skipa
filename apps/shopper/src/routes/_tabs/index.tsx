@@ -113,15 +113,19 @@ function RecentReceipts() {
       </div>
       <ul className="m-0 flex list-none flex-col gap-2 p-0">
         {rows.map((r) => (
-          <li
-            key={r.id}
-            className="flex min-h-[56px] items-center gap-3 rounded-md bg-surface px-[14px] py-2"
-          >
-            <span className="flex flex-1 flex-col">
-              <span className="t-body-strong">{`${r.storeName} · ${r.branchName}`}</span>
-              <span className="t-caption text-muted">{whenShort(r.issuedAt)}</span>
-            </span>
-            <span className="t-money-sm">{naira(r.totalKobo)}</span>
+          <li key={r.id}>
+            <Link
+              to="/receipts/$receiptId"
+              params={{ receiptId: r.id }}
+              className="flex min-h-[56px] items-center gap-3 rounded-md bg-surface px-[14px] py-2 text-primary no-underline"
+            >
+              <span className="flex flex-1 flex-col">
+                <span className="t-body-strong">{`${r.storeName} · ${r.branchName}`}</span>
+                <span className="t-caption text-muted">{whenShort(r.issuedAt)}</span>
+              </span>
+              <span className="t-money-sm">{naira(r.totalKobo)}</span>
+              <Icon glyph="chevron-right" size={18} />
+            </Link>
           </li>
         ))}
       </ul>

@@ -1,10 +1,10 @@
 // Receipts across stores (SH-30, SH-21): every store for registered shoppers, this phone's for
 // guests. The store switcher's choice (D-14) preselects that store; "All stores" shows the rest.
-// Receipt detail (SH-F05) arrives in F3.
+// Each row opens its receipt (SH-F05), where a refund can be asked for (SH-22).
 import { unwrap } from '@skipa/api-client';
-import { SkeletonRows, SkipaHeader, StatusChip, cx, type Status } from '@skipa/ui';
+import { Icon, SkeletonRows, SkipaHeader, StatusChip, cx, type Status } from '@skipa/ui';
 import { useQuery } from '@tanstack/react-query';
-import { createFileRoute, useNavigate } from '@tanstack/react-router';
+import { createFileRoute, Link, useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 
 import { api } from '../api.ts';
@@ -84,24 +84,28 @@ function Receipts() {
             {receipts.data?.data.map((r) => {
               const chip = STATUS[r.status];
               return (
-                <li
-                  key={r.id}
-                  className="flex min-h-[64px] items-center gap-3 border-b border-subtle px-[14px] py-2 last:border-b-0"
-                >
-                  <span className="flex min-w-0 flex-1 flex-col gap-[2px]">
-                    <span className="t-body-strong">{`${r.storeName} · ${r.branchName}`}</span>
-                    <span className="t-caption text-muted">
-                      {[
-                        whenShort(r.issuedAt),
-                        r.receiptNumber,
-                        en.receipts.items(r.itemCount ?? 0),
-                      ].join(' · ')}
+                <li key={r.id} className="border-b border-subtle last:border-b-0">
+                  <Link
+                    to="/receipts/$receiptId"
+                    params={{ receiptId: r.id }}
+                    className="flex min-h-[64px] items-center gap-3 px-[14px] py-2 text-primary no-underline"
+                  >
+                    <span className="flex min-w-0 flex-1 flex-col gap-[2px]">
+                      <span className="t-body-strong">{`${r.storeName} · ${r.branchName}`}</span>
+                      <span className="t-caption text-muted">
+                        {[
+                          whenShort(r.issuedAt),
+                          r.receiptNumber,
+                          en.receipts.items(r.itemCount ?? 0),
+                        ].join(' · ')}
+                      </span>
                     </span>
-                  </span>
-                  <span className="flex flex-col items-end gap-1">
-                    <span className="t-money-sm">{naira(r.totalKobo)}</span>
-                    {chip !== undefined && <StatusChip status={chip} size="sm" />}
-                  </span>
+                    <span className="flex flex-col items-end gap-1">
+                      <span className="t-money-sm">{naira(r.totalKobo)}</span>
+                      {chip !== undefined && <StatusChip status={chip} size="sm" />}
+                    </span>
+                    <Icon glyph="chevron-right" size={18} />
+                  </Link>
                 </li>
               );
             })}

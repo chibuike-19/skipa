@@ -138,6 +138,24 @@ describe('after the exit (SH-24, ST-01)', () => {
     });
   }, 20_000);
 
+  it('once rated, opening the receipt again shows the receipt, not the rating (P4)', async () => {
+    const { path, receiptId } = await paidReceipt();
+    exitReceipt(receiptId);
+    const { router } = renderAt(path);
+    await screen.findByRole('heading', { name: 'You’re all done' });
+    fireEvent.click(screen.getByRole('radio', { name: '4 of 5, Good' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send rating' }));
+    await screen.findByText('Thanks for your rating');
+    fireEvent.click(screen.getByRole('button', { name: 'Go to Skipa home' }));
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/');
+    });
+    await router.navigate({ to: path });
+    await screen.findByText('Already used for exit');
+    expect(screen.queryByRole('heading', { name: 'You’re all done' })).toBeNull();
+    expect(screen.getAllByRole('link', { name: 'Request a refund' }).length).toBeGreaterThan(0);
+  }, 20_000);
+
   it('registered: today’s star, and the email is filled in', async () => {
     await signInSeededShopper();
     const { path, receiptId } = await paidReceipt();

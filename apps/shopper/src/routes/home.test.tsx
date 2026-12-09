@@ -50,6 +50,9 @@ describe('Home tab', () => {
     await screen.findByText('Adunni Mart · Lekki Phase 1');
     expect(screen.getByText('₦800')).toBeTruthy();
     expect(screen.getByText('₦8,950')).toBeTruthy();
+    // Each recent receipt opens (SH-F05).
+    const recent = screen.getAllByRole('link', { name: /^Adunni Mart · Lekki Phase 1/ })[0];
+    expect(recent?.getAttribute('href')).toMatch(/^\/receipts\/[^/]+$/);
     expect(screen.getByRole('button', { name: 'Your profile' })).toBeTruthy();
   });
 });
