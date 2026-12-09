@@ -2,6 +2,28 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-12-09 (H1: journey P6, every exit result)
+
+### Done (PR to `main`, includes #141 and #142)
+
+- **Exit mode has Playwright now**: `apps/exit/e2e/` and `pnpm test:e2e`, on the dev server with mocks (port 5191). It runs at phone size and at the tablet size (Exit-TAB, 834 × 1194). CI's `ui` job runs it after the shopper journeys, and failure reports are uploaded with the shopper's.
+- **P6 in Playwright** (`apps/exit/e2e/p6-exit-results.spec.ts`), following the canvas's [Proto-P6](https://claude.ai/artifact/YQNrXAXnjqDJ521Ji6zHJH#artboard-Proto-P6). Chidi O. signs in with his work email and code (AD-04), then checks one receipt after another, each typed in as when a QR won't read:
+  - **clear** in one scan
+  - **flagged** (weigh first, then "All match" stays off until every flagged item is ticked) → matched
+  - **large basket** within tolerance → record match
+  - **random full check** with every line ticked
+  - **out of tolerance** → full check → mismatch with notes → send to till
+  - **invalid** (already used, with the time)
+- axe runs on every screen. On each result, the page checks that no animation is running (NF-30).
+- **Mocks:** `setScenario` on the dev-only `window.__skipaMocks` sets the server's next answer without a reload, because the mocks' sessions live in the page. Exit's mocks toolbar now has `data-mock-toolbar`, so journeys can hide it.
+- **What it found, now fixed:**
+  - **The name button's label didn't match its text** (axe `label-content-name-mismatch`, WCAG 2.5.3). The link showing "CO Chidi O." was labelled "Signed in as Chidi O.. Shift summary, …", so voice control couldn't open it by the name on screen, and the label had a doubled full stop. Its name now comes from the visible name, with "Signed in as" and "— shift summary, hand over or end shift" for screen readers only.
+- `@playwright/test` 1.65.1 and `@axe-core/playwright` 4.14.1 (the versions the shopper and `packages/ui` pin) are added to exit's dev dependencies. Exit unit tests: 127 pass.
+
+### Next
+
+- P7 (a store manager approves a refund and answers a ticket) and P8 (head office publishes branding), in `apps/store`.
+
 ## 2026-12-09 (H1: journey P5, help chat to store support)
 
 ### Done (PR to `main`, includes #141)

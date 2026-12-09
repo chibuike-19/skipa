@@ -55,7 +55,8 @@ export const en = {
     online: 'Online',
     paused: 'No connection · checks paused',
     reconnecting: 'Reconnecting…',
-    nameLabel: (name: string) => `Signed in as ${name}. Shift summary, hand over or end shift`,
+    signedInAs: 'Signed in as',
+    nameMenu: '— shift summary, hand over or end shift',
   },
 
   // Exit-F02 ready / checking / manual.

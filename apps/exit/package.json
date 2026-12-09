@@ -11,6 +11,7 @@
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
+    "test:e2e": "playwright test -c e2e/playwright.config.ts",
     "size": "size-limit"
   },
   "dependencies": {
@@ -27,6 +28,8 @@
     "react-dom": "19.3.1"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.65.1",
     "@skipa/config": "workspace:*",
     "@skipa/mocks": "workspace:*",
     "@tailwindcss/vite": "4.3.5",

@@ -52,7 +52,6 @@ export function ExitBar({
       <Link
         to="/shift"
         data-exit-name
-        aria-label={en.bar.nameLabel(name)}
         className="inline-flex h-[40px] items-center gap-2 rounded-pill bg-(--white)/14 pr-3 pl-[6px] text-[14px]/[20px] font-semibold text-(--white) no-underline outline-none focus-visible:shadow-focus"
       >
         <span
@@ -61,7 +60,10 @@ export function ExitBar({
         >
           {initials(name)}
         </span>
-        <span aria-hidden>{name}</span>
+        {/* The name is said as shown (WCAG 2.5.3, label in name); the rest is for screen readers. */}
+        <span className="sr-only">{en.bar.signedInAs} </span>
+        <span>{name}</span>
+        <span className="sr-only">{en.bar.nameMenu}</span>
         <Icon glyph="chevron-down" size={16} />
       </Link>
     </header>
