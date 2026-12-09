@@ -15,7 +15,10 @@ const LIST: Record<Scenario, { built: boolean }> = SCENARIOS;
 export default function ScenarioBar() {
   const current = getScenario();
   return (
-    <div className="fixed right-2 bottom-2 z-50 flex items-center gap-2 rounded-md bg-inverse px-3 py-2 text-inverse shadow-2">
+    <div
+      data-mock-toolbar
+      className="fixed right-2 bottom-2 z-50 flex items-center gap-2 rounded-md bg-inverse px-3 py-2 text-inverse shadow-2"
+    >
       <label htmlFor="scenario" className="t-micro">
         Mocks
       </label>
