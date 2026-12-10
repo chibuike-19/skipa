@@ -14,7 +14,7 @@ sops_version: 3.13.3
 # sign in on the OVH web console as `deploy` and run `sudo skipa-ssh-allow <new address>`, then
 # update this list. CI deploys need their own way in (docs/adr/ADR-37-ovhcloud-hosting.md).
 ssh_allowed_cidrs:
-  - 102.88.169.250/32
+  - 102.88.167.250/32
 
 # Public SSH keys for the deploy user (the lead; the CI deploy key joins when Actions runs again).
 deploy_authorized_keys:
