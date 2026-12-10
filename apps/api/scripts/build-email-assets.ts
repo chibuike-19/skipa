@@ -22,23 +22,38 @@ const DOTS: [number, number, number][] = [
   [1774, 250, 88],
 ];
 
-function svg(fg: string, accent: string, height: number): string {
+/**
+ * The wordmark `height` px tall. With `backing`, it sits on a rounded tile of that colour with
+ * `pad` px around it: Gmail's dark mode darkens the footer but never an image, so the indigo
+ * wordmark keeps its sand backing there (and the tile matches the footer in light mode).
+ */
+function svg(fg: string, accent: string, height: number, backing?: string, pad = 0): string {
   const width = Math.round(height * 2.29);
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${String(width)}" height="${String(height)}" viewBox="0 56 2290 1000">
+  const W = width + 2 * pad;
+  const H = height + 2 * pad;
+  const tile =
+    backing === undefined
+      ? ''
+      : `<rect width="${String(W)}" height="${String(H)}" rx="${String(pad * 1.5)}" fill="${backing}"/>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${String(W)}" height="${String(H)}">
+${tile}
+<svg x="${String(pad)}" y="${String(pad)}" width="${String(width)}" height="${String(height)}" viewBox="0 56 2290 1000">
 ${LETTERS.map((d) => `<path d="${d}" fill="${fg}"/>`).join('\n')}
 ${DOTS.map(([cx, cy, r]) => `<circle cx="${String(cx)}" cy="${String(cy)}" r="${String(r)}" fill="${accent}"/>`).join('\n')}
+</svg>
 </svg>`;
 }
 
 const out = join(dirname(fileURLToPath(import.meta.url)), '../src/modules/notifications/assets');
-const files: [string, string, string, number][] = [
-  // Header on indigo (EmailT: fg #FBF5EA, accent #E8A317, 26 px), at 2x.
-  ['wordmark-header@2x.png', '#FBF5EA', '#E8A317', 52],
-  // "Powered by" in the footer (EmailT: fg #23336B, 14 px), at 2x.
-  ['wordmark-footer@2x.png', '#23336B', '#E8A317', 28],
+const files: [string, string][] = [
+  // Header on indigo (EmailT: fg #FBF5EA, accent #E8A317, 26 px), at 2x: 60 x 26.
+  ['wordmark-header@2x.png', svg('#FBF5EA', '#E8A317', 52)],
+  // "Powered by" in the footer (EmailT: fg #23336B, 14 px) on the footer's sand (#F3E7D3), at 2x
+  // with 4 px around it: 40 x 22.
+  ['wordmark-footer@2x.png', svg('#23336B', '#E8A317', 28, '#F3E7D3', 8)],
 ];
-for (const [name, fg, accent, height] of files) {
-  const png = await sharp(Buffer.from(svg(fg, accent, height)), { density: 72 })
+for (const [name, source] of files) {
+  const png = await sharp(Buffer.from(source), { density: 72 })
     .png({ compressionLevel: 9 })
     .toBuffer();
   await writeFile(join(out, name), png);
