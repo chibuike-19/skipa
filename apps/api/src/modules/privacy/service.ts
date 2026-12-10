@@ -53,6 +53,7 @@ export interface PrivacyDeps {
       },
       now?: Date,
     ): Promise<void>;
+    resolveAlertIn(tx: Tx, dedupeKey: string, now?: Date): Promise<void>;
   };
   exports: {
     queueOffboardingIn(tx: Tx, organisationId: string, requestedBy: string): Promise<string[]>;
@@ -200,6 +201,16 @@ export class PrivacyService {
       );
   }
 
+  /** A request is done (or refused): its "close to the deadline" alert is over too. */
+  private async completeIn(
+    tx: Tx,
+    id: string,
+    outcome: Parameters<typeof repo.completeRequest>[2],
+  ) {
+    await repo.completeRequest(tx, id, outcome);
+    await this.deps.alerts.resolveAlertIn(tx, `PRIV-001:${id}`, outcome.now);
+  }
+
   private async processOne(id: string) {
     const now = this.now();
     const claimed = await this.deps.db.withPlatformTx((tx) => repo.claimRequest(tx, id, now));
@@ -208,7 +219,7 @@ export class PrivacyService {
     if (claimed.type === 'export') return this.exportFor(claimed.id, shopperId);
     const files = await this.deps.db.withPlatformTx(async (tx) => {
       const { files: removed } = await repo.deleteShopper(tx, shopperId, now);
-      await repo.completeRequest(tx, claimed.id, { status: 'completed', now });
+      await this.completeIn(tx, claimed.id, { status: 'completed', now });
       await repo.insertAudit(tx, {
         actorType: 'job',
         actorId: null,
@@ -240,7 +251,7 @@ export class PrivacyService {
     });
     if (!data) {
       await this.deps.db.withPlatformTx((tx) =>
-        repo.completeRequest(tx, requestId, { status: 'rejected', now }),
+        this.completeIn(tx, requestId, { status: 'rejected', now }),
       );
       return false;
     }
@@ -267,7 +278,7 @@ export class PrivacyService {
     await mkdir(dirname(path), { recursive: true });
     await writeFile(path, `${JSON.stringify(document, null, 2)}\n`, { mode: 0o640 });
     await this.deps.db.withPlatformTx((tx) =>
-      repo.completeRequest(tx, requestId, { status: 'completed', now, fileKey }),
+      this.completeIn(tx, requestId, { status: 'completed', now, fileKey }),
     );
     this.deps.logger.info(
       { event: 'privacy.export_ready', data_request_id: requestId },
@@ -397,7 +408,12 @@ export class PrivacyService {
       const due = await repo.dueOffboardings(tx, now);
       for (const d of due) {
         const removed = await repo.purgeOrganisation(tx, d.organisationId, now);
-        await repo.completeRequest(tx, d.id, { status: 'completed', now });
+        await this.completeIn(tx, d.id, { status: 'completed', now });
+        await this.deps.alerts.resolveAlertIn(
+          tx,
+          `PRIV-001:offboarding-exports:${d.organisationId}`,
+          now,
+        );
         await repo.insertAudit(tx, {
           actorType: 'job',
           actorId: null,

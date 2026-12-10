@@ -244,6 +244,17 @@ describe('POS postings (PO-03–05)', () => {
       [api.org],
     );
     expect(conn.posting_failures).toBe(0);
+
+    // Fixed at the POS and retried (the reconciliation Retry button): posted, so the alert closes.
+    mockPosState.reset();
+    const { idempotency_key: key } = await one<{ idempotency_key: string }>(
+      `SELECT idempotency_key FROM pos_postings WHERE id = $1`,
+      [sale.id],
+    );
+    expect(await h.db.withPlatformTx((tx) => h.modules.pos.retryPostingIn(tx, key))).toBe('queued');
+    expect(await h.modules.pos.post(sale.id)).toBe('posted');
+    expect(await alert(`pos-dead:${api.org}`)).toMatchObject({ status: 'resolved' });
+    expect(await alert(`pos-dead:platform:${api.org}`)).toMatchObject({ status: 'resolved' });
   });
 
   it('backs off 1, 2 and 5 minutes, and gives up 24 hours after queueing (POS-012)', async () => {
@@ -271,6 +282,35 @@ describe('POS postings (PO-03–05)', () => {
       last_error_code: 'POS-012',
     });
     expect(await alert(`pos-dead:${api.org}`)).toMatchObject({ status: 'open', code: 'POS-012' });
+
+    // Entered at the till instead: head office resolves its reconciliation item, so the alert
+    // closes (what resolving an item and every reconciliation run check).
+    const { source_id: orderId } = await one<{ source_id: string }>(
+      `SELECT source_id FROM pos_postings WHERE id = $1`,
+      [sale.id],
+    );
+    const close = () =>
+      h.db.withPlatformTx((tx) => h.modules.pos.closeDeadAlertIfHandledIn(tx, api.org));
+    const item = async (status: 'open' | 'resolved') => {
+      const { id: runId } = await one<{ id: string }>(
+        `INSERT INTO reconciliation_runs (organisation_id, business_date, trigger, status)
+         VALUES ($1, current_date, 'manual', 'completed') RETURNING id`,
+        [api.org],
+      );
+      await h.sql.query(
+        `INSERT INTO reconciliation_items (run_id, organisation_id, subject_type,
+           subject_id, receipt_ok, pos_ok, paystack_ok, cause, detail, status)
+         VALUES ($1, $2, 'order', $3, true, false, true, 'pos_missing', 'test', $4)`,
+        [runId, api.org, orderId, status],
+      );
+    };
+    await item('open');
+    await close();
+    expect(await alert(`pos-dead:${api.org}`)).toMatchObject({ status: 'open' });
+    await item('resolved');
+    await close();
+    expect(await alert(`pos-dead:${api.org}`)).toMatchObject({ status: 'resolved' });
+    expect(await alert(`pos-dead:platform:${api.org}`)).toMatchObject({ status: 'resolved' });
   });
 
   it('refunds and chargebacks post with their own keys', async () => {

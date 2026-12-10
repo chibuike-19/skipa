@@ -194,6 +194,29 @@ describe('Telegram for the Skipa team (AD-05)', () => {
     expect(digest).toMatch(/^Daily digest · \d+ alerts?\n/);
     expect(digest).toContain('⚪ LOW NOTIF-003 · SMS failover used');
   });
+
+  it('one "receipt emails held" alert while the daily limit holds receipts, closed once it stops', async () => {
+    const held = (daysAgo: number) =>
+      h.sql.query(
+        `INSERT INTO notifications (recipient_type, channel, template_key, priority, status,
+           error_code, created_at)
+         VALUES ('guest', 'email', 'receipt', 'bulk', 'held_quota', 'NOTIF-004', $1)`,
+        [new Date(h.clock.now().getTime() - daysAgo * 86_400_000)],
+      );
+    for (const d of [1, 2, 3]) await held(d);
+    await jobs['alerts.digest']();
+    await jobs['alerts.digest']();
+    const open = await h.sql.query<{ status: string; occurrences: number }>(
+      `SELECT status, occurrences FROM alerts WHERE dedupe_key = 'email-budget'`,
+    );
+    expect(open.rows).toEqual([{ status: 'open', occurrences: 2 }]);
+    // No more held receipts in the last week: the alert closes.
+    await h.sql.query(
+      `DELETE FROM notifications WHERE template_key = 'receipt' AND error_code = 'NOTIF-004'`,
+    );
+    await jobs['alerts.digest']();
+    expect(await alertRow('email-budget')).toMatchObject({ status: 'resolved' });
+  });
 });
 
 describe('alert centre (PRD 9, 14.4)', () => {
