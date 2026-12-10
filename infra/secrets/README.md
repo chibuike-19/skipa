@@ -9,6 +9,7 @@ uses git-ignored plain files from `pnpm local:env` instead.
 | `production.sops.env`                                     | production API and worker     | `apps/api/.env.example`             |
 | `compose-staging.sops.env`, `compose-production.sops.env` | Postgres, GlitchTip, Grafana  | `infra/compose/staging.env.example` |
 | `origin-staging.sops.json`, `origin-production.sops.json` | Caddy (Cloudflare origin TLS) | `{"cert": "…", "key": "…"}`         |
+| `pgbackrest-r2-staging.sops.env` (optional)               | Postgres (off-site backups)   | `infra/pgbackrest/README.md`        |
 
 Rules:
 

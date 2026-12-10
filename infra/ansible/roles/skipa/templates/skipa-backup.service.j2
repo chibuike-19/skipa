@@ -1,0 +1,13 @@
+# {{ ansible_managed }}
+# Nightly pgBackRest backup (AD §12.6): infra/pgbackrest/backup.sh, recorded in backup_runs.
+[Unit]
+Description=Skipa database backup (pgBackRest)
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+User={{ deploy_user }}
+Environment=SKIPA_ENV={{ skipa_env }}
+ExecStart=/bin/bash {{ skipa_root }}/pgbackrest/backup.sh
+TimeoutStartSec=2h

@@ -4,7 +4,8 @@
 // indexes coded web-app errors.
 import { randomBytes } from 'node:crypto';
 
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import pg from 'pg';
+import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 
 import { ErrorIndex, installErrorIndex } from '../../../src/platform/error-index.ts';
 import {
@@ -153,7 +154,13 @@ describe('service health (ER-09)', () => {
       'sms',
       'email',
       'telegram',
+      'backups',
     ]);
+    // The test database does not archive WAL.
+    expect(health.find((s) => s.service === 'backups')).toMatchObject({
+      status: 'warn',
+      detail: 'WAL archiving is off',
+    });
     expect(health.find((s) => s.service === 'paystack')?.status).toBe('ok');
 
     await h.modules.payments.availability.force('forced_unavailable', null);
@@ -168,6 +175,61 @@ describe('service health (ER-09)', () => {
     await h.modules.payments.availability.force('auto', null);
 
     expect((await h.get('/v1/admin/health', ho)).statusCode).toBeGreaterThanOrEqual(401);
+  });
+});
+
+describe('backup watch (AD §12.6: SYS-004, SYS-005)', () => {
+  // The host's timers write backup_runs as the superuser; the platform role only reads it.
+  const owner = new pg.Client({ connectionString: inject('db').ownerUrl });
+  beforeAll(() => owner.connect());
+  afterAll(() => owner.end());
+  const openAlerts = async (code: string) =>
+    (
+      await h.sql.query<{ dedupe_key: string; body: string }>(
+        `SELECT dedupe_key, body FROM alerts
+          WHERE scope = 'platform' AND code = $1 AND status <> 'resolved' ORDER BY dedupe_key`,
+        [code],
+      )
+    ).rows;
+  const run = async (kind: string, ok: boolean, hoursAgo: number, minutes = 5) => {
+    const finished = new Date(h.clock.now().getTime() - hoursAgo * 3_600_000);
+    await owner.query(
+      `INSERT INTO backup_runs (kind, ok, started_at, finished_at, repo)
+       VALUES ($1, $2, $3::timestamptz - make_interval(mins => $4), $3, 'local')`,
+      [kind, ok, finished.toISOString(), minutes],
+    );
+  };
+
+  it('reads the archiver and backup history; alerts on an old backup and a failed drill, then resolves', async () => {
+    await owner.query('DELETE FROM backup_runs');
+    await h.modules.monitoring.backupWatch();
+    expect(await openAlerts('SYS-005')).toEqual([]);
+    expect(await openAlerts('SYS-004')).toEqual([]); // archiving is off in tests
+
+    await run('full', true, 30);
+    await run('restore_drill', false, 2);
+    await h.modules.monitoring.backupWatch();
+    expect(await openAlerts('SYS-005')).toEqual([
+      { dedupe_key: 'platform:SYS-005:backup', body: 'the last good backup finished 30 h ago' },
+      { dedupe_key: 'platform:SYS-005:drill', body: 'the last restore drill failed' },
+    ]);
+
+    await run('diff', true, 1);
+    await run('restore_drill', true, 0.5, 12);
+    await h.modules.monitoring.backupWatch();
+    expect(await openAlerts('SYS-005')).toEqual([]);
+
+    const health = (await h.get('/v1/admin/health', admin)).json<Health[]>();
+    expect(health.find((s) => s.service === 'backups')?.detail).toBe('WAL archiving is off');
+    await owner.query('DELETE FROM backup_runs');
+  });
+
+  it('only the platform role can read backup_runs, and it cannot write them', async () => {
+    const roles = await h.sql.query<{ role: string; privilege: string }>(
+      `SELECT grantee AS role, privilege_type AS privilege FROM information_schema.role_table_grants
+        WHERE table_name = 'backup_runs' AND grantee IN ('skipa_app', 'skipa_platform') ORDER BY 1, 2`,
+    );
+    expect(roles.rows).toEqual([{ role: 'skipa_platform', privilege: 'SELECT' }]);
   });
 });
 

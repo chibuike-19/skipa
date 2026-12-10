@@ -289,12 +289,12 @@ jobs:
       - name: Scratch folder
         run: echo "CHECK_DIR=$RUNNER_TEMP/infra-check" >> "$GITHUB_ENV"
       - name: Shellcheck
-        run: shellcheck infra/compose/deploy.sh scripts/*.sh
+        run: shellcheck -x infra/compose/deploy.sh infra/pgbackrest/*.sh scripts/*.sh
       - name: Throwaway env files and certificate (names only matter, values are fake)
         run: |
           mkdir -p "$CHECK_DIR/tls"
           printf '%s=fake\n' PG_SUPERUSER_PASSWORD GLITCHTIP_DB_PASSWORD GLITCHTIP_SECRET_KEY \
-            GRAFANA_ADMIN_PASSWORD > "$CHECK_DIR/compose-staging.env"
+            GRAFANA_ADMIN_PASSWORD PGBACKREST_CIPHER_PASS > "$CHECK_DIR/compose-staging.env"
           : > "$CHECK_DIR/staging.env"
           printf 'API_HOSTNAME=api.example.test\nCLOUDFLARE_IP_RANGES=192.0.2.0/24 2001:db8::/32\n' \
             > "$CHECK_DIR/host.env"

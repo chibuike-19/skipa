@@ -8,7 +8,7 @@ import { parseWatDate, startOfWatDay, TimeError, watDate } from '@skipa/domain/t
 
 import type { StaffIdentity } from '../../platform/auth.ts';
 import { currentRequestId } from '../../platform/context.ts';
-import type { Database } from '../../platform/db.ts';
+import type { Database, Tx } from '../../platform/db.ts';
 import { AppError } from '../../platform/errors.ts';
 import { installedErrorIndex, type ErrorIndex } from '../../platform/error-index.ts';
 import type { Logger } from '../../platform/logger.ts';
@@ -63,7 +63,68 @@ export interface MonitoringDeps {
   /** The error index for tunnelled errors; defaults to the one installed in this process. */
   errorIndex?: ErrorIndex | undefined;
   forward?: Forward;
+  /** Platform alerts for the backup watch (SYS-004, SYS-005); without it the watch only logs. */
+  alerts?: BackupAlerts | undefined;
   now?: (() => Date) | undefined;
+}
+
+export interface BackupAlerts {
+  raiseAlertIn(
+    tx: Tx,
+    alert: {
+      scope: 'platform';
+      organisationId: null;
+      branchId: null;
+      severity: 'critical' | 'high';
+      code: string;
+      title: string;
+      body: string;
+      linkPath: string;
+      dedupeKey: string;
+    },
+    now?: Date,
+  ): Promise<void>;
+  resolveAlertIn(tx: Tx, dedupeKey: string, now?: Date): Promise<void>;
+}
+
+/** AD §12.6: WAL archive age > 10 min is critical; last backup > 26 h is high. */
+export const WAL_ALERT_SECONDS = 600;
+export const BACKUP_ALERT_HOURS = 26;
+const WAL_KEY = 'platform:SYS-004';
+const BACKUP_KEY = 'platform:SYS-005:backup';
+const DRILL_KEY = 'platform:SYS-005:drill';
+
+/** Why WAL archiving is behind, or null when it keeps up (or archiving is off). */
+export function walProblem(a: repo.ArchiverState): string | null {
+  if (a.archive_mode !== 'on' && a.archive_mode !== 'always') return null;
+  if (a.failing_seconds !== null && a.failing_seconds >= WAL_ALERT_SECONDS)
+    return `WAL archiving has been failing for ${String(Math.round(a.failing_seconds / 60))} min`;
+  if (a.archived_age_seconds === null)
+    return a.failing_seconds !== null ? 'no WAL segment has ever been archived' : null;
+  if ((a.segments_behind ?? 0) > 0 && a.archived_age_seconds >= WAL_ALERT_SECONDS)
+    return `the last WAL segment archived ${String(Math.round(a.archived_age_seconds / 60))} min ago; ${String(a.segments_behind)} waiting`;
+  return null;
+}
+
+/** Why backups need attention, or null. Only once a first backup has been recorded. */
+export function backupProblem(b: repo.BackupState): string | null {
+  if (b.last_ok_backup_hours === null)
+    return b.last_backup_failed ? 'the first backup failed' : null;
+  if (b.last_ok_backup_hours >= BACKUP_ALERT_HOURS)
+    return `the last good backup finished ${String(Math.round(b.last_ok_backup_hours))} h ago`;
+  if (b.last_backup_failed) return 'the latest backup failed (an older one is still good)';
+  return null;
+}
+
+/** The nightly restore drill (NF-04): failed, slower than the 1 h RTO, or not run for 2 days. */
+export function drillProblem(b: repo.BackupState): string | null {
+  if (b.last_drill_hours === null) return null;
+  if (b.last_drill_ok === false) return 'the last restore drill failed';
+  if ((b.last_drill_minutes ?? 0) > 60)
+    return `the last restore drill took ${String(b.last_drill_minutes)} min (RTO 1 h)`;
+  if (b.last_drill_hours >= 50)
+    return `no restore drill for ${String(Math.round(b.last_drill_hours))} h`;
+  return null;
 }
 
 function bad(field: string, message: string) {
@@ -302,6 +363,61 @@ export class MonitoringService {
     return `${base.replace(/\/+$/, '')}/issues?query=${encodeURIComponent(`code:${code}`)}`;
   }
 
+  // ---- monitoring.backup_watch (AD §10.5, §12.6), every 5 minutes --------------------------------
+
+  async backupWatch() {
+    const now = this.now();
+    await this.deps.db.withPlatformTx(async (tx) => {
+      const wal = walProblem(await repo.archiverState(tx, now));
+      const backups = await repo.backupState(tx, now);
+      await this.flag(tx, now, WAL_KEY, wal, {
+        severity: 'critical',
+        code: 'SYS-004',
+        title: 'Backups: WAL archive behind (RPO at risk)',
+      });
+      await this.flag(tx, now, BACKUP_KEY, backupProblem(backups), {
+        severity: 'high',
+        code: 'SYS-005',
+        title: 'Backups: last backup overdue or failed',
+      });
+      await this.flag(tx, now, DRILL_KEY, drillProblem(backups), {
+        severity: 'high',
+        code: 'SYS-005',
+        title: 'Backups: restore drill failed or overdue',
+      });
+    });
+  }
+
+  private async flag(
+    tx: Tx,
+    now: Date,
+    dedupeKey: string,
+    problem: string | null,
+    alert: { severity: 'critical' | 'high'; code: string; title: string },
+  ) {
+    if (problem === null) {
+      await this.deps.alerts?.resolveAlertIn(tx, dedupeKey, now);
+      return;
+    }
+    this.deps.logger.error(
+      { event: 'monitoring.backup_problem', code: alert.code, problem },
+      alert.title,
+    );
+    await this.deps.alerts?.raiseAlertIn(
+      tx,
+      {
+        scope: 'platform',
+        organisationId: null,
+        branchId: null,
+        ...alert,
+        body: problem,
+        linkPath: `/errors/${alert.code}`,
+        dedupeKey,
+      },
+      now,
+    );
+  }
+
   // ---- GET /v1/admin/health (ER-09) ------------------------------------------------------------
 
   async serviceHealth(): Promise<ServiceHealth[]> {
@@ -315,6 +431,8 @@ export class MonitoringService {
         sms: await repo.smsState(tx, now),
         email: await repo.emailState(tx, startOfWatDay(watDate(now))),
         telegram: await repo.telegramState(tx, now),
+        archiver: await repo.archiverState(tx, now),
+        backups: await repo.backupState(tx, now),
       }));
       const ms = Math.round(performance.now() - started);
       out.push({
@@ -328,6 +446,7 @@ export class MonitoringService {
       out.push(this.sms(data.sms));
       out.push(this.email(data.email));
       out.push(this.telegram(data.telegram));
+      out.push(this.backups(data.archiver, data.backups));
     } catch (error) {
       this.deps.logger.error(
         { event: 'monitoring.health_failed', code: 'SYS-001', err: error },
@@ -399,6 +518,27 @@ export class MonitoringService {
       service: 'telegram',
       status: t.failed > 0 ? 'bad' : 'ok',
       detail: `${String(t.sent)} alerts sent, ${String(t.failed)} failed (email fallback) in 24 h`,
+    };
+  }
+
+  private backups(a: repo.ArchiverState, b: repo.BackupState): ServiceHealth {
+    if (a.archive_mode !== 'on' && a.archive_mode !== 'always')
+      return { service: 'backups', status: 'warn', detail: 'WAL archiving is off' };
+    const wal = walProblem(a);
+    const backup = backupProblem(b);
+    const drill = drillProblem(b);
+    const last =
+      b.last_ok_backup_hours === null
+        ? 'no backup yet'
+        : `last backup ${String(Math.round(b.last_ok_backup_hours))} h ago`;
+    const drilled =
+      b.last_drill_minutes === null
+        ? 'no drill yet'
+        : `last drill ${String(b.last_drill_minutes)} min`;
+    return {
+      service: 'backups',
+      status: wal !== null ? 'bad' : backup !== null || drill !== null ? 'warn' : 'ok',
+      detail: wal ?? backup ?? drill ?? `${last}; ${drilled}`,
     };
   }
 

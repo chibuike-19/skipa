@@ -9,3 +9,19 @@ skipa_encrypted_files:
 skipa_compose_placeholders:
   API_IMAGE: placeholder/not-used:0
   RELEASE: not-used
+
+# Postgres with pgBackRest, built on the server from infra/pgbackrest (AD §12.6). The tag must
+# match the image in infra/compose/<env>.yaml.
+skipa_postgres_image: skipa-postgres:18.7-pgbackrest
+
+# Optional off-site repository (Cloudflare R2), PGBACKREST_REPO2_* names; see infra/pgbackrest.
+skipa_pgbackrest_r2_file: 'pgbackrest-r2-{{ skipa_env }}.sops.env'
+
+# UTC. The backup at 02:00 WAT, after the day's last orders; the drill at 04:00 WAT, after it.
+skipa_backup_timers:
+  - name: skipa-backup
+    description: Nightly Skipa database backup
+    on_calendar: '*-*-* 01:00:00 UTC'
+  - name: skipa-restore-drill
+    description: Nightly Skipa restore drill
+    on_calendar: '*-*-* 03:00:00 UTC'

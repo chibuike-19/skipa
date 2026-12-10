@@ -11,7 +11,11 @@
 # GlitchTip listen on 127.0.0.1 and are reached through an SSH tunnel (AD §12.2). Postgres has no
 # published port at all.
 #
-# Not here yet, added with the milestone that needs them: prometheus and exporters (Infra dashboard), pgbackrest (production backups; staging holds seed data only).
+# Not here yet, added with the milestone that needs them: prometheus and exporters (Infra dashboard).
+#
+# Backups (AD §12.6): Postgres runs an image with pgBackRest (infra/pgbackrest, built on the server
+# by infra/ansible). WAL is archived every 60 s; the host's timers take the nightly backup and the
+# restore drill (skipa-backup.timer, skipa-restore-drill.timer).
 name: skipa-staging
 
 x-logging:
@@ -93,13 +97,20 @@ services:
         limits: { memory: 384M }
 
   postgres:
-    image: postgres:18.7
+    # postgres:18.7 plus pgBackRest; built on the server, never pulled.
+    image: skipa-postgres:18.7-pgbackrest
+    pull_policy: never
     restart: unless-stopped
     environment:
       POSTGRES_DB: skipa
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${PG_SUPERUSER_PASSWORD:?} # ggignore: variable reference, no value
       TZ: UTC
+      PGBACKREST_REPO1_CIPHER_PASS: ${PGBACKREST_CIPHER_PASS:?} # ggignore: variable reference, no value
+    # The off-site repository on R2 (PGBACKREST_REPO2_*), once its keys exist (infra/pgbackrest).
+    env_file:
+      - path: ${SKIPA_SECRETS_DIR:-/etc/skipa}/pgbackrest-r2.env
+        required: false
     # Tuned for a 4 GB box shared with the rest of this stack (limits total ≈ 3.2 GB).
     command:
       - postgres
@@ -117,8 +128,19 @@ services:
       - max_connections=60
       - -c
       - password_encryption=scram-sha-256
+      # Continuous archiving (AD §12.6): a segment at least every 60 s, so RPO ≈ 1 min.
+      - -c
+      - wal_level=replica
+      - -c
+      - archive_mode=on
+      - -c
+      - archive_command=pgbackrest --stanza=skipa archive-push %p
+      - -c
+      - archive_timeout=60
     volumes:
       - pgdata:/var/lib/postgresql
+      - backups:/var/lib/pgbackrest
+      - pgbackrest-spool:/var/spool/pgbackrest
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U postgres -d skipa']
       interval: 5s
@@ -233,6 +255,8 @@ volumes:
   caddy-data: {}
   files: {}
   pgdata: {}
+  backups: {}
+  pgbackrest-spool: {}
   loki-data: {}
   alloy-data: {}
   grafana-data: {}

@@ -33,6 +33,7 @@
     - { src: loki/, dest: loki/ }
     - { src: alloy/, dest: alloy/ }
     - { src: grafana/, dest: grafana/ }
+    - { src: pgbackrest/, dest: pgbackrest/ }
 
 - name: Host settings for compose (hostname, Cloudflare ranges for Caddy)
   ansible.builtin.copy:
@@ -159,6 +160,54 @@
     compose_env: '{{ skipa_decrypted_env.results[1].stdout }}'
   no_log: true
 
+- name: Off-site backup repository settings (R2), when encrypted for this server
+  ansible.builtin.stat:
+    path: '{{ playbook_dir }}/../secrets/{{ skipa_pgbackrest_r2_file }}'
+  register: skipa_r2_found
+  delegate_to: localhost
+  become: false
+
+- name: The R2 settings are on the server, decrypted
+  when: skipa_r2_found.stat.exists
+  block:
+    - name: Encrypted R2 settings are on the server
+      ansible.builtin.copy:
+        src: '{{ playbook_dir }}/../secrets/{{ skipa_pgbackrest_r2_file }}'
+        dest: '{{ skipa_root }}/encrypted/{{ skipa_pgbackrest_r2_file }}'
+        owner: root
+        group: root
+        mode: '0600'
+    - name: Decrypt the R2 settings
+      ansible.builtin.command:
+        cmd: sops --decrypt --input-type dotenv --output-type dotenv {{ skipa_root }}/encrypted/{{ skipa_pgbackrest_r2_file }}
+      environment:
+        SOPS_AGE_KEY_FILE: '{{ skipa_secrets_dir }}/age.key'
+      register: skipa_r2_env
+      changed_when: false
+      no_log: true
+    - name: Write the R2 settings for the Postgres container
+      ansible.builtin.copy:
+        dest: '{{ skipa_secrets_dir }}/pgbackrest-r2.env'
+        content: "{{ skipa_r2_env.stdout }}\n"
+        owner: root
+        group: '{{ deploy_user }}'
+        mode: '0640'
+      no_log: true
+
+- name: No R2 settings without an encrypted file
+  ansible.builtin.file:
+    path: '{{ skipa_secrets_dir }}/pgbackrest-r2.env'
+    state: absent
+  when: not skipa_r2_found.stat.exists
+
+- name: Postgres image with pgBackRest is built
+  ansible.builtin.command:
+    cmd: docker build --pull --quiet -t {{ skipa_postgres_image }} {{ skipa_root }}/pgbackrest
+  become: true
+  become_user: '{{ deploy_user }}'
+  register: skipa_postgres_build
+  changed_when: false
+
 - name: Postgres is running
   ansible.builtin.command:
     cmd: >-
@@ -169,6 +218,46 @@
   become: true
   become_user: '{{ deploy_user }}'
   changed_when: false
+
+- name: The pgBackRest stanza exists and WAL reaches every repository
+  ansible.builtin.command:
+    cmd: >-
+      docker compose -f {{ skipa_env }}.yaml --env-file {{ skipa_secrets_dir }}/compose-{{ skipa_env }}.env
+      --env-file host.env exec -T -u postgres postgres
+      sh -c 'pgbackrest --stanza=skipa stanza-create && pgbackrest --stanza=skipa check'
+    chdir: '{{ skipa_root }}/compose'
+  environment: '{{ skipa_compose_placeholders }}'
+  become: true
+  become_user: '{{ deploy_user }}'
+  changed_when: false
+
+- name: Backup and restore-drill units are installed
+  ansible.builtin.template:
+    src: '{{ item.src }}'
+    dest: '/etc/systemd/system/{{ item.dest }}'
+    owner: root
+    group: root
+    mode: '0644'
+  loop:
+    - { src: skipa-backup.service.j2, dest: skipa-backup.service }
+    - { src: skipa-restore-drill.service.j2, dest: skipa-restore-drill.service }
+
+- name: Backup and restore-drill timers are installed
+  ansible.builtin.template:
+    src: skipa-timer.j2
+    dest: '/etc/systemd/system/{{ item.name }}.timer'
+    owner: root
+    group: root
+    mode: '0644'
+  loop: '{{ skipa_backup_timers }}'
+
+- name: Backup and restore-drill timers are on
+  ansible.builtin.systemd_service:
+    name: '{{ item.name }}.timer'
+    enabled: true
+    state: started
+    daemon_reload: true
+  loop: '{{ skipa_backup_timers }}'
 
 - name: Database roles and the GlitchTip database exist (SQL on stdin, never on a command line)
   ansible.builtin.command:

@@ -1,0 +1,14 @@
+# {{ ansible_managed }}
+# Nightly restore drill (AD §12.6, NF-04): infra/pgbackrest/restore-drill.sh, timed and
+# recorded in backup_runs; the worker alerts if it fails or takes over an hour (SYS-005).
+[Unit]
+Description=Skipa restore drill (pgBackRest restore into a throwaway container)
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+User={{ deploy_user }}
+Environment=SKIPA_ENV={{ skipa_env }}
+ExecStart=/bin/bash {{ skipa_root }}/pgbackrest/restore-drill.sh
+TimeoutStartSec=90min

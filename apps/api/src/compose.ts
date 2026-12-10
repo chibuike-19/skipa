@@ -381,6 +381,7 @@ export function composeModules(deps: {
     grafanaUrl: deps.monitoring?.grafanaUrl,
     errorIndex: deps.monitoring?.errorIndex,
     ...(deps.monitoring?.forward && { forward: deps.monitoring.forward }),
+    alerts: notifications,
     now: deps.now,
   });
   const privacy = new PrivacyService({

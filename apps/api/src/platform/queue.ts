@@ -142,6 +142,8 @@ export const JOBS = {
   },
   'disputes.deadline_watch': { retryLimit: 3, expireInSeconds: 60, deleteAfterSeconds: 86_400 },
   'support.sla_watch': { retryLimit: 3, expireInSeconds: 60, deleteAfterSeconds: 86_400 },
+  // AD §12.6: WAL archive age and last backup / restore drill (SYS-004, SYS-005).
+  'monitoring.backup_watch': { retryLimit: 1, expireInSeconds: 60, deleteAfterSeconds: 86_400 },
   // ST-01, ST-06: idempotent (one ledger row per order and reason).
   'stars.award': { retryLimit: 5, expireInSeconds: 30, deleteAfterSeconds: 86_400 },
   'stars.reverse': { retryLimit: 5, expireInSeconds: 30, deleteAfterSeconds: 86_400 },
@@ -191,6 +193,7 @@ export const SCHEDULES: Partial<Record<JobName, string>> = {
   'disputes.deadline_watch': '*/15 * * * *',
   // HP-12: only alerts while the branch is open (checked per ticket).
   'support.sla_watch': '*/5 * * * *',
+  'monitoring.backup_watch': '*/5 * * * *',
   'privacy.process_requests': '0 * * * *',
   'privacy.retention_purge': '30 3 * * *',
   // NF-17: also enqueued when a store is ended; the daily run catches any missed start and
@@ -245,6 +248,7 @@ export interface JobPayloads {
   'disputes.respond': { disputeId: string };
   'disputes.deadline_watch': Record<string, never>;
   'support.sla_watch': Record<string, never>;
+  'monitoring.backup_watch': Record<string, never>;
   'stars.award': { orderId: string };
   'stars.reverse': { orderId: string; reason: 'refund_reversal' | 'chargeback_reversal' };
   'privacy.process_requests': Record<string, never>;
