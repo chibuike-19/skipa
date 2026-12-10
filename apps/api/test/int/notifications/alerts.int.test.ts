@@ -310,7 +310,8 @@ describe('preferences (NT-04)', () => {
       email: true,
       critical: true,
     });
-    expect(prefs.every((p) => p.inApp && p.email)).toBe(true);
+    // All on by default; exit phone offline is on the dashboard only, never by email.
+    expect(prefs.every((p) => p.inApp && p.email === (p.alertKey !== 'exit_offline'))).toBe(true);
 
     const put = (body: unknown) => h.put('/v1/me/notification-preferences', body, manager);
     expect(

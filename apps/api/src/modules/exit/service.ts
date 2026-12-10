@@ -945,8 +945,10 @@ export class ExitService {
 
   /**
    * exit.heartbeat_monitor, every 15 s in the worker (one worker at a time): phones silent for 45 s
-   * go offline on the dashboard; at 60 s, during the branch's opening hours, the managers get an
-   * EXIT-004 alert on the dashboard and by email.
+   * go offline on the dashboard; at 60 s, during the branch's opening hours and while a checker is
+   * signed in on the phone, an EXIT-004 alert goes on the dashboard (no email: lead, 10 Dec 2026).
+   * The alert closes when the phone reconnects, its checker signs out or hands over, or the branch
+   * closes.
    */
   async monitorHeartbeats() {
     const now = this.now();
@@ -960,9 +962,10 @@ export class ExitService {
         await repo.markAlerted(tx, d.id, now);
         // Phones switched off at closing time are not an incident.
         if (!(await this.tenancy.branchOpenNowIn(tx, d.branchId, now))) continue;
+        // Nobody signed in: the phone was put away, not lost mid-shift.
+        if (!(await repo.hasSignedInChecker(tx, d.id, now))) continue;
         alerted++;
         const since = d.lastHeartbeatAt ?? now;
-        const branch = await this.tenancy.branchIn(tx, d.branchId);
         this.deps.logger.warn(
           {
             event: 'exit.device_offline',
@@ -987,22 +990,6 @@ export class ExitService {
           },
           now,
         );
-        for (const m of await this.deps.identity.branchManagersIn(tx, d.branchId))
-          await this.deps.notifications.sendAlertEmail(tx, {
-            to: m.email,
-            destinationMasked: m.email.replace(/^(.).*@/, '$1***@'),
-            templateKey: 'exit_offline',
-            priority: 'critical',
-            params: {
-              name: m.name,
-              deviceLabel: d.label,
-              branchName: branch?.name ?? 'your branch',
-              since: formatWatTime(since),
-            },
-            recipient: { type: 'user', id: m.id },
-            organisationId: d.organisationId,
-            related: { type: 'exit_device', id: d.id },
-          });
         await this.deps.analytics.track(
           tx,
           'exit_device_offline',
@@ -1012,6 +999,17 @@ export class ExitService {
             seconds_offline: Math.round((now.getTime() - since.getTime()) / 1000),
           },
         );
+      }
+
+      // Phones left offline at closing time: the alert has done its job for the day.
+      const openNow = new Map<string, boolean>();
+      for (const a of await repo.openOfflineAlerts(tx)) {
+        let open = openNow.get(a.branch_id);
+        if (open === undefined) {
+          open = await this.tenancy.branchOpenNowIn(tx, a.branch_id, now);
+          openNow.set(a.branch_id, open);
+        }
+        if (!open) await this.deps.notifications.resolveAlertIn(tx, a.dedupe_key, now);
       }
       return { offline: quiet.length, alerted };
     });

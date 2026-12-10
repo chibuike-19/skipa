@@ -288,11 +288,26 @@ export async function touchSession(tx: Tx, id: string, now: Date) {
     );
 }
 
+/** Revokes a live session; returns its exit phone, if it was a checker's session on one. */
 export async function revokeSession(tx: Tx, id: string, reason: string, now: Date) {
-  await tx
+  const [row] = await tx
     .update(sessions)
     .set({ revokedAt: now, revokedReason: reason })
-    .where(and(eq(sessions.id, id), isNull(sessions.revokedAt)));
+    .where(and(eq(sessions.id, id), isNull(sessions.revokedAt)))
+    .returning({
+      surface: sessions.surface,
+      exitDeviceId: sessions.exitDeviceId,
+      deviceId: sessions.deviceId,
+    });
+  if (row?.surface !== 'exit') return null;
+  if (row.exitDeviceId !== null) return row.exitDeviceId;
+  if (row.deviceId === null) return null;
+  // A phone not named at sign-in is registered by its device token on the first heartbeat.
+  const [phone] = await tx
+    .select({ id: exitDevices.id })
+    .from(exitDevices)
+    .where(eq(exitDevices.deviceId, row.deviceId));
+  return phone?.id ?? null;
 }
 
 export async function setSecondStepPassed(tx: Tx, id: string) {

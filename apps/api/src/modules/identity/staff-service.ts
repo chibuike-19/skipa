@@ -655,7 +655,9 @@ export class StaffService {
         (s) => s.id === sessionId,
       );
       if (!session) throw new AppError('SYS-404', { message: 'no such session' });
-      await repo.revokeSession(tx, session.id, 'ended_by_manager', now);
+      const exitDeviceId = await repo.revokeSession(tx, session.id, 'ended_by_manager', now);
+      if (exitDeviceId !== null)
+        await this.deps.notifications.resolveAlertIn(tx, `EXIT-004:${exitDeviceId}`, now);
       await this.audit(
         tx,
         context,

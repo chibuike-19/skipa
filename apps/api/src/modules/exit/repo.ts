@@ -610,3 +610,25 @@ export async function insertAudit(
 ) {
   await tx.insert(auditLogInAudit).values({ actorType: 'user', ...row });
 }
+
+/** A checker is signed in on this exit phone: an exit session not revoked and not expired. */
+export async function hasSignedInChecker(tx: Tx, exitDeviceId: string, now: Date) {
+  const result = await tx.execute<{ yes: boolean }>(sql`
+    SELECT EXISTS (
+      SELECT 1 FROM sessions s JOIN exit_devices d ON d.id = ${exitDeviceId}
+       WHERE (s.exit_device_id = d.id OR s.device_id = d.device_id)
+         AND s.surface = 'exit' AND s.revoked_at IS NULL
+         AND s.absolute_expires_at > ${now.toISOString()}::timestamptz
+         AND s.last_seen_at + make_interval(secs => s.idle_timeout_seconds)
+             > ${now.toISOString()}::timestamptz
+    ) AS yes`);
+  return result.rows[0]?.yes === true;
+}
+
+/** Open EXIT-004 (exit phone offline) alerts, with their branch. */
+export async function openOfflineAlerts(tx: Tx) {
+  const result = await tx.execute<{ dedupe_key: string; branch_id: string }>(sql`
+    SELECT dedupe_key, branch_id FROM alerts
+     WHERE code = 'EXIT-004' AND status <> 'resolved' AND branch_id IS NOT NULL`);
+  return result.rows;
+}

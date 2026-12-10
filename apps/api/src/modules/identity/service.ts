@@ -658,7 +658,7 @@ export class IdentityService {
       if (!s || s.revokedAt !== null) return undefined;
       const idleEnd = s.lastSeenAt.getTime() + s.idleTimeoutSeconds * 1000;
       if (idleEnd <= now.getTime() || s.absoluteExpiresAt <= now) {
-        await repo.revokeSession(tx, s.id, 'expired', now);
+        await this.revokeIn(tx, s.id, 'expired', now);
         return { error: 'AUTH-001' };
       }
       const session = {
@@ -778,7 +778,14 @@ export class IdentityService {
 
   async revoke(sessionId: string, reason: 'sign_out' | 'hand_over' | 'revoked_by_user') {
     const now = this.now();
-    await this.deps.db.withPlatformTx((tx) => repo.revokeSession(tx, sessionId, reason, now));
+    await this.deps.db.withPlatformTx((tx) => this.revokeIn(tx, sessionId, reason, now));
+  }
+
+  /** Ends a session; a checker leaving an exit phone also closes that phone's offline alert. */
+  private async revokeIn(tx: Tx, sessionId: string, reason: string, now: Date) {
+    const exitDeviceId = await repo.revokeSession(tx, sessionId, reason, now);
+    if (exitDeviceId !== null)
+      await this.deps.notifications.resolveAlertIn(tx, `EXIT-004:${exitDeviceId}`, now);
   }
 
   async listSessions(userId: string, currentSessionId: string) {
@@ -802,7 +809,7 @@ export class IdentityService {
       const sessions = await repo.activeUserSessions(tx, userId, now);
       if (!sessions.some((s) => s.id === sessionId))
         throw new AppError('SYS-404', { message: 'no such session' });
-      await repo.revokeSession(tx, sessionId, 'revoked_by_user', now);
+      await this.revokeIn(tx, sessionId, 'revoked_by_user', now);
     });
   }
 

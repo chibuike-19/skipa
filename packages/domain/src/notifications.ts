@@ -3,14 +3,15 @@
 
 /**
  * What a staff member can choose to see on the dashboard and by email (NT-04, AD §6.9). Critical
- * ones are locked on: a person cannot switch them off.
+ * ones are locked on: a person cannot switch them off. Dashboard-only ones are never emailed (exit
+ * phone offline: lead, 10 Dec 2026).
  */
 export const ALERT_PREFERENCES = [
   { key: 'refund_requested', critical: false },
   { key: 'refund_head_office', critical: false },
   { key: 'refund_record_reminder', critical: false },
   { key: 'exit_mismatch', critical: false },
-  { key: 'exit_offline', critical: true },
+  { key: 'exit_offline', critical: true, dashboardOnly: true },
   { key: 'checker_signal', critical: false },
   { key: 'pos_failing', critical: true },
   { key: 'payout_mismatch', critical: true },
@@ -77,8 +78,9 @@ export function effectivePreference(
   key: AlertKey,
   saved: { inApp: boolean; email: boolean } | undefined,
 ): { inApp: boolean; email: boolean } {
-  if (isCriticalAlert(key) || !saved) return { inApp: true, email: true };
-  return saved;
+  const email = !ALERT_PREFERENCES.some((p) => p.key === key && 'dashboardOnly' in p);
+  if (isCriticalAlert(key) || !saved) return { inApp: true, email };
+  return { inApp: saved.inApp, email: email && saved.email };
 }
 
 // ---- Telegram (AD-05) ------------------------------------------------------------------------------
