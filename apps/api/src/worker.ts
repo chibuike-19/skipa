@@ -154,6 +154,9 @@ const handlers: JobHandlers = {
   'monitoring.backup_watch': async () => {
     await modules.monitoring.backupWatch();
   },
+  'monitoring.critical_watch': async () => {
+    await modules.monitoring.criticalWatch();
+  },
   'disputes.respond': async (job) => {
     await modules.disputes.respond(job.data.disputeId);
   },

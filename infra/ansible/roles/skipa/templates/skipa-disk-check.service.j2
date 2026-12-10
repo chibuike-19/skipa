@@ -1,0 +1,13 @@
+# {{ ansible_managed }}
+# Disk use for the worker's SYS-007 watch (infra/host/disk-check.sh).
+[Unit]
+Description=Skipa disk check
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+User={{ deploy_user }}
+Environment=SKIPA_ENV={{ skipa_env }}
+ExecStart=/bin/bash {{ skipa_root }}/host/disk-check.sh
+TimeoutStartSec=2min

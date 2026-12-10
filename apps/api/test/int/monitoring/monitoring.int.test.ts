@@ -233,6 +233,48 @@ describe('backup watch (AD §12.6: SYS-004, SYS-005)', () => {
   });
 });
 
+describe('critical watch (AD §10.5: PAY-013, PAY-014, SYS-006, SYS-007)', () => {
+  const owner = new pg.Client({ connectionString: inject('db').ownerUrl });
+  beforeAll(() => owner.connect());
+  afterAll(() => owner.end());
+  const open = async () =>
+    (
+      await h.sql.query<{ code: string; body: string }>(
+        `SELECT code, body FROM alerts WHERE scope = 'platform' AND status <> 'resolved'
+            AND code IN ('PAY-013', 'PAY-014', 'SYS-006', 'SYS-007') ORDER BY code`,
+      )
+    ).rows;
+
+  it('raises on 5xx above 5% and a full disk, resolves when they recover; stats come from the API', async () => {
+    const minute = new Date(Math.floor(h.clock.now().getTime() / 60_000) * 60_000 - 120_000);
+    await h.sql.query(
+      `INSERT INTO http_minute_stats (minute, instance, requests, errors_5xx) VALUES ($1, 'test:1', 200, 30)`,
+      [minute.toISOString()],
+    );
+    await owner.query(
+      `INSERT INTO host_checks (check_key, value, detail, observed_at)
+       VALUES ('disk_used_pct', 95, '/: 3G free', now())
+       ON CONFLICT (check_key) DO UPDATE SET value = 95, detail = '/: 3G free'`,
+    );
+    await h.modules.monitoring.criticalWatch();
+    expect(await open()).toEqual([
+      { code: 'SYS-006', body: '30 of 200 API requests answered 5xx in the last 5 min' },
+      { code: 'SYS-007', body: 'disk 95% used (/: 3G free)' },
+    ]);
+
+    await h.sql.query('DELETE FROM http_minute_stats');
+    await owner.query(`UPDATE host_checks SET value = 40 WHERE check_key = 'disk_used_pct'`);
+    await h.modules.monitoring.criticalWatch();
+    expect(await open()).toEqual([]);
+
+    // The platform role may add to a minute's counts (the API's flush) but not rewrite the host's.
+    await expect(
+      h.sql.query(`UPDATE host_checks SET value = 1 WHERE check_key = 'disk_used_pct'`),
+    ).rejects.toThrow(/permission denied/);
+    await owner.query('DELETE FROM host_checks');
+  });
+});
+
 describe('Sentry tunnel (ER-01, ER-02)', () => {
   const post = (body: string, contentType = 'text/plain;charset=UTF-8') =>
     h.app.inject({

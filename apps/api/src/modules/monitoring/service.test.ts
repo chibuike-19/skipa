@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
-import type { ArchiverState, BackupState } from './repo.ts';
-import { backupProblem, drillProblem, parseEnvelope, walProblem } from './service.ts';
+import type { ArchiverState, BackupState, OpsState } from './repo.ts';
+import {
+  backupProblem,
+  diskProblem,
+  drillProblem,
+  errorRateProblem,
+  parseEnvelope,
+  paymentProblem,
+  receiptProblem,
+  walProblem,
+} from './service.ts';
 
 const env = (...lines: string[]) => Buffer.from(lines.join('\n'));
 
@@ -98,5 +107,51 @@ describe('backup watch rules (AD §12.6)', () => {
     );
     expect(drillProblem(backups({ last_drill_hours: 50 }))).toBe('no restore drill for 50 h');
     expect(drillProblem(backups({}))).toBeNull();
+  });
+});
+
+describe('critical watch rules (AD §10.5)', () => {
+  const ops = (over: Partial<OpsState>): OpsState => ({
+    attempts_done: 0,
+    attempts_succeeded: 0,
+    receipts_unpaid: 0,
+    receipt_example: null,
+    requests: 0,
+    errors_5xx: 0,
+    disk_used_pct: 40,
+    disk_detail: '/: 40G free',
+    disk_age_minutes: 2,
+    ...over,
+  });
+
+  it('payment success: needs 10 decided attempts, alerts below 80%', () => {
+    expect(paymentProblem(ops({ attempts_done: 9, attempts_succeeded: 0 }))).toBeNull();
+    expect(paymentProblem(ops({ attempts_done: 10, attempts_succeeded: 8 }))).toBeNull();
+    expect(paymentProblem(ops({ attempts_done: 10, attempts_succeeded: 7 }))).toBe(
+      '70% of 10 payments succeeded in the last 10 min',
+    );
+  });
+
+  it('receipt invariant: any receipt without a successful payment', () => {
+    expect(receiptProblem(ops({}))).toBeNull();
+    expect(receiptProblem(ops({ receipts_unpaid: 2, receipt_example: 'LK-00012' }))).toBe(
+      '2 receipt(s) in the last day without a successful payment, e.g. LK-00012',
+    );
+  });
+
+  it('API errors: over 5% of at least 100 requests in 5 minutes', () => {
+    expect(errorRateProblem(ops({ requests: 99, errors_5xx: 99 }))).toBeNull();
+    expect(errorRateProblem(ops({ requests: 200, errors_5xx: 10 }))).toBeNull();
+    expect(errorRateProblem(ops({ requests: 200, errors_5xx: 11 }))).toBe(
+      '11 of 200 API requests answered 5xx in the last 5 min',
+    );
+  });
+
+  it('disk: over 90%, quiet before the host has reported', () => {
+    expect(diskProblem(ops({ disk_used_pct: null }))).toBeNull();
+    expect(diskProblem(ops({ disk_used_pct: 90 }))).toBeNull();
+    expect(diskProblem(ops({ disk_used_pct: 93, disk_detail: '/: 5G free' }))).toBe(
+      'disk 93% used (/: 5G free)',
+    );
   });
 });

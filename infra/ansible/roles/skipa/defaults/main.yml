@@ -25,3 +25,7 @@ skipa_backup_timers:
   - name: skipa-restore-drill
     description: Nightly Skipa restore drill
     on_calendar: '*-*-* 03:00:00 UTC'
+  # Disk use for the SYS-007 watch (infra/host/disk-check.sh).
+  - name: skipa-disk-check
+    description: Skipa disk check every 5 minutes
+    on_calendar: '*:0/5'

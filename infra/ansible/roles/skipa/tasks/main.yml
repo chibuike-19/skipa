@@ -34,6 +34,7 @@
     - { src: alloy/, dest: alloy/ }
     - { src: grafana/, dest: grafana/ }
     - { src: pgbackrest/, dest: pgbackrest/ }
+    - { src: host/, dest: host/ }
 
 - name: Host settings for compose (hostname, Cloudflare ranges for Caddy)
   ansible.builtin.copy:
@@ -241,6 +242,7 @@
   loop:
     - { src: skipa-backup.service.j2, dest: skipa-backup.service }
     - { src: skipa-restore-drill.service.j2, dest: skipa-restore-drill.service }
+    - { src: skipa-disk-check.service.j2, dest: skipa-disk-check.service }
 
 - name: Backup and restore-drill timers are installed
   ansible.builtin.template:

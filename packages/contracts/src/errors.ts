@@ -214,6 +214,19 @@ export const ERRORS = define({
     http: null,
     userMessage: null,
   },
+  // AD §10.5 critical rules, raised by the worker's watch (never returned by the API).
+  'PAY-013': {
+    meaning: 'Payment success below 80% over 10 minutes',
+    severity: 'critical',
+    http: null,
+    userMessage: null,
+  },
+  'PAY-014': {
+    meaning: 'Receipt without a successful payment (invariant broken)',
+    severity: 'critical',
+    http: null,
+    userMessage: null,
+  },
   'PAY-020': {
     meaning: 'Refund already exists for order',
     severity: 'low',
@@ -444,6 +457,18 @@ export const ERRORS = define({
   'SYS-005': {
     meaning: 'Backup or restore drill overdue or failed',
     severity: 'high',
+    http: null,
+    userMessage: null,
+  },
+  'SYS-006': {
+    meaning: 'API 5xx above 5% for 5 minutes',
+    severity: 'critical',
+    http: null,
+    userMessage: null,
+  },
+  'SYS-007': {
+    meaning: 'Disk over 90% full',
+    severity: 'critical',
     http: null,
     userMessage: null,
   },

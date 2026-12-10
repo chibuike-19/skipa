@@ -289,7 +289,7 @@ jobs:
       - name: Scratch folder
         run: echo "CHECK_DIR=$RUNNER_TEMP/infra-check" >> "$GITHUB_ENV"
       - name: Shellcheck
-        run: shellcheck -x infra/compose/deploy.sh infra/pgbackrest/*.sh scripts/*.sh
+        run: shellcheck -x infra/compose/deploy.sh infra/pgbackrest/*.sh infra/host/*.sh scripts/*.sh
       - name: Throwaway env files and certificate (names only matter, values are fake)
         run: |
           mkdir -p "$CHECK_DIR/tls"
