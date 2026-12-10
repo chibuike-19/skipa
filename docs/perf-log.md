@@ -43,13 +43,16 @@ of network from Lagos; the AD's p95 < 500 ms is judged on the API's own request 
   14% of a VPS-2 (bar: 70%). The one failure was a cart sync cancelled as the test stopped.
 - **Webhook storm:** all 1,000 accepted, 100 stored (one per event, duplicates dropped), the
   worker finished processing 29 s after the last arrived (bar: 2 min).
-- **Pilot fails, on Paystack, not on Skipa's capacity.** At 19:38 UTC the Paystack breaker
-  opened for one minute and 69 order creates got PAY-001. Cause: the pilot starts a payment on 10%
-  of orders and never pays, so the worker's verify polls (+10 s, +30 s, +2 min, +10 min, then the
-  5-minute sweep for every open attempt 10 min–24 h old) grew to ~200 Paystack calls a minute.
-  Paystack's test API answered 546 of them with HTTP 429, and the breaker counts 429 as Paystack
-  failing (101 of 199 calls in 2 minutes). Initialise never failed (388 of 388). Fix proposed:
-  back the sweep off by age and keep our own rate limits out of the breaker.
+- **Pilot fails on Paystack's test-mode rate limit, not on Skipa's capacity.** At 19:38 UTC the
+  Paystack breaker opened for one minute and 69 order creates got PAY-001. The pilot starts a
+  payment on 10% of orders and never pays, so the worker's verify polls (+10 s, +30 s, +2 min,
+  +10 min, then the 5-minute sweep of every open attempt 10 min–24 h old) grew to ~200 Paystack
+  calls a minute. Test keys allow 100 a minute (live: 600, paystack.com/docs/api/rate-limits), so
+  Paystack answered 546 with HTTP 429, and the breaker counts 429 as Paystack failing. Initialise
+  never failed (388 of 388). With live keys at pilot volume this stays well under the limit; not a
+  pilot blocker. Before scaling: the sweep re-verifies every open attempt at once, so around 20
+  stores its bursts near 600 a minute; back it off by age, delay 429 retries, and keep our own
+  rate limiting out of the breaker.
 - **Production size:** VPS-3 stays (AD-16). A VPS-2 peaked at 14% CPU under branch peak; VPS-4 is
   not needed for the pilot.
 - Payment start is the slowest call (server p95 929 ms): it waits for Paystack's initialise.

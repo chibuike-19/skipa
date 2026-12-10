@@ -2604,15 +2604,16 @@ disk timers.
   database is small, so this proves the procedure, not a production-sized restore time.
 - **k6, valid run** (results in `docs/perf-log.md`): branch peak and webhook storm pass; staging
   (VPS-2) peaked at 14% CPU, so production stays VPS-3. The pilot failed on 69 PAY-001s: the
-  worker's verify polls for unpaid attempts hit Paystack's rate limit (HTTP 429), and the breaker
-  counts a 429 as Paystack failing, so it opened for a minute.
+  worker's verify polls for unpaid attempts hit Paystack's test-mode limit (100 a minute; live is
+  600), and the breaker counts a 429 as Paystack failing, so it opened for a minute. Not a pilot
+  blocker with live keys (lead, 10 Dec).
 - `infra/pgbackrest/README.md`: the scripts are run with `bash` (they are not executable on the
   server).
 
 ### Next
 
-1. Payments: back the pending-attempt sweep off by age and keep Paystack 429s out of the breaker,
-   then re-run the pilot scenario.
+1. Before scaling past the pilot (~20 stores): back the pending-attempt sweep off by age, delay
+   429 retries, and keep Paystack 429s out of the breaker.
 2. Turnstile on shopper code requests (needs a contract field and the shopper app).
 
 ### Blocked
