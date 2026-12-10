@@ -1938,6 +1938,9 @@ export const exitChecks = pgTable(
     startedAt: timestamp('started_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
     completedAt: timestamp('completed_at', { withTimezone: true, mode: 'date' }),
     durationMs: integer('duration_ms'),
+    mismatchResolvedAt: timestamp('mismatch_resolved_at', { withTimezone: true, mode: 'date' }),
+    mismatchResolvedBy: uuid('mismatch_resolved_by'),
+    mismatchResolution: text('mismatch_resolution'),
   },
   (table) => [
     index('exit_checks_branch_idx').using(
@@ -1983,6 +1986,15 @@ export const exitChecks = pgTable(
       foreignColumns: [receipts.id],
       name: 'exit_checks_receipt_id_fkey',
     }),
+    foreignKey({
+      columns: [table.mismatchResolvedBy],
+      foreignColumns: [users.id],
+      name: 'exit_checks_mismatch_resolved_by_fkey',
+    }),
+    check(
+      'exit_checks_mismatch_resolution_check',
+      sql`(char_length(mismatch_resolution) >= 3) AND (char_length(mismatch_resolution) <= 500)`,
+    ),
     pgPolicy('tenant_isolation', {
       as: 'permissive',
       for: 'all',

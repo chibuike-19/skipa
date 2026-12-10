@@ -416,6 +416,53 @@ describe('flagged checks (EX-04–07, 6.5)', () => {
       [`EXIT-006:${d.checkId}`],
     );
     expect(alert).toEqual({ code: 'EXIT-006', scope: 'branch', branch_id: fx.branch });
+
+    // The manager marks it resolved with what was done; Needs action no longer lists it.
+    const resolve = (headers: Record<string, string>, body: object, id = d.checkId) =>
+      h.post(`/v1/store/exit-checks/${id}/resolve`, body, headers);
+    const note = { note: 'Shopper paid for the TV at till 2' };
+    expect((await resolve(checkerA, note)).statusCode).toBe(403); // checkers cannot
+    const other = await staffFixture(h.sql, `exit-other-${tag}`);
+    const otherHo = (await staffSession(h.sql, (await other.user('head_office_admin')).id)).headers;
+    expect((await resolve(otherHo, note)).statusCode).toBe(404); // another store's check
+    expect((await resolve(manager, { note: 'ok' })).statusCode).toBe(400);
+    const done = await resolve(manager, note);
+    expect(done.statusCode).toBe(200);
+    expect(done.json()).toMatchObject({
+      id: d.checkId,
+      result: 'mismatch',
+      mismatchResolution: 'Shopper paid for the TV at till 2',
+      mismatchResolvedByName: expect.any(String) as string,
+      mismatchResolvedAt: expect.stringMatching(/^2\d{3}-/) as string,
+    });
+    expect((await resolve(manager, note)).statusCode).toBe(409); // once
+    const closed = await one<{ status: string }>(
+      `SELECT status FROM alerts WHERE dedupe_key = $1`,
+      [`EXIT-006:${d.checkId}`],
+    );
+    expect(closed.status).toBe('resolved');
+    const live = await h.get('/v1/store/live', manager);
+    expect(
+      live
+        .json<{ needsAction: { linkPath: string | null }[] }>()
+        .needsAction.some((a) => a.linkPath === `/exit-log?check=${d.checkId}`),
+    ).toBe(false);
+    const audit = await one<{ reason: string }>(
+      `SELECT reason FROM audit.audit_log WHERE action = 'exit.mismatch_resolve' AND target_id = $1`,
+      [d.checkId],
+    );
+    expect(audit.reason).toBe('Shopper paid for the TV at till 2');
+    const log = await h.get(`/v1/store/exit-checks?branchId=${fx.branch}&result=mismatch`, manager);
+    expect(
+      log
+        .json<{ data: { id: string; mismatchResolvedAt: string | null }[] }>()
+        .data.find((c) => c.id === d.checkId)?.mismatchResolvedAt,
+    ).not.toBeNull();
+
+    // Only a mismatch can be resolved.
+    const clear = await paid([{ productId: prod.malt, quantity: 1, price: 40_000 }]);
+    const cd = (await lookup(checkerA, { qrPayload: clear.qrPayload })).json<Decision>();
+    expect((await resolve(manager, note, cd.checkId)).statusCode).toBe(409);
   });
 
   it('weighs a large basket: within tolerance stays, outside flags everything (EX-04, EX-05)', async () => {

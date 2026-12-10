@@ -2698,6 +2698,26 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/v1/store/exit-checks/{checkId}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark an exit mismatch resolved, with what was done
+         * @description PRD: EX-06, SD-05. Auth: store_manager (their branches) or head_office_admin. Only a check whose result is mismatch, once; closes its EXIT-006 alert under Needs action. Logged in the audit log.
+         */
+        post: operations["resolveExitMismatch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/store/exit-checks/signals": {
         parameters: {
             query?: never;
@@ -4500,6 +4520,9 @@ export type components = {
             flagReasons?: string[];
             /** Format: uuid */
             id: string;
+            mismatchResolution?: string | null;
+            mismatchResolvedAt?: string | null;
+            mismatchResolvedByName?: string | null;
             notes?: string | null;
             paidAt?: string | null;
             randomCheck?: boolean;
@@ -4560,6 +4583,10 @@ export type components = {
         ExitLookup: {
             qrPayload?: string;
             receiptNumber?: string;
+        };
+        ExitMismatchResolve: {
+            /** @description What was done, e.g. "Paid for the extra item at till 2". */
+            note: string;
         };
         Export: {
             completedAt?: string | null;
@@ -11227,6 +11254,43 @@ export interface operations {
             400: components["responses"]["E400"];
             401: components["responses"]["E401"];
             403: components["responses"]["E403"];
+            429: components["responses"]["E429"];
+            500: components["responses"]["E500"];
+        };
+    };
+    resolveExitMismatch: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional client-generated ID; the edge generates one if absent (ER-03). */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path: {
+                checkId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExitMismatchResolve"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExitCheck"];
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            403: components["responses"]["E403"];
+            404: components["responses"]["E404"];
+            409: components["responses"]["E409"];
             429: components["responses"]["E429"];
             500: components["responses"]["E500"];
         };

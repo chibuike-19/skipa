@@ -17,6 +17,7 @@ export const PERMISSIONS = [
   'live.read',
   'receipts.read',
   'exit_log.read',
+  'exit_log.resolve',
   'refunds.approve',
   'refunds.decline',
   'refunds.approve_head_office',
@@ -54,6 +55,7 @@ const STORE_MANAGER: readonly Permission[] = [
   'live.read',
   'receipts.read',
   'exit_log.read',
+  'exit_log.resolve',
   'refunds.approve',
   'refunds.decline',
   'refunds.record_payment',
@@ -89,6 +91,7 @@ export const ROLE_PERMISSIONS: Readonly<Record<Role, readonly Permission[]>> = {
   super_admin: PERMISSIONS.filter(
     (p) =>
       p !== 'exit.check' &&
+      p !== 'exit_log.resolve' &&
       p !== 'refunds.approve' &&
       p !== 'refunds.decline' &&
       p !== 'refunds.approve_head_office' &&

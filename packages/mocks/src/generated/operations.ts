@@ -169,6 +169,7 @@ export const OPERATIONS = {
   resendInvite: { method: 'post', path: '/v1/store/staff/{userId}/invite/resend', tag: 'Store · Staff', statuses: ['204', '400', '401', '403', '404', '409', '429', '500'], idempotent: false },
   resetBranding: { method: 'post', path: '/v1/admin/organisations/{organisationId}/branding/reset', tag: 'Admin', statuses: ['200', '400', '401', '403', '404', '409', '429', '500'], idempotent: false },
   resolveError: { method: 'post', path: '/v1/admin/errors/{code}/resolve', tag: 'Admin', statuses: ['200', '400', '401', '403', '404', '429', '500'], idempotent: false },
+  resolveExitMismatch: { method: 'post', path: '/v1/store/exit-checks/{checkId}/resolve', tag: 'Store · Exit', statuses: ['200', '400', '401', '403', '404', '409', '429', '500'], idempotent: false },
   resolveReconItem: { method: 'post', path: '/v1/store/reconciliation/items/{itemId}/resolve', tag: 'Store · Reconciliation', statuses: ['200', '400', '401', '403', '404', '409', '429', '500'], idempotent: false },
   restoreBranding: { method: 'post', path: '/v1/store/branding/versions/{versionId}/restore', tag: 'Store · Branding', statuses: ['200', '401', '403', '404', '409', '429', '500'], idempotent: false },
   resubmitEvidence: { method: 'post', path: '/v1/admin/disputes/{disputeId}/evidence', tag: 'Admin', statuses: ['202', '401', '403', '404', '409', '429', '500'], idempotent: true },

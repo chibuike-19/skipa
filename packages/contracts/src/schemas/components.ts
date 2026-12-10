@@ -681,6 +681,26 @@ export const ExitCheckSchema = named(
     startedAt: z.iso.datetime(),
     completedAt: z.iso.datetime().nullable().optional(),
     durationMs: z.int().nullable().optional(),
+    mismatchResolvedAt: z.iso.datetime().nullable().optional().meta({
+      description: 'A mismatch a manager marked resolved (resolveExitMismatch); null while open.',
+    }),
+    mismatchResolvedByName: z.string().nullable().optional(),
+    mismatchResolution: z
+      .string()
+      .nullable()
+      .optional()
+      .meta({ description: 'What the manager did, as they wrote it.' }),
+  }),
+);
+
+export const ExitMismatchResolveSchema = named(
+  'ExitMismatchResolve',
+  z.strictObject({
+    note: z
+      .string()
+      .min(3)
+      .max(500)
+      .meta({ description: 'What was done, e.g. "Paid for the extra item at till 2".' }),
   }),
 );
 
