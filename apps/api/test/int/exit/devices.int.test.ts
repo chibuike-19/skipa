@@ -142,7 +142,11 @@ describe('heartbeats and the offline alert (NF-26, EX-10)', () => {
     expect(alerts.n).toBe(0);
   });
 
-  it('registers a phone by its device token on the first heartbeat', async () => {
+  it('registers a phone by its device token on the first heartbeat, numbered at its branch', async () => {
+    const before = await one<{ n: number }>(
+      `SELECT count(*)::int AS n FROM exit_devices WHERE branch_id = $1`,
+      [fx.branch],
+    );
     const device = await h.device('exit/1.0.0');
     const session = await staffSession(h.sql, checker.id, 'exit', fx.branch);
     expect((await beat({ ...session.headers, 'x-skipa-device': device })).statusCode).toBe(204);
@@ -150,7 +154,18 @@ describe('heartbeats and the offline alert (NF-26, EX-10)', () => {
       `SELECT label, status, branch_id FROM exit_devices WHERE device_id = $1`,
       [h.modules.auth.devices.verify(device)],
     );
-    expect(row).toEqual({ label: 'Exit phone', status: 'online', branch_id: fx.branch });
+    // Unnamed phones get "Exit phone N" so the EXIT-004 email and the dashboard can tell them apart.
+    const label = `Exit phone ${String(before.n + 1)}`;
+    expect(row).toEqual({ label, status: 'online', branch_id: fx.branch });
+    // Later heartbeats keep the name; the next new phone gets the next number.
+    await beat({ ...session.headers, 'x-skipa-device': device });
+    const second = await h.device('exit/1.0.0');
+    await beat({ ...session.headers, 'x-skipa-device': second });
+    const labels = await h.sql.query<{ label: string }>(
+      `SELECT label FROM exit_devices WHERE device_id = ANY($1::uuid[]) ORDER BY created_at`,
+      [[h.modules.auth.devices.verify(device), h.modules.auth.devices.verify(second)]],
+    );
+    expect(labels.rows.map((r) => r.label)).toEqual([label, `Exit phone ${String(before.n + 2)}`]);
 
     const bare = await beat(session.headers);
     expect(bare.statusCode).toBe(400);

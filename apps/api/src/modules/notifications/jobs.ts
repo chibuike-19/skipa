@@ -47,6 +47,8 @@ export interface NotificationJobDeps {
   platformAlertEmail?: string | undefined;
   /** For links in alert messages. */
   adminAppUrl?: string | undefined;
+  /** Public base URL of the email images (`<PUBLIC_API_URL>/email-assets`). */
+  emailAssetsUrl?: string | undefined;
   now?: () => Date;
 }
 
@@ -295,7 +297,11 @@ export function createNotificationJobs(deps: NotificationJobDeps) {
 
   // ---- Telegram (AD-05, AD §6.9) -------------------------------------------------------------
 
-  const enqueuer = new NotificationsService({ queue: deps.queue, crypto: deps.crypto });
+  const enqueuer = new NotificationsService({
+    queue: deps.queue,
+    crypto: deps.crypto,
+    ...(deps.emailAssetsUrl !== undefined && { emailAssetsUrl: deps.emailAssetsUrl }),
+  });
 
   function link(path: string | null) {
     const base = (deps.adminAppUrl ?? 'https://admin.skipa.ng').replace(/\/$/, '');

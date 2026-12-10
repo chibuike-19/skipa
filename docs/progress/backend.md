@@ -2519,3 +2519,32 @@ migration 0022_faq_branch_answers. Closes frontend gaps 26, 37 and 40 with the l
     validation, kept when omitted and removed with `[]`.
   - The sign content, which is not counted as printed and gives 404 for an unknown code.
   - `faq_branch_answers` joins the row-level security table checks.
+
+## 2026-12-10
+
+### Emails in Gmail dark mode, and numbered exit phones
+
+The lead's "Exit phone is offline" email in Gmail on iPhone (dark mode) didn't match the canvas.
+Gmail's apps invert every colour written into an email in dark mode, and ignore the light-only
+`color-scheme` meta. The indigo header turned lavender, the cream wordmark dark grey, and indigo
+buttons the same. EM-F00 says header colours must stay; the white body may invert.
+
+- **Backgrounds:** header and button colours are also painted as a one-colour gradient image, which
+  Gmail leaves alone. `bgcolor` stays for Outlook on Windows.
+- **Text on those backgrounds** (header label, store name, CRITICAL, button text): normal inline
+  colour, plus a Gmail-only rule (`u + .body`, so `<body class="body">`) that paints the text from a
+  one-colour background image. Other apps ignore the rule.
+- **Wordmark:** now the canvas logo ("skipa" with the dots) as hosted PNG at 2x, as EM-F00 asks.
+  The old text wordmark (amber "a") never matched it. The footer's "Powered by" wordmark sits on its
+  own sand tile, so it stays readable when Gmail darkens the footer. The PNGs come from
+  `apps/api/scripts/build-email-assets.ts` and are served by the API at `/email-assets/<name>`.
+  Without an assets URL (tests) the layout falls back to the text wordmark.
+- **Tested with real sends to the lead's Gmail** (staging Resend, 4 test emails, wordmark from
+  the public branch). Five ways of keeping the text colour compared. The chosen one works in Gmail
+  for iPhone (dark and light) and Gmail on the web. Not checked yet: Outlook, Apple Mail.
+- **Exit phones:** the exit app sends no name, so every phone was called "Exit phone" and the email
+  read "Exit phone is offline" with a repeated row. Unnamed phones are now "Exit phone N", numbered
+  per branch, both at sign-in and on the first heartbeat. Migration `0023_exit_phone_names` renames
+  existing ones.
+- Staging still runs `9ade154`: the redeploy waits for the lead's new address on the SSH allow list
+  (`sudo skipa-ssh-allow 102.88.167.250` from the OVH console).

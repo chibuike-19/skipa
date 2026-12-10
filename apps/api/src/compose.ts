@@ -51,6 +51,7 @@ import { reconRoutes } from './modules/recon/routes.ts';
 import { ReconService } from './modules/recon/service.ts';
 import { DeliveryReports } from './modules/notifications/reports.ts';
 import { NotificationsService } from './modules/notifications/service.ts';
+import { emailAssetRoutes, emailAssetsUrl } from './modules/notifications/email-assets.ts';
 import { notificationRoutes } from './modules/notifications/routes.ts';
 import { DailySummary } from './modules/notifications/summary.ts';
 import { shoppingRoutes } from './modules/shopping/routes.ts';
@@ -79,6 +80,7 @@ import { DeviceTokens, SignedTokens } from './platform/tokens.ts';
 export type ModuleConfig = Pick<
   Config,
   | 'RELEASE'
+  | 'PUBLIC_API_URL'
   | 'APP_ENV'
   | 'OTP_PEPPER'
   | 'OTP_DEV_FIXED_CODE'
@@ -161,6 +163,7 @@ export function composeModules(deps: {
     queue: deps.queue,
     crypto,
     db,
+    emailAssetsUrl: emailAssetsUrl(config.PUBLIC_API_URL),
     ...(deps.now && { now: deps.now }),
   });
   const analytics = new ServerAnalytics({ logger, release: config.RELEASE });
@@ -498,6 +501,7 @@ export function composeModules(deps: {
         ),
       );
       await app.register(notificationRoutes(notifications));
+      await app.register(emailAssetRoutes);
       await app.register(shoppingRoutes(shopping));
       await app.register(paymentsRoutes(payments, config.SHOPPER_APP_URL));
       await app.register(paystackWebhookRoutes(payments));

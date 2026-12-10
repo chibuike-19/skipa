@@ -403,23 +403,43 @@ export async function lockDevice(tx: Tx, id: string) {
 }
 
 /** An exit phone not registered at sign-in is registered by its first heartbeat. */
+/** The name a new exit phone gets when nobody named it: "Exit phone 3" for the branch's third. */
+export async function nextDeviceLabel(tx: Tx, branchId: string): Promise<string> {
+  const [row] = await tx
+    .select({ n: sql<number>`count(*)::int` })
+    .from(exitDevices)
+    .where(eq(exitDevices.branchId, branchId));
+  return `Exit phone ${String((row?.n ?? 0) + 1)}`;
+}
+
+/**
+ * The exit phone behind a device token, locked; registered on its first heartbeat with the next
+ * free "Exit phone N" name at its branch (an unnamed phone, so the alert email can say which one).
+ */
 export async function ensureDevice(
   tx: Tx,
-  row: { organisationId: string; branchId: string; deviceId: string; label: string },
+  row: { organisationId: string; branchId: string; deviceId: string },
 ) {
+  const existing = async () => {
+    const [found] = await tx
+      .select(deviceColumns)
+      .from(exitDevices)
+      .where(eq(exitDevices.deviceId, row.deviceId))
+      .for('update');
+    return found;
+  };
+  const found = await existing();
+  if (found && found.organisationId === row.organisationId && found.branchId === row.branchId)
+    return found;
+  const label = found ? found.label : await nextDeviceLabel(tx, row.branchId);
   await tx
     .insert(exitDevices)
-    .values(row)
+    .values({ ...row, label })
     .onConflictDoUpdate({
       target: exitDevices.deviceId,
       set: { organisationId: row.organisationId, branchId: row.branchId },
     });
-  const [found] = await tx
-    .select(deviceColumns)
-    .from(exitDevices)
-    .where(eq(exitDevices.deviceId, row.deviceId))
-    .for('update');
-  return found;
+  return existing();
 }
 
 export async function heartbeat(tx: Tx, id: string, now: Date) {

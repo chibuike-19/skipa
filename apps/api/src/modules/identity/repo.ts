@@ -317,16 +317,32 @@ export async function activeUserSessions(tx: Tx, userId: string, now: Date) {
 
 // ---- exit devices ------------------------------------------------------------------------------
 
+/**
+ * Registers the exit phone a checker signs in on. Without a name it keeps the one it has, or a new
+ * phone gets the next "Exit phone N" at its branch.
+ */
 export async function upsertExitDevice(
   tx: Tx,
-  row: { organisationId: string; branchId: string; deviceId: string; label: string },
+  row: { organisationId: string; branchId: string; deviceId: string; label: string | null },
 ): Promise<string> {
+  const [count] =
+    row.label === null
+      ? await tx
+          .select({ n: sql<number>`count(*)::int` })
+          .from(exitDevices)
+          .where(eq(exitDevices.branchId, row.branchId))
+      : [];
+  const label = row.label ?? `Exit phone ${String((count?.n ?? 0) + 1)}`;
   const [result] = await tx
     .insert(exitDevices)
-    .values(row)
+    .values({ ...row, label })
     .onConflictDoUpdate({
       target: exitDevices.deviceId,
-      set: { organisationId: row.organisationId, branchId: row.branchId, label: row.label },
+      set: {
+        organisationId: row.organisationId,
+        branchId: row.branchId,
+        ...(row.label !== null && { label: row.label }),
+      },
     })
     .returning({ id: exitDevices.id });
   if (!result) throw new Error('exit device upsert returned no row');
