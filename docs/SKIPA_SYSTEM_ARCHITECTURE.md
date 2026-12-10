@@ -1173,6 +1173,8 @@ User messages (ER-07) live in `packages/contracts/errors.ts`; severity drives al
 | PAY-010 | Amount/currency/subaccount mismatch | critical | — (no receipt) |
 | PAY-011 | Duplicate/stray charge detected | high | Store sees refund task |
 | PAY-012 | Dispute evidence not submitted in time | critical | — |
+| PAY-013 | Payment success below 80% over 10 minutes | critical | — |
+| PAY-014 | Receipt without a successful payment (invariant broken) | critical | — |
 | PAY-020 | Refund already exists for order | low | "A refund was already requested." |
 | PAY-021 | Refund needs head office | low | "Waiting for head office." |
 | PAY-022 | Approved refund not recorded within 24 h | medium | (store) "Record the refund payment." |
@@ -1214,6 +1216,8 @@ User messages (ER-07) live in `packages/contracts/errors.ts`; severity drives al
 | SYS-003 | Dependency timeout | high | — |
 | SYS-004 | WAL archive behind (RPO at risk) | critical | — |
 | SYS-005 | Backup or restore drill overdue or failed | high | — |
+| SYS-006 | API 5xx above 5% for 5 minutes | critical | — |
+| SYS-007 | Disk over 90% full | critical | — |
 | SYS-400/404/409/410/426/429/500 | Generic HTTP classes | low–high | Generic messages with reference |
 | WALLET-001… | Reserved for Phase 3 | — | — |
 

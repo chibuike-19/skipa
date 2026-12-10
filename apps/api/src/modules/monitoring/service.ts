@@ -116,6 +116,32 @@ export function backupProblem(b: repo.BackupState): string | null {
   return null;
 }
 
+/** AD §10.5: payment success < 80% over 10 minutes, with at least 10 attempts decided. */
+export function paymentProblem(o: repo.OpsState): string | null {
+  if (o.attempts_done < 10) return null;
+  const rate = o.attempts_succeeded / o.attempts_done;
+  if (rate >= 0.8) return null;
+  return `${String(Math.round(rate * 100))}% of ${String(o.attempts_done)} payments succeeded in the last 10 min`;
+}
+
+/** The invariant: a receipt is only ever issued for an order with a successful attempt. */
+export function receiptProblem(o: repo.OpsState): string | null {
+  if (o.receipts_unpaid === 0) return null;
+  return `${String(o.receipts_unpaid)} receipt(s) in the last day without a successful payment, e.g. ${o.receipt_example ?? '?'}`;
+}
+
+/** AD §10.5: API 5xx > 5% for 5 minutes; at least 100 requests so a quiet night is not noise. */
+export function errorRateProblem(o: repo.OpsState): string | null {
+  if (o.requests < 100 || o.errors_5xx / o.requests <= 0.05) return null;
+  return `${String(o.errors_5xx)} of ${String(o.requests)} API requests answered 5xx in the last 5 min`;
+}
+
+/** AD §10.5: disk > 90%, from the host's timer (infra/host/disk-check.sh). */
+export function diskProblem(o: repo.OpsState): string | null {
+  if (o.disk_used_pct === null || o.disk_used_pct <= 90) return null;
+  return `disk ${String(o.disk_used_pct)}% used (${o.disk_detail ?? ''})`.replace(' ()', '');
+}
+
 /** The nightly restore drill (NF-04): failed, slower than the 1 h RTO, or not run for 2 days. */
 export function drillProblem(b: repo.BackupState): string | null {
   if (b.last_drill_hours === null) return null;
@@ -385,6 +411,36 @@ export class MonitoringService {
         code: 'SYS-005',
         title: 'Backups: restore drill failed or overdue',
       });
+    });
+  }
+
+  // ---- monitoring.critical_watch (AD §10.5), every minute -----------------------------------------
+
+  async criticalWatch() {
+    const now = this.now();
+    await this.deps.db.withPlatformTx(async (tx) => {
+      const o = await repo.opsState(tx, now);
+      await this.flag(tx, now, 'platform:PAY-013', paymentProblem(o), {
+        severity: 'critical',
+        code: 'PAY-013',
+        title: 'Payments: success rate below 80%',
+      });
+      await this.flag(tx, now, 'platform:PAY-014', receiptProblem(o), {
+        severity: 'critical',
+        code: 'PAY-014',
+        title: 'Payments: a receipt without a successful payment',
+      });
+      await this.flag(tx, now, 'platform:SYS-006', errorRateProblem(o), {
+        severity: 'critical',
+        code: 'SYS-006',
+        title: 'API: more than 5% of requests failing',
+      });
+      await this.flag(tx, now, 'platform:SYS-007', diskProblem(o), {
+        severity: 'critical',
+        code: 'SYS-007',
+        title: 'Server: disk over 90% full',
+      });
+      if (now.getUTCMinutes() === 0) await repo.purgeRequestStats(tx, now);
     });
   }
 

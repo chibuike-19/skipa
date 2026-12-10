@@ -45,6 +45,8 @@ export interface AppDeps {
   auth?: AuthDeps;
   /** Extra routes registered after the platform plugins (modules, or test routes). */
   routes?: (app: FastifyInstance) => Promise<void>;
+  /** Per-minute request and 5xx counts for the worker's error-rate watch (SYS-006). */
+  requestStats?: { record(status: number): void };
 }
 
 declare module 'fastify' {
@@ -130,6 +132,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     };
     if (status >= 500) request.log.error(line, 'request failed');
     else request.log.info(line, 'request');
+    if (!line.route.startsWith('GET /health')) deps.requestStats?.record(status);
   });
 
   app.setErrorHandler((error: FastifyError | Error, request, reply) => {

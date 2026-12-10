@@ -1597,6 +1597,7 @@ export const paymentAttempts = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
   },
   (table) => [
+    index('payment_attempts_updated_idx').using('btree', table.updatedAt.asc().nullsLast()),
     uniqueIndex('one_successful_attempt_per_order')
       .using('btree', table.orderId.asc().nullsLast())
       .where(sql`(status = 'success'::text)`),
@@ -4023,3 +4024,25 @@ export const backupRuns = pgTable(
     check('backup_runs_check', sql`(finished_at >= started_at)`),
   ],
 );
+
+export const httpMinuteStats = pgTable(
+  'http_minute_stats',
+  {
+    minute: timestamp({ withTimezone: true, mode: 'date' }).notNull(),
+    instance: text().notNull(),
+    requests: integer().notNull(),
+    errors5Xx: integer('errors_5xx').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.minute, table.instance], name: 'http_minute_stats_pkey' }),
+    check('http_minute_stats_requests_check', sql`(requests >= 0)`),
+    check('http_minute_stats_errors_5xx_check', sql`(errors_5xx >= 0)`),
+  ],
+);
+
+export const hostChecks = pgTable('host_checks', {
+  checkKey: text('check_key').primaryKey().notNull(),
+  value: numeric().notNull(),
+  detail: text(),
+  observedAt: timestamp('observed_at', { withTimezone: true, mode: 'date' }).notNull(),
+});

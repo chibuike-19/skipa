@@ -319,3 +319,59 @@ export async function backupState(tx: Tx, now: Date): Promise<BackupState> {
     }
   );
 }
+
+// ---- critical watches (AD §10.5) ---------------------------------------------------------------
+
+export type OpsState = {
+  /** Attempts that ended in success or failure in the last 10 minutes (abandoned ones excluded). */
+  attempts_done: number;
+  attempts_succeeded: number;
+  /** Receipts in the last day whose order has no successful attempt (issued over a minute ago). */
+  receipts_unpaid: number;
+  receipt_example: string | null;
+  /** API requests and 5xx answers over the last 5 whole minutes. */
+  requests: number;
+  errors_5xx: number;
+  disk_used_pct: number | null;
+  disk_detail: string | null;
+  disk_age_minutes: number | null;
+};
+
+export async function opsState(tx: Tx, now: Date): Promise<OpsState> {
+  const at = sql`${iso(now)}::timestamptz`;
+  const result = await tx.execute<OpsState>(sql`
+    WITH done AS (
+      SELECT status FROM payment_attempts
+       WHERE updated_at > ${at} - interval '10 minutes' AND status IN ('success', 'failed')
+    ), unpaid AS (
+      SELECT r.receipt_number FROM receipts r
+       WHERE r.issued_at > ${at} - interval '1 day' AND r.issued_at < ${at} - interval '1 minute'
+         AND NOT EXISTS (SELECT 1 FROM payment_attempts a
+                          WHERE a.order_id = r.order_id AND a.status = 'success')
+    ), http AS (
+      SELECT coalesce(sum(requests), 0)::int AS requests, coalesce(sum(errors_5xx), 0)::int AS errors
+        FROM http_minute_stats
+       WHERE minute >= date_trunc('minute', ${at}) - interval '5 minutes'
+         AND minute < date_trunc('minute', ${at})
+    )
+    SELECT (SELECT count(*) FROM done)::int AS attempts_done,
+           (SELECT count(*) FILTER (WHERE status = 'success') FROM done)::int AS attempts_succeeded,
+           (SELECT count(*) FROM unpaid)::int AS receipts_unpaid,
+           (SELECT min(receipt_number) FROM unpaid) AS receipt_example,
+           http.requests, http.errors AS errors_5xx,
+           (SELECT value FROM host_checks WHERE check_key = 'disk_used_pct')::float AS disk_used_pct,
+           (SELECT detail FROM host_checks WHERE check_key = 'disk_used_pct') AS disk_detail,
+           (SELECT extract(epoch FROM ${at} - observed_at)::int / 60 FROM host_checks
+             WHERE check_key = 'disk_used_pct') AS disk_age_minutes
+      FROM http`);
+  const row = result.rows[0];
+  if (!row) throw new Error('ops state query returned no row');
+  return row;
+}
+
+/** Two days of per-minute request counts is plenty for a 5-minute rule. */
+export async function purgeRequestStats(tx: Tx, now: Date) {
+  await tx.execute(
+    sql`DELETE FROM http_minute_stats WHERE minute < ${iso(now)}::timestamptz - interval '2 days'`,
+  );
+}

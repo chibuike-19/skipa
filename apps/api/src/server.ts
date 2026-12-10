@@ -8,6 +8,7 @@ import { ErrorIndex, installErrorIndex } from './platform/error-index.ts';
 import { createLogger } from './platform/logger.ts';
 import { Queue } from './platform/queue.ts';
 import { RealtimeHub } from './platform/realtime.ts';
+import { RequestStats } from './platform/request-stats.ts';
 import { flushSentry, initSentry } from './platform/sentry.ts';
 
 let config;
@@ -71,6 +72,9 @@ const modules = composeModules({
   },
 });
 
+const requestStats = new RequestStats({ pool: db.platform, logger });
+requestStats.start();
+
 const app = await buildApp({
   logger,
   release: config.RELEASE,
@@ -82,6 +86,7 @@ const app = await buildApp({
   rateLimitSecret: Buffer.from(config.PII_HMAC_KEY, 'base64'),
   auth: modules.auth,
   routes: modules.routes,
+  requestStats,
 });
 
 let shuttingDown = false;
@@ -90,6 +95,7 @@ async function shutdown(signal: string) {
   shuttingDown = true;
   logger.info({ event: 'process.shutdown', signal }, 'shutting down');
   await app.close();
+  await requestStats.stop();
   installErrorIndex(undefined);
   await errorIndex.flush();
   await hub.stop();
