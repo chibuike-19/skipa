@@ -739,7 +739,7 @@ Matching keys: receipt ↔ POS by receipt number and total; receipt ↔ Paystack
 | Refund requested; refund needs head office | Manager; head office | Dashboard + email | `refund_requested`, `refund_head_office` |
 | Approved refund not recorded (24 h / 48 h) | Manager / head office | Dashboard + email | `refund_record_reminder` |
 | Exit mismatch | Manager | Dashboard + email | `exit_mismatch` |
-| Exit device offline > 60 s | Manager | Dashboard + email | `exit_offline` |
+| Exit device offline > 60 s, checker signed in, branch open | Manager | Dashboard only (no email, lead 10 Dec 2026); closes on reconnect, checker sign-out or hand-over, or branch closing | `exit_offline` |
 | Unusual checker pattern | Manager, head office | Dashboard + daily email | `checker_signal` |
 | POS sync failure (5 postings) | Head office | Dashboard + email | `pos_failing` |
 | Payout mismatch | Head office | Dashboard + email | `payout_mismatch` |
@@ -766,7 +766,7 @@ pg-boss 12 queues; cron times in WAT (`tz: 'Africa/Lagos'`). Every job: `retryLi
 | `payments.sweep_pending` | `*/5 * * * *` | 3 · 120 s | high if backlog > 50 | PY-03, 8.5 |
 | `payments.availability` | In-process every 30 s | — | critical when breaker opens | NF-05 |
 | `receipts.email` | On paid (opt-in) / on request | 5 · 30 s | NOTIF-005 medium | SH-21 |
-| `exit.heartbeat_monitor` | In-process every 15 s | — | EXIT-004 store alert at 60 s | EX-10, NF-26 |
+| `exit.heartbeat_monitor` | In-process every 15 s | — | EXIT-004 store alert at 60 s (dashboard only); closes open ones once the branch has closed | EX-10, NF-26 |
 | `exit.abandon_open_checks` | `*/5 * * * *` | 3 · 60 s | low | 6.5 |
 | `exit.checker_signals` | `0 6 * * *` | 3 · 10 min | — | EX-08 |
 | `sessions.timeout` | `* * * * *` | 3 · 60 s | — | SH-03 |
@@ -1244,7 +1244,7 @@ Grafana alert rules and app-level invariants post to the API's internal endpoint
 | High | One store's POS failing (5 postings); recon mismatch; evidence submission failed; error rate > 2% of sessions for 10 min; queue backlog > 500 for 10 min; SMS delivery < 90% over 30 min; Telegram failures | Telegram within 5 min + alert centre | Same day |
 | Medium | Rising unknown barcodes; p95 above target 30 min; exit device offline repeatedly; email budget held; slow queries | Daily 08:00 digest (Telegram) + alert centre | This week |
 | Low | Single non-blocking errors | Alert centre / GlitchTip only | Triage |
-| Store alerts | EXIT-004 (60 s), mismatch, refund requests, overdue tickets, POS failing, payout mismatch | Store dashboard + email (never SMS, AD-05) | Store |
+| Store alerts | EXIT-004 (60 s, dashboard only), mismatch, refund requests, overdue tickets, POS failing, payout mismatch | Store dashboard + email (never SMS, AD-05) | Store |
 
 On-call: the founding team shares a weekly rota in the Telegram group; phones set to notify on that group; after-hours criticals (22:00–08:00) still notify because stores may trade late. After each release, watch payment success, error rate, POS sync and conversion for 48 h (17.2).
 

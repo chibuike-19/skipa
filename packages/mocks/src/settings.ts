@@ -7,7 +7,7 @@ import {
   ALERT_PREFERENCES,
   effectivePreference,
   isAlertKey,
-  isCriticalAlert,
+  switchesOffCritical,
 } from '@skipa/domain/notifications';
 import { hasPermission, type Role } from '@skipa/domain/rbac';
 import {
@@ -269,9 +269,7 @@ export const storeSettings = {
   ): Preference[] | SettingsFailure {
     if (rows.some((r) => !isAlertKey(r.alertKey)))
       return { code: 'SYS-400', field: 'alertKey', reason: 'unknown' };
-    const locked = rows.filter(
-      (r) => isAlertKey(r.alertKey) && isCriticalAlert(r.alertKey) && (!r.inApp || !r.email),
-    );
+    const locked = rows.filter((r) => switchesOffCritical(r));
     if (locked.length > 0) return { code: 'SYS-409', alertKeys: locked.map((r) => r.alertKey) };
     const saved =
       state.prefs.get(actor.id) ?? new Map<string, { inApp: boolean; email: boolean }>();

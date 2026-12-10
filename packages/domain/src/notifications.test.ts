@@ -4,6 +4,7 @@ import {
   alertKeyForCode,
   alertKeyForTemplate,
   effectivePreference,
+  switchesOffCritical,
   placeholdersOf,
   sendsToTelegramAtOnce,
   telegramLine,
@@ -21,6 +22,22 @@ describe('alert preferences (NT-04)', () => {
       email: false,
     });
     expect(effectivePreference('ticket_late', undefined)).toEqual({ inApp: true, email: true });
+    expect(switchesOffCritical({ alertKey: 'exit_offline', inApp: true, email: false })).toBe(
+      false,
+    );
+    expect(switchesOffCritical({ alertKey: 'exit_offline', inApp: false, email: false })).toBe(
+      true,
+    );
+    expect(switchesOffCritical({ alertKey: 'pos_failing', inApp: true, email: false })).toBe(true);
+    expect(switchesOffCritical({ alertKey: 'daily_summary', inApp: false, email: false })).toBe(
+      false,
+    );
+    // Exit phone offline: on the dashboard only, never by email.
+    expect(effectivePreference('exit_offline', undefined)).toEqual({ inApp: true, email: false });
+    expect(effectivePreference('exit_offline', { inApp: false, email: true })).toEqual({
+      inApp: true,
+      email: false,
+    });
   });
 
   it('maps templates and codes to their preference', () => {

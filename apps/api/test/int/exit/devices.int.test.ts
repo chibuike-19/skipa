@@ -55,6 +55,10 @@ const deviceRow = (id: string) =>
 
 beforeAll(async () => {
   h = await identityHarness();
+  // ALWAYS_OPEN closes for 23:59 WAT; a run starting near it jumps just past midnight instead.
+  const wat = new Date(h.clock.now().getTime() + 60 * 60_000);
+  const minuteOfDay = wat.getUTCHours() * 60 + wat.getUTCMinutes();
+  if (minuteOfDay >= 23 * 60 + 40) h.clock.advance((24 * 60 + 1 - minuteOfDay) * 60_000);
   fx = await staffFixture(h.sql, `phones-${tag}`);
   await h.sql.query(`UPDATE branches SET opening_hours = $2, name = $3 WHERE id = $1`, [
     fx.branch,
@@ -93,8 +97,10 @@ describe('heartbeats and the offline alert (NF-26, EX-10)', () => {
     );
     expect(alert).toMatchObject({ code: 'EXIT-004', scope: 'branch', status: 'open' });
     expect(alert.title).toContain('Exit phone 1');
-    const email = await h.lastMessage(managerEmail);
-    expect(email?.subject).toBe(`Exit phone offline at Lekki ${tag}`);
+    // Dashboard only: no email to the managers (lead, 10 Dec 2026).
+    expect((await h.lastMessage(managerEmail))?.subject).not.toBe(
+      `Exit phone offline at Lekki ${tag}`,
+    );
 
     // One alert per outage.
     h.clock.advance(15_000);
@@ -117,6 +123,74 @@ describe('heartbeats and the offline alert (NF-26, EX-10)', () => {
       [`EXIT-004:${phone.exitDeviceId}`],
     );
     expect(resolved.status).toBe('resolved');
+  });
+
+  const offlineAlert = async (exitDeviceId: string) =>
+    (
+      await one<{ status: string } | undefined>(`SELECT status FROM alerts WHERE dedupe_key = $1`, [
+        `EXIT-004:${exitDeviceId}`,
+      ])
+    )?.status;
+
+  /** Beats once, then goes silent past 60 s with the branch open. */
+  async function goOffline(phone: { headers: Record<string, string> }) {
+    expect((await beat(phone.headers)).statusCode).toBe(204);
+    h.clock.advance(61_000);
+    await h.modules.exit.monitorHeartbeats();
+    await h.modules.exit.monitorHeartbeats();
+  }
+
+  it('closes the alert when the checker hands over', async () => {
+    const phone = await exitPhone(fx.branch, 'Hand-over phone');
+    await goOffline(phone);
+    expect(await offlineAlert(phone.exitDeviceId)).toBe('open');
+    expect((await h.post('/v1/auth/hand-over', {}, phone.headers)).statusCode).toBe(204);
+    expect(await offlineAlert(phone.exitDeviceId)).toBe('resolved');
+  });
+
+  it('closes the alert when the checker signs out of a phone registered by its heartbeat', async () => {
+    const device = await h.device('exit/1.0.0');
+    const session = await staffSession(h.sql, checker.id, 'exit', fx.branch);
+    await h.sql.query(`UPDATE sessions SET device_id = $2 WHERE token_hash = $1`, [
+      createHash('sha256').update(session.token).digest(),
+      h.modules.auth.devices.verify(device),
+    ]);
+    const headers = { ...session.headers, 'x-skipa-device': device };
+    await goOffline({ headers });
+    const { id } = await one<{ id: string }>(`SELECT id FROM exit_devices WHERE device_id = $1`, [
+      h.modules.auth.devices.verify(device),
+    ]);
+    expect(await offlineAlert(id)).toBe('open');
+    expect((await h.post('/v1/auth/sign-out', {}, headers)).statusCode).toBe(204);
+    expect(await offlineAlert(id)).toBe('resolved');
+  });
+
+  it('does not alert for a phone nobody is signed in on', async () => {
+    const phone = await exitPhone(fx.branch, 'Put-away phone');
+    expect((await beat(phone.headers)).statusCode).toBe(204);
+    expect((await h.post('/v1/auth/sign-out', {}, phone.headers)).statusCode).toBe(204);
+    h.clock.advance(61_000);
+    await h.modules.exit.monitorHeartbeats();
+    expect((await deviceRow(phone.exitDeviceId)).status).toBe('offline');
+    expect(await offlineAlert(phone.exitDeviceId)).toBeUndefined();
+  });
+
+  it('closes the alert when the branch closes with the checker still signed in', async () => {
+    const { id: branch } = await one<{ id: string }>(
+      `INSERT INTO branches (organisation_id, code, name, address_line, area, status, opening_hours)
+       VALUES ($1, 'EV', 'Evening branch', '1 Road', 'Lekki', 'live', $2) RETURNING id`,
+      [fx.org, JSON.stringify(ALWAYS_OPEN)],
+    );
+    await h.sql.query(
+      `INSERT INTO user_branches (user_id, branch_id, organisation_id) VALUES ($1, $2, $3)`,
+      [checker.id, branch, fx.org],
+    );
+    const phone = await exitPhone(branch, 'Evening phone');
+    await goOffline(phone);
+    expect(await offlineAlert(phone.exitDeviceId)).toBe('open');
+    await h.sql.query(`UPDATE branches SET opening_hours = '{}' WHERE id = $1`, [branch]);
+    await h.modules.exit.monitorHeartbeats();
+    expect(await offlineAlert(phone.exitDeviceId)).toBe('resolved');
   });
 
   it('does not alert for a phone switched off while the branch is closed', async () => {

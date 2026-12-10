@@ -3,14 +3,15 @@
 
 /**
  * What a staff member can choose to see on the dashboard and by email (NT-04, AD §6.9). Critical
- * ones are locked on: a person cannot switch them off.
+ * ones are locked on: a person cannot switch them off. Dashboard-only ones are never emailed (exit
+ * phone offline: lead, 10 Dec 2026).
  */
 export const ALERT_PREFERENCES = [
   { key: 'refund_requested', critical: false },
   { key: 'refund_head_office', critical: false },
   { key: 'refund_record_reminder', critical: false },
   { key: 'exit_mismatch', critical: false },
-  { key: 'exit_offline', critical: true },
+  { key: 'exit_offline', critical: true, dashboardOnly: true },
   { key: 'checker_signal', critical: false },
   { key: 'pos_failing', critical: true },
   { key: 'payout_mismatch', critical: true },
@@ -72,13 +73,28 @@ export function codesForAlertKey(key: AlertKey): string[] {
   return CODE_ALERT.filter(([, k]) => k === key).map(([c]) => c);
 }
 
+/** False for a dashboard-only alert: it is never emailed. */
+export function isEmailedAlert(key: AlertKey): boolean {
+  return !ALERT_PREFERENCES.some((p) => p.key === key && 'dashboardOnly' in p);
+}
+
+/**
+ * A saved row that switches off a critical alert (refused, 409). Email off is fine for a
+ * dashboard-only one: it has no email to switch off.
+ */
+export function switchesOffCritical(row: { alertKey: string; inApp: boolean; email: boolean }) {
+  if (!isAlertKey(row.alertKey) || !isCriticalAlert(row.alertKey)) return false;
+  return !row.inApp || (!row.email && isEmailedAlert(row.alertKey));
+}
+
 /** The person's setting, or the default (both on). Critical alerts are always on. */
 export function effectivePreference(
   key: AlertKey,
   saved: { inApp: boolean; email: boolean } | undefined,
 ): { inApp: boolean; email: boolean } {
-  if (isCriticalAlert(key) || !saved) return { inApp: true, email: true };
-  return saved;
+  const email = isEmailedAlert(key);
+  if (isCriticalAlert(key) || !saved) return { inApp: true, email };
+  return { inApp: saved.inApp, email: email && saved.email };
 }
 
 // ---- Telegram (AD-05) ------------------------------------------------------------------------------
