@@ -99,7 +99,7 @@ the internet. Cloudflare Zero Trust is free up to 50 users; nothing else changes
 5. Encrypt the token for you and the server:
 
    ```bash
-   read -rs -p 'Tunnel token: ' t && printf 'TUNNEL_TOKEN=%s\n' "$t" > cloudflared-staging.env && unset t
+   printf 'Tunnel token: '; read -rs t; echo; printf 'TUNNEL_TOKEN=%s\n' "$t" > cloudflared-staging.env; unset t
    sops --encrypt --filename-override infra/secrets/cloudflared-staging.sops.env \
      --input-type dotenv --output-type dotenv cloudflared-staging.env > infra/secrets/cloudflared-staging.sops.env
    rm cloudflared-staging.env
