@@ -15,6 +15,7 @@ import {
   placeholdersOf,
   sendsToTelegramAtOnce,
   templateProblem,
+  switchesOffCritical,
 } from '@skipa/domain/notifications';
 
 import type { StaffIdentity } from '../../platform/auth.ts';
@@ -407,9 +408,7 @@ export class NotificationsService {
         message: `unknown alert: ${unknown.join(', ')}`,
         details: { field: 'alertKey' },
       });
-    const locked = rows.filter(
-      (r) => isAlertKey(r.alertKey) && isCriticalAlert(r.alertKey) && (!r.inApp || !r.email),
-    );
+    const locked = rows.filter((r) => switchesOffCritical(r));
     if (locked.length > 0)
       throw new AppError('SYS-409', {
         message: `critical alerts cannot be switched off: ${locked.map((r) => r.alertKey).join(', ')}`,

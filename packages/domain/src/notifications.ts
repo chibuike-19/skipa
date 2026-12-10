@@ -73,12 +73,26 @@ export function codesForAlertKey(key: AlertKey): string[] {
   return CODE_ALERT.filter(([, k]) => k === key).map(([c]) => c);
 }
 
+/** False for a dashboard-only alert: it is never emailed. */
+export function isEmailedAlert(key: AlertKey): boolean {
+  return !ALERT_PREFERENCES.some((p) => p.key === key && 'dashboardOnly' in p);
+}
+
+/**
+ * A saved row that switches off a critical alert (refused, 409). Email off is fine for a
+ * dashboard-only one: it has no email to switch off.
+ */
+export function switchesOffCritical(row: { alertKey: string; inApp: boolean; email: boolean }) {
+  if (!isAlertKey(row.alertKey) || !isCriticalAlert(row.alertKey)) return false;
+  return !row.inApp || (!row.email && isEmailedAlert(row.alertKey));
+}
+
 /** The person's setting, or the default (both on). Critical alerts are always on. */
 export function effectivePreference(
   key: AlertKey,
   saved: { inApp: boolean; email: boolean } | undefined,
 ): { inApp: boolean; email: boolean } {
-  const email = !ALERT_PREFERENCES.some((p) => p.key === key && 'dashboardOnly' in p);
+  const email = isEmailedAlert(key);
   if (isCriticalAlert(key) || !saved) return { inApp: true, email };
   return { inApp: saved.inApp, email: email && saved.email };
 }

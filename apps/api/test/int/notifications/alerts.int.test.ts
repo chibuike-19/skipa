@@ -321,6 +321,12 @@ describe('preferences (NT-04)', () => {
     expect(
       (await put([{ alertKey: 'nonsense', inApp: true, email: true, critical: false }])).statusCode,
     ).toBe(400);
+    // The settings screen sends every row back as it got it: exit_offline with email off is fine.
+    expect((await put(prefs)).statusCode).toBe(200);
+    expect(
+      (await put([{ alertKey: 'exit_offline', inApp: false, email: false, critical: true }]))
+        .statusCode,
+    ).toBe(409);
     const saved = await put([
       { alertKey: 'refund_head_office', inApp: false, email: false, critical: false },
       { alertKey: 'daily_summary', inApp: true, email: false, critical: false },
