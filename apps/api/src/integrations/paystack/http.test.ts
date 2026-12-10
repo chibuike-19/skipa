@@ -223,4 +223,30 @@ describe('PaystackHttp', () => {
       { reference: 'other', amountKobo: 10_000, feesKobo: 390, split: null },
     ]);
   });
+
+  it('reads amounts Paystack sends as strings (sandbox P14: fees_split.integration "10000")', async () => {
+    const { paystack } = client(() =>
+      json({
+        status: true,
+        data: [
+          {
+            reference: 'SKP-VI-00001-A1',
+            amount: 500_000,
+            fees: 17_500,
+            fees_split: { paystack: 17_500, integration: '10000', subaccount: 472_500 },
+          },
+        ],
+        meta: { pageCount: 1 },
+      }),
+    );
+    const lines = await paystack.settlementTransactions(1, 1);
+    expect(lines.lines).toEqual([
+      {
+        reference: 'SKP-VI-00001-A1',
+        amountKobo: 500_000,
+        feesKobo: 17_500,
+        split: { skipaShareKobo: 10_000, subaccountShareKobo: 472_500 },
+      },
+    ]);
+  });
 });

@@ -12,7 +12,8 @@
     "test:pos-conformance": "vitest run --project unit src/integrations/pos/conformance.test.ts -t",
     "dev": "node --env-file-if-exists=.env --watch src/server.ts",
     "start": "node src/server.ts",
-    "db:seed": "node --env-file-if-exists=.env scripts/db-seed.ts"
+    "db:seed": "node --env-file-if-exists=.env scripts/db-seed.ts",
+    "test:paystack": "node sandbox/paystack.ts"
   },
   "description": "Fastify HTTP API (src/server.ts) and pg-boss worker (src/worker.ts).",
   "dependencies": {

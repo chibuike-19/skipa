@@ -1,0 +1,53 @@
+# Paystack sandbox suite on staging (brief §11, H1): nightly, and by hand from the Actions tab.
+# Runs apps/api/sandbox/paystack.ts against api-staging.skipa.ng with Paystack's TEST secret key
+# (repository secret PAYSTACK_TEST_SECRET_KEY; a live key is refused by the suite). The cases
+# that need a person to pay on Paystack's checkout page (P1, P2, P3, P12) are run by hand with
+# --assisted; see docs/paystack-sandbox-findings.md.
+name: paystack-sandbox
+
+on:
+  schedule:
+    # 02:00 UTC (03:00 WAT), after the day's merges have deployed and before recon.daily's re-runs.
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: paystack-sandbox
+  cancel-in-progress: false
+
+jobs:
+  sandbox:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      PAYSTACK_SECRET_KEY: ${{ secrets.PAYSTACK_TEST_SECRET_KEY }}
+      SANDBOX_API_URL: https://api-staging.skipa.ng
+      # The staging stores' test-mode subaccounts (not secret). Harbour's file-mode catalogue
+      # pauses when nobody uploads prices, so the suite does not depend on buying there.
+      SANDBOX_SUBACCOUNT_PILOT: ACCT_3knzrrv1qd80b6q
+      SANDBOX_SUBACCOUNT_PAID: ACCT_ss6ew0552v4zjf5
+      SANDBOX_REPORT: ${{ github.workspace }}/paystack-sandbox.md
+    steps:
+      - name: Test key present
+        id: key
+        run: |
+          if [ -z "$PAYSTACK_SECRET_KEY" ]; then
+            echo "No PAYSTACK_TEST_SECRET_KEY secret: skipped." >> "$GITHUB_STEP_SUMMARY"
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v5
+        if: steps.key.outputs.present == 'true'
+      - uses: ./.github/actions/setup-pnpm
+        if: steps.key.outputs.present == 'true'
+      - name: Paystack sandbox suite (automated cases)
+        if: steps.key.outputs.present == 'true'
+        working-directory: apps/api
+        run: pnpm test:paystack
+      - name: Results
+        if: always() && steps.key.outputs.present == 'true'
+        run: cat paystack-sandbox.md >> "$GITHUB_STEP_SUMMARY" || true

@@ -106,6 +106,19 @@ const banksSchema = z.object({
   ),
 });
 
+/**
+ * An amount in kobo. Paystack sends some as strings: in the sandbox (10 Dec 2026)
+ * `fees_split.integration` was the number 0 with no Skipa fee but the string "10000" with a
+ * ₦100 `transaction_charge`. Numeric strings are read as numbers.
+ */
+const kobo = z.union([
+  z.number().int(),
+  z
+    .string()
+    .regex(/^-?\d+$/)
+    .transform(Number),
+]);
+
 const pageMeta = z.object({ pageCount: z.number().int().nullish() }).loose().nullish();
 
 const settlementsSchema = z.object({
@@ -116,9 +129,9 @@ const settlementsSchema = z.object({
         id: z.number().int(),
         status: z.string(),
         settlement_date: z.string(),
-        total_amount: z.number().int().nullish(),
-        total_fees: z.number().int().nullish(),
-        total_processed: z.number().int().nullish(),
+        total_amount: kobo.nullish(),
+        total_fees: kobo.nullish(),
+        total_processed: kobo.nullish(),
       })
       .loose(),
   ),
@@ -131,12 +144,12 @@ const settlementLinesSchema = z.object({
     z
       .object({
         reference: z.string(),
-        amount: z.number().int(),
-        fees: z.number().int().nullish(),
+        amount: kobo,
+        fees: kobo.nullish(),
         fees_split: z
           .object({
-            integration: z.number().int().nullish(),
-            subaccount: z.number().int().nullish(),
+            integration: kobo.nullish(),
+            subaccount: kobo.nullish(),
           })
           .loose()
           .nullish(),
