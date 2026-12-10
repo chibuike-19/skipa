@@ -518,6 +518,8 @@ export class SupportService {
           },
           now,
         );
+        // The store has answered: "has no reply yet" no longer needs action.
+        await this.deps.notifications.resolveAlertIn(tx, `SUPP-004:${ticket.id}`, now);
         const updated = await this.mustLoad(tx, ticket.id);
         await this.toShopperIn(tx, updated, 'ticket.message', {
           ticketId: ticket.id,
@@ -615,6 +617,9 @@ export class SupportService {
         requestId: currentRequestId() ?? null,
       });
       if (status === 'resolved') {
+        // Nothing left to act on: the late-reply alert and, for Skipa, the escalation.
+        await this.deps.notifications.resolveAlertIn(tx, `SUPP-004:${ticket.id}`, now);
+        await this.deps.notifications.resolveAlertIn(tx, `SUPP-002:${ticket.id}`, now);
         if (ticket.guestContactId !== null)
           await this.deps.identity.setContactExpiryIn(
             tx,
