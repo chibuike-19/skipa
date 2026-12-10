@@ -5,6 +5,9 @@
 #   sudo skipa-ssh-allow <new address>[/prefix] [more…]
 # and put the same addresses in infra/ansible/group_vars/all.yml (ssh_allowed_cidrs) so the next
 # playbook run keeps them. Only rules this setup made (comment "ssh admin") are removed.
+#   sudo skipa-ssh-allow --none
+# closes port 22 to every address: SSH then only works through the Cloudflare tunnel (the
+# playbook runs this once ssh_allowed_cidrs is empty and the tunnel is connected).
 set -euo pipefail
 
 if [[ $EUID -ne 0 ]]; then
@@ -12,8 +15,15 @@ if [[ $EUID -ne 0 ]]; then
   exit 1
 fi
 if [[ $# -lt 1 ]]; then
-  echo "Usage: sudo skipa-ssh-allow <address>[/prefix] [more…]" >&2
+  echo "Usage: sudo skipa-ssh-allow <address>[/prefix] [more…] | --none" >&2
   exit 1
+fi
+if [[ $1 == --none ]]; then
+  if [[ $# -ne 1 ]]; then
+    echo "--none takes no addresses." >&2
+    exit 1
+  fi
+  shift
 fi
 
 octet='(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])'
@@ -55,7 +65,8 @@ for line in "${old[@]}"; do
     [[ $source == "$address" || $source == "${address%/32}" ]] && keep=true
   done
   if [[ $keep == false ]]; then
-    ufw --force delete "$number"
+    ufw --force delete "$number" >/dev/null
+    echo "Removed SSH from $source"
   fi
 done
 

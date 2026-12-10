@@ -28,8 +28,10 @@ brief's checklist with where it is enforced and how it is tested. **Gap** marks 
 
 - **No outside check of the API yet.** Uptime Kuma needs its own server (`infra/kuma/README.md`);
   until it exists, nothing pages when the API or the whole server is down.
-- **Grafana and GlitchTip** are reachable only through SSH tunnels (127.0.0.1 binds), and ufw
-  allows SSH only from the lead's addresses. Keep it that way for production.
+- **Grafana and GlitchTip** are reachable only through SSH tunnels (127.0.0.1 binds). SSH goes
+  through a Cloudflare Tunnel behind Cloudflare Access (email sign-in, then SSH keys), and port 22
+  is closed to the internet once the tunnel is set up; until then ufw allows SSH only from the
+  lead's addresses (`infra/ansible/README.md`). Keep it that way for production.
 - **Cloudflare** in front of the API: origin accepts 80/443 from Cloudflare ranges only (ufw);
   TLS Full (strict) with an origin certificate. Any Cloudflare bot or WAF rule must leave
   `/v1/webhooks/*` alone: Paystack, Resend and the SMS provider post from their own servers.
@@ -39,7 +41,7 @@ brief's checklist with where it is enforced and how it is tested. **Gap** marks 
 **Scope:** `api-staging.skipa.ng` (the API, `/v1/*` and `/health/*`), `shop-staging.skipa.ng`,
 `stores-staging.skipa.ng`, `exit-staging.skipa.ng`, `admin-staging.skipa.ng`. Out of scope:
 Paystack, Cloudflare, OVHcloud, other customers of those, denial of service, social engineering,
-the staging server's SSH (allow-listed).
+the staging server's SSH (behind Cloudflare Access, or allow-listed until the tunnel is set up).
 
 **What matters most, in order**
 

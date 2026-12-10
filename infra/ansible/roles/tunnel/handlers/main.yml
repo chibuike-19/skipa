@@ -1,0 +1,5 @@
+- name: Restart skipa-tunnel
+  ansible.builtin.systemd_service:
+    name: skipa-tunnel
+    state: restarted
+    daemon_reload: true
