@@ -8,7 +8,7 @@
 set -euo pipefail
 since="${1:?usage: $0 <since ISO> [until ISO]}"
 until="${2:-}"
-host="${STAGING_SSH:-deploy@139.99.43.73}"
+host="${STAGING_SSH:-skipa-staging}" # ~/.ssh/config entry, infra/ansible/README.md
 ssh -o BatchMode=yes "$host" "cd /srv/skipa/compose && docker compose -f staging.yaml \
   --env-file /etc/skipa/compose-staging.env --env-file host.env --env-file release.env \
   logs --no-log-prefix --since $(printf '%q' "$since") ${until:+--until $(printf '%q' "$until")} api" 2>/dev/null |

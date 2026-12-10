@@ -5,7 +5,7 @@
 set -euo pipefail
 start="${1:?usage: $0 <ISO start time>}"
 [[ "$start" =~ ^[0-9T:.Z+-]+$ ]] || { echo "bad time" >&2; exit 2; }
-host="${STAGING_SSH:-deploy@139.99.43.73}"
+host="${STAGING_SSH:-skipa-staging}" # ~/.ssh/config entry, infra/ansible/README.md
 q="SELECT count(*), count(DISTINCT dedupe_key), count(*) FILTER (WHERE processed_at IS NULL),
   max(received_at) - min(received_at), max(processed_at) - max(received_at)
   FROM paystack_events WHERE received_at >= '$start'"

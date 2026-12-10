@@ -121,7 +121,7 @@ Host skipa-staging
    it is connected. Port 22 stays open from `ssh_allowed_cidrs`.
 2. `ssh skipa-staging`: a browser tab asks for your email and the code; after that SSH works for
    24 hours from any address. The playbook, deploys and the k6 scripts work the same way:
-   `SKIPA_HOST=skipa-staging ansible-playbook …`, `STAGING_SSH=skipa-staging e2e/k6/fixtures.sh …`.
+   `SKIPA_HOST=skipa-staging ansible-playbook …`, the k6 scripts (`e2e/k6`, which default to `skipa-staging`).
 3. When that works, empty the list in `group_vars/all.yml` (`ssh_allowed_cidrs: []`) and run the
    playbook through the tunnel. It closes port 22 to every address (`skipa-ssh-allow --none`), but
    only after checking the tunnel is connected.

@@ -13,7 +13,7 @@
 set -euo pipefail
 
 count="${1:-1000}"
-host="${STAGING_SSH:-deploy@139.99.43.73}"
+host="${STAGING_SSH:-skipa-staging}" # ~/.ssh/config entry, infra/ansible/README.md
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/../.." && pwd)"
 out="$here/.fixtures.json"
