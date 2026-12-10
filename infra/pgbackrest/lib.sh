@@ -21,6 +21,7 @@ live_sql() {
 }
 
 repos() {
+  # shellcheck disable=SC2016 # expands inside the container, not here
   if compose exec -T postgres sh -c 'test -n "${PGBACKREST_REPO2_TYPE:-}"'; then
     echo local+r2
   else

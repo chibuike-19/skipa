@@ -9,3 +9,7 @@ RUN apt-get update \
  && install -d -o postgres -g postgres -m 0750 /var/lib/pgbackrest /var/spool/pgbackrest \
  && install -d -o postgres -g postgres -m 0755 /tmp/pgbackrest
 COPY pgbackrest.conf /etc/pgbackrest/pgbackrest.conf
+
+# Run as postgres, not root (Trivy DS-0002). The entrypoint then skips its chown step, which the
+# data and backup volumes do not need: both take their ownership from the image (postgres).
+USER postgres
