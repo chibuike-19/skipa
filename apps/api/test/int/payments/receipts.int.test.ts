@@ -376,4 +376,54 @@ describe('SSE stream (AD §6.11)', () => {
     expect(nobody.statusCode).toBe(401);
     nobody.resume();
   });
+
+  it('lets a guest open the stream with a one-minute ticket, as EventSource cannot send headers', async () => {
+    const o = await startOrder();
+    const issued = await h.post('/v1/stream/tickets', {}, dev(o.device));
+    expect(issued.statusCode).toBe(201);
+    const { ticket, expiresAt } = issued.json<{ ticket: string; expiresAt: string }>();
+    expect(Date.parse(expiresAt) - h.clock.now().getTime()).toBe(60_000);
+    expect(ticket).not.toContain(o.device);
+
+    // No headers at all, as EventSource sends it.
+    const url = `/v1/stream?channels=order:${o.orderId}&ticket=${encodeURIComponent(ticket)}`;
+    const res = await open(url, {});
+    expect(res.statusCode).toBe(200);
+    let text = '';
+    const got = new Promise<void>((resolve) => {
+      res.on('data', (chunk: Buffer) => {
+        text += chunk.toString();
+        if (text.includes('event: receipt.issued')) resolve();
+      });
+    });
+    h.paystack.settle(o.reference, 'success');
+    await h.modules.payments.confirmations.verifyAttempt(o.attemptId);
+    await Promise.race([got, new Promise((r) => setTimeout(r, 5_000))]);
+    res.destroy();
+    expect(text).toContain('event: receipt.issued');
+
+    // The ticket only stands for its own device.
+    const mine = (await h.post('/v1/stream/tickets', {}, dev(await h.device()))).json<{
+      ticket: string;
+    }>().ticket;
+    const other = await open(
+      `/v1/stream?channels=order:${o.orderId}&ticket=${encodeURIComponent(mine)}`,
+      {},
+    );
+    expect(other.statusCode).toBe(403);
+    other.resume();
+
+    const forged = await open(`/v1/stream?channels=order:${o.orderId}&ticket=x.y`, {});
+    expect(forged.statusCode).toBe(401);
+    forged.resume();
+
+    h.clock.advance(61_000);
+    const late = await open(url, {});
+    expect(late.statusCode).toBe(401);
+    late.resume();
+
+    // A ticket needs a device token; it is not a way in for anyone else.
+    const anonymous = await h.post('/v1/stream/tickets', {});
+    expect(anonymous.statusCode).toBe(401);
+  });
 });

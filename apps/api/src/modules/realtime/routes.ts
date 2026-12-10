@@ -6,6 +6,9 @@
 //   org:<id>                   head office of that organisation
 //   platform                   super admins
 // Super admins may also read any branch or organisation channel (live counters, view-as).
+//
+// Guests: EventSource cannot send X-Skipa-Device, so POST /v1/stream/tickets swaps the device
+// token for a one-minute ticket, passed as ?ticket=. Short-lived because URLs end up in logs.
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import type { PaymentsService } from '../payments/service.ts';
@@ -15,15 +18,23 @@ import type { AuthContext } from '../../platform/auth.ts';
 import { AppError } from '../../platform/errors.ts';
 import { addRoute } from '../../platform/route.ts';
 import { streamEvents, type RealtimeHub } from '../../platform/realtime.ts';
+import type { SignedTokens } from '../../platform/tokens.ts';
 
 const CHANNEL = /^(?:(order|device|shopper|session|branch|org):([0-9a-f-]{36})|platform)$/i;
 const MAX_CHANNELS = 20;
+export const STREAM_TICKET_MS = 60_000;
+
+export interface StreamTicketClaims {
+  d: string;
+}
 
 export interface StreamDeps {
   hub: RealtimeHub | undefined;
   payments: PaymentsService;
   shopping: ShoppingService;
   tenancy: TenancyService;
+  tickets: SignedTokens<StreamTicketClaims>;
+  now?: () => Date;
 }
 
 export async function mayRead(deps: StreamDeps, auth: AuthContext, channel: string) {
@@ -58,8 +69,42 @@ export async function mayRead(deps: StreamDeps, auth: AuthContext, channel: stri
   }
 }
 
+/** The device a ?ticket= names: undefined without one, null when it is invalid or expired. */
+function ticketDevice(deps: StreamDeps, request: FastifyRequest): string | null | undefined {
+  const ticket = (request.query as { ticket?: unknown } | undefined)?.ticket;
+  if (ticket === undefined) return undefined;
+  if (typeof ticket !== 'string') return null;
+  return deps.tickets.verify(ticket, (deps.now ?? (() => new Date()))())?.d ?? null;
+}
+
 export function streamRoutes(deps: StreamDeps) {
+  const now = deps.now ?? (() => new Date());
   return (app: FastifyInstance): Promise<void> => {
+    addRoute(
+      app,
+      'createStreamTicket',
+      {
+        config: {
+          rateLimit: {
+            max: 60,
+            timeWindow: 60_000,
+            keyGenerator: (r: FastifyRequest) => `stream-ticket:${r.auth.deviceId ?? r.ip}`,
+          },
+        },
+      },
+      (request, reply) => {
+        const deviceId = request.auth.deviceId;
+        if (deviceId === undefined)
+          throw new AppError('AUTH-001', { message: 'device token required' });
+        const expiresAt = new Date(now().getTime() + STREAM_TICKET_MS);
+        reply.code(201);
+        return Promise.resolve({
+          ticket: deps.tickets.issue({ d: deviceId }, expiresAt),
+          expiresAt: expiresAt.toISOString(),
+        });
+      },
+    );
+
     addRoute(
       app,
       'stream',
@@ -69,11 +114,18 @@ export function streamRoutes(deps: StreamDeps) {
             max: 60,
             timeWindow: 60_000,
             keyGenerator: (r: FastifyRequest) =>
-              `stream:${r.auth.deviceId ?? r.auth.user?.id ?? r.auth.shopperId ?? r.ip}`,
+              `stream:${r.auth.deviceId ?? ticketDevice(deps, r) ?? r.auth.user?.id ?? r.auth.shopperId ?? r.ip}`,
           },
         },
       },
       async (request, reply) => {
+        const fromTicket = ticketDevice(deps, request);
+        if (fromTicket === null)
+          throw new AppError('AUTH-001', {
+            message: 'stream ticket expired or invalid: get a new one',
+          });
+        if (fromTicket !== undefined && request.auth.deviceId === undefined)
+          request.auth.deviceId = fromTicket;
         const auth = request.auth;
         if (auth.deviceId === undefined && auth.shopperId === undefined && !auth.user)
           throw new AppError('AUTH-001', { message: 'a device or session is required' });

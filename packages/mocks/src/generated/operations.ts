@@ -25,6 +25,7 @@ export const OPERATIONS = {
   createStandardCategory: { method: 'post', path: '/v1/admin/standard-categories', tag: 'Admin', statuses: ['201', '400', '401', '403', '409', '429', '500'], idempotent: false },
   createStoreFaq: { method: 'post', path: '/v1/store/faqs', tag: 'Store · Support', statuses: ['201', '400', '401', '403', '409', '429', '500'], idempotent: false },
   createStoreRefund: { method: 'post', path: '/v1/store/refunds', tag: 'Store · Refunds', statuses: ['201', '400', '401', '403', '409', '429', '500'], idempotent: true },
+  createStreamTicket: { method: 'post', path: '/v1/stream/tickets', tag: 'Realtime', statuses: ['201', '401', '429', '500'], idempotent: false },
   createSubaccount: { method: 'post', path: '/v1/admin/organisations/{organisationId}/subaccount', tag: 'Admin', statuses: ['200', '400', '401', '403', '404', '409', '429', '500'], idempotent: true },
   createTicket: { method: 'post', path: '/v1/support/tickets', tag: 'Support', statuses: ['201', '400', '401', '403', '409', '429', '500'], idempotent: true },
   declineRefund: { method: 'post', path: '/v1/store/refunds/{refundId}/decline', tag: 'Store · Refunds', statuses: ['200', '400', '401', '403', '404', '409', '429', '500'], idempotent: true },

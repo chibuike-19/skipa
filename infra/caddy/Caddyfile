@@ -47,7 +47,15 @@
 		-Server
 	}
 
-	log
+	# Access log, with guests' one-minute stream tickets (GET /v1/stream?ticket=) masked.
+	log {
+		format filter {
+			wrap json
+			request>uri query {
+				replace ticket REDACTED
+			}
+		}
+	}
 }
 
 # Plain-HTTP requests for any other host (direct-to-IP scans) get nothing. On 443 an unknown name

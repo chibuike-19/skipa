@@ -45,6 +45,17 @@ export const DeviceSchema = named(
   }),
 );
 
+export const StreamTicketSchema = named(
+  'StreamTicket',
+  z.strictObject({
+    ticket: z.string().meta({
+      description:
+        'Pass as ?ticket= on GET /v1/stream, where EventSource cannot send X-Skipa-Device. One minute to open the stream; get a new one for every (re)connect.',
+    }),
+    expiresAt: z.iso.datetime(),
+  }),
+);
+
 export const DeviceRegistrationSchema = named(
   'DeviceRegistration',
   z.strictObject({
