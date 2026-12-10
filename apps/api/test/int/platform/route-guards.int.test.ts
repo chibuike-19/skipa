@@ -61,7 +61,7 @@ describe('route guards (brief §12)', () => {
         (op) =>
           !routes.has(key(op)) &&
           !h.app.hasRoute({
-            method: op.method.toUpperCase() as 'GET',
+            method: op.method.toUpperCase(),
             url: key(op).split(' ')[1] ?? '',
           }),
       )
