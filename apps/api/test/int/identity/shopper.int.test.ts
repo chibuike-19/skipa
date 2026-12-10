@@ -4,6 +4,7 @@ import { randomInt } from 'node:crypto';
 
 import { beforeAll, describe, expect, it } from 'vitest';
 
+import { DEVICE_REGISTRATIONS_PER_IP_HOUR } from '../../../src/modules/identity/routes.ts';
 import { identityHarness, type IdentityHarness } from './harness.ts';
 
 let h: IdentityHarness;
@@ -52,6 +53,26 @@ describe('devices (SH-05)', () => {
     expect(res.statusCode).toBe(201);
     const body = res.json<{ deviceId: string; deviceToken: string }>();
     expect(body.deviceToken.startsWith(`${body.deviceId}.`)).toBe(true);
+  });
+
+  it('lets a whole branch register from one address, then answers SYS-429', async () => {
+    // A store's Wi-Fi or a carrier's shared address: one IP for every shopper.
+    const ip = '198.51.100.77';
+    const register = () =>
+      h.app.inject({
+        method: 'POST',
+        url: '/v1/devices',
+        remoteAddress: ip,
+        headers: { 'x-skipa-client': 'shopper/1.0.0' },
+        payload: { platform: 'web', appVersion: 'shopper@1.0.0' },
+      });
+    for (let i = 0; i < DEVICE_REGISTRATIONS_PER_IP_HOUR; i += 50) {
+      const batch = await Promise.all(Array.from({ length: 50 }, register));
+      expect(batch.map((r) => r.statusCode)).toEqual(Array(50).fill(201));
+    }
+    const over = await register();
+    expect(over.statusCode).toBe(429);
+    expect(over.json()).toMatchObject({ error: { code: 'SYS-429' } });
   });
 
   it('requires X-Skipa-Client on mutating requests (CSRF guard)', async () => {
