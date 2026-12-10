@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2016 # inline JavaScript keeps its $ (single quotes on purpose)
 # Load-test fixtures on staging (AD §13.6): N shopper devices and one exit checker session,
 # written to e2e/k6/.fixtures.json (git-ignored) for the k6 scripts.
 #
 # Why not through the API: a device registration is limited to 30 an hour per IP (AD §6.2), and
 # staff sign in with emailed codes. So this mints them the way the API would: device rows inserted
 # over SSH, tokens signed with the staging DEVICE_TOKEN_SECRET, and a session row for the seeded
-# Ikoyi exit checker. Needs the lead's SSH access to staging and the SOPS age key. Staging only.
+# Ikeja GRA exit checker. Needs the lead's SSH access to staging and the SOPS age key. Staging only.
 #
 #   e2e/k6/fixtures.sh 5000            # 5,000 devices
 #   e2e/k6/fixtures.sh 5000 --paystack # also the Paystack test key, for the webhook storm

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2016 # inline JavaScript keeps its $ (single quotes on purpose)
 # Server-side request times on staging for a load-test window, from the API's own request log
 # (`http.request` lines, duration_ms = Fastify's elapsed time). From Lagos a request to staging
 # spends ~350 ms on the network (Cloudflare Amsterdam, then Gravelines), so k6's own numbers
