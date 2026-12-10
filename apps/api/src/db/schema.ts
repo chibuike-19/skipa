@@ -3993,3 +3993,33 @@ export const helpQuestions = pgTable(
     check('help_questions_check1', sql`((NOT matched) OR (question_scrubbed IS NULL))`),
   ],
 );
+
+export const backupRuns = pgTable(
+  'backup_runs',
+  {
+    id: uuid()
+      .default(sql`uuidv7()`)
+      .primaryKey()
+      .notNull(),
+    kind: text().notNull(),
+    ok: boolean().notNull(),
+    startedAt: timestamp('started_at', { withTimezone: true, mode: 'date' }).notNull(),
+    finishedAt: timestamp('finished_at', { withTimezone: true, mode: 'date' }).notNull(),
+    repo: text().notNull(),
+    label: text(),
+    sizeBytes: bigint('size_bytes', { mode: 'number' }),
+    detail: jsonb().default({}).notNull(),
+  },
+  (table) => [
+    index('backup_runs_kind_finished').using(
+      'btree',
+      table.kind.asc().nullsLast(),
+      table.finishedAt.desc().nullsFirst(),
+    ),
+    check(
+      'backup_runs_kind_check',
+      sql`kind = ANY (ARRAY['full'::text, 'diff'::text, 'incr'::text, 'restore_drill'::text])`,
+    ),
+    check('backup_runs_check', sql`(finished_at >= started_at)`),
+  ],
+);

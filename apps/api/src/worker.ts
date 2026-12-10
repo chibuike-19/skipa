@@ -151,6 +151,9 @@ const handlers: JobHandlers = {
   'support.sla_watch': async () => {
     await modules.support.watchFirstReplies();
   },
+  'monitoring.backup_watch': async () => {
+    await modules.monitoring.backupWatch();
+  },
   'disputes.respond': async (job) => {
     await modules.disputes.respond(job.data.disputeId);
   },

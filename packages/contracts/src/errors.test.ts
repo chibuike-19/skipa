@@ -49,6 +49,8 @@ describe('error catalogue', () => {
       'SYS-001',
       'SYS-002',
       'SYS-003',
+      'SYS-004',
+      'SYS-005',
       'SYS-400',
       'SYS-404',
       'SYS-409',

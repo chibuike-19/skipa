@@ -434,6 +434,19 @@ export const ERRORS = define({
     http: 504,
     userMessage: 'This is taking too long. Try again.',
   },
+  // AD §10.5, §12.6: raised by the worker's backup watch, never returned by the API.
+  'SYS-004': {
+    meaning: 'WAL archive behind (RPO at risk)',
+    severity: 'critical',
+    http: null,
+    userMessage: null,
+  },
+  'SYS-005': {
+    meaning: 'Backup or restore drill overdue or failed',
+    severity: 'high',
+    http: null,
+    userMessage: null,
+  },
   'SYS-400': {
     meaning: 'Validation failed',
     severity: 'low',

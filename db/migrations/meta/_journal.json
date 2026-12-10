@@ -169,6 +169,13 @@
       "when": 1766102400000,
       "tag": "0023_exit_phone_names",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1766188800000,
+      "tag": "0024_backup_runs",
+      "breakpoints": true
     }
   ]
 }

@@ -245,3 +245,77 @@ export async function insertAudit(
 ) {
   await tx.insert(auditLogInAudit).values({ actorType: 'user', ...row });
 }
+
+// ---- backups (AD §12.6) --------------------------------------------------------------------------
+
+export type ArchiverState = {
+  archive_mode: string;
+  /** Seconds since the last WAL segment was archived; null if none ever was. */
+  archived_age_seconds: number | null;
+  /** Seconds since archiving last failed, if it failed after the last success. */
+  failing_seconds: number | null;
+  /** WAL segments written since the last one archived (0 when archiving keeps up). */
+  segments_behind: number | null;
+};
+
+/**
+ * pg_stat_archiver, plus how far the current WAL file is ahead of the last archived one: an idle
+ * database switches no segments, so an old `last_archived_time` alone is not a problem.
+ */
+export async function archiverState(tx: Tx, now: Date): Promise<ArchiverState> {
+  const result = await tx.execute<ArchiverState>(sql`
+    SELECT current_setting('archive_mode') AS archive_mode,
+           extract(epoch FROM ${iso(now)}::timestamptz - a.last_archived_time)::int
+             AS archived_age_seconds,
+           CASE WHEN a.last_failed_time IS NOT NULL
+                 AND (a.last_archived_time IS NULL OR a.last_failed_time > a.last_archived_time)
+                THEN extract(epoch FROM ${iso(now)}::timestamptz - a.last_failed_time)::int
+           END AS failing_seconds,
+           CASE WHEN a.last_archived_wal ~ '^[0-9A-F]{24}$' THEN
+             ((('x' || substr(pg_walfile_name(pg_current_wal_lsn()), 9, 8))::bit(32)::bigint * 256
+               + ('x' || substr(pg_walfile_name(pg_current_wal_lsn()), 17, 8))::bit(32)::bigint)
+            - (('x' || substr(a.last_archived_wal, 9, 8))::bit(32)::bigint * 256
+               + ('x' || substr(a.last_archived_wal, 17, 8))::bit(32)::bigint) - 1)::int
+           END AS segments_behind
+      FROM pg_stat_archiver a`);
+  return (
+    result.rows[0] ?? {
+      archive_mode: 'off',
+      archived_age_seconds: null,
+      failing_seconds: null,
+      segments_behind: null,
+    }
+  );
+}
+
+export type BackupState = {
+  last_ok_backup_hours: number | null;
+  last_backup_failed: boolean;
+  last_drill_hours: number | null;
+  last_drill_ok: boolean | null;
+  last_drill_minutes: number | null;
+};
+
+export async function backupState(tx: Tx, now: Date): Promise<BackupState> {
+  const result = await tx.execute<BackupState>(sql`
+    SELECT
+      (SELECT extract(epoch FROM ${iso(now)}::timestamptz - max(finished_at))::int / 3600.0
+         FROM backup_runs WHERE kind <> 'restore_drill' AND ok)::float AS last_ok_backup_hours,
+      coalesce((SELECT NOT ok FROM backup_runs WHERE kind <> 'restore_drill'
+                 ORDER BY finished_at DESC LIMIT 1), false) AS last_backup_failed,
+      (SELECT extract(epoch FROM ${iso(now)}::timestamptz - max(finished_at))::int / 3600.0
+         FROM backup_runs WHERE kind = 'restore_drill')::float AS last_drill_hours,
+      (SELECT ok FROM backup_runs WHERE kind = 'restore_drill'
+        ORDER BY finished_at DESC LIMIT 1) AS last_drill_ok,
+      (SELECT round(extract(epoch FROM finished_at - started_at) / 60.0, 1) FROM backup_runs
+        WHERE kind = 'restore_drill' ORDER BY finished_at DESC LIMIT 1)::float AS last_drill_minutes`);
+  return (
+    result.rows[0] ?? {
+      last_ok_backup_hours: null,
+      last_backup_failed: false,
+      last_drill_hours: null,
+      last_drill_ok: null,
+      last_drill_minutes: null,
+    }
+  );
+}

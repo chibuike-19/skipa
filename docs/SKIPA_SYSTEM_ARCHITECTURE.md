@@ -1212,6 +1212,8 @@ User messages (ER-07) live in `packages/contracts/errors.ts`; severity drives al
 | SYS-001 | Database connection lost | critical | "Something went wrong on our side." + reference |
 | SYS-002 | Queue backlog | high | — |
 | SYS-003 | Dependency timeout | high | — |
+| SYS-004 | WAL archive behind (RPO at risk) | critical | — |
+| SYS-005 | Backup or restore drill overdue or failed | high | — |
 | SYS-400/404/409/410/426/429/500 | Generic HTTP classes | low–high | Generic messages with reference |
 | WALLET-001… | Reserved for Phase 3 | — | — |
 
