@@ -23,9 +23,10 @@ describe('RequestStats', () => {
     const stats = new RequestStats({ pool, logger: silent, now: () => now });
     for (const status of [200, 200, 503, 404]) stats.record(status);
     await stats.flush();
-    expect((await pool.query('SELECT count(*)::int AS n FROM http_minute_stats')).rows[0]?.n).toBe(
-      0,
-    );
+    expect(
+      (await pool.query<{ n: number }>('SELECT count(*)::int AS n FROM http_minute_stats')).rows[0]
+        ?.n,
+    ).toBe(0);
 
     now = new Date('2026-12-10T10:01:05Z');
     stats.record(500);
