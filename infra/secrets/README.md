@@ -41,7 +41,7 @@ creation_rules:
 Then (sops 3.13.3, age 1.3.2) encrypt and delete the plain files:
 
 ```bash
-sops --encrypt --input-type dotenv --output-type dotenv staging.env > infra/secrets/staging.sops.env
-sops --encrypt --input-type dotenv --output-type dotenv compose-staging.env > infra/secrets/compose-staging.sops.env
-sops --encrypt origin-staging.json > infra/secrets/origin-staging.sops.json
+sops --encrypt --filename-override infra/secrets/staging.sops.env --input-type dotenv --output-type dotenv staging.env > infra/secrets/staging.sops.env
+sops --encrypt --filename-override infra/secrets/compose-staging.sops.env --input-type dotenv --output-type dotenv compose-staging.env > infra/secrets/compose-staging.sops.env
+sops --encrypt --filename-override infra/secrets/origin-staging.sops.json origin-staging.json > infra/secrets/origin-staging.sops.json
 ```
