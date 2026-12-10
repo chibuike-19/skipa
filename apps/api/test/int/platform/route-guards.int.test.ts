@@ -20,6 +20,7 @@ const CHECKED_IN_HANDLER: Record<string, string> = {
   signOut: 'needs nothing: revokes the session if there is one, else only clears the cookie',
   saveTourProgress: 'subjectOf: a staff session or a device, else AUTH-001 (tours/routes.ts)',
   ingestEvents: 'caller: a device or shopper for the shopper app, else a session of that surface',
+  createStreamTicket: 'a device token, checked in the handler (realtime/routes.ts)',
   stream: 'a device, shopper or staff session, then each channel checked (realtime/routes.ts)',
 };
 

@@ -3675,11 +3675,31 @@ export type paths = {
         };
         /**
          * Server-sent events for the caller’s channels (order, ticket, branch, platform)
-         * @description PRD: SD-01, EX-10, SA-02. Auth: device, shopper or staff.
+         * @description PRD: SD-01, EX-10, SA-02. Auth: device (header or `ticket`), shopper or staff.
          */
         get: operations["stream"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/stream/tickets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A one-minute ticket for a guest device to open the event stream
+         * @description PRD: SH-18, SD-01. Auth: device. EventSource cannot send headers, so a guest swaps its device token for a ticket and opens GET /v1/stream?ticket=…. The ticket is short-lived so it is harmless in a URL; signed-in shoppers and staff use their cookie instead.
+         */
+        post: operations["createStreamTicket"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5966,6 +5986,12 @@ export type components = {
             /** @enum {string} */
             skipaStatus: "on" | "off";
             storeName: string;
+        };
+        StreamTicket: {
+            /** Format: date-time */
+            expiresAt: string;
+            /** @description Pass as ?ticket= on GET /v1/stream, where EventSource cannot send X-Skipa-Device. One minute to open the stream; get a new one for every (re)connect. */
+            ticket: string;
         };
         SubaccountCreate: {
             accountNumber: string;
@@ -13014,6 +13040,8 @@ export interface operations {
                 channels?: string;
                 /** @description Resume */
                 lastEventId?: string;
+                /** @description From POST /v1/stream/tickets, for guests: EventSource cannot send X-Skipa-Device. Valid for one minute. */
+                ticket?: string;
             };
             header?: {
                 /** @description Optional client-generated ID; the edge generates one if absent (ER-03). */
@@ -13037,6 +13065,33 @@ export interface operations {
             400: components["responses"]["E400"];
             401: components["responses"]["E401"];
             403: components["responses"]["E403"];
+            429: components["responses"]["E429"];
+            500: components["responses"]["E500"];
+        };
+    };
+    createStreamTicket: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional client-generated ID; the edge generates one if absent (ER-03). */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StreamTicket"];
+                };
+            };
+            401: components["responses"]["E401"];
             429: components["responses"]["E429"];
             500: components["responses"]["E500"];
         };

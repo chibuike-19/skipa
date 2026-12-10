@@ -45,7 +45,7 @@ import { supportRoutes } from './modules/support/routes.ts';
 import { SupportService } from './modules/support/service.ts';
 import { receiptRoutes } from './modules/receipts/routes.ts';
 import { ReceiptsService } from './modules/receipts/service.ts';
-import { streamRoutes } from './modules/realtime/routes.ts';
+import { streamRoutes, type StreamTicketClaims } from './modules/realtime/routes.ts';
 import { PosService } from './modules/pos/service.ts';
 import { reconRoutes } from './modules/recon/routes.ts';
 import { ReconService } from './modules/recon/service.ts';
@@ -513,7 +513,19 @@ export function composeModules(deps: {
       await app.register(supportRoutes(support));
       await app.register(starsRoutes(stars));
       await app.register(exitRoutes(exit));
-      await app.register(streamRoutes({ hub: deps.hub, payments, shopping, tenancy }));
+      await app.register(
+        streamRoutes({
+          hub: deps.hub,
+          payments,
+          shopping,
+          tenancy,
+          tickets: new SignedTokens<StreamTicketClaims>(
+            config.DEVICE_TOKEN_SECRET,
+            'stream-ticket',
+          ),
+          ...(deps.now && { now: deps.now }),
+        }),
+      );
       await app.register(tourRoutes(tours));
       await app.register(
         deliveryWebhookRoutes(reports, {
