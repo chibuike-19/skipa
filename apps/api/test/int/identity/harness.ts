@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Writable } from 'node:stream';
 
-import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
+import type { FastifyInstance, LightMyRequestResponse, RouteOptions } from 'fastify';
 import pg from 'pg';
 import { afterAll, inject } from 'vitest';
 
@@ -69,7 +69,11 @@ export interface IdentityHarness {
 }
 
 export async function identityHarness(
-  options: { monitoring?: Parameters<typeof composeModules>[0]['monitoring'] } = {},
+  options: {
+    monitoring?: Parameters<typeof composeModules>[0]['monitoring'];
+    /** Sees every route as it is registered (the route-guard audit). */
+    onRoute?: (route: RouteOptions) => void;
+  } = {},
 ): Promise<IdentityHarness> {
   const urls = inject('db');
   const db = new Database({ appUrl: urls.appUrl, platformUrl: urls.platformUrl, poolMax: 5 });
@@ -146,7 +150,10 @@ export async function identityHarness(
     pingDatabase: () => db.ping(),
     rateLimitSecret: randomBytes(32),
     auth: modules.auth,
-    routes: modules.routes,
+    routes: async (instance) => {
+      if (options.onRoute) instance.addHook('onRoute', options.onRoute);
+      await modules.routes(instance);
+    },
   });
   await app.ready();
   afterAll(async () => {
