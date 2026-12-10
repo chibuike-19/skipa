@@ -1,8 +1,8 @@
 # Journeys on staging (brief §6 and §18, H1): nightly, and by hand from the Actions tab. The
 # shopper's guest journeys run against the deployed shop-staging.skipa.ng with the real API, the
-# seed data and Paystack test mode. Journeys that need a member of staff (the exit, the store's
-# decisions and replies) can't sign in on staging yet: codes are emailed to seeded addresses.
-# No secrets: everything a run needs is public test data.
+# seed data and Paystack test mode. Seeded accounts (.test emails, +234 809 999 0xxx phones) sign
+# in with the secret STAGING_TEST_OTP_CODE (the API's OTP_TEST_CODE on staging; nothing is sent to
+# them), so journeys can sign in as staff and as a registered shopper. No other secrets.
 name: e2e-staging
 
 on:
@@ -33,6 +33,8 @@ jobs:
           echo "API release on staging: \`$release\`" >> "$GITHUB_STEP_SUMMARY"
       - name: Shopper journeys on staging (P1, P4, P5 as a guest, axe on every screen)
         working-directory: apps/shopper
+        env:
+          STAGING_TEST_OTP_CODE: ${{ secrets.STAGING_TEST_OTP_CODE }}
         run: pnpm test:e2e:staging
       - uses: actions/upload-artifact@v4
         if: failure()

@@ -87,6 +87,13 @@ const envSchema = dbEnvSchema
         .regex(/^\d{6}$/)
         .optional(),
     ),
+    // Staging only: automated runs sign the seeded test accounts in with this secret code.
+    OTP_TEST_CODE: optionalText.pipe(
+      z
+        .string()
+        .regex(/^\d{6}$/)
+        .optional(),
+    ),
     DEVICE_TOKEN_SECRET: base64Key32,
     REGISTRATION_TOKEN_SECRET: base64Key32,
     PII_ENCRYPTION_KEY: base64Key32,
@@ -185,6 +192,11 @@ const envSchema = dbEnvSchema
     // The fixed sign-in code exists for local development only (brief §9).
     if (env.OTP_DEV_FIXED_CODE !== undefined && env.APP_ENV !== 'local') {
       issue('OTP_DEV_FIXED_CODE', 'only allowed when APP_ENV is local');
+    }
+
+    // The test sign-in code is for staging's seeded accounts (automated journeys), never production.
+    if (env.OTP_TEST_CODE !== undefined && env.APP_ENV !== 'staging') {
+      issue('OTP_TEST_CODE', 'only allowed when APP_ENV is staging');
     }
 
     // Console transports never leave a developer machine or CI.
