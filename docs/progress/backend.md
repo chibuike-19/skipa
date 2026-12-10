@@ -2548,3 +2548,46 @@ buttons the same. EM-F00 says header colours must stay; the white body may inver
   existing ones.
 - Staging still runs `9ade154`: the redeploy waits for the lead's new address on the SSH allow list
   (`sudo skipa-ssh-allow 102.88.167.250` from the OVH console).
+
+## 2026-12-10 (H1)
+
+H1 (brief §6): PRD 17.1 scenarios on staging with the pilot POS's test data, k6 load tests, a timed
+restore drill under 1 h, the pen test and its fixes, and runbooks for every critical alert.
+
+| PR   | What                                                                     | State                                                       |
+| ---- | ------------------------------------------------------------------------ | ----------------------------------------------------------- |
+| #149 | Paystack sandbox suite (brief §11)                                       | Merged. P13/P14 fee split as AD §6.6; one parsing bug fixed |
+| #150 | Security review (brief §12), route-guard audit, Renovate                 | Open                                                        |
+| #151 | pgBackRest backups, nightly restore drill, SYS-004/SYS-005               | Open; tested on local Docker, not yet on staging            |
+| #152 | Watches and runbooks for every critical alert (PAY-013/014, SYS-006/007) | Open; includes #151, merge that first                       |
+| #153 | k6 load tests (pilot, branch peak, webhook storm)                        | Open; first run not valid, see below                        |
+
+- **k6 first run (10 Dec) is not valid.** The pilot run took 8 h instead of 1 h: the laptop running
+  it slept or changed network part-way, so requests "took" up to 2 h 26 min and 2.9% failed with
+  timeouts and resets. Up to then staging's CPU was 5–7% and medians 340–750 ms (network included).
+  Branch peak and the webhook storm did not run. Nothing goes in `docs/perf-log.md` from it.
+- **Non-root Postgres image.** Trivy (DS-0002) wanted a `USER` in `infra/pgbackrest/Dockerfile`;
+  the image now runs as `postgres`. Checked: initdb, stanza-create, WAL archive check and a full
+  backup all work as uid 999 on a fresh volume. The staging data volume is already owned by
+  `postgres`.
+
+### Next
+
+1. Once SSH works: deploy `main`, run the playbook (backups), the first timed restore drill on
+   staging, and the three k6 runs with the laptop kept awake. Record both in `docs/perf-log.md` and
+   decide VPS-3 or VPS-4.
+2. Turnstile on shopper code requests (needs a contract field and the shopper app).
+
+### Blocked
+
+- **SSH to staging.** This machine's address is now `102.88.167.66` (not `.250` as above):
+  `sudo skipa-ssh-allow 102.88.167.66` from the OVH console. Default: nothing on staging moves
+  until then.
+- **PRD 17.1 with the pilot POS's test data, the POS API connector and the SSRF guard** wait for
+  the pilot store's POS to be known.
+- **Pen test**: external; the tester's brief is in `docs/security-review.md` (#150).
+- **Uptime Kuma** needs its Lagos server (Melbicom VDS-1, €5.70/month) ordered by the lead.
+- **Off-site backups** need an R2 bucket and token (`infra/pgbackrest/README.md`); until then
+  backups live only on the staging server.
+- **Paystack**: the `PAYSTACK_TEST_SECRET_KEY` repository secret for the nightly sandbox job, and
+  one assisted run with the test card.
