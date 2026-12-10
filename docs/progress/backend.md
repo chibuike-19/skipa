@@ -2591,3 +2591,32 @@ restore drill under 1 h, the pen test and its fixes, and runbooks for every crit
   backups live only on the staging server.
 - **Paystack**: the `PAYSTACK_TEST_SECRET_KEY` repository secret for the nightly sandbox job, and
   one assisted run with the test card.
+
+## 2026-12-10 (H1, evening)
+
+SSH to staging now goes only through the Cloudflare tunnel (#155, merged); port 22 is closed to
+the internet. Staging runs `main` at `4d026fb` with pgBackRest Postgres and the backup, drill and
+disk timers.
+
+- **Timed restore drill: passed, 7 s** (target 1 h). Full backup `20261210-181106F` (118.7 MB),
+  restored with the WAL since into a throwaway container; every row counted before came back
+  (4,749 orders, 34,343 items, 461 payment attempts). Recorded in `backup_runs`. The staging
+  database is small, so this proves the procedure, not a production-sized restore time.
+- **k6, valid run** (results in `docs/perf-log.md`): branch peak and webhook storm pass; staging
+  (VPS-2) peaked at 14% CPU, so production stays VPS-3. The pilot failed on 69 PAY-001s: the
+  worker's verify polls for unpaid attempts hit Paystack's rate limit (HTTP 429), and the breaker
+  counts a 429 as Paystack failing, so it opened for a minute.
+- `infra/pgbackrest/README.md`: the scripts are run with `bash` (they are not executable on the
+  server).
+
+### Next
+
+1. Payments: back the pending-attempt sweep off by age and keep Paystack 429s out of the breaker,
+   then re-run the pilot scenario.
+2. Turnstile on shopper code requests (needs a contract field and the shopper app).
+
+### Blocked
+
+- PRD 17.1 with the pilot POS's test data, the POS connector and the SSRF guard: the pilot POS.
+- Pen test (external), Uptime Kuma's Lagos server, the R2 bucket for off-site backups, and the
+  `PAYSTACK_TEST_SECRET_KEY` secret plus an assisted test-card run: all with the lead.

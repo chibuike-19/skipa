@@ -25,6 +25,35 @@ profile (0.7 s, always 401 for a new guest) and the check-in (0.8–2.6 s). Chan
 - Branding: the API on staging has no `R2_PUBLIC_BASE_URL`, so it hands out `/dev-assets/…` URLs
   that only exist locally; the logo and cover 404 (backend, infra).
 
+## Load tests (k6), on staging
+
+`e2e/k6` (AD §13.6), run from a laptop in Lagos against `api-staging.skipa.ng`. Staging is an
+OVHcloud VPS-2 (4 vCores, 8 GB), smaller than production's VPS-3. k6's own times include ~350 ms
+of network from Lagos; the AD's p95 < 500 ms is judged on the API's own request log
+(`server-times.sh`). CPU from `host.sh`, every 10 s.
+
+| Date        | API release | Scenario      | Load                                       | Server p95 (all) | Client p95 | Errors                  | Host CPU (avg / max) | Result |
+| ----------- | ----------- | ------------- | ------------------------------------------ | ---------------- | ---------- | ----------------------- | -------------------- | ------ |
+| 10 Dec 2026 | `4d026fb`   | Pilot day ×10 | 4,020 orders across 2 branches in 1 h      | 17 ms            | 763 ms     | 69 (0.23%), all PAY-001 | 5.8% / 10%           | ✗      |
+| 10 Dec 2026 | `4d026fb`   | Branch peak   | 500 shoppers on Ikeja GRA, 20 min held     | 14 ms            | 587 ms     | 1 of 26,505             | 8.9% / 14%           | ✓      |
+| 10 Dec 2026 | `4d026fb`   | Webhook storm | 1,000 signed webhooks in 8 s, 100 distinct | 5 ms (webhooks)  | 400 ms     | 0                       | 4.6% / 13%           | ✓      |
+
+- **Branch peak** passes every AD §13.6 bar with room to spare: server p95 14 ms (cart sync 11 ms,
+  orders 24 ms), exit lookup p95 10 ms on the server and 379 ms from Lagos (bar: 2 s), CPU at most
+  14% of a VPS-2 (bar: 70%). The one failure was a cart sync cancelled as the test stopped.
+- **Webhook storm:** all 1,000 accepted, 100 stored (one per event, duplicates dropped), the
+  worker finished processing 29 s after the last arrived (bar: 2 min).
+- **Pilot fails, on Paystack, not on Skipa's capacity.** At 19:38 UTC the Paystack breaker
+  opened for one minute and 69 order creates got PAY-001. Cause: the pilot starts a payment on 10%
+  of orders and never pays, so the worker's verify polls (+10 s, +30 s, +2 min, +10 min, then the
+  5-minute sweep for every open attempt 10 min–24 h old) grew to ~200 Paystack calls a minute.
+  Paystack's test API answered 546 of them with HTTP 429, and the breaker counts 429 as Paystack
+  failing (101 of 199 calls in 2 minutes). Initialise never failed (388 of 388). Fix proposed:
+  back the sweep off by age and keep our own rate limits out of the breaker.
+- **Production size:** VPS-3 stays (AD-16). A VPS-2 peaked at 14% CPU under branch peak; VPS-4 is
+  not needed for the pilot.
+- Payment start is the slowest call (server p95 929 ms): it waits for Paystack's initialise.
+
 ## Device lab
 
 Weekly and before every release (brief §12): install from `shop-staging.skipa.ng`, check in with a
