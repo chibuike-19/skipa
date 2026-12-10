@@ -73,6 +73,8 @@ export async function identityHarness(
     monitoring?: Parameters<typeof composeModules>[0]['monitoring'];
     /** Sees every route as it is registered (the route-guard audit). */
     onRoute?: (route: RouteOptions) => void;
+    /** OTP_TEST_CODE, as on staging. */
+    testCode?: string;
   } = {},
 ): Promise<IdentityHarness> {
   const urls = inject('db');
@@ -101,6 +103,7 @@ export async function identityHarness(
     APP_ENV: 'test' as const,
     OTP_PEPPER: key(),
     OTP_DEV_FIXED_CODE: undefined,
+    OTP_TEST_CODE: options.testCode,
     DEVICE_TOKEN_SECRET: key(),
     REGISTRATION_TOKEN_SECRET: key(),
     PII_ENCRYPTION_KEY: key(),

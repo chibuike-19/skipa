@@ -107,6 +107,8 @@ export interface IdentityDeps {
   otpPepper: Buffer;
   /** Local development only (config refuses it elsewhere). */
   devFixedCode?: string | undefined;
+  /** Staging only (config refuses it elsewhere): the code for test destinations, see below. */
+  testCode?: string | undefined;
   logger: Logger;
   now?: () => Date;
 }
@@ -114,6 +116,15 @@ export interface IdentityDeps {
 type Purpose = 'shopper_register' | 'shopper_sign_in' | 'staff_sign_in' | 'admin_sign_in';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/**
+ * The seeded accounts, which no real person can own: emails under the reserved `.test` top-level
+ * domain (RFC 2606) and the seed's fictional +234 809 999 0xxx shopper numbers. On staging they
+ * take OTP_TEST_CODE, and nothing is sent to them, so automated journeys can sign in.
+ */
+export function isTestDestination(destination: string): boolean {
+  return /\.test$/.test(destination) || /^\+2348099990\d{3}$/.test(destination);
+}
 
 function b64(buffer: Buffer) {
   return buffer.toString('base64url');
@@ -205,7 +216,11 @@ export class IdentityService {
       throw new AppError('SYS-429', { message: 'code requests per destination exceeded' });
 
     const id = uuidv7(now.getTime());
-    const code = this.deps.devFixedCode ?? newOtpCode();
+    const testCode =
+      this.deps.testCode !== undefined && isTestDestination(destination)
+        ? this.deps.testCode
+        : undefined;
+    const code = this.deps.devFixedCode ?? testCode ?? newOtpCode();
 
     await this.deps.db.withPlatformTx(async (tx) => {
       let userId: string | null = null;
@@ -240,6 +255,13 @@ export class IdentityService {
         userId,
       });
       if (!send) return;
+      if (testCode !== undefined) {
+        this.deps.logger.info(
+          { event: 'otp.test_code', purpose: input.purpose, destinationMasked },
+          'test destination: code not sent (OTP_TEST_CODE)',
+        );
+        return;
+      }
       const common = {
         to: destination,
         destinationMasked,

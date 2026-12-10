@@ -84,6 +84,7 @@ export type ModuleConfig = Pick<
   | 'APP_ENV'
   | 'OTP_PEPPER'
   | 'OTP_DEV_FIXED_CODE'
+  | 'OTP_TEST_CODE'
   | 'DEVICE_TOKEN_SECRET'
   | 'REGISTRATION_TOKEN_SECRET'
   | 'PII_ENCRYPTION_KEY'
@@ -183,6 +184,7 @@ export function composeModules(deps: {
     ),
     otpPepper: Buffer.from(config.OTP_PEPPER, 'base64'),
     devFixedCode: config.OTP_DEV_FIXED_CODE,
+    testCode: config.OTP_TEST_CODE,
     logger,
     ...(deps.now && { now: deps.now }),
   });

@@ -82,6 +82,13 @@ describe('loadConfig()', () => {
     ).toBeUndefined();
   });
 
+  it('allows the test sign-in code only when APP_ENV is staging', () => {
+    for (const APP_ENV of ['local', 'test', 'production'])
+      expect(
+        fails(validEnv({ APP_ENV, NODE_ENV: 'production', OTP_TEST_CODE: '482913' })),
+      ).toContain('OTP_TEST_CODE: only allowed when APP_ENV is staging');
+  });
+
   it('requires 32-byte keys and different keys for each purpose', () => {
     expect(fails(validEnv({ PII_HMAC_KEY: randomBytes(16).toString('base64') }))).toContain(
       'PII_HMAC_KEY',
