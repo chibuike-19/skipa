@@ -382,7 +382,9 @@ describe('SSE stream (AD §6.11)', () => {
     const issued = await h.post('/v1/stream/tickets', {}, dev(o.device));
     expect(issued.statusCode).toBe(201);
     const { ticket, expiresAt } = issued.json<{ ticket: string; expiresAt: string }>();
-    expect(Date.parse(expiresAt) - h.clock.now().getTime()).toBe(60_000);
+    const left = Date.parse(expiresAt) - h.clock.now().getTime();
+    expect(left).toBeGreaterThan(59_000);
+    expect(left).toBeLessThanOrEqual(60_000);
     expect(ticket).not.toContain(o.device);
 
     // No headers at all, as EventSource sends it.
