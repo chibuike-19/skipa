@@ -1,4 +1,4 @@
 {
   "extends": "@skipa/config/tsconfig.node.json",
-  "include": ["src", "scripts", "test", "*.ts"]
+  "include": ["src", "scripts", "test", "sandbox", "*.ts"]
 }
