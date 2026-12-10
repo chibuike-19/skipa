@@ -106,6 +106,17 @@ export function exitRoutes(exit: ExitService) {
 
     addRoute(
       app,
+      'getExitLogSummary',
+      { preHandler: [requireSession({ surfaces: ['store'] }), requirePermission('exit_log.read')] },
+      (request) =>
+        exit.logSummary(
+          request.auth.user as StaffIdentity,
+          request.query as Parameters<ExitService['logSummary']>[1],
+        ),
+    );
+
+    addRoute(
+      app,
       'listExitChecks',
       { preHandler: [requireSession({ surfaces: ['store'] }), requirePermission('exit_log.read')] },
       (request) =>
