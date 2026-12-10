@@ -11,6 +11,8 @@ export default [
       'packages/ui/e2e/__screenshots__/**',
       'apps/*/src/routeTree.gen.ts',
       'apps/*/dev-dist/**',
+      // k6 scripts run in k6's own JavaScript runtime (open, __ENV, k6/* modules), not Node.
+      'e2e/k6/**',
     ],
   },
   ...base,

@@ -27,3 +27,6 @@ infra/ansible/.collections/
 .lighthouseci/
 # TanStack Router plugin cache
 .tanstack/
+
+# k6 load-test fixtures (device tokens, a staff session, the Paystack test key)
+e2e/k6/.fixtures.json
