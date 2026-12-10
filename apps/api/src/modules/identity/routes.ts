@@ -38,6 +38,14 @@ function sessionBody(reply: FastifyReply, issued: IssuedSession) {
   };
 }
 
+/**
+ * Device registrations per IP address per hour. A device is a random ID and a signed token, so
+ * the limit only slows token farming (per-device limits elsewhere). It has to fit everyone behind
+ * one address: a branch's Wi-Fi at peak (500 shoppers, AD §13.6) or a mobile carrier's shared
+ * address (CGNAT). Turnstile is the real guard against farming.
+ */
+export const DEVICE_REGISTRATIONS_PER_IP_HOUR = 600;
+
 const byIp = (max: number, timeWindow: number) => ({
   rateLimit: { max, timeWindow, keyGenerator: (r: FastifyRequest) => `ip:${r.ip}` },
 });
@@ -50,15 +58,20 @@ function staffUser(request: FastifyRequest) {
 
 export function identityRoutes(identity: IdentityService) {
   return (app: FastifyInstance): Promise<void> => {
-    addRoute(app, 'registerDevice', { config: byIp(30, 60 * MINUTE) }, (request, reply) => {
-      const body = request.body as {
-        platform: 'web' | 'ios' | 'android';
-        appVersion: string;
-        browser?: string;
-      };
-      reply.code(201);
-      return identity.registerDevice(body);
-    });
+    addRoute(
+      app,
+      'registerDevice',
+      { config: byIp(DEVICE_REGISTRATIONS_PER_IP_HOUR, 60 * MINUTE) },
+      (request, reply) => {
+        const body = request.body as {
+          platform: 'web' | 'ios' | 'android';
+          appVersion: string;
+          browser?: string;
+        };
+        reply.code(201);
+        return identity.registerDevice(body);
+      },
+    );
 
     addRoute(app, 'requestOtp', {}, async (request, reply) => {
       const body = request.body as Parameters<IdentityService['requestCode']>[0];

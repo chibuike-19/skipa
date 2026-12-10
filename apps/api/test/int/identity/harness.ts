@@ -181,7 +181,7 @@ export async function identityHarness(
     crypto,
     logs,
     async device(client = 'shopper/1.0.0') {
-      // A different address per device: /v1/devices allows 30 per hour per IP.
+      // A different address per device, so the per-IP limit on /v1/devices only bites in its own test.
       const res = await app.inject({
         method: 'POST',
         url: '/v1/devices',
