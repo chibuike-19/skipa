@@ -30,6 +30,7 @@ import type { ReceiptsService } from '../receipts/service.ts';
 import type { TenancyService } from '../tenancy/service.ts';
 import type { SessionIdentity, StaffIdentity } from '../../platform/auth.ts';
 import type { Database, Tx } from '../../platform/db.ts';
+import { currentRequestId } from '../../platform/context.ts';
 import { AppError } from '../../platform/errors.ts';
 import { branchShort, type ExitTokens } from '../../platform/exit-tokens.ts';
 import { uuidv7 } from '../../platform/ids.ts';
@@ -686,6 +687,10 @@ export class ExitService {
       startedAt: new Date(r.started_at).toISOString(),
       completedAt: r.completed_at === null ? null : new Date(r.completed_at).toISOString(),
       durationMs: r.duration_ms,
+      mismatchResolvedAt:
+        r.mismatch_resolved_at === null ? null : new Date(r.mismatch_resolved_at).toISOString(),
+      mismatchResolvedByName: r.mismatch_resolved_by_name,
+      mismatchResolution: r.mismatch_resolution,
     };
   }
 
@@ -716,6 +721,53 @@ export class ExitService {
       medianPaymentToExitSeconds: stats?.median_seconds ?? null,
       startedAt: since.toISOString(),
     };
+  }
+
+  /**
+   * POST /v1/store/exit-checks/{checkId}/resolve: a manager (their branches) or head office marks
+   * a mismatch resolved with what was done. Closes its EXIT-006 alert; logged.
+   */
+  async resolveMismatch(actor: StaffIdentity, checkId: string, note: string) {
+    const text = note.trim();
+    if (text.length < 3 || text.length > 500)
+      throw new AppError('SYS-400', {
+        message: 'note must be 3–500 characters',
+        details: { field: 'note' },
+      });
+    const now = this.now();
+    await this.deps.db.withPlatformTx(async (tx) => {
+      const check = await repo.lockCheck(tx, checkId);
+      const inScope =
+        check !== undefined &&
+        check.organisationId === actor.organisationId &&
+        (actor.role === 'head_office_admin' || actor.branchIds.includes(check.branchId));
+      if (!check || !inScope)
+        throw new AppError('SYS-404', { message: 'no exit check with this id' });
+      if (check.result !== 'mismatch')
+        throw new AppError('SYS-409', {
+          message: 'only a mismatch can be resolved',
+          details: { result: check.result },
+        });
+      if (!(await repo.resolveMismatch(tx, check.id, { userId: actor.id, note: text, now })))
+        throw new AppError('SYS-409', { message: 'this mismatch is already resolved' });
+      await repo.insertAudit(tx, {
+        actorId: actor.id,
+        actorRole: actor.role,
+        organisationId: check.organisationId,
+        branchId: check.branchId,
+        action: 'exit.mismatch_resolve',
+        targetType: 'exit_check',
+        targetId: check.id,
+        before: { mismatchResolvedAt: null },
+        after: { mismatchResolvedAt: now.toISOString() },
+        reason: text,
+        requestId: currentRequestId() ?? null,
+      });
+      await this.deps.notifications.resolveAlertIn(tx, `EXIT-006:${check.id}`, now);
+      // Live view refreshes on this event, so the row leaves Needs action straight away.
+      await this.recorded(tx, check, 'flagged', 'mismatch');
+    });
+    return this.view(checkId);
   }
 
   /** GET /v1/store/exit-checks: the branch's (or head office's branches') exit log. */

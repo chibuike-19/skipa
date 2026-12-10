@@ -4,6 +4,7 @@
 import { and, eq, inArray, isNull, lt, sql } from 'drizzle-orm';
 
 import {
+  auditLogInAudit,
   checkerSignals,
   exitCheckItems,
   exitChecks,
@@ -170,6 +171,7 @@ const checkColumns = {
   startedAt: exitChecks.startedAt,
   completedAt: exitChecks.completedAt,
   durationMs: exitChecks.durationMs,
+  mismatchResolvedAt: exitChecks.mismatchResolvedAt,
 };
 export type CheckRow = NonNullable<Awaited<ReturnType<typeof lockCheck>>>;
 
@@ -301,15 +303,20 @@ export type LogRow = {
   started_at: string;
   completed_at: string | null;
   duration_ms: number | null;
+  mismatch_resolved_at: string | null;
+  mismatch_resolved_by_name: string | null;
+  mismatch_resolution: string | null;
 };
 
 const LOG_SELECT = sql`
   SELECT c.id, c.branch_id, r.receipt_number, c.decision, c.result, c.random_check,
          c.flag_reasons, c.expected_weight_grams, c.actual_weight_grams, c.notes,
          u.name AS checker_name, c.checker_user_id, o.paid_at, c.started_at, c.completed_at,
-         c.duration_ms
+         c.duration_ms, c.mismatch_resolved_at, ru.name AS mismatch_resolved_by_name,
+         c.mismatch_resolution
     FROM exit_checks c
     JOIN users u ON u.id = c.checker_user_id
+    LEFT JOIN users ru ON ru.id = c.mismatch_resolved_by
     LEFT JOIN receipts r ON r.id = c.receipt_id
     LEFT JOIN orders o ON o.id = c.order_id`;
 
@@ -563,4 +570,43 @@ export async function signalsOf(tx: Tx, branchIds: readonly string[], since: Dat
        AND s.window_end >= ${since.toISOString()}::timestamptz
      ORDER BY s.user_id, s.signal, s.window_end DESC`);
   return result.rows;
+}
+
+/** A manager marks a mismatch resolved (resolveExitMismatch); only an unresolved mismatch. */
+export async function resolveMismatch(
+  tx: Tx,
+  id: string,
+  by: { userId: string; note: string; now: Date },
+) {
+  const rows = await tx
+    .update(exitChecks)
+    .set({ mismatchResolvedAt: by.now, mismatchResolvedBy: by.userId, mismatchResolution: by.note })
+    .where(
+      and(
+        eq(exitChecks.id, id),
+        eq(exitChecks.result, 'mismatch'),
+        isNull(exitChecks.mismatchResolvedAt),
+      ),
+    )
+    .returning({ id: exitChecks.id });
+  return rows.length === 1;
+}
+
+export async function insertAudit(
+  tx: Tx,
+  row: {
+    actorId: string;
+    actorRole: string;
+    organisationId: string;
+    branchId: string;
+    action: string;
+    targetType: string;
+    targetId: string;
+    before: unknown;
+    after: unknown;
+    reason: string | null;
+    requestId: string | null;
+  },
+) {
+  await tx.insert(auditLogInAudit).values({ actorType: 'user', ...row });
 }

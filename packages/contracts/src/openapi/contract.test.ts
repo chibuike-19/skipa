@@ -15,15 +15,15 @@ describe('generated contract', () => {
     expect(readFileSync(repo('api/openapi.v1.yaml'), 'utf8')).toBe(buildYaml());
   });
 
-  it('has the agreed size: 211 operations, 180 schemas (brief §5; +getExitCheck SKP-22, +downloadPosFile SKP-28, +PosConnectionInput SKP-34, +getAdminExport +downloadExport SKP-37, +downloadDataRequest SKP-38, +TicketContext +TicketEscalate store list gaps; +7 operations +5 schemas settings and catalogue gaps; +getReconSummary +listStoreExports +ReconSummary +PageExport +BrandImage records gaps; +ReportInsight analytics gaps; +listAdminBranches +listBanks +OverviewOrganisation +PlatformSwitchState +AdminBranch +Bank admin overview gaps; +listShopperOrders admin transactions gaps; +4 operations +3 schemas admin money gaps; +4 operations +4 schemas admin users and configuration gaps; +5 operations +5 schemas admin errors and support gaps; +2 operations +2 schemas store live shoppers and activity; +1 operation +1 schema sign preview; +createStreamTicket +StreamTicket guest live updates)', () => {
+  it('has the agreed size: 212 operations, 181 schemas (brief §5; +getExitCheck SKP-22, +downloadPosFile SKP-28, +PosConnectionInput SKP-34, +getAdminExport +downloadExport SKP-37, +downloadDataRequest SKP-38, +TicketContext +TicketEscalate store list gaps; +7 operations +5 schemas settings and catalogue gaps; +getReconSummary +listStoreExports +ReconSummary +PageExport +BrandImage records gaps; +ReportInsight analytics gaps; +listAdminBranches +listBanks +OverviewOrganisation +PlatformSwitchState +AdminBranch +Bank admin overview gaps; +listShopperOrders admin transactions gaps; +4 operations +3 schemas admin money gaps; +4 operations +4 schemas admin users and configuration gaps; +5 operations +5 schemas admin errors and support gaps; +2 operations +2 schemas store live shoppers and activity; +1 operation +1 schema sign preview; +createStreamTicket +StreamTicket guest live updates; +resolveExitMismatch +ExitMismatchResolve)', () => {
     const doc = buildDocument() as {
       paths: Record<string, object>;
       components: { schemas: object };
     };
     const count = Object.values(doc.paths).reduce((n, item) => n + Object.keys(item).length, 0);
-    expect(count).toBe(211);
-    expect(operations).toHaveLength(211);
-    expect(Object.keys(doc.components.schemas)).toHaveLength(180);
+    expect(count).toBe(212);
+    expect(operations).toHaveLength(212);
+    expect(Object.keys(doc.components.schemas)).toHaveLength(181);
   });
 
   it('every operation lists its PRD IDs, a request-ID parameter and X-Request-Id on responses', () => {

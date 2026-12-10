@@ -197,6 +197,13 @@
       "when": 1766448000000,
       "tag": "0027_alerts_closed_when_handled",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1766534400000,
+      "tag": "0028_exit_mismatch_resolution",
+      "breakpoints": true
     }
   ]
 }

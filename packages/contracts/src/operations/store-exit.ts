@@ -4,9 +4,85 @@
 import { z } from 'zod';
 
 import { defineOperation } from '../openapi/operation.ts';
-import { CheckerSignalSchema, PageExitCheckSchema } from '../schemas/components.ts';
+import {
+  CheckerSignalSchema,
+  ExitCheckSchema,
+  ExitMismatchResolveSchema,
+  PageExitCheckSchema,
+} from '../schemas/components.ts';
 
 export const storeExitOperations = [
+  defineOperation('post', '/v1/store/exit-checks/{checkId}/resolve', {
+    operationId: 'resolveExitMismatch',
+    tags: ['Store · Exit'],
+    summary: 'Mark an exit mismatch resolved, with what was done',
+    description:
+      'PRD: EX-06, SD-05. Auth: store_manager (their branches) or head_office_admin. Only a check whose result is mismatch, once; closes its EXIT-006 alert under Needs action. Logged in the audit log.',
+    'x-prd': ['EX-06', 'SD-05'],
+    security: [
+      {
+        bearer: [],
+      },
+      {
+        cookie: [],
+      },
+    ],
+    parameters: [
+      {
+        $ref: '#/components/parameters/RequestId',
+      },
+      {
+        name: 'checkId',
+        in: 'path',
+        required: true,
+        schema: z.uuid(),
+      },
+    ],
+    requestBody: {
+      required: true,
+      content: {
+        'application/json': {
+          schema: ExitMismatchResolveSchema,
+        },
+      },
+    },
+    responses: {
+      '200': {
+        description: 'OK',
+        headers: {
+          'X-Request-Id': {
+            $ref: '#/components/headers/RequestId',
+          },
+        },
+        content: {
+          'application/json': {
+            schema: ExitCheckSchema,
+          },
+        },
+      },
+      '400': {
+        $ref: '#/components/responses/E400',
+      },
+      '401': {
+        $ref: '#/components/responses/E401',
+      },
+      '403': {
+        $ref: '#/components/responses/E403',
+      },
+      '404': {
+        $ref: '#/components/responses/E404',
+      },
+      '409': {
+        $ref: '#/components/responses/E409',
+      },
+      '429': {
+        $ref: '#/components/responses/E429',
+      },
+      '500': {
+        $ref: '#/components/responses/E500',
+      },
+    },
+  }),
   defineOperation('get', '/v1/store/exit-checks', {
     operationId: 'listExitChecks',
     tags: ['Store · Exit'],

@@ -89,6 +89,23 @@ export function exitRoutes(exit: ExitService) {
 
     addRoute(
       app,
+      'resolveExitMismatch',
+      {
+        preHandler: [
+          requireSession({ surfaces: ['store'] }),
+          requirePermission('exit_log.resolve'),
+        ],
+      },
+      (request) =>
+        exit.resolveMismatch(
+          request.auth.user as StaffIdentity,
+          (request.params as { checkId: string }).checkId,
+          (request.body as { note: string }).note,
+        ),
+    );
+
+    addRoute(
+      app,
       'listExitChecks',
       { preHandler: [requireSession({ surfaces: ['store'] }), requirePermission('exit_log.read')] },
       (request) =>
