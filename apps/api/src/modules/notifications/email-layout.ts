@@ -14,7 +14,7 @@
 export const EMAIL_ASSETS = {
   /** Cream wordmark with amber dots, for the indigo header; shown at 60 × 26. */
   headerWordmark: 'wordmark-header@2x.png',
-  /** Indigo wordmark for "Powered by" in the footer; shown at 32 × 14. */
+  /** Indigo wordmark on a sand tile for "Powered by" in the footer; shown at 40 × 22. */
   footerWordmark: 'wordmark-footer@2x.png',
 } as const;
 
@@ -153,6 +153,30 @@ function fixedBackground(colour: string): string {
   return `background:${colour};background-image:linear-gradient(${colour},${colour})`;
 }
 
+/**
+ * Text that must keep its colour on a fixed background (header, buttons). Gmail's dark mode also
+ * inverts text colours, so white on indigo turned dark. Gmail alone gets a style rule (`u + .body`
+ * matches only there) that paints the text from a one-colour background image instead; every other
+ * app ignores the rule and shows the inline colour. Tested on Gmail for iPhone (dark and light) and
+ * Gmail on the web, 10 Dec 2026.
+ */
+function fixedText(html: string, colour: string, font: string): string {
+  const hex = /^#([0-9a-f]{6})$/i.exec(colour)?.[1]?.toUpperCase();
+  const cls = hex === undefined ? '' : ` class="sk-fx-${hex}"`;
+  return `<span${cls} style="font:${font};color:${colour}">${html}</span>`;
+}
+
+/** The Gmail-only rules for the fixed text colours used in `html`. */
+function fixedTextRules(html: string): string {
+  const colours = new Set([...html.matchAll(/class="sk-fx-([0-9A-F]{6})"/g)].map((m) => m[1]));
+  return [...colours]
+    .map(
+      (hex) =>
+        `u + .body .sk-fx-${String(hex)}{color:transparent !important;background-image:linear-gradient(#${String(hex)},#${String(hex)});-webkit-background-clip:text;background-clip:text}`,
+    )
+    .join('\n');
+}
+
 function wordmark(opts: RenderOptions): string {
   if (opts.assetsUrl === undefined)
     return `<span style="font:800 24px/28px ${DISPLAY};letter-spacing:-0.02em;color:${C.wordmark}">Skip<span style="color:${C.wordmarkAccent}">a</span></span>`;
@@ -166,15 +190,15 @@ function header(doc: EmailDoc, opts: RenderOptions): string {
   const fg = h.kind === 'store' ? h.onPrimary : C.white;
   const left =
     h.kind === 'store'
-      ? `<span style="font:800 20px/26px ${DISPLAY};color:${fg}">${escapeHtml(h.storeName)}</span>`
+      ? fixedText(escapeHtml(h.storeName), fg, `800 20px/26px ${DISPLAY}`)
       : h.kind === 'critical'
-        ? `<span style="font:800 18px/24px ${FONT};letter-spacing:0.04em;color:${C.white}">&#9888; CRITICAL</span>`
+        ? fixedText('&#9888; CRITICAL', C.white, `800 18px/24px ${FONT};letter-spacing:0.04em`)
         : wordmark(opts);
   const labelColour = h.kind === 'skipa' ? C.onDarkMuted : fg;
   return `<tr><td class="sk-px sk-hd" bgcolor="${bg}" style="${fixedBackground(bg)};padding:20px 32px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
 <td align="left" valign="middle">${left}</td>
-<td align="right" valign="middle" style="font:600 13px/18px ${FONT};color:${labelColour};opacity:0.9">${escapeHtml(doc.label)}</td>
+<td align="right" valign="middle">${fixedText(escapeHtml(doc.label), labelColour, `600 13px/18px ${FONT}`)}</td>
 </tr></table></td></tr>`;
 }
 
@@ -257,7 +281,7 @@ function tiles(list: NonNullable<EmailDoc['tiles']>): string {
 function button(link: EmailLink, bg: string, fg: string): string {
   return `<table role="presentation" class="sk-btn" cellpadding="0" cellspacing="0" border="0"><tr>
 <td align="center" bgcolor="${bg}" style="${fixedBackground(bg)};border-radius:999px">
-<a href="${safeUrl(link.url)}" style="display:inline-block;padding:14px 26px;font:700 16px/20px ${FONT};color:${fg};text-decoration:none;border-radius:999px">${escapeHtml(link.label)}</a>
+<a href="${safeUrl(link.url)}" style="display:inline-block;padding:14px 26px;font:700 16px/20px ${FONT};color:${fg};text-decoration:none;border-radius:999px">${fixedText(escapeHtml(link.label), fg, `700 16px/20px ${FONT}`)}</a>
 </td></tr></table>`;
 }
 
@@ -349,14 +373,14 @@ export function renderEmailHtml(doc: EmailDoc, subject: string, opts: RenderOpti
             `<div style="padding:4px 0 0 0">Powered by ${
               opts.assetsUrl === undefined
                 ? `<b style="font:800 13px/18px ${DISPLAY};color:${C.indigo}">Skip<span style="color:${C.wordmarkAccent}">a</span></b>`
-                : `<img src="${safeUrl(`${opts.assetsUrl}/${EMAIL_ASSETS.footerWordmark}`)}" width="32" height="14" alt="Skipa" style="border:0;outline:none;vertical-align:middle;font:800 13px/14px ${DISPLAY};color:${C.indigo}">`
+                : `<img src="${safeUrl(`${opts.assetsUrl}/${EMAIL_ASSETS.footerWordmark}`)}" width="40" height="22" alt="Skipa" style="border:0;outline:none;vertical-align:middle;font:800 13px/14px ${DISPLAY};color:${C.indigo}">`
             }</div>`,
           ]
         : [],
     )
     .join('\n');
 
-  return `<!DOCTYPE html>
+  const page = `<!DOCTYPE html>
 <html lang="en" xmlns="http://www.w3.org/1999/xhtml">
 <head>
 <meta charset="utf-8">
@@ -367,7 +391,7 @@ export function renderEmailHtml(doc: EmailDoc, subject: string, opts: RenderOpti
 <title>${escapeHtml(subject)}</title>
 <style>${STYLE}</style>
 </head>
-<body style="margin:0;padding:0;background:${C.page}">
+<body class="body" style="margin:0;padding:0;background:${C.page}">
 <div style="display:none;max-height:0;overflow:hidden;mso-hide:all">${escapeHtml(doc.preview)}${'&#8204;&nbsp;'.repeat(40)}</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${C.page}" style="background:${C.page}">
 <tr><td class="sk-wrap" align="center" style="padding:24px 12px">
@@ -386,6 +410,7 @@ ${footer}
 </table>
 </body>
 </html>`;
+  return page.replace('<style>', `<style>${fixedTextRules(page)}\n`);
 }
 
 /** A 10% tint of a #RRGGBB colour on white (the design's brand-primary-subtle). */

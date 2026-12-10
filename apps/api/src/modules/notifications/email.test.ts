@@ -329,7 +329,43 @@ describe('dark mode and the hosted wordmark (EM-F00)', () => {
     expect(html).toContain(
       '<img src="https://api.skipa.ng/email-assets/wordmark-header@2x.png" width="60" height="26" alt="Skipa"',
     );
-    expect(html).toContain('src="https://api.skipa.ng/email-assets/wordmark-footer@2x.png"');
+    expect(html).toContain(
+      '<img src="https://api.skipa.ng/email-assets/wordmark-footer@2x.png" width="40" height="22" alt="Skipa"',
+    );
+  });
+
+  it('keeps header and button text colours in Gmail only (u + .body), inline everywhere else', () => {
+    const html = renderEmailHtml(doc, 'Subject', { assetsUrl });
+    expect(html).toContain('<body class="body"');
+    // The label keeps its muted colour, the button its white.
+    expect(html).toContain('<span class="sk-fx-C9D2F0" style="font:600 13px/18px');
+    expect(html).toContain('class="sk-fx-FFFFFF"');
+    expect(html).toContain(
+      'u + .body .sk-fx-FFFFFF{color:transparent !important;background-image:linear-gradient(#FFFFFF,#FFFFFF);-webkit-background-clip:text;background-clip:text}',
+    );
+    expect(html).toContain('u + .body .sk-fx-C9D2F0{');
+    // One rule per colour, in the head.
+    expect(html.match(/u \+ \.body \.sk-fx-FFFFFF\{/g)).toHaveLength(1);
+    expect(html.indexOf('u + .body')).toBeLessThan(html.indexOf('</head>'));
+  });
+
+  it('does the same for a store header in the store colour, including dark text', () => {
+    const html = renderEmailHtml(
+      {
+        ...doc,
+        header: {
+          kind: 'store',
+          storeName: 'Ade & Sons',
+          primary: '#F2B705',
+          onPrimary: '#23190F',
+        },
+      },
+      'Subject',
+      { assetsUrl },
+    );
+    expect(html).toContain('<span class="sk-fx-23190F" style="font:800 20px/26px');
+    expect(html).toContain('Ade &amp; Sons');
+    expect(html).toContain('background-image:linear-gradient(#F2B705,#F2B705)');
   });
 
   it('falls back to the text wordmark without an assets URL', () => {
