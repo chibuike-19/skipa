@@ -1,0 +1,8 @@
+# SSH through a Cloudflare Tunnel behind Cloudflare Access (infra/ansible/README.md, "SSH through
+# Cloudflare"). Optional: without the encrypted token file the role does nothing and SSH stays on
+# ssh_allowed_cidrs only.
+tunnel_secrets_file: 'cloudflared-{{ skipa_env }}.sops.env'
+# cloudflared's readiness endpoint (/ready: 200 once connected to Cloudflare). Loopback only.
+tunnel_metrics_address: 127.0.0.1:20241
+# The tunnel's public hostname in Cloudflare (group_vars sets it per environment).
+tunnel_hostname: 'ssh-{{ skipa_env }}.skipa.ng'

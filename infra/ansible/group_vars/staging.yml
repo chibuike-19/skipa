@@ -2,3 +2,5 @@ skipa_env: staging
 api_hostname: api-staging.skipa.ng
 # Staging runs on seed data (AD §12.1); db:seed is repeatable and refuses production.
 skipa_seed: true
+# SSH through Cloudflare (roles/tunnel): the tunnel's public hostname, behind Cloudflare Access.
+tunnel_hostname: ssh-staging.skipa.ng

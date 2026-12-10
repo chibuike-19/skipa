@@ -4,17 +4,25 @@
   hosts: all
   become: true
   pre_tasks:
+    - name: Is there a tunnel token for this server (SSH through Cloudflare)?
+      ansible.builtin.stat:
+        path: '{{ playbook_dir }}/../secrets/cloudflared-{{ skipa_env }}.sops.env'
+      register: site_tunnel_token
+      delegate_to: localhost
+      become: false
+
     - name: Required settings are present
       ansible.builtin.assert:
         that:
           - skipa_env in ['staging', 'production']
           - api_hostname | length > 0
-          - ssh_allowed_cidrs | length > 0
+          - ssh_allowed_cidrs | length > 0 or site_tunnel_token.stat.exists
           - deploy_authorized_keys | length > 0
         fail_msg: >-
-          Set ssh_allowed_cidrs and deploy_authorized_keys (group_vars) before provisioning:
-          without them the firewall and SSH hardening would lock everyone out.
+          Set deploy_authorized_keys, and ssh_allowed_cidrs unless SSH goes through the Cloudflare
+          tunnel (group_vars): without them the firewall and SSH hardening would lock everyone out.
   roles:
     - base
     - docker
     - skipa
+    - tunnel

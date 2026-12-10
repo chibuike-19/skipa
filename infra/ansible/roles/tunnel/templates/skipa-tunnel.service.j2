@@ -1,0 +1,34 @@
+# {{ ansible_managed }}
+# Cloudflare Tunnel for SSH ({{ tunnel_hostname }} → localhost:22, behind Cloudflare Access).
+# The tunnel's routes live in the Cloudflare dashboard (remotely managed); this unit only connects.
+# The token reaches cloudflared as TUNNEL_TOKEN from a root-only file systemd reads before dropping
+# to the dynamic user; it is never on the command line.
+[Unit]
+Description=Skipa SSH tunnel to Cloudflare
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# simple, not notify: the playbook checks /ready itself, so a tunnel that cannot connect fails the
+# run with a clear message instead of a 90-second start timeout.
+Type=simple
+DynamicUser=yes
+EnvironmentFile={{ skipa_secrets_dir }}/cloudflared.env
+ExecStart=/usr/bin/cloudflared tunnel --no-autoupdate --metrics {{ tunnel_metrics_address }} run
+Restart=always
+RestartSec=5s
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+
+[Install]
+WantedBy=multi-user.target

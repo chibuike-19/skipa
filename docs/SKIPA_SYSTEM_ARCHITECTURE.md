@@ -1374,7 +1374,7 @@ Rollback: redeploy the previous image tag; migrations are backward-compatible by
 
 ### 12.5 Server provisioning
 
-Ansible playbook `infra/ansible/site.yml`: Ubuntu 24.04 hardening (SSH keys only, `ufw` allow 22 from admin IPs + 80/443 from Cloudflare IP ranges, unattended security upgrades, fail2ban), Docker Engine + Compose plugin, LUKS data volume at `/srv/skipa` (production: an OVH additional disk), users, SOPS/age decrypt, Caddy config, cron for pgBackRest checks. A full rebuild of production from scratch (new server + restore) is a timed drill (target 40 min) before go-live.
+Ansible playbook `infra/ansible/site.yml`: Ubuntu 24.04 hardening (SSH keys only, through a Cloudflare Tunnel behind Cloudflare Access so port 22 is closed to the internet (allow-listed admin IPs until the tunnel is set up), `ufw` allows 80/443 from Cloudflare IP ranges only, unattended security upgrades, fail2ban), Docker Engine + Compose plugin, LUKS data volume at `/srv/skipa` (production: an OVH additional disk), users, SOPS/age decrypt, Caddy config, cron for pgBackRest checks. A full rebuild of production from scratch (new server + restore) is a timed drill (target 40 min) before go-live.
 
 ### 12.6 Backups, restore drills, RPO/RTO
 

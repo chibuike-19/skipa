@@ -1,0 +1,141 @@
+# SSH through a Cloudflare Tunnel behind Cloudflare Access, so SSH no longer depends on the
+# lead's (mobile, changing) address. cloudflared connects out to Cloudflare and forwards
+# {{ tunnel_hostname }} to localhost:22; ufw does not filter loopback, so port 22 can be
+# closed to the internet. Runs after `skipa` (needs sops and the server's age key).
+- name: Tunnel token, when encrypted for this server
+  ansible.builtin.stat:
+    path: '{{ playbook_dir }}/../secrets/{{ tunnel_secrets_file }}'
+  register: tunnel_found
+  delegate_to: localhost
+  become: false
+
+- name: No tunnel yet
+  ansible.builtin.debug:
+    msg: >-
+      No infra/secrets/{{ tunnel_secrets_file }}: SSH stays on ssh_allowed_cidrs only. See
+      infra/ansible/README.md, "SSH through Cloudflare".
+  when: not tunnel_found.stat.exists
+
+- name: The tunnel runs
+  when: tunnel_found.stat.exists
+  block:
+    - name: Cloudflare's package signing key is installed
+      ansible.builtin.get_url:
+        url: https://pkg.cloudflare.com/cloudflare-main.gpg
+        dest: /usr/share/keyrings/cloudflare-main.gpg
+        owner: root
+        group: root
+        mode: '0644'
+
+    - name: Cloudflare's apt repository is configured
+      ansible.builtin.apt_repository:
+        repo: >-
+          deb [signed-by=/usr/share/keyrings/cloudflare-main.gpg]
+          https://pkg.cloudflare.com/cloudflared {{ ansible_facts['distribution_release'] }} main
+        filename: cloudflared
+        state: present
+
+    # From the repository, so the nightly unattended upgrades and every playbook run's `apt
+    # upgrade` keep it current (Cloudflare supports releases up to a year old).
+    - name: Cloudflared is installed
+      ansible.builtin.apt:
+        name: cloudflared
+        state: present
+
+    - name: Encrypted tunnel token is on the server
+      ansible.builtin.copy:
+        src: '{{ playbook_dir }}/../secrets/{{ tunnel_secrets_file }}'
+        dest: '{{ skipa_root }}/encrypted/{{ tunnel_secrets_file }}'
+        owner: root
+        group: root
+        mode: '0600'
+
+    - name: Decrypt the tunnel token
+      ansible.builtin.command:
+        cmd: sops --decrypt --input-type dotenv --output-type dotenv {{ skipa_root }}/encrypted/{{ tunnel_secrets_file }}
+      environment:
+        SOPS_AGE_KEY_FILE: '{{ skipa_secrets_dir }}/age.key'
+      register: tunnel_decrypted
+      changed_when: false
+      no_log: true
+
+    - name: Pick the token out of the file
+      ansible.builtin.set_fact:
+        tunnel_token: >-
+          {{ (tunnel_decrypted.stdout_lines | select('match', '^TUNNEL_TOKEN=') | first
+              | default('TUNNEL_TOKEN=')).split('=', 1)[1] }}
+      no_log: true
+
+    - name: The file has a token
+      ansible.builtin.assert:
+        that: tunnel_token | length > 20
+        fail_msg: '{{ tunnel_secrets_file }} must contain TUNNEL_TOKEN=<token from the Cloudflare dashboard>.'
+        quiet: true
+      no_log: true
+
+    - name: Token is written for systemd (root only; systemd reads it before starting cloudflared)
+      ansible.builtin.copy:
+        dest: '{{ skipa_secrets_dir }}/cloudflared.env'
+        content: "TUNNEL_TOKEN={{ tunnel_token }}\n"
+        owner: root
+        group: root
+        mode: '0600'
+      no_log: true
+      notify: Restart skipa-tunnel
+
+    - name: Tunnel service is installed
+      ansible.builtin.template:
+        src: skipa-tunnel.service.j2
+        dest: /etc/systemd/system/skipa-tunnel.service
+        owner: root
+        group: root
+        mode: '0644'
+      notify: Restart skipa-tunnel
+
+    - name: Tunnel service runs at boot
+      ansible.builtin.systemd_service:
+        name: skipa-tunnel
+        enabled: true
+        state: started
+        daemon_reload: true
+
+    - name: Apply a changed token or unit now
+      ansible.builtin.meta: flush_handlers
+
+    - name: Tunnel is connected to Cloudflare
+      ansible.builtin.uri:
+        url: 'http://{{ tunnel_metrics_address }}/ready'
+        status_code: 200
+      register: tunnel_ready
+      retries: 12
+      delay: 5
+      until: tunnel_ready.status == 200
+      failed_when: false
+      check_mode: false
+
+    - name: Tunnel connected (port 22 is left as it is otherwise)
+      ansible.builtin.assert:
+        that: tunnel_ready.status == 200
+        fail_msg: >-
+          cloudflared did not connect to Cloudflare within a minute. Check the token in
+          {{ tunnel_secrets_file }} matches the tunnel in the Cloudflare dashboard, and
+          `journalctl -u skipa-tunnel` on the server.
+        quiet: true
+
+    # Port 22 closes only when the lead empties ssh_allowed_cidrs (after testing SSH through the
+    # tunnel) and the tunnel is connected. Way back in if the tunnel ever breaks: the OVH web
+    # console as `deploy`, then `sudo skipa-ssh-allow <address>`.
+    - name: Port 22 is closed to the internet (SSH only through the tunnel)
+      ansible.builtin.command:
+        cmd: /usr/local/sbin/skipa-ssh-allow --none
+      register: tunnel_ssh_closed
+      changed_when: "'Removed SSH from' in tunnel_ssh_closed.stdout"
+      when: ssh_allowed_cidrs | length == 0
+
+    - name: Port 22 is still open from the listed addresses
+      ansible.builtin.debug:
+        msg: >-
+          SSH works through {{ tunnel_hostname }} and still from {{ ssh_allowed_cidrs | join(', ') }}.
+          Once `ssh {{ tunnel_hostname }}` works from your machine, empty ssh_allowed_cidrs in
+          group_vars/all.yml and run again to close port 22.
+      when: ssh_allowed_cidrs | length > 0
