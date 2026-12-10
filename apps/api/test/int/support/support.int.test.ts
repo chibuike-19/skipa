@@ -699,6 +699,57 @@ describe('tickets (HP-07–14, 9.3)', () => {
     expect(f.open).toBeGreaterThan(0);
     expect(f.escalated).toBeGreaterThan(0);
     expect(f.questions).toBeGreaterThan(0);
+
+    // Needs action clears once the store acts: a reply closes "no reply yet" (an internal note
+    // does not), and resolving the ticket closes the escalation to Skipa.
+    const status = async (code: string) =>
+      (
+        await one<{ status: string }>(`SELECT status FROM alerts WHERE dedupe_key = $1`, [
+          `${code}:${ticket.id}`,
+        ])
+      ).status;
+    expect(await status('SUPP-004')).toBe('open');
+    const send = (internalNote: boolean) =>
+      h.post(
+        `/v1/support/tickets/${ticket.id}/messages`,
+        { body: 'Looking into it', clientMessageId: randomUUID(), internalNote },
+        { ...manager, ...key() },
+      );
+    expect((await send(true)).statusCode).toBe(201);
+    expect(await status('SUPP-004')).toBe('open');
+    expect((await send(false)).statusCode).toBe(201);
+    expect(await status('SUPP-004')).toBe('resolved');
+    expect(await status('SUPP-002')).toBe('open');
+    const live = await h.get('/v1/store/live', manager);
+    expect(
+      live.json<{ needsAction: { code: string; linkPath: string | null }[] }>().needsAction,
+    ).not.toContainEqual(
+      expect.objectContaining({ code: 'SUPP-004', linkPath: `/support/${ticket.id}` }),
+    );
+    await h.app.inject({
+      method: 'PATCH',
+      url: `/v1/store/support/tickets/${ticket.id}`,
+      headers: manager,
+      payload: { status: 'resolved' },
+    });
+    expect(await status('SUPP-002')).toBe('resolved');
+  });
+
+  it('resolving a late ticket without replying also clears "no reply yet"', async () => {
+    const ticket = (await createTicket(await h.device(), { category: 'refund' })).json<Ticket>();
+    h.clock.advance(16 * 60_000);
+    await h.modules.support.watchFirstReplies();
+    const manager = await signedIn(ids.manager, 'store');
+    await h.app.inject({
+      method: 'PATCH',
+      url: `/v1/store/support/tickets/${ticket.id}`,
+      headers: manager,
+      payload: { status: 'resolved' },
+    });
+    const alert = await one<{ status: string }>(`SELECT status FROM alerts WHERE dedupe_key = $1`, [
+      `SUPP-004:${ticket.id}`,
+    ]);
+    expect(alert.status).toBe('resolved');
   });
 });
 
