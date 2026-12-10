@@ -415,7 +415,7 @@ ESLint (typescript-eslint strict) + Prettier; `strict: true`, `noUncheckedIndexe
 
 | Topic | Rule |
 |---|---|
-| Base URL and version | `https://api.skipa.ng/v1/…`. Breaking changes only under `/v2`; `/v1` kept ≥ 6 months after `/v2` ships (NF-25). Clients send `X-Skipa-Client: <app>/<version>` (e.g. `shopper-web/1.4.2`); the API can return `426 Upgrade Required` with `SYS-426` for clients below a minimum version. |
+| Base URL and version | `https://api.skipa.ng/v1/…`. Breaking changes only under `/v2`; `/v1` kept ≥ 6 months after `/v2` ships (NF-25). Clients send `X-Skipa-Client: <app>/<version>`, the app being `shopper`, `exit`, `store` or `admin` (e.g. `shopper/1.4.2`); the API can return `426 Upgrade Required` with `SYS-426` for clients below a minimum version. |
 | Format | JSON, camelCase, UTF-8. Money integer kobo in `*Kobo` fields. Times ISO-8601 UTC; clients render WAT. IDs UUID v7. |
 | Pagination | Cursor: `?cursor=<opaque>&limit=1..100` (default 25) → `{ data: [...], nextCursor: string|null }`. Cursor = base64url of `(sortKey, id)`. |
 | Filtering, sorting | Explicit query params per endpoint (`branchId`, `from`, `to` as WAT dates, `status`, `q`). Default sort newest first. Date ranges max 366 days. |
