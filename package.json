@@ -32,7 +32,10 @@
     "api-client:gen": "pnpm --filter @skipa/api-client api-client:gen",
     "size": "pnpm --filter \"./apps/*\" --if-present size",
     "lhci": "pnpm --filter @skipa/shopper lhci",
-    "dev:mocks": "turbo run dev:mocks --parallel --filter=@skipa/shopper --filter=@skipa/exit --filter=@skipa/store --filter=@skipa/admin"
+    "dev:mocks": "turbo run dev:mocks --parallel --filter=@skipa/shopper --filter=@skipa/exit --filter=@skipa/store --filter=@skipa/admin",
+    "k6:pilot": "k6 run e2e/k6/pilot.js",
+    "k6:branch-peak": "k6 run e2e/k6/branch-peak.js",
+    "k6:webhook-storm": "k6 run e2e/k6/webhook-storm.js"
   },
   "devDependencies": {
     "@commitlint/cli": "21.2.4",
