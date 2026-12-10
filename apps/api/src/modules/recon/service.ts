@@ -114,6 +114,10 @@ export class ReconService {
     for (const account of accounts) {
       try {
         stored += await this.fetchFor(account, from, to);
+        // Fetching works again: "settlements could not be fetched" is over.
+        await this.deps.db.withPlatformTx((tx) =>
+          this.deps.notifications.resolveAlertIn(tx, `RECON-001:${account.organisationId}`, now),
+        );
       } catch (error) {
         this.deps.logger.error(
           {
@@ -359,6 +363,7 @@ export class ReconService {
         existing.filter((e) => e.status === 'open' && !foundKeys.has(e.key)).map((e) => e.id),
         now,
       );
+      await this.deps.pos.closeDeadAlertIfHandledIn(tx, organisationId, now);
       const unmatchedOrders = new Set(
         found.filter((f) => f.subjectType === 'order').map((f) => f.subjectId),
       ).size;
@@ -677,6 +682,7 @@ export class ReconService {
         requestId: currentRequestId() ?? null,
         ipHash: this.deps.crypto.lookupKey('ip', context.ip),
       });
+      await this.deps.pos.closeDeadAlertIfHandledIn(tx, organisationId, now);
       if ((await repo.openItemCount(tx, organisationId, found.businessDate)) === 0) {
         const key = `recon:${organisationId}:${found.businessDate}`;
         await this.deps.notifications.resolveAlertIn(tx, key, now);

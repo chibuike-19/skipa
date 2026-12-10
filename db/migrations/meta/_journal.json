@@ -190,6 +190,13 @@
       "when": 1766361600000,
       "tag": "0026_support_alerts_resolved",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1766448000000,
+      "tag": "0027_alerts_closed_when_handled",
+      "breakpoints": true
     }
   ]
 }

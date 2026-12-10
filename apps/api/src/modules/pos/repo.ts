@@ -621,3 +621,21 @@ export async function upsertConnection(
     .set({ posMode: row.mode, posConnectorKey: row.connectorKey })
     .where(eq(organisations.id, row.organisationId));
 }
+
+/**
+ * Given-up postings (dead) nobody has dealt with: not posted since (a retry that worked leaves
+ * the row posted), and no resolved reconciliation item for the same sale, refund or chargeback
+ * (entered at the till, or matched in the POS on a later run).
+ */
+export async function unhandledDeadPostings(tx: Tx, organisationId: string) {
+  const result = await tx.execute<{ n: number }>(sql`
+    SELECT count(*)::int AS n FROM pos_postings p
+     WHERE p.organisation_id = ${organisationId}::uuid AND p.status = 'dead'
+       AND NOT EXISTS (
+         SELECT 1 FROM reconciliation_items i
+          WHERE i.organisation_id = p.organisation_id AND i.status = 'resolved'
+            AND i.subject_id = p.source_id
+            AND i.subject_type = CASE p.kind WHEN 'sale' THEN 'order'
+                                             WHEN 'refund' THEN 'refund' ELSE 'dispute' END)`);
+  return result.rows[0]?.n ?? 0;
+}

@@ -348,6 +348,16 @@ describe('shopper deletion (NF-16, AD §7.6)', () => {
         `PRIV-001:${requestId}`,
       ]),
     ).toEqual({ code: 'PRIV-001', severity: 'high', scope: 'platform' });
+
+    // The request is carried out: the alert closes.
+    await h.sql.query(
+      `UPDATE pii.data_requests SET started_at = now() - interval '1 day' WHERE id = $1`,
+      [requestId],
+    );
+    await h.modules.privacy.processRequests();
+    expect(
+      await one(`SELECT status FROM alerts WHERE dedupe_key = $1`, [`PRIV-001:${requestId}`]),
+    ).toEqual({ status: 'resolved' });
   });
 });
 

@@ -397,7 +397,9 @@ export function createNotificationJobs(deps: NotificationJobDeps) {
     const at = now();
     await deps.db.withPlatformTx(async (tx) => {
       const held = await repo.heldReceiptDays(tx, new Date(at.getTime() - 7 * DAY_MS));
-      if (held >= HELD_DAYS_TO_UPGRADE)
+      // One alert while the limit keeps holding receipts back; it closes once it no longer does.
+      if (held < HELD_DAYS_TO_UPGRADE) await repo.resolveAlert(tx, 'email-budget', at);
+      else
         await enqueuer.raiseAlertIn(
           tx,
           {
@@ -409,7 +411,7 @@ export function createNotificationJobs(deps: NotificationJobDeps) {
             title: `Receipt emails held by the daily limit on ${String(held)} days this week`,
             body: 'Resend Free allows 100 emails a day. Move to Resend Pro (AD-14 switch trigger).',
             linkPath: '/config/notifications',
-            dedupeKey: `email-budget:${watDate(at)}`,
+            dedupeKey: 'email-budget',
           },
           at,
         );

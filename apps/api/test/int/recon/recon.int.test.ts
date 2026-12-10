@@ -517,6 +517,18 @@ describe('reconciliation (PO-07, PO-08, 12.5)', () => {
     );
     expect(alerts.rows.length).toBeGreaterThan(0);
     expect(h.logs.some((l) => l.event === 'recon.settlement_fetch_failed')).toBe(true);
+
+    // The next fetch works: the alert closes. (Other test files' stores share the database, so
+    // the simulated failure may have hit one of theirs: check the alert that was raised.)
+    const raised = await h.sql.query<{ id: string }>(
+      `SELECT id FROM alerts WHERE status = 'open' AND code = 'RECON-001'`,
+    );
+    await h.modules.recon.fetchSettlements();
+    const after = await h.sql.query<{ status: string }>(
+      `SELECT status FROM alerts WHERE id = ANY($1::uuid[])`,
+      [raised.rows.map((r) => r.id)],
+    );
+    expect(after.rows.map((r) => r.status)).toEqual(raised.rows.map(() => 'resolved'));
   });
 
   it('the payout report is 404 before any run, and items are scoped to the organisation', async () => {

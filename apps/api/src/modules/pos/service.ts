@@ -208,6 +208,16 @@ export class PosService {
     return 'queued';
   }
 
+  /**
+   * "A sale did not reach your POS" (pos-dead) stays until every given-up posting is handled:
+   * posted after a retry, or its reconciliation item resolved. Called after each of those.
+   */
+  async closeDeadAlertIfHandledIn(tx: Tx, organisationId: string, now = this.now()) {
+    if ((await repo.unhandledDeadPostings(tx, organisationId)) > 0) return;
+    await this.deps.notifications.resolveAlertIn(tx, `pos-dead:${organisationId}`, now);
+    await this.deps.notifications.resolveAlertIn(tx, `pos-dead:platform:${organisationId}`, now);
+  }
+
   /** Send it straight away (it posts within seconds of Paid); the minute dispatch is the net. */
   private async queuePostIn(tx: Tx, postingId: string) {
     await this.deps.queue.enqueue(
@@ -304,6 +314,7 @@ export class PosService {
         await this.deps.notifications.resolveAlertIn(tx, `pos-failing:${org}`, now);
         await this.deps.notifications.resolveAlertIn(tx, `pos-failing:platform:${org}`, now);
       }
+      await this.closeDeadAlertIfHandledIn(tx, org, now);
       return 'posted' as const;
     }
 
