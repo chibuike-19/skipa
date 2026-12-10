@@ -22,8 +22,9 @@ infra/ansible installs all of it: builds the image, starts Postgres with archivi
 ## By hand on the server
 
 ```bash
-/srv/skipa/pgbackrest/backup.sh full          # or diff
-/srv/skipa/pgbackrest/restore-drill.sh        # --repo=1 (server) or --repo=2 (R2)
+# As deploy (the timers do the same); the scripts are not executable on the server.
+bash /srv/skipa/pgbackrest/backup.sh full          # or diff
+bash /srv/skipa/pgbackrest/restore-drill.sh        # --repo=1 (server) or --repo=2 (R2)
 cd /srv/skipa/compose && docker compose -f staging.yaml --env-file /etc/skipa/compose-staging.env \
   --env-file host.env --env-file release.env exec -u postgres postgres pgbackrest --stanza=skipa info
 systemctl list-timers 'skipa-*'
