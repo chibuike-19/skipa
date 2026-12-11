@@ -5,9 +5,10 @@
 // one here. Only head office changes flagging and limits; managers read them.
 // Each branch's card says when it was last switched off; flagging shows last week's random checks;
 // each payment channel its success rate and share; and the QR tab draws the sign beside the list.
+// A session that lists no branches says so: every tab but the alerts needs one.
 // Staff alerts have no SMS (AD-05: dashboard, email and Telegram).
-import { Feedback, SelectField, SkeletonTable, Tabs } from '@skipa/ui';
-import { useQuery } from '@tanstack/react-query';
+import { Feedback, SelectField, SkeletonTable, State, Tabs } from '@skipa/ui';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 
@@ -18,7 +19,7 @@ import { settingsQuery } from '../../features/settings/settings.ts';
 import { useBranchScope } from '../../features/shell/branch.tsx';
 import { useFlash } from '../../features/shell/flash.ts';
 import { en } from '../../i18n/en.ts';
-import { useStaff } from '../../session.ts';
+import { sessionQuery, useStaff } from '../../session.ts';
 
 const s = en.settings;
 
@@ -29,6 +30,7 @@ function SettingsPage() {
   const staff = useStaff();
   const scope = useBranchScope();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const { tab = 'switch-off' } = Route.useSearch();
   const [picked, setPicked] = useState<string | null>(null);
   const [done, setDone] = useFlash();
@@ -80,6 +82,18 @@ function SettingsPage() {
   };
 
   const panel = () => {
+    if (scope.branches.length === 0 && tab !== 'notifications')
+      return (
+        <State
+          art="inbox"
+          title={s.noBranches.title}
+          body={s.noBranches.body}
+          action={{
+            label: s.noBranches.retry,
+            onClick: () => void queryClient.refetchQueries({ queryKey: sessionQuery.queryKey }),
+          }}
+        />
+      );
     switch (tab) {
       case 'switch-off':
         return (

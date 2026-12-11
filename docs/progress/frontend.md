@@ -2,6 +2,18 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-12-11 (fix: store settings with no branches)
+
+### Done (PR to `main`)
+
+- **Reported by the lead:** the store's Settings showed a skeleton for ever on Flagging rules and Limits, SYS-400 on QR codes, and no switch on Switch-off. All three come from a session that lists no branches.
+  - Those tabs now say "No branches to show", with "Try again" (reads the session again), and send no request without a branch. Notifications needs no branch, so it still opens.
+  - "Add a QR location": the field stuck out of its card when the card was narrow. It now shrinks to fit.
+
+### For the backend agent
+
+- **`GET /v1/auth/session` gives a head office admin no branches.** `staff-service.ts` stores none for them ("head office admins cover every branch"), but `resolveSession` in `identity/service.ts` fills `branchIds` from `userBranchIds`, so `branchIds` and `branches` are both empty. A store view (view-as) already uses `organisationBranchIds`; a head office admin's own sign-in needs the same. Until then head office can't choose a branch anywhere in the dashboard, or use Settings. The mocks give head office both branches, so no frontend test could show it. Please add an integration test that a head office session lists its organisation's branches.
+
 ## 2026-12-11 (exit log: figures from the API, search and "Load more")
 
 ### Done (PR to `main`, includes #164 and the mismatch PR)
