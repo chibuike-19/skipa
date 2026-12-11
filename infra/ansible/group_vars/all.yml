@@ -10,11 +10,10 @@ initial_login_user: ubuntu
 # age-keygen to create that key. Versions as in infra/secrets/README.md.
 sops_version: 3.13.3
 
-# Who may SSH in (port 22): the lead's address (MTN Nigeria mobile, so it changes). When it does,
-# sign in on the OVH web console as `deploy` and run `sudo skipa-ssh-allow <new address>`, then
-# update this list. CI deploys need their own way in (docs/adr/ADR-37-ovhcloud-hosting.md).
-ssh_allowed_cidrs:
-  - 102.88.167.66/32
+# Who may SSH in directly (port 22): nobody. SSH goes through the Cloudflare tunnel (roles/tunnel).
+# If the tunnel breaks, sign in on the OVH web console as `deploy` and run
+# `sudo skipa-ssh-allow <address>`. A server without a tunnel token needs an address here.
+ssh_allowed_cidrs: []
 
 # Public SSH keys for the deploy user (the lead; the CI deploy key joins when Actions runs again).
 deploy_authorized_keys:
