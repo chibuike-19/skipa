@@ -439,7 +439,7 @@ export const en = {
       },
       pilotEndsOn: 'Pilot ends',
       fee: 'Platform fee (%)',
-      feeHint: 'Of settled sales minus refunds (SA-08)',
+      feeHint: 'Of settled sales minus refunds',
       email: 'Head office admin’s work email',
       emailHint: 'They get the first invite and add everyone else',
       headName: 'Head office admin’s name',
@@ -751,7 +751,7 @@ export const en = {
     noMatch: 'No shopper found',
     noMatchBody: 'Check the number or receipt. Shoppers who never registered can’t be found.',
     gateNote:
-      'Names and full numbers stay hidden until you give a reason. Every opening is logged and shown to the head office of each store the shopper uses (RB-05).',
+      'Names and full numbers stay hidden until you give a reason. Every opening is logged and shown to the head office of each store the shopper uses.',
     status: { active: 'Active', suspended: 'Suspended', deleted: 'Deleted' },
   },
   shopper: {
@@ -813,7 +813,7 @@ export const en = {
   },
   gate: {
     title: 'Why do you need this shopper’s details?',
-    body: 'Required for every opening (RB-05). Your reason is logged and shown to the head office of each store this shopper uses. Access lasts 30 minutes.',
+    body: 'Required for every opening. Your reason is logged and shown to the head office of each store this shopper uses. Access lasts 30 minutes.',
     reason: 'Reason',
     choose: 'Choose a reason',
     reasons: [
@@ -902,7 +902,7 @@ export const en = {
     emptyTab: 'Nothing here',
     emptyTabBody: 'No chargebacks are in this state.',
     whoPays:
-      'Who pays follows the agreement: Skipa pays for system faults (receipt without payment, double or wrong charges, price sync faults, missed chargeback deadlines); the store bears normal chargebacks and approved refunds (8.4). Refunds are approved and paid by each store, on its own dashboard.',
+      'Who pays follows the agreement: Skipa pays for system faults (receipt without payment, double or wrong charges, price sync faults, missed chargeback deadlines); the store bears normal chargebacks and approved refunds. Refunds are approved and paid by each store, on its own dashboard.',
     refunds: {
       title: 'Refunds',
       loading: 'Loading refunds',
@@ -1065,7 +1065,7 @@ export const en = {
       pilots: 'Pilot stores',
       pilotsDetail: (date: string | null) =>
         date === null ? 'No pilot ending' : `Next ends ${date}`,
-      pilotsDef: 'Stores in their pilot pay no fee until it ends (D-21).',
+      pilotsDef: 'Stores in their pilot pay no fee until it ends.',
     },
     caption: (month: string) => `Fee statements for ${month}`,
     columns: {
@@ -1090,8 +1090,8 @@ export const en = {
     emptyBody:
       'Statements are made on the 1st for the month before, once stores have settled sales.',
     howTitle: 'How the fee is worked out',
-    how: 'Fee = the store’s rate × its settled Skipa sales for the month (SA-08). Pilot stores pay nothing until their pilot ends; then the same rule applies from the first settled sale. Refunds don’t give the fee back (AD-08).',
-    collectTitle: 'How it’s collected (D-24)',
+    how: 'Fee = the store’s rate × its settled Skipa sales for the month. Pilot stores pay nothing until their pilot ends; then the same rule applies from the first settled sale. Refunds don’t give the fee back.',
+    collectTitle: 'How it’s collected',
     collect:
       'Deducted automatically by Paystack split payments: each paid store has a subaccount, and Skipa’s share is taken as each payment settles. Stores see the fee as its own line on their payout report; there are no invoices to chase.',
   },
@@ -1101,8 +1101,7 @@ export const en = {
       balance: 'Reserve balance',
       low: (mark: string) => `Below the ${mark} low-water mark`,
       ok: (mark: string) => `Low-water mark ${mark}`,
-      balanceDef:
-        'Skipa’s money set aside to cover lost chargebacks until stores pay them (AD-09).',
+      balanceDef: 'Skipa’s money set aside to cover lost chargebacks until stores pay them.',
       debits: 'Chargebacks covered',
       debitsDetail: (n: number) =>
         n === 1 ? '1 in the entries below' : `${String(n)} in the entries below`,
@@ -1156,7 +1155,7 @@ export const en = {
     loading: 'Loading what stores owe',
     total: 'Owed by stores',
     totalDetail: (n: number) => (n === 1 ? 'By 1 store' : `By ${String(n)} stores`),
-    totalDef: 'Lost chargebacks the store bears that Skipa’s reserve covered (AD-09).',
+    totalDef: 'Lost chargebacks the store bears that Skipa’s reserve covered.',
     caption: 'What each store owes Skipa, largest first',
     columns: { store: 'Store', owed: 'Owed', items: 'Chargebacks', latest: 'Latest' },
     empty: 'No store owes Skipa anything',
@@ -1205,7 +1204,7 @@ export const en = {
     },
     loading: 'Loading the report',
     footnote:
-      'Every store’s figures together, from Skipa’s own records (13.4). Shoppers never see one store’s figures in another’s.',
+      'Every store’s figures together, from Skipa’s own records. Shoppers never see one store’s figures in another’s.',
     change: (pct: number, before: string) =>
       pct === 0
         ? `Same as ${before}`
@@ -1237,7 +1236,7 @@ export const en = {
     },
     stores: {
       title: 'Stores side by side',
-      sub: 'Sales, adoption, conversion, rating and exit mismatches (13.4)',
+      sub: 'Sales, adoption, conversion, rating and exit mismatches',
       store: 'Store',
       sales: 'Sales',
       sessions: 'Check-ins',
@@ -1393,7 +1392,7 @@ export const en = {
     mismatchRateSub: 'Of exit checks · all stores',
     mismatchRateDef: 'Exit checks that found a mismatch, of all exit checks, across every store.',
     random: 'Random checks run',
-    randomSub: 'Server-picked (EX-07)',
+    randomSub: 'Server-picked',
     randomDef: 'Exit checks the server picked at random, of all exit checks, across every store.',
     categories: {
       title: 'Loss by store and category',
@@ -1431,9 +1430,9 @@ export const en = {
     alerts: {
       tile: 'Checker alerts',
       tileSub: 'Sent to store managers',
-      tileDef: 'Checker patterns raised in the period (EX-08), each sent to that store’s managers.',
+      tileDef: 'Checker patterns raised in the period, each sent to that store’s managers.',
       title: 'Checker patterns',
-      sub: 'Raised in the period and sent to the store’s managers (EX-08)',
+      sub: 'Raised in the period and sent to the store’s managers',
       none: 'No checker pattern raised in this period.',
       where: (store: string, branch: string, at: string) => `${store} · ${branch} · ${at}`,
       signals: {
@@ -1450,13 +1449,13 @@ export const en = {
     lossChart: 'Loss counted',
     lossSub: 'Pilot stores, by week',
     lossSummary: (total: string) => `${total} of loss counted in the period, by week.`,
-    note: 'Pilot stores count their loss each week, and each category is held to its baseline plus the agreed margin (D-21, SD-07). Paid stores don’t count loss.',
+    note: 'Pilot stores count their loss each week, and each category is held to its baseline plus the agreed margin. Paid stores don’t count loss.',
   },
   // SA-Errors (ER-09, ER-11): error counts by code and store, service health and open alerts. The
   // event itself (breadcrumbs, device, request) is in GlitchTip, which each code links to.
   monitoring: {
     title: 'Errors and monitoring',
-    sub: 'Error rate and counts by area, store, release and browser; service health; open alerts (ER-11)',
+    sub: 'Error rate and counts by area, store, release and browser; service health; open alerts',
     loading: 'Loading errors',
     period: 'Period',
     periods: { day: 'Last 24 hours', week: 'Last 7 days', month: 'Last 30 days' },
@@ -1481,23 +1480,22 @@ export const en = {
         `Of ${sessions.toLocaleString('en-NG')} sessions · alert above ${String(alert)}%`,
       rateNone: 'No sessions in this period',
       rateDef:
-        'Web app sessions in the period that had at least one error. Above the line raises an alert (ER-11).',
+        'Web app sessions in the period that had at least one error. Above the line raises an alert.',
       release: (release: string) => `Since ${release}`,
       releaseNone: 'Since the last release',
       releaseValue: (points: number) =>
         `${points > 0 ? '+' : points < 0 ? '−' : ''}${Math.abs(points).toLocaleString('en-NG', { maximumFractionDigits: 1 })} pts`,
       releaseDetail: (previous: string, day: string) => `Against ${previous} · out ${day}`,
       releaseNoneDetail: 'Needs two releases of one app',
-      releaseDef:
-        'The error rate of the newest release against the same app’s release before it (ER-12).',
+      releaseDef: 'The error rate of the newest release against the same app’s release before it.',
       uptime: 'Uptime, 30 days',
       uptimeValue: (pct: number) => `${pct.toLocaleString('en-NG', { maximumFractionDigits: 2 })}%`,
-      uptimeDetail: 'Checked every minute (ER-09)',
+      uptimeDetail: 'Checked every minute',
       uptimeNoneDetail: 'Not measured yet: the uptime monitor isn’t set up',
-      uptimeDef: 'Share of minutes the shopper app and API answered in the last 30 days (ER-09).',
+      uptimeDef: 'Share of minutes the shopper app and API answered in the last 30 days.',
       events: 'Errors',
       eventsDetail: (codes: number) => (codes === 1 ? 'Of 1 code' : `Of ${String(codes)} codes`),
-      eventsDef: 'Errors recorded in the period, by every app and the API (ER-11).',
+      eventsDef: 'Errors recorded in the period, by every app and the API.',
       critical: 'Critical errors',
       criticalNone: 'None',
       criticalDef:
@@ -1505,11 +1503,11 @@ export const en = {
       services: 'Services with problems',
       servicesNone: 'All services up',
       servicesDetail: (names: string) => names,
-      servicesDef: 'Services checked now whose health is not OK (ER-09).',
+      servicesDef: 'Services checked now whose health is not OK.',
       alerts: 'Open alerts',
       alertsDetail: (critical: number) =>
         critical === 0 ? 'None critical' : `${String(critical)} critical`,
-      alertsDef: 'Platform alerts nobody has acknowledged yet (14.4).',
+      alertsDef: 'Platform alerts nobody has acknowledged yet.',
     },
     tableTitle: (period: string) => `Errors, ${period} · newest first`,
     caption: 'Errors by code and store',
@@ -1617,8 +1615,7 @@ export const en = {
     whereCaption: (code: string) => `${code} by store`,
     columns: { store: 'Store', count: 'Count', release: 'Release', lastSeen: 'Last seen' },
     saw: 'What people saw',
-    sawBody: (message: string) =>
-      `“${message}” with a short reference to quote to support (ER-07, ER-08).`,
+    sawBody: (message: string) => `“${message}” with a short reference to quote to support.`,
     sawNone: 'Nobody outside the Skipa team sees this code; it is raised in jobs, logs and alerts.',
     meaning: 'What it means',
     meaningRows: { meaning: 'Meaning', severity: 'Catalogue severity', http: 'Sent as' },
@@ -1647,7 +1644,7 @@ export const en = {
   // stops Telegram repeating a critical one.
   alerts: {
     title: 'Alerts',
-    sub: 'Platform alerts, as sent to the Skipa team on Telegram (14.4)',
+    sub: 'Platform alerts, as sent to the Skipa team on Telegram',
     loading: 'Loading alerts',
     tabsLabel: 'Alerts by state',
     tabs: {
@@ -1688,30 +1685,30 @@ export const en = {
   // and Skipa's own FAQs the help chat uses at every store (HP-02).
   support: {
     title: 'Support',
-    sub: 'Tickets across every store, platform faults escalated to Skipa, and the FAQs the help chat uses (11.1, HP-13)',
+    sub: 'Tickets across every store, platform faults escalated to Skipa, and the FAQs the help chat uses',
     loading: 'Loading tickets',
     tabsLabel: 'Support sections',
     tabs: { all: 'Tickets, all stores', escalated: 'Escalated to Skipa', faqs: 'Platform FAQs' },
     figures: {
       open: 'Open tickets',
       openDetail: (n: number) => `Of the newest ${String(n)}`,
-      openDef: 'Tickets not resolved yet, among the newest loaded (11.1).',
+      openDef: 'Tickets not resolved yet, among the newest loaded.',
       escalated: 'Escalated to Skipa',
       escalatedDetail: 'Still open',
       escalatedNone: 'None open',
-      escalatedDef: 'Open tickets a store escalated to Skipa as a platform fault (HP-13).',
+      escalatedDef: 'Open tickets a store escalated to Skipa as a platform fault.',
       late: 'Past first-reply target',
       lateNone: 'Every store replied in time',
       lateDetail: 'No reply yet; head office was told',
-      lateDef: 'New tickets with no store reply past the first-reply time (HP-12).',
+      lateDef: 'New tickets with no store reply past the first-reply time.',
       rating: 'Shopper rating',
       ratingValue: (r: number) =>
         `${r.toLocaleString('en-NG', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} / 5`,
       ratingNone: 'Not rated yet',
       ratingDetail: (n: number) => (n === 1 ? 'From 1 rating' : `From ${String(n)} ratings`),
-      ratingDef: 'Average rating shoppers gave resolved tickets, among the newest loaded (HP-14).',
+      ratingDef: 'Average rating shoppers gave resolved tickets, among the newest loaded.',
       openAll: 'Across every store',
-      openAllDef: 'Tickets not resolved yet, at every store (11.1).',
+      openAllDef: 'Tickets not resolved yet, at every store.',
       escalatedBoth: (n: number) =>
         n === 0 ? 'None open' : n === 1 ? 'Still open' : `${String(n)} still open`,
       reply: 'Median first reply',
@@ -1725,14 +1722,14 @@ export const en = {
           ? `Stores · target ${String(target)} min`
           : `Stores · over the ${String(target)} min target`,
       replyDef:
-        'Half of tickets got the store’s first reply within this time, over the last 30 days (HP-12).',
+        'Half of tickets got the store’s first reply within this time, over the last 30 days.',
       chatbot: 'Solved by help chat',
       chatbotValue: (pct: number) =>
         `${pct.toLocaleString('en-NG', { maximumFractionDigits: 0 })}%`,
       chatbotNone: 'No answers rated yet',
       chatbotDetail: (n: number) => `Of ${n.toLocaleString('en-NG')} questions, 30 days`,
       chatbotDef:
-        'Of the help chat’s answers shoppers rated, the share they said helped; no ticket needed (HP-02).',
+        'Of the help chat’s answers shoppers rated, the share they said helped; no ticket needed.',
     },
     openLabel: (ticket: string) => `Open ticket ${ticket}`,
     thread: {
@@ -1787,7 +1784,7 @@ export const en = {
   },
   platformFaqs: {
     intro:
-      'Platform answers the help chat uses at every store (HP-02). Stores add their own on top. Answers about payment status are never stored here: the chat checks the real order state (HP-04).',
+      'Platform answers the help chat uses at every store. Stores add their own on top. Answers about payment status are never stored here: the chat checks the real order state.',
     add: 'Add platform FAQ',
     loading: 'Loading FAQs',
     caption: 'Platform FAQs',
@@ -1865,7 +1862,7 @@ export const en = {
   },
   config: {
     title: 'Configuration',
-    sub: 'Feature flags, defaults for new stores, timeouts, standard categories and message templates (11.1)',
+    sub: 'Feature flags, defaults for new stores, timeouts, standard categories and message templates',
     tabsLabel: 'Configuration sections',
     tabs: {
       flags: 'Feature flags',
@@ -1905,7 +1902,7 @@ export const en = {
       editLabel: (name: string) => `Edit flag: ${name}`,
       empty: 'No feature flags',
       emptyBody: 'Flags are added in code, with a migration.',
-      note: 'Flags turn features on per store, branch or share of shoppers, so a new feature is tried at one store first (SA-04). Every change needs a reason and is in the audit log.',
+      note: 'Flags turn features on per store, branch or share of shoppers, so a new feature is tried at one store first. Every change needs a reason and is in the audit log.',
     },
     flagPanel: {
       title: (name: string) => `Change: ${name}`,
@@ -1935,8 +1932,8 @@ export const en = {
       } satisfies Record<'defaults' | 'timeouts' | 'reserves', string>,
       groupNotes: {
         defaults:
-          'What a new store and each new branch start with, including the exit check levels. Branches that exist keep their own settings (CS-06).',
-        timeouts: 'How long people stay signed in without using Skipa (RB-06, SA-01).',
+          'What a new store and each new branch start with, including the exit check levels. Branches that exist keep their own settings.',
+        timeouts: 'How long people stay signed in without using Skipa.',
         reserves:
           'Emails kept back each day for sign-in codes, and the chargeback reserve level that raises an alert.',
       } satisfies Record<'defaults' | 'timeouts' | 'reserves', string>,
@@ -1988,7 +1985,7 @@ export const en = {
     },
     categories: {
       intro:
-        'The list every store chooses its categories from (7.2). Extra-check categories start with more checks at the exit; stores can change their own.',
+        'The list every store chooses its categories from. Extra-check categories start with more checks at the exit; stores can change their own.',
       add: 'Add standard category',
       caption: 'Standard categories',
       columns: {
@@ -2056,7 +2053,7 @@ export const en = {
     } as Record<string, string>,
     templates: {
       intro:
-        'Messages Skipa sends by SMS and email (NT-03). Saving makes a new version; the old ones stay. Only the placeholders the code fills can be used.',
+        'Messages Skipa sends by SMS and email. Saving makes a new version; the old ones stay. Only the placeholders the code fills can be used.',
       caption: 'Message templates',
       columns: {
         template: 'Template',
@@ -2094,7 +2091,7 @@ export const en = {
   },
   users: {
     title: 'Users and roles',
-    sub: 'Every store and Skipa user, their role, how they sign in and their sessions (11.1)',
+    sub: 'Every store and Skipa user, their role, how they sign in and their sessions',
     search: 'Search users',
     searchPlaceholder: 'Name or email',
     role: 'Role',
@@ -2172,7 +2169,7 @@ export const en = {
   },
   audit: {
     title: 'Audit log',
-    sub: 'Every privileged action by anyone, filterable and exportable (RB-04, SA-07). Skipa team actions are highlighted.',
+    sub: 'Every privileged action by anyone, filterable and exportable. Skipa team actions are highlighted.',
     export: 'Export (logged)',
     exporting: 'Exporting…',
     exported: (n: number) =>
