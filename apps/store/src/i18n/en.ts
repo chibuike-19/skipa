@@ -1275,6 +1275,11 @@ export const en = {
       qr: 'QR codes and signs',
     },
     loading: 'Loading settings',
+    noBranches: {
+      title: 'No branches to show',
+      body: 'These settings belong to a branch, and your account doesn’t list any. Try again, or contact Skipa if your store has branches.',
+      retry: 'Try again',
+    },
     branch: 'Branch',
     readOnly: 'Head office changes these settings. Ask them if something needs to change.',
     switchOff: {

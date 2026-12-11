@@ -9,6 +9,7 @@ import { HOLD_MS } from '@skipa/ui';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { http, HttpResponse } from 'msw';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createQueryClient } from './api.ts';
@@ -41,6 +42,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  server.resetHandlers();
   resetState();
   branchStatus.clear();
   localStorage.clear();
@@ -305,5 +307,38 @@ describe('QR codes and signs (SD-08)', () => {
     await screen.findByText('QR-LK-COU-01 added. Download its sign to print it.');
     expect(await within(table).findByText('Bakery counter')).toBeTruthy();
     expect(within(table).getByText('Not printed yet')).toBeTruthy();
+  });
+});
+
+describe('a session that lists no branches', () => {
+  it('says so instead of loading for ever, asks for no branch, and recovers on Try again', async () => {
+    server.use(
+      // Nothing returned before sign-in: the mocks' own handler answers 401.
+      http.get('*/v1/auth/session', () =>
+        sent('POST', '/otp/verify').length === 0
+          ? undefined
+          : HttpResponse.json({
+              ...HEAD_OFFICE,
+              branchIds: [],
+              branches: [],
+              organisationName: 'Adunni Mart',
+            }),
+      ),
+    );
+    const router = await openSettings(null, HEAD_OFFICE.email);
+    await screen.findByText('No branches to show');
+    for (const tab of ['flagging', 'limits', 'qr'] as const) {
+      await act(() => router.navigate({ to: '/settings', search: { tab } }));
+      expect(await screen.findByText('No branches to show')).toBeTruthy();
+    }
+    expect(requests.filter((r) => r.path.includes('/v1/store/branches/'))).toEqual([]);
+    // A person's own alerts need no branch.
+    await act(() => router.navigate({ to: '/settings', search: { tab: 'notifications' } }));
+    await screen.findByRole('button', { name: 'Save my alerts' });
+
+    await act(() => router.navigate({ to: '/settings', search: { tab: 'flagging' } }));
+    server.resetHandlers();
+    fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+    await screen.findByRole('radiogroup', { name: 'Random check rate at Lekki Phase 1' });
   });
 });

@@ -390,7 +390,7 @@ export function QrTab({
             <h2 className="t-d-h3 m-0">{q.add}</h2>
             <div className="flex flex-wrap items-start gap-3">
               <TextField
-                className="min-w-[280px] flex-1"
+                className="min-w-0 flex-[1_1_240px]"
                 label={q.location}
                 hint={q.locationHint}
                 maxLength={60}
