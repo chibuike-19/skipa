@@ -3,6 +3,7 @@
 // Mismatches get the mismatch row tone, and "Review" opens one to mark it resolved (or to see how
 // it was).
 import { Button, cx, State, Table, type TableColumn } from '@skipa/ui';
+import type { ReactNode } from 'react';
 
 import { en } from '../../i18n/en.ts';
 import { watWhen } from '../../lib/format.ts';
@@ -35,14 +36,16 @@ export function ExitLogTable({
   branchName,
   filtered,
   onReview,
+  footer,
 }: {
   checks: ExitCheck[];
   now: Date;
   /** Set for head office's all branches: a branch column. */
   branchName: ((branchId: string) => string) | null;
-  /** Rows were hidden by search or the result filter. */
+  /** Narrowed by search, the result filter or a checker. */
   filtered: boolean;
   onReview: (check: ExitCheck) => void;
+  footer?: ReactNode;
 }) {
   const columns: TableColumn<ExitCheck>[] = [
     { id: 'time', header: x.columns.time, cell: (c) => watWhen(c.startedAt, now) },
@@ -131,6 +134,7 @@ export function ExitLogTable({
       rowKey={(c) => c.id}
       rowTone={(c) => (c.result === 'mismatch' ? 'mismatch' : undefined)}
       minWidth={960}
+      footer={footer}
       empty={<State art="inbox" title={empty.title} body={empty.body} />}
     />
   );

@@ -475,6 +475,11 @@ export const en = {
       medianToExitSub: 'From payment',
       none: '—',
     },
+    showing: (n: number, of: number) =>
+      `Showing ${n.toLocaleString('en-GB')} of ${of.toLocaleString('en-GB')}`,
+    loadMore: 'Load more',
+    figuresFailed: 'We couldn’t load the figures',
+    retry: 'Try again',
     checkerLabel: 'Checker',
     allCheckers: 'All checkers',
     panel: {
