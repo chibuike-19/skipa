@@ -578,6 +578,114 @@ describe('shift summary, exit log and live stream (EX-06, SD-01, SD-05)', () => 
     );
   });
 
+  it('searches the log and filters open checks on the server, so pages stay complete', async () => {
+    const r = await paid([{ productId: prod.tv, quantity: 1, price: 3_000_000 }]);
+    const d = (await lookup(checkerA, { qrPayload: r.qrPayload })).json<Decision>();
+    type Log = { data: { id: string; receiptNumber: string | null; result: string | null }[] };
+    const list = async (query: string) =>
+      (await h.get(`/v1/store/exit-checks?branchId=${fx.branch}&${query}`, manager)).json<Log>()
+        .data;
+    const open = await list('result=open');
+    expect(open.some((c) => c.id === d.checkId)).toBe(true);
+    expect(open.every((c) => c.result === null)).toBe(true);
+    const receipt = open.find((c) => c.id === d.checkId)?.receiptNumber ?? '';
+    expect(receipt).not.toBe('');
+    const found = await list(`q=${encodeURIComponent(receipt.toLowerCase())}`);
+    expect(found.map((c) => c.id)).toContain(d.checkId);
+    expect(found.every((c) => c.receiptNumber === receipt)).toBe(true);
+    expect((await list('q=EXIT_CHECKER')).length).toBeGreaterThan(0); // the checker's name
+    expect(await list('q=%25%25')).toEqual([]); // wildcards are plain text
+  });
+
+  it('sums up the exit log for a period, in total and per checker', async () => {
+    type Figures = {
+      checks: number;
+      flagged: number;
+      byResult: Record<string, number>;
+      mismatchRateBps: number | null;
+      medianFlaggedCheckSeconds: number | null;
+      medianPaymentToCheckSeconds: number | null;
+    };
+    type Summary = {
+      total: Figures;
+      checkers: { id: string; name: string; figures: Figures }[];
+      fastestFlagged: { checkerId: string; decision: string; durationMs: number }[];
+    };
+    const path = '/v1/store/exit-checks/summary';
+
+    // A day of its own with known checks: A 4 s match, 10 s mismatch and one still open; B one clear.
+    const ids = await h.sql.query<{ id: string }>(
+      `SELECT s.subject_id AS id FROM sessions s
+        WHERE s.token_hash = ANY (ARRAY[sha256($1::bytea), sha256($2::bytea)])
+        ORDER BY s.token_hash = sha256($1::bytea) DESC`,
+      [checkerA, checkerB].map((c) => Buffer.from((c.authorization ?? '').replace('Bearer ', ''))),
+    );
+    const [a, b] = ids.rows.map((r) => r.id);
+    const r = await paid([{ productId: prod.malt, quantity: 1, price: 40_000 }]);
+    const { orderId } = await one<{ orderId: string }>(
+      `UPDATE orders SET paid_at = '2020-03-02T10:00:00Z' WHERE id =
+         (SELECT order_id FROM receipts WHERE id = $1) RETURNING id AS "orderId"`,
+      [r.receiptId],
+    );
+    const add = (
+      who: string | undefined,
+      time: string,
+      decision: string,
+      result: string | null,
+      ms: number | null,
+      order: string | null,
+    ) =>
+      h.sql.query(
+        `INSERT INTO exit_checks (organisation_id, branch_id, checker_user_id, lookup_method,
+           lookup_value_masked, decision, result, started_at, completed_at, duration_ms, order_id)
+         SELECT $1, $2, $3, lookup_method, '****', $4, $5, $6::timestamptz,
+                $6::timestamptz + make_interval(secs => $7::int / 1000.0), $7::int, $8
+           FROM exit_checks WHERE branch_id = $2 LIMIT 1`,
+        [fx.org, fx.branch, who, decision, result, `2020-03-02T${time}Z`, ms, order],
+      );
+    await add(a, '10:01:00', 'flagged', 'match', 4_000, orderId);
+    await add(a, '10:03:00', 'flagged', 'mismatch', 10_000, orderId);
+    await add(a, '10:04:00', 'flagged', null, null, null);
+    await add(b, '10:05:00', 'clear', 'clear', 1_000, null);
+
+    const day = 'from=2020-03-02T00:00:00Z&to=2020-03-03T00:00:00Z';
+    const res = await h.get(`${path}?branchId=${fx.branch}&${day}&checkerId=${a ?? ''}`, manager);
+    expect(res.statusCode).toBe(200);
+    const s = res.json<Summary>();
+    expect(s.total).toEqual({
+      checks: 4,
+      flagged: 3,
+      byResult: { clear: 1, match: 1, mismatch: 1, invalid: 0, abandoned: 0, open: 1 },
+      mismatchRateBps: 5_000,
+      medianFlaggedCheckSeconds: 7,
+      medianPaymentToCheckSeconds: 120,
+    });
+    expect(s.checkers).toHaveLength(2);
+    expect(s.checkers.find((c) => c.id === a)?.figures.checks).toBe(3);
+    expect(s.checkers.find((c) => c.id === b)?.figures).toEqual({
+      checks: 1,
+      flagged: 0,
+      byResult: { clear: 1, match: 0, mismatch: 0, invalid: 0, abandoned: 0, open: 0 },
+      mismatchRateBps: null,
+      medianFlaggedCheckSeconds: null,
+      medianPaymentToCheckSeconds: null,
+    });
+    expect(s.fastestFlagged.map((c) => c.durationMs)).toEqual([4_000, 10_000]);
+
+    // No checks: zeros and nulls, not an error. Scope as for the log itself.
+    const none = (
+      await h.get(`${path}?from=2019-01-01T00:00:00Z&to=2019-01-02T00:00:00Z`, manager)
+    ).json<Summary>();
+    expect(none).toMatchObject({
+      total: { checks: 0, mismatchRateBps: null, medianPaymentToCheckSeconds: null },
+      checkers: [],
+      fastestFlagged: [],
+    });
+    expect((await h.get(`${path}?branchId=${ikBranch}`, manager)).statusCode).toBe(403);
+    expect((await h.get(path, checkerA)).statusCode).toBe(403);
+    expect((await h.get(`${path}?from=yesterday`, manager)).statusCode).toBe(400);
+  });
+
   it('sends every check to the branch stream on commit (SD-01)', async () => {
     const listener = new pg.Client({ connectionString: inject('db').platformUrl });
     await listener.connect();

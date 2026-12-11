@@ -2738,6 +2738,26 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/v1/store/exit-checks/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Figures for the exit log over a period, in total and per checker
+         * @description PRD: EX-06, EX-08, SD-05. Auth: store_manager or head_office_admin (branch-scoped). Counts every check that listExitChecks would page through for the same branch and period.
+         */
+        get: operations["getExitLogSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/store/exports": {
         parameters: {
             query?: never;
@@ -4579,6 +4599,36 @@ export type components = {
                 max: number;
                 min: number;
             } | null;
+        };
+        ExitLogFigures: {
+            byResult: {
+                abandoned: number;
+                clear: number;
+                invalid: number;
+                match: number;
+                mismatch: number;
+                open: number;
+            };
+            checks: number;
+            flagged: number;
+            /** @description Median time to check a flagged basket. */
+            medianFlaggedCheckSeconds: number | null;
+            /** @description Median time from payment to the start of the exit check. */
+            medianPaymentToCheckSeconds: number | null;
+            /** @description Mismatches among flagged checks that ended in a match or mismatch, in basis points; null with none. */
+            mismatchRateBps: number | null;
+        };
+        ExitLogSummary: {
+            /** @description Every checker with a check in the period, by name. */
+            checkers: {
+                figures: components["schemas"]["ExitLogFigures"];
+                /** Format: uuid */
+                id: string;
+                name: string;
+            }[];
+            /** @description With checkerId: that checker’s quickest finished flagged checks, at most 5. Otherwise empty. */
+            fastestFlagged: components["schemas"]["ExitCheck"][];
+            total: components["schemas"]["ExitLogFigures"];
         };
         ExitLookup: {
             qrPayload?: string;
@@ -11229,6 +11279,9 @@ export interface operations {
                 checkerId?: string;
                 cursor?: string;
                 from?: string;
+                /** @description Part of the receipt number or the checker’s name, any case. */
+                q?: string;
+                /** @description A check result, or open for checks not finished yet. */
                 result?: string;
                 to?: string;
             };
@@ -11317,6 +11370,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CheckerSignal"][];
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            403: components["responses"]["E403"];
+            429: components["responses"]["E429"];
+            500: components["responses"]["E500"];
+        };
+    };
+    getExitLogSummary: {
+        parameters: {
+            query?: {
+                branchId?: string;
+                /** @description Adds fastestFlagged for this checker; the figures always cover everyone. */
+                checkerId?: string;
+                from?: string;
+                to?: string;
+            };
+            header?: {
+                /** @description Optional client-generated ID; the edge generates one if absent (ER-03). */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExitLogSummary"];
                 };
             };
             400: components["responses"]["E400"];

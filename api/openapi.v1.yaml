@@ -2986,6 +2986,65 @@ paths:
           "$ref": "#/components/responses/E429"
         "500":
           "$ref": "#/components/responses/E500"
+  "/v1/store/exit-checks/summary":
+    get:
+      operationId: getExitLogSummary
+      tags:
+      - "Store · Exit"
+      summary: "Figures for the exit log over a period, in total and per checker"
+      description: "PRD: EX-06, EX-08, SD-05. Auth: store_manager or head_office_admin (branch-scoped). Counts every check that listExitChecks would page through for the same branch and period."
+      x-prd:
+      - EX-06
+      - EX-08
+      - SD-05
+      security:
+      - bearer: []
+      - cookie: []
+      parameters:
+      - "$ref": "#/components/parameters/RequestId"
+      - name: branchId
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: from
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: to
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: checkerId
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+        description: "Adds fastestFlagged for this checker; the figures always cover everyone."
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Request-Id:
+              "$ref": "#/components/headers/RequestId"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ExitLogSummary"
+        "400":
+          "$ref": "#/components/responses/E400"
+        "401":
+          "$ref": "#/components/responses/E401"
+        "403":
+          "$ref": "#/components/responses/E403"
+        "429":
+          "$ref": "#/components/responses/E429"
+        "500":
+          "$ref": "#/components/responses/E500"
   "/v1/store/exit-checks/{checkId}/resolve":
     post:
       operationId: resolveExitMismatch
@@ -3072,6 +3131,14 @@ paths:
         required: false
         schema:
           type: string
+        description: "A check result, or open for checks not finished yet."
+      - name: q
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 100
+        description: "Part of the receipt number or the checker’s name, any case."
       - name: checkerId
         in: query
         required: false
@@ -11049,6 +11116,92 @@ components:
       - result
       - checkerName
       - startedAt
+    ExitLogFigures:
+      type: object
+      additionalProperties: false
+      properties:
+        checks:
+          type: integer
+        flagged:
+          type: integer
+        byResult:
+          type: object
+          additionalProperties: false
+          properties:
+            clear:
+              type: integer
+            match:
+              type: integer
+            mismatch:
+              type: integer
+            invalid:
+              type: integer
+            abandoned:
+              type: integer
+            open:
+              type: integer
+          required:
+          - clear
+          - match
+          - mismatch
+          - invalid
+          - abandoned
+          - open
+        mismatchRateBps:
+          oneOf:
+          - type: integer
+          - type: "null"
+          description: "Mismatches among flagged checks that ended in a match or mismatch, in basis points; null with none."
+        medianFlaggedCheckSeconds:
+          oneOf:
+          - type: integer
+          - type: "null"
+          description: Median time to check a flagged basket.
+        medianPaymentToCheckSeconds:
+          oneOf:
+          - type: integer
+          - type: "null"
+          description: Median time from payment to the start of the exit check.
+      required:
+      - checks
+      - flagged
+      - byResult
+      - mismatchRateBps
+      - medianFlaggedCheckSeconds
+      - medianPaymentToCheckSeconds
+    ExitLogSummary:
+      type: object
+      additionalProperties: false
+      properties:
+        total:
+          "$ref": "#/components/schemas/ExitLogFigures"
+        checkers:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              id:
+                type: string
+                format: uuid
+              name:
+                type: string
+              figures:
+                "$ref": "#/components/schemas/ExitLogFigures"
+            required:
+            - id
+            - name
+            - figures
+          description: "Every checker with a check in the period, by name."
+        fastestFlagged:
+          type: array
+          items:
+            "$ref": "#/components/schemas/ExitCheck"
+          description: "With checkerId: that checker’s quickest finished flagged checks, at most 5. Otherwise empty."
+      required:
+      - total
+      - checkers
+      - fastestFlagged
     ExitMismatchResolve:
       type: object
       additionalProperties: false
