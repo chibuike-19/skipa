@@ -204,6 +204,13 @@
       "when": 1766534400000,
       "tag": "0028_exit_mismatch_resolution",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1766620800000,
+      "tag": "0029_flag_descriptions_plain",
+      "breakpoints": true
     }
   ]
 }

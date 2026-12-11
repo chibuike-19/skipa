@@ -351,13 +351,9 @@ export async function runSeed(client: pg.ClientBase, { crypto, now = new Date() 
     'feature_flags',
     ['key', 'description', 'enabled'],
     [
-      ['superadmin_second_step', 'Super admins must pass a TOTP second step (D-23)', false],
-      ['skipa_home', 'Skipa home: stores, support and profile outside a store (D-12)', true],
-      [
-        'first_time_tours',
-        'First-time tours on shopper, dashboard and exit (SH-31, SD-21, EX-12)',
-        true,
-      ],
+      ['superadmin_second_step', 'Super admins must pass a TOTP second step', false],
+      ['skipa_home', 'Skipa home: stores, support and profile outside a store', true],
+      ['first_time_tours', 'First-time tours on shopper, dashboard and exit', true],
       ['connected_exit_scale', 'Connected scales at the exit (not in the MVP)', false],
       ['referrals', 'Referrals (not in the MVP)', false],
     ],

@@ -660,7 +660,7 @@ const DESIGNS: Record<TemplateKey, Design | null> = {
         notes: ['Telegram could not be reached, so this alert came by email.'],
         footer: [
           `Skipa alerts${x.severity === undefined ? '' : ` · ${x.severity} severity`}`,
-          'Critical alerts can’t be switched off (NT-04).',
+          'Critical alerts can’t be switched off.',
         ],
       },
     };
