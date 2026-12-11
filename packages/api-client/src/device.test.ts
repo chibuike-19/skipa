@@ -39,8 +39,23 @@ const refused = () =>
     { status: 401 },
   );
 
+const tooMany = () =>
+  Response.json(
+    {
+      error: {
+        code: 'SYS-429',
+        message: 'too many requests',
+        userMessage: 'Too many requests. Wait a moment and try again.',
+        requestId: '91c0-44ad',
+      },
+    },
+    { status: 429 },
+  );
+
 /** A fake API: registers devices dt-1, dt-2, …; sign-in codes need a known device. */
-function fakeApi(options: { known?: (token: string) => boolean; registerFails?: boolean } = {}) {
+function fakeApi(
+  options: { known?: (token: string) => boolean; registerFails?: () => Response | null } = {},
+) {
   const calls: { path: string; device: string | null }[] = [];
   let n = 0;
   const fetch = vi.fn(async (request: Request) => {
@@ -48,7 +63,8 @@ function fakeApi(options: { known?: (token: string) => boolean; registerFails?: 
     const device = request.headers.get('X-Skipa-Device');
     calls.push({ path, device });
     if (path === '/v1/devices') {
-      if (options.registerFails === true) return new Response(null, { status: 503 });
+      const failure = options.registerFails?.() ?? null;
+      if (failure !== null) return failure;
       n += 1;
       // A moment's wait, so calls made together share one registration.
       await new Promise((r) => setTimeout(r, 5));
@@ -138,10 +154,28 @@ describe('staff device (AUTH-001 "device token required" on staging)', () => {
     ]);
   });
 
-  it('still asks for the code when registration fails, so the API’s answer shows', async () => {
-    const { api, calls } = fakeApi({ registerFails: true });
-    await expect(otp(api)).rejects.toMatchObject({ code: 'AUTH-001' });
-    expect(calls.map((c) => c.path)).toEqual(['/v1/devices', '/v1/auth/otp', '/v1/devices']);
+  it('a refused registration is the answer: no sign-in call without a device (SYS-429)', async () => {
+    const { api, calls } = fakeApi({ registerFails: tooMany });
+    await expect(otp(api)).rejects.toMatchObject({
+      code: 'SYS-429',
+      status: 429,
+      userMessage: 'Too many requests. Wait a moment and try again.',
+    });
+    expect(calls.map((c) => c.path)).toEqual(['/v1/devices']);
     expect(localStorage.getItem('skipa.exit.device')).toBeNull();
+  });
+
+  it('a registration with no answer is a network failure, and the next try registers again', async () => {
+    let down = true;
+    const { api, calls } = fakeApi({
+      registerFails: () => {
+        if (!down) return null;
+        throw new TypeError('Failed to fetch');
+      },
+    });
+    await expect(otp(api)).rejects.toMatchObject({ kind: 'network' });
+    down = false;
+    await otp(api);
+    expect(calls.map((c) => c.path)).toEqual(['/v1/devices', '/v1/devices', '/v1/auth/otp']);
   });
 });

@@ -93,6 +93,7 @@ export {
   viewAsToken,
   type UnknownBarcode,
 } from './state.ts';
+export { resolvesMismatch } from './handlers/store.ts';
 export { OTP } from './handlers/platform.ts';
 export { TOTP } from './admin.ts';
 export { storeCatalogue } from './catalogue.ts';
@@ -101,6 +102,7 @@ export {
   CATALOGUE_PRODUCTS,
   gs1CheckDigit,
   HEAD_OFFICE,
+  OPEN_MISMATCH_ID,
   ORG,
   STAFF,
   SHOPPER,

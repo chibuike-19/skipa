@@ -24,7 +24,7 @@ const device = deviceOf(api);
 /** This phone's device, or null before it is registered. */
 export const storedDevice = (): StoredDevice | null => device?.current() ?? null;
 
-/** Register this phone once (the token is kept); throws when Skipa can't be reached. */
+/** Register this phone once (the token is kept); throws an ApiError when that fails. */
 export async function ensureDevice(): Promise<StoredDevice> {
   await device?.ensure();
   const kept = storedDevice();

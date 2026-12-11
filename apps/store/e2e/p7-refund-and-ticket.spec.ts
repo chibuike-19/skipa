@@ -89,8 +89,11 @@ test('P7: approve a refund, record a payment, answer and escalate a ticket', asy
   await checkA11y(page, 'B06 escalated');
 
   await expectEvents(events, ['dashboard_viewed']);
-  const screens = events
-    .filter((e) => e.name === 'dashboard_viewed')
-    .map((e) => e.properties?.screen);
-  expect(screens).toEqual(expect.arrayContaining(['live', 'refunds', 'support']));
+  // Events leave in batches, so the last screens' may still be on their way.
+  await expect
+    .poll(
+      () => events.filter((e) => e.name === 'dashboard_viewed').map((e) => e.properties?.screen),
+      { timeout: 15_000 },
+    )
+    .toEqual(expect.arrayContaining(['live', 'refunds', 'support']));
 });

@@ -1,7 +1,8 @@
 // The exit check log table (SD-Exit): time, branch (head office's all branches), receipt, checker,
 // result with its exit colour and word, why it was flagged, weight against the expected, notes.
-// Mismatches get the mismatch row tone.
-import { cx, State, Table, type TableColumn } from '@skipa/ui';
+// Mismatches get the mismatch row tone, and "Review" opens one to mark it resolved (or to see how
+// it was).
+import { Button, cx, State, Table, type TableColumn } from '@skipa/ui';
 
 import { en } from '../../i18n/en.ts';
 import { watWhen } from '../../lib/format.ts';
@@ -11,7 +12,7 @@ const x = en.exitLog;
 
 type ResultKey = keyof typeof x.results;
 
-const DOT: Record<ResultKey, string> = {
+export const DOT: Record<ResultKey, string> = {
   clear: 'bg-exit-clear',
   match: 'bg-exit-flagged',
   mismatch: 'bg-exit-mismatch',
@@ -33,6 +34,7 @@ export function ExitLogTable({
   now,
   branchName,
   filtered,
+  onReview,
 }: {
   checks: ExitCheck[];
   now: Date;
@@ -40,6 +42,7 @@ export function ExitLogTable({
   branchName: ((branchId: string) => string) | null;
   /** Rows were hidden by search or the result filter. */
   filtered: boolean;
+  onReview: (check: ExitCheck) => void;
 }) {
   const columns: TableColumn<ExitCheck>[] = [
     { id: 'time', header: x.columns.time, cell: (c) => watWhen(c.startedAt, now) },
@@ -63,10 +66,28 @@ export function ExitLogTable({
       header: x.columns.result,
       cell: (c) => {
         const r = resultOf(c);
+        const resolved = typeof c.mismatchResolvedAt === 'string';
+        const receipt = c.receiptNumber ?? watWhen(c.startedAt, now);
         return (
-          <span className="inline-flex items-center gap-[6px] font-semibold">
-            <span aria-hidden className={cx('size-[10px] rounded-full', DOT[r])} />
-            {x.results[r]}
+          <span className="flex flex-col items-start">
+            <span className="inline-flex items-center gap-[6px] font-semibold">
+              <span aria-hidden className={cx('size-[10px] rounded-full', DOT[r])} />
+              {x.results[r]}
+            </span>
+            {c.result === 'mismatch' && (
+              <Button
+                variant="tertiary"
+                size="sm"
+                className="-ml-1"
+                label={resolved ? x.resolve.resolved : x.resolve.review}
+                aria-label={
+                  resolved ? x.resolve.resolvedFor(receipt) : x.resolve.reviewFor(receipt)
+                }
+                onClick={() => {
+                  onReview(c);
+                }}
+              />
+            )}
           </span>
         );
       },
@@ -74,7 +95,11 @@ export function ExitLogTable({
     {
       id: 'why',
       header: x.columns.why,
-      cell: (c) => <span className="text-secondary">{whyFlagged(c)}</span>,
+      cell: (c) => (
+        <span className="block min-w-[112px] max-w-[220px] whitespace-normal text-secondary">
+          {whyFlagged(c)}
+        </span>
+      ),
     },
     {
       id: 'weight',
@@ -88,7 +113,10 @@ export function ExitLogTable({
       id: 'notes',
       header: x.columns.notes,
       cell: (c) => (
-        <span className="line-clamp-2 block max-w-[280px] whitespace-normal text-secondary">
+        <span
+          title={c.notes ?? undefined}
+          className="line-clamp-2 min-w-[148px] max-w-[280px] whitespace-normal text-secondary"
+        >
           {c.notes === null || c.notes === undefined || c.notes === '' ? x.none : c.notes}
         </span>
       ),

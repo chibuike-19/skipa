@@ -3,7 +3,7 @@
 // figures above the table count the whole period, and one checker's checks are picked out here so
 // they can be set against the branch. Checker signals for the banner and the comparison panel.
 import { unwrap, type Schema } from '@skipa/api-client';
-import { queryOptions } from '@tanstack/react-query';
+import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query';
 
 import { api } from '../../api.ts';
 
@@ -55,6 +55,54 @@ export const exitLogQuery = (branchId: string | null, period: Period, now: Date)
     staleTime: 0,
   });
 };
+
+/**
+ * One mismatch by ID, for an alert about a check the log on screen doesn't hold (an older one):
+ * there is no endpoint for a single check, so the mismatches are read newest first until it is
+ * found. Null when it isn't there.
+ */
+export const findMismatchQuery = (checkId: string) =>
+  queryOptions({
+    queryKey: ['store', 'exit-checks', 'mismatch', checkId] as const,
+    queryFn: async (): Promise<ExitCheck | null> => {
+      let cursor: string | null = null;
+      for (let page = 0; page < MAX_PAGES; page += 1) {
+        const res: Schema<'PageExitCheck'> = await unwrap(
+          api.GET('/v1/store/exit-checks', {
+            params: { query: { result: 'mismatch', ...(cursor === null ? {} : { cursor }) } },
+          }),
+        );
+        const found = res.data.find((c) => c.id === checkId);
+        if (found !== undefined) return found;
+        cursor = res.nextCursor;
+        if (cursor === null) break;
+      }
+      return null;
+    },
+  });
+
+/** Mark a mismatch resolved, with what was done (EX-06). The API takes it once per check. */
+export function useResolveMismatch(checkId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (note: string) =>
+      unwrap(
+        api.POST('/v1/store/exit-checks/{checkId}/resolve', {
+          params: { path: { checkId } },
+          body: { note },
+        }),
+      ),
+    // Also after a failure: "already resolved" means the log on screen is out of date.
+    onSettled: () => {
+      for (const queryKey of [
+        ['store', 'exit-checks'],
+        ['store', 'alerts'],
+        ['store', 'live'],
+      ])
+        void queryClient.invalidateQueries({ queryKey });
+    },
+  });
+}
 
 export const signalsQuery = (branchId: string | null) =>
   queryOptions({

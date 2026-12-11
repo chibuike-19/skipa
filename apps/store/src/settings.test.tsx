@@ -225,6 +225,14 @@ describe('notifications (NT-04)', () => {
     const critical = await screen.findByRole('checkbox', { name: 'POS sync failing by email' });
     expect(critical.getAttribute('aria-checked')).toBe('true');
     expect(critical.hasAttribute('disabled')).toBe(true);
+    // Exit phone offline shows on the dashboard only: no email box to mislead.
+    expect(
+      screen
+        .getByRole('checkbox', { name: 'Exit phone offline by dashboard' })
+        .getAttribute('aria-checked'),
+    ).toBe('true');
+    expect(screen.queryByRole('checkbox', { name: 'Exit phone offline by email' })).toBeNull();
+    expect(screen.getByText('Dashboard only')).toBeTruthy();
     const save = screen.getByRole<HTMLButtonElement>('button', { name: 'Save my alerts' });
     expect(save.disabled).toBe(true);
     fireEvent.click(screen.getByRole('checkbox', { name: 'Daily summary by dashboard' }));

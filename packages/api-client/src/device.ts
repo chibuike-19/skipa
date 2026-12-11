@@ -31,8 +31,12 @@ export interface DeviceRegistry {
   current(): StoredDevice | null;
   /** The kept token, or null before registration. */
   token(): string | null;
-  /** The kept token, registering first when there is none; null when registration failed. */
-  ensure(): Promise<string | null>;
+  /**
+   * The kept token, registering first when there is none. Rejects with the API's own answer (an
+   * ApiError: SYS-429 when too many phones register from one address) or a network error, so the
+   * caller never goes on without a device and blames the sign-in (AUTH-001).
+   */
+  ensure(): Promise<string>;
   /** The API no longer knows the token (a reset database): drop it so the next call registers. */
   forget(): void;
 }
@@ -52,9 +56,9 @@ function read(key: string): StoredDevice | null {
 
 export function createDeviceRegistry(
   options: DeviceOptions,
-  register: (body: { platform: 'web'; appVersion: string }) => Promise<StoredDevice | null>,
+  register: (body: { platform: 'web'; appVersion: string }) => Promise<StoredDevice>,
 ): DeviceRegistry {
-  let pending: Promise<string | null> | null = null;
+  let pending: Promise<string> | null = null;
   return {
     current: () => read(options.storageKey),
     token: () => read(options.storageKey)?.deviceToken ?? null,
@@ -64,7 +68,6 @@ export function createDeviceRegistry(
       // One registration however many calls ask at once.
       pending ??= register({ platform: 'web', appVersion: options.appVersion })
         .then((d) => {
-          if (d === null) return null;
           try {
             globalThis.localStorage.setItem(options.storageKey, JSON.stringify(d));
           } catch {
@@ -72,7 +75,6 @@ export function createDeviceRegistry(
           }
           return d.deviceToken;
         })
-        .catch(() => null)
         .finally(() => {
           pending = null;
         });
