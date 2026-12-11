@@ -84,8 +84,8 @@ export function isMonday(date: WatDate): boolean {
 
 /** Metric dictionary (AN-08): returned with each report and shown as tile tooltips. */
 export const DEFINITIONS: Readonly<Record<string, string>> = {
-  sessions: 'Check-ins: one per shopping session started (AN-09: visits are sessions).',
-  visitors: 'Distinct devices that checked in (AN-09: never mixed with shoppers).',
+  sessions: 'Check-ins: one per shopping session started, so one person can have several.',
+  visitors: 'Distinct devices that checked in, whether or not the person has an account.',
   scanned: 'Sessions with at least one product scanned.',
   checkout: 'Sessions where the shopper tapped Pay.',
   paid: 'Orders confirmed Paid by Paystack.',
@@ -109,15 +109,15 @@ export const DEFINITIONS: Readonly<Record<string, string>> = {
   median_first_reply_min: 'Median minutes from a ticket opening to the store’s first reply.',
   devices: 'New devices that opened Skipa for the first time.',
   registrations: 'Shoppers who finished registering.',
-  skipa_fee_kobo: 'Skipa’s fee on Paid orders (not reversed by refunds, AD-08).',
-  posting_failures: 'POS postings Skipa gave up on (POS-010/012).',
+  skipa_fee_kobo: 'Skipa’s fee on Paid orders (not reversed by refunds).',
+  posting_failures: 'POS postings Skipa gave up on.',
   exit_offline: 'Times an exit phone went offline.',
   home_views: 'Skipa home tab opens.',
   searches: 'Store searches.',
   store_switches: 'Times a shopper switched store.',
   loss_kobo: 'Stock-count loss the store entered for the week, in kobo.',
   loss_rate_bps: 'Loss divided by Skipa sales of the category that week, in basis points.',
-  allowed_bps: 'The baseline loss rate plus the agreed margin (default 3%, PRD 2.4).',
+  allowed_bps: 'The baseline loss rate plus the agreed margin (default 3%).',
   new_visitors: 'Devices checking in at this store for the first time.',
   returning_visitors: 'Devices that had checked in at this store before the period.',
   not_found_scans: 'Scans of barcodes the store’s catalogue doesn’t have.',
@@ -135,7 +135,7 @@ export const DEFINITIONS: Readonly<Record<string, string>> = {
   registered_shoppers: 'Shoppers with a Skipa account today.',
   week2_retention:
     'Of shoppers whose first paid visit was in a week, the share who paid again the next week.',
-  skipa_cost_kobo: 'Refunds and lost chargebacks Skipa bore (AD 8.4), in kobo.',
+  skipa_cost_kobo: 'Refunds and lost chargebacks Skipa bore, in kobo.',
   pilot_sales_kobo: 'Sales at pilot stores, in kobo.',
   page_load_p75_ms: '75th percentile of the shopper app’s load time, in milliseconds.',
   scan_p75_ms: '75th percentile of the time from scanning a barcode to the product showing.',

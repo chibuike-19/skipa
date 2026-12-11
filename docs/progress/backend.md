@@ -2628,3 +2628,12 @@ disk timers.
   has no rows in `user_branches` (it covers every branch), and `resolveSession` only read those rows.
   It now lists the organisation's branches for them, as "view as store" already did.
 - Permission checks were never affected: they let head office through by role.
+
+## 2026-12-11 (no document codes in the API's text)
+
+- **Reported by the frontend agent (#171):** text the API supplies still showed planning-document codes,
+  such as "(AN-09)". Gone from the metric tooltips, feature flag descriptions, the alerts email, the
+  email-limit alert and one star rules error. Migration `0029_flag_descriptions_plain` updates
+  databases already seeded.
+- `apps/api/src/copy.test.ts` fails if a code gets back into the API's or the domain package's text.
+  Contract descriptions keep theirs: they are for developers and never shown.

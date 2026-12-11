@@ -248,7 +248,7 @@ export class StarsService {
       throw new AppError('SYS-400', {
         message:
           problem === 'tiers_off'
-            ? 'tiers are not part of the MVP (ST-10)'
+            ? 'tiers are not part of the MVP'
             : `${problem === 'per_visit' ? 'perVisit' : 'dailyCapPerStore'} must be 1–10`,
         details: {
           field:

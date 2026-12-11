@@ -409,7 +409,7 @@ export function createNotificationJobs(deps: NotificationJobDeps) {
             severity: 'high',
             code: 'NOTIF-004',
             title: `Receipt emails held by the daily limit on ${String(held)} days this week`,
-            body: 'Resend Free allows 100 emails a day. Move to Resend Pro (AD-14 switch trigger).',
+            body: 'Resend Free allows 100 emails a day. Move to Resend Pro so receipts stop being held.',
             linkPath: '/config/notifications',
             dedupeKey: 'email-budget',
           },
