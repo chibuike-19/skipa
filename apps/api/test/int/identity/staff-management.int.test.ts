@@ -53,6 +53,26 @@ const patch = (as: Record<string, string>, userId: string, body: object) =>
 const del = (as: Record<string, string>, url: string) =>
   h.app.inject({ method: 'DELETE', url, headers: as });
 
+describe('the branches a session lists (GET /v1/auth/session)', () => {
+  const me = async (headers: Record<string, string>) => {
+    const res = await h.get('/v1/auth/session', headers);
+    expect(res.statusCode).toBe(200);
+    return res.json<{ branchIds: string[]; branches: { id: string; name: string }[] }>();
+  };
+
+  it('head office lists every branch of its own organisation, though none is assigned', async () => {
+    await staffFixture(h.sql, 'Elsewhere'); // another store's branch must not show
+    const session = await me(headOffice.headers);
+    expect(session.branchIds).toEqual([fx.branch, otherBranch].sort());
+    expect(session.branches.map((b) => b.id)).toEqual(session.branchIds);
+    expect(session.branches.map((b) => b.name).sort()).toEqual(['Branch Team', 'Ikeja']);
+  });
+
+  it('a manager lists only the branches assigned to them', async () => {
+    expect((await me(manager.headers)).branchIds).toEqual([fx.branch]);
+  });
+});
+
 describe('invites (RB-03, NF-28)', () => {
   it('ac-RB-03: head office invites a manager by email; the link is single use and 7 days', async () => {
     const to = email('mgr');
