@@ -95,6 +95,39 @@ const SIGNAL_WINDOW_DAYS = 30;
 
 const noCheck = () => new AppError('EXIT-003', { message: 'no open check with this id' });
 
+/** Quickest flagged checks shown beside a checker's figures (EX-08). */
+const FASTEST_FLAGGED = 5;
+
+function queryDate(value: string | undefined, field: string) {
+  if (value === undefined) return undefined;
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime()))
+    throw new AppError('SYS-400', { message: `${field} is not a date`, details: { field } });
+  return d;
+}
+
+/** ExitLogFigures from a figures row. */
+function logFigures(r: repo.LogFiguresRow) {
+  const decided = r.flagged_matches + r.flagged_mismatches;
+  return {
+    checks: r.checks,
+    flagged: r.flagged,
+    byResult: {
+      clear: r.clear,
+      match: r.match,
+      mismatch: r.mismatch,
+      invalid: r.invalid,
+      abandoned: r.abandoned,
+      open: r.open,
+    },
+    mismatchRateBps: decided === 0 ? null : Math.round((r.flagged_mismatches / decided) * 10_000),
+    medianFlaggedCheckSeconds:
+      r.median_flagged_ms === null ? null : Math.round(r.median_flagged_ms / 1000),
+    medianPaymentToCheckSeconds:
+      r.median_to_check_seconds === null ? null : Math.round(r.median_to_check_seconds),
+  };
+}
+
 /** The figures a checker signal may carry (CheckerSignal.metrics). */
 const SIGNAL_METRICS = [
   'flaggedChecks',
@@ -770,6 +803,62 @@ export class ExitService {
     return this.view(checkId);
   }
 
+  /** The branches an exit log request covers: the one asked for, or all the person may see. */
+  private async logBranches(actor: StaffIdentity, branchId: string | undefined) {
+    const organisationId = actor.organisationId;
+    if (organisationId === null) throw new AppError('AUTH-005', { message: 'no organisation' });
+    if (branchId !== undefined) {
+      const branch = await this.deps.db.withPlatformTx((tx) => this.tenancy.branchIn(tx, branchId));
+      const allowed =
+        branch?.organisationId === organisationId &&
+        (actor.role === 'head_office_admin' || actor.branchIds.includes(branchId));
+      if (!allowed) throw new AppError('AUTH-005', { message: 'no access to this branch' });
+      return [branchId];
+    }
+    if (actor.role === 'head_office_admin')
+      return this.deps.db.withPlatformTx((tx) =>
+        this.tenancy.branchIdsOfOrganisationIn(tx, organisationId),
+      );
+    return [...actor.branchIds];
+  }
+
+  /**
+   * GET /v1/store/exit-checks/summary: the exit log's figures over a period, in total and per
+   * checker, so the dashboard can page the log itself.
+   */
+  async logSummary(
+    actor: StaffIdentity,
+    query: {
+      branchId?: string | undefined;
+      from?: string | undefined;
+      to?: string | undefined;
+      checkerId?: string | undefined;
+    },
+  ) {
+    const branchIds = await this.logBranches(actor, query.branchId);
+    const from = queryDate(query.from, 'from');
+    const to = queryDate(query.to, 'to');
+    const filter = { branchIds, ...(from && { from }), ...(to && { to }) };
+    const { checkerId } = query;
+    return this.deps.db.withPlatformTx(async (tx) => {
+      const [total, ...checkers] = await repo.logFigures(tx, filter);
+      if (!total) throw new Error('the exit log figures have no total row');
+      const fastest =
+        checkerId === undefined
+          ? []
+          : await repo.fastestFlagged(tx, { ...filter, checkerId, limit: FASTEST_FLAGGED });
+      return {
+        total: logFigures(total),
+        checkers: checkers.map((c) => ({
+          id: c.checker_id ?? '',
+          name: c.checker_name ?? '',
+          figures: logFigures(c),
+        })),
+        fastestFlagged: fastest.map((r) => this.toCheck(r)),
+      };
+    });
+  }
+
   /** GET /v1/store/exit-checks: the branch's (or head office's branches') exit log. */
   async checkLog(
     actor: StaffIdentity,
@@ -779,36 +868,12 @@ export class ExitService {
       to?: string | undefined;
       result?: string | undefined;
       checkerId?: string | undefined;
+      q?: string | undefined;
       cursor?: string | undefined;
       limit?: number | undefined;
     },
   ) {
-    const organisationId = actor.organisationId;
-    if (organisationId === null) throw new AppError('AUTH-005', { message: 'no organisation' });
-    let branchIds: string[];
-    if (query.branchId !== undefined) {
-      const branch = await this.deps.db.withPlatformTx((tx) =>
-        this.tenancy.branchIn(tx, query.branchId ?? ''),
-      );
-      const allowed =
-        branch?.organisationId === organisationId &&
-        (actor.role === 'head_office_admin' || actor.branchIds.includes(query.branchId));
-      if (!allowed) throw new AppError('AUTH-005', { message: 'no access to this branch' });
-      branchIds = [query.branchId];
-    } else if (actor.role === 'head_office_admin') {
-      branchIds = await this.deps.db.withPlatformTx((tx) =>
-        this.tenancy.branchIdsOfOrganisationIn(tx, organisationId),
-      );
-    } else {
-      branchIds = [...actor.branchIds];
-    }
-    const date = (v: string | undefined, field: string) => {
-      if (v === undefined) return undefined;
-      const d = new Date(v);
-      if (Number.isNaN(d.getTime()))
-        throw new AppError('SYS-400', { message: `${field} is not a date`, details: { field } });
-      return d;
-    };
+    const branchIds = await this.logBranches(actor, query.branchId);
     let before: { startedAt: Date; id: string } | undefined;
     if (query.cursor !== undefined) {
       try {
@@ -824,8 +889,8 @@ export class ExitService {
       }
     }
     const limit = Math.min(Math.max(query.limit ?? 50, 1), 200);
-    const from = date(query.from, 'from');
-    const to = date(query.to, 'to');
+    const from = queryDate(query.from, 'from');
+    const to = queryDate(query.to, 'to');
     const rows =
       branchIds.length === 0
         ? []
@@ -836,6 +901,7 @@ export class ExitService {
               ...(to && { to }),
               ...(query.result !== undefined && { result: query.result }),
               ...(query.checkerId !== undefined && { checkerId: query.checkerId }),
+              ...(query.q !== undefined && { q: query.q }),
               ...(before && { before }),
               limit: limit + 1,
             }),

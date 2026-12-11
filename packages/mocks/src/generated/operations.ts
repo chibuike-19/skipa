@@ -52,6 +52,7 @@ export const OPERATIONS = {
   getCatalogue: { method: 'get', path: '/v1/branches/{branchId}/catalogue', tag: 'Shopping', statuses: ['200', '304', '400', '401', '403', '404', '429', '500'], idempotent: false },
   getErrorsSummary: { method: 'get', path: '/v1/admin/errors/summary', tag: 'Admin', statuses: ['200', '400', '401', '403', '429', '500'], idempotent: false },
   getExitCheck: { method: 'get', path: '/v1/exit/checks/{checkId}', tag: 'Exit', statuses: ['200', '401', '403', '404', '429', '500'], idempotent: false },
+  getExitLogSummary: { method: 'get', path: '/v1/store/exit-checks/summary', tag: 'Store · Exit', statuses: ['200', '400', '401', '403', '429', '500'], idempotent: false },
   getExport: { method: 'get', path: '/v1/store/exports/{exportId}', tag: 'Store · Data', statuses: ['200', '401', '403', '404', '429', '500'], idempotent: false },
   getInboxTicket: { method: 'get', path: '/v1/store/support/tickets/{ticketId}', tag: 'Store · Support', statuses: ['200', '401', '403', '404', '429', '500'], idempotent: false },
   getInvite: { method: 'get', path: '/v1/auth/invites/{token}', tag: 'Auth', statuses: ['200', '404', '429', '500'], idempotent: false },

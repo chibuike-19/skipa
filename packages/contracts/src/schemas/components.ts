@@ -693,6 +693,46 @@ export const ExitCheckSchema = named(
   }),
 );
 
+export const ExitLogFiguresSchema = named(
+  'ExitLogFigures',
+  z.strictObject({
+    checks: z.int(),
+    flagged: z.int(),
+    byResult: z.strictObject({
+      clear: z.int(),
+      match: z.int(),
+      mismatch: z.int(),
+      invalid: z.int(),
+      abandoned: z.int(),
+      open: z.int(),
+    }),
+    mismatchRateBps: z.int().nullable().meta({
+      description:
+        'Mismatches among flagged checks that ended in a match or mismatch, in basis points; null with none.',
+    }),
+    medianFlaggedCheckSeconds: z.int().nullable().meta({
+      description: 'Median time to check a flagged basket.',
+    }),
+    medianPaymentToCheckSeconds: z.int().nullable().meta({
+      description: 'Median time from payment to the start of the exit check.',
+    }),
+  }),
+);
+
+export const ExitLogSummarySchema = named(
+  'ExitLogSummary',
+  z.strictObject({
+    total: ExitLogFiguresSchema,
+    checkers: z
+      .array(z.strictObject({ id: z.uuid(), name: z.string(), figures: ExitLogFiguresSchema }))
+      .meta({ description: 'Every checker with a check in the period, by name.' }),
+    fastestFlagged: z.array(ExitCheckSchema).meta({
+      description:
+        'With checkerId: that checker’s quickest finished flagged checks, at most 5. Otherwise empty.',
+    }),
+  }),
+);
+
 export const ExitMismatchResolveSchema = named(
   'ExitMismatchResolve',
   z.strictObject({

@@ -7,11 +7,88 @@ import { defineOperation } from '../openapi/operation.ts';
 import {
   CheckerSignalSchema,
   ExitCheckSchema,
+  ExitLogSummarySchema,
   ExitMismatchResolveSchema,
   PageExitCheckSchema,
 } from '../schemas/components.ts';
 
 export const storeExitOperations = [
+  defineOperation('get', '/v1/store/exit-checks/summary', {
+    operationId: 'getExitLogSummary',
+    tags: ['Store · Exit'],
+    summary: 'Figures for the exit log over a period, in total and per checker',
+    description:
+      'PRD: EX-06, EX-08, SD-05. Auth: store_manager or head_office_admin (branch-scoped). Counts every check that listExitChecks would page through for the same branch and period.',
+    'x-prd': ['EX-06', 'EX-08', 'SD-05'],
+    security: [
+      {
+        bearer: [],
+      },
+      {
+        cookie: [],
+      },
+    ],
+    parameters: [
+      {
+        $ref: '#/components/parameters/RequestId',
+      },
+      {
+        name: 'branchId',
+        in: 'query',
+        required: false,
+        schema: z.uuid(),
+      },
+      {
+        name: 'from',
+        in: 'query',
+        required: false,
+        schema: z.string(),
+      },
+      {
+        name: 'to',
+        in: 'query',
+        required: false,
+        schema: z.string(),
+      },
+      {
+        name: 'checkerId',
+        in: 'query',
+        required: false,
+        schema: z.uuid(),
+        description: 'Adds fastestFlagged for this checker; the figures always cover everyone.',
+      },
+    ],
+    responses: {
+      '200': {
+        description: 'OK',
+        headers: {
+          'X-Request-Id': {
+            $ref: '#/components/headers/RequestId',
+          },
+        },
+        content: {
+          'application/json': {
+            schema: ExitLogSummarySchema,
+          },
+        },
+      },
+      '400': {
+        $ref: '#/components/responses/E400',
+      },
+      '401': {
+        $ref: '#/components/responses/E401',
+      },
+      '403': {
+        $ref: '#/components/responses/E403',
+      },
+      '429': {
+        $ref: '#/components/responses/E429',
+      },
+      '500': {
+        $ref: '#/components/responses/E500',
+      },
+    },
+  }),
   defineOperation('post', '/v1/store/exit-checks/{checkId}/resolve', {
     operationId: 'resolveExitMismatch',
     tags: ['Store · Exit'],
@@ -124,6 +201,14 @@ export const storeExitOperations = [
         in: 'query',
         required: false,
         schema: z.string(),
+        description: 'A check result, or open for checks not finished yet.',
+      },
+      {
+        name: 'q',
+        in: 'query',
+        required: false,
+        schema: z.string().max(100),
+        description: 'Part of the receipt number or the checker’s name, any case.',
       },
       {
         name: 'checkerId',
