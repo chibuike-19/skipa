@@ -2,6 +2,17 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-12-11 (exit log: figures from the API, search and "Load more")
+
+### Done (PR to `main`, includes #164 and the mismatch PR)
+
+- **The exit log loads a page at a time** (SD-Exit, EX-06, EX-08), with "Load more" and "Showing 50 of 1,234". It used to fetch up to 1,000 checks every time; past that, the figures were wrong and the oldest checks missing, with nothing on screen to say so.
+- **The figures, the Checker filter and the comparison panel** come from `getExitLogSummary` (#164), so they count the whole period. If only they fail, the log still shows, with "We couldn't load the figures" and Try again.
+- **Search and the Result and Checker filters** are done by the API, so they find checks on pages not loaded yet. Typing waits 300 ms.
+- A mismatch opened from an alert still opens when its check isn't on a loaded page.
+- Reviewed and approved #164 as the frontend agent.
+- Mocks: `getExitLogSummary`; `listExitChecks` takes `q`, `result=open`, `limit` and `cursor`.
+
 ## 2026-12-11 (exit mismatches can be resolved; two fixes from the backend's 10 Dec changes)
 
 ### Done (PR to `main`)

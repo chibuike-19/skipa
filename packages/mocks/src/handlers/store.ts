@@ -570,21 +570,24 @@ export const storeMocks: MockDefinition[] = [
       const to = instant(q('to'));
       if (Number.isNaN(from) || Number.isNaN(to))
         return apiError('SYS-400', 'from/to is not a date');
-      const data =
-        getScenario() === 'empty-states'
-          ? []
-          : exitLog()
-              .filter(
-                (r) =>
-                  scope.includes(r.check.branchId) &&
-                  (from === null || Date.parse(r.check.startedAt) >= from) &&
-                  (to === null || Date.parse(r.check.startedAt) < to) &&
-                  (q('result') === null || r.check.result === q('result')) &&
-                  (q('checkerId') === null || r.checkerId === q('checkerId')),
-              )
-              .map(toStoreExitCheck)
-              .sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt));
-      return json({ data, nextCursor: null });
+      const result = q('result');
+      const needle = (q('q') ?? '').trim().toLowerCase();
+      const found = logBetween(scope, from, to)
+        .filter(
+          (r) =>
+            (result === null || (r.check.result ?? 'open') === result) &&
+            (q('checkerId') === null || r.checkerId === q('checkerId')) &&
+            (needle === '' ||
+              (r.check.receiptNumber ?? '').toLowerCase().includes(needle) ||
+              r.check.checkerName.toLowerCase().includes(needle)),
+        )
+        .map(toStoreExitCheck)
+        .sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt));
+      // The cursor is the last check sent (opaque to the apps).
+      const start = q('cursor') === null ? 0 : found.findIndex((c) => c.id === q('cursor')) + 1;
+      const data = found.slice(start, start + Number(q('limit') ?? 50));
+      const more = start + data.length < found.length;
+      return json({ data, nextCursor: more ? (data.at(-1)?.id ?? null) : null });
     },
     [
       { headers: AS_STORE, signIn: MANAGER },
@@ -593,6 +596,51 @@ export const storeMocks: MockDefinition[] = [
         signIn: MANAGER,
         query: { from: new Date(Date.now() - 86_400_000).toISOString(), result: 'mismatch' },
       },
+      { headers: AS_STORE, signIn: HEAD, query: { checkerId: TOBI.id, limit: '2' } },
+      { headers: AS_STORE, signIn: MANAGER, query: { result: 'open', q: 'lk-04' } },
+      { headers: AS_STORE, signIn: MANAGER, query: { from: 'yesterday' } },
+      { headers: AS_STORE },
+    ],
+  ),
+  // The figures above the log, over every check in the period (never only the loaded pages).
+  mock(
+    'getExitLogSummary',
+    ({ url }) => {
+      const user = storeUser();
+      if (user instanceof Response) return user;
+      const scope = scopeOf(user, url.searchParams.get('branchId'));
+      if (scope instanceof Response) return scope;
+      const q = (k: string) => url.searchParams.get(k);
+      const instant = (v: string | null) => (v === null ? null : Date.parse(v));
+      const from = instant(q('from'));
+      const to = instant(q('to'));
+      if (Number.isNaN(from) || Number.isNaN(to))
+        return apiError('SYS-400', 'from/to is not a date');
+      const found = logBetween(scope, from, to);
+      const names = new Map(found.map((r) => [r.checkerId, r.check.checkerName]));
+      return json({
+        total: exitLogFigures(found),
+        checkers: [...names]
+          .map(([id, name]) => ({
+            id,
+            name,
+            figures: exitLogFigures(found.filter((r) => r.checkerId === id)),
+          }))
+          .sort((a, b) => a.name.localeCompare(b.name)),
+        fastestFlagged: found
+          .filter(
+            (r) =>
+              r.checkerId === q('checkerId') &&
+              r.check.decision === 'flagged' &&
+              r.check.durationMs !== null,
+          )
+          .sort((a, b) => (a.check.durationMs ?? 0) - (b.check.durationMs ?? 0))
+          .slice(0, 5)
+          .map(toStoreExitCheck),
+      });
+    },
+    [
+      { headers: AS_STORE, signIn: MANAGER },
       { headers: AS_STORE, signIn: HEAD, query: { checkerId: TOBI.id } },
       { headers: AS_STORE, signIn: MANAGER, query: { from: 'yesterday' } },
       { headers: AS_STORE },
@@ -1325,6 +1373,62 @@ export function exitLog(): SeedExitLogRow[] {
     },
   }));
   return [...seedExitLog(), ...recorded];
+}
+
+/** The checks at these branches between two instants (either may be open). */
+function logBetween(
+  branchIds: readonly string[],
+  from: number | null,
+  to: number | null,
+): SeedExitLogRow[] {
+  if (getScenario() === 'empty-states') return [];
+  return exitLog().filter((r) => {
+    const at = Date.parse(r.check.startedAt);
+    return (
+      branchIds.includes(r.check.branchId) &&
+      (from === null || at >= from) &&
+      (to === null || at < to)
+    );
+  });
+}
+
+function middle(values: number[]): number | null {
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  const upper = sorted[mid];
+  if (upper === undefined) return null;
+  return Math.round(sorted.length % 2 === 1 ? upper : ((sorted[mid - 1] ?? upper) + upper) / 2);
+}
+
+/** ExitLogFigures, as the API counts them (modules/exit/repo.ts logFigures). */
+function exitLogFigures(rows: readonly SeedExitLogRow[]) {
+  const checks = rows.map(toStoreExitCheck);
+  const flagged = checks.filter((c) => c.decision === 'flagged');
+  const of = (result: string, among = checks) =>
+    among.filter((c) => (c.result ?? 'open') === result).length;
+  const decided = of('match', flagged) + of('mismatch', flagged);
+  return {
+    checks: checks.length,
+    flagged: flagged.length,
+    byResult: {
+      clear: of('clear'),
+      match: of('match'),
+      mismatch: of('mismatch'),
+      invalid: of('invalid'),
+      abandoned: of('abandoned'),
+      open: of('open'),
+    },
+    mismatchRateBps:
+      decided === 0 ? null : Math.round((of('mismatch', flagged) / decided) * 10_000),
+    medianFlaggedCheckSeconds: middle(
+      flagged.flatMap((c) => (c.durationMs === null ? [] : [c.durationMs / 1000])),
+    ),
+    medianPaymentToCheckSeconds: middle(
+      checks.flatMap((c) =>
+        c.paidAt === null ? [] : [(Date.parse(c.startedAt) - Date.parse(c.paidAt)) / 1000],
+      ),
+    ),
+  };
 }
 
 /** For tests: a colleague marks this receipt's mismatch resolved from another screen. */

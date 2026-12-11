@@ -1,28 +1,30 @@
 // Exit check log (Store-B04, SD-Exit, EX-06, EX-08): every check at the branch in view (or all of
-// head office's branches) for a period, with figures for the period, unusual checker patterns as
+// head office's branches) for a period, a page at a time, with the API's figures for the period, unusual checker patterns as
 // signals ("Review checks" narrows the log to that checker and sets them against the branch),
 // search by receipt or checker, and checker and result filters. A mismatch opens in a side panel to
 // be marked resolved (`?check=`, which its alert links to). Updates from the stream like Live view.
 import { Button, Feedback, Segmented, SelectField, SkeletonTable, TextField } from '@skipa/ui';
-import { useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { ErrorScreen } from '../../errors.tsx';
 import { CheckerPanel } from '../../features/exit-log/CheckerPanel.tsx';
 import {
-  checkersIn,
-  exitLogQuery,
-  exitStats,
   bps,
+  exitLogQuery,
+  exitSummaryQuery,
+  NO_FIGURES,
   percent,
   PERIODS,
+  RESULTS,
   signalsQuery,
   type CheckerSignal,
-  type ExitStats,
+  type ExitLogFigures,
   type Period,
+  type ResultFilter,
 } from '../../features/exit-log/exitLog.ts';
-import { ExitLogTable, resultOf } from '../../features/exit-log/ExitLogTable.tsx';
+import { ExitLogTable } from '../../features/exit-log/ExitLogTable.tsx';
 import { MismatchPanel } from '../../features/exit-log/MismatchPanel.tsx';
 import { storeChannel, useLiveUpdates } from '../../features/live/live.ts';
 import { useBranchScope } from '../../features/shell/branch.tsx';
@@ -33,8 +35,6 @@ import { en } from '../../i18n/en.ts';
 import { useStaff } from '../../session.ts';
 
 const x = en.exitLog;
-const RESULTS = ['clear', 'match', 'mismatch', 'invalid', 'abandoned', 'open'] as const;
-type ResultFilter = (typeof RESULTS)[number];
 
 interface Search {
   period?: Period;
@@ -61,24 +61,32 @@ function Stat({ label, value, sub }: { label: string; value: string; sub: string
   );
 }
 
-function Stats({ stats, period }: { stats: ExitStats; period: Period }) {
+function Stats({ figures, period }: { figures: ExitLogFigures; period: Period }) {
   const s = x.stats;
   return (
     <dl className="m-0 grid grid-cols-2 gap-4 xl:grid-cols-4">
-      <Stat label={s.checks} value={String(stats.checks)} sub={x.periods[period]} />
+      <Stat
+        label={s.checks}
+        value={figures.checks.toLocaleString('en-GB')}
+        sub={x.periods[period]}
+      />
       <Stat
         label={s.flagged}
-        value={stats.flaggedShare === null ? s.none : percent(stats.flaggedShare)}
-        sub={s.flaggedSub(stats.flagged)}
+        value={figures.checks === 0 ? s.none : percent(figures.flagged / figures.checks)}
+        sub={s.flaggedSub(figures.flagged)}
       />
       <Stat
         label={s.mismatchRate}
-        value={stats.mismatchRate === null ? s.none : percent(stats.mismatchRate)}
+        value={figures.mismatchRateBps === null ? s.none : bps(figures.mismatchRateBps)}
         sub={s.mismatchRateSub}
       />
       <Stat
         label={s.medianToExit}
-        value={stats.medianToExitS === null ? s.none : x.seconds(stats.medianToExitS)}
+        value={
+          figures.medianPaymentToCheckSeconds === null
+            ? s.none
+            : x.seconds(figures.medianPaymentToCheckSeconds)
+        }
         sub={s.medianToExitSub}
       />
     </dl>
@@ -131,9 +139,21 @@ function ExitChecks() {
   const period = search.period ?? 'week';
   const checker = search.checker ?? null;
   const now = useMinute();
+  // Typing waits a moment before it searches.
+  const [typed, setTyped] = useState('');
   const [q, setQ] = useState('');
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setQ(typed.trim());
+    }, 300);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [typed]);
   const [done, setDone] = useFlash();
-  const log = useQuery(exitLogQuery(scope.branchId, period, now));
+  const view = { branchId: scope.branchId, period, checker };
+  const log = useInfiniteQuery(exitLogQuery({ ...view, result: search.result, q }, now));
+  const summary = useQuery(exitSummaryQuery(view, now));
   const signals = useQuery(signalsQuery(scope.branchId));
   useLiveUpdates(storeChannel(scope.branchId, staff?.organisationId), UPDATE_KEYS);
 
@@ -143,17 +163,23 @@ function ExitChecks() {
     void navigate({ to: '/exit-checks', search: { ...search, ...next }, replace: true });
   };
 
-  const all = log.data ?? [];
-  const checkers = checkersIn(all);
-  const checks = checker === null ? all : all.filter((c) => c.checkerId === checker);
-  const needle = q.trim().toLowerCase();
-  const shown = checks.filter(
-    (c) =>
-      (search.result === undefined || resultOf(c) === search.result) &&
-      (needle === '' ||
-        (c.receiptNumber ?? '').toLowerCase().includes(needle) ||
-        c.checkerName.toLowerCase().includes(needle)),
-  );
+  const rows = log.data?.pages.flatMap((page) => page.data) ?? [];
+  const checkers = summary.data?.checkers ?? [];
+  // A chosen checker's own figures; none when they have no checks in the period.
+  const figures =
+    (checker === null ? summary.data?.total : checkers.find((c) => c.id === checker)?.figures) ??
+    NO_FIGURES;
+  // How many checks the filters match, where the summary says: not while searching.
+  const matching =
+    !summary.isSuccess || q !== ''
+      ? null
+      : search.result === undefined
+        ? figures.checks
+        : figures.byResult[search.result];
+  const retry = () => {
+    void log.refetch();
+    void summary.refetch();
+  };
   const signal = checker === null ? undefined : signals.data?.find((s) => s.userId === checker);
   const checkerName =
     checker === null
@@ -176,7 +202,15 @@ function ExitChecks() {
 
       {done !== null && <Feedback kind="toast" tone="success" title={done} />}
 
-      {log.isSuccess && <Stats stats={exitStats(checks)} period={period} />}
+      {summary.isSuccess && <Stats figures={figures} period={period} />}
+      {summary.isError && !log.isError && (
+        <Feedback
+          kind="alert"
+          tone="error"
+          title={x.figuresFailed}
+          action={{ label: x.retry, onClick: () => void summary.refetch() }}
+        />
+      )}
 
       {checker === null &&
         (signals.data ?? []).map((s) => (
@@ -189,13 +223,15 @@ function ExitChecks() {
           />
         ))}
 
-      {checker !== null && log.isSuccess && (
+      {checker !== null && summary.isSuccess && (
         <CheckerPanel
           name={checkerName ?? x.none}
           period={x.periods[period]}
           signal={signal}
-          mine={checks}
-          all={all}
+          mine={figures}
+          branch={summary.data.total}
+          checkers={checkers.length}
+          fastest={summary.data.fastestFlagged}
         />
       )}
 
@@ -219,9 +255,10 @@ function ExitChecks() {
           label={x.search}
           placeholder={x.searchPlaceholder}
           className="max-w-[380px] flex-[1_1_300px]"
-          value={q}
+          maxLength={100}
+          value={typed}
           onChange={(e) => {
-            setQ(e.target.value);
+            setTyped(e.target.value);
           }}
         />
         <SelectField
@@ -268,22 +305,36 @@ function ExitChecks() {
       </div>
 
       {log.isError ? (
-        <ErrorScreen
-          error={log.error}
-          onRetry={() => void log.refetch()}
-          onHome={() => void log.refetch()}
-        />
+        <ErrorScreen error={log.error} onRetry={retry} onHome={retry} />
       ) : log.isPending ? (
         <SkeletonTable label={x.loading} rows={6} />
       ) : (
         <ExitLogTable
-          checks={shown}
+          checks={rows}
           now={now}
           branchName={branchName}
-          filtered={shown.length < checks.length}
+          filtered={checker !== null || search.result !== undefined || q !== ''}
           onReview={(c) => {
             set({ check: c.id });
           }}
+          footer={
+            rows.length === 0 ? undefined : (
+              <div className="flex min-h-[40px] w-full flex-wrap items-center justify-between gap-3">
+                <span className="t-d-caption text-muted">
+                  {matching === null ? '' : x.showing(rows.length, Math.max(matching, rows.length))}
+                </span>
+                {log.hasNextPage && (
+                  <Button
+                    variant="tertiary"
+                    size="sm"
+                    label={x.loadMore}
+                    loading={log.isFetchingNextPage}
+                    onClick={() => void log.fetchNextPage()}
+                  />
+                )}
+              </div>
+            )
+          }
         />
       )}
 
@@ -291,7 +342,7 @@ function ExitChecks() {
         <MismatchPanel
           key={search.check}
           checkId={search.check}
-          loaded={all.find((c) => c.id === search.check)}
+          loaded={rows.find((c) => c.id === search.check)}
           now={now}
           branchName={branchName}
           who={staff.name}

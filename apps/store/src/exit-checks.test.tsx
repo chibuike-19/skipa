@@ -7,6 +7,7 @@ import { setScenario } from '@skipa/mocks/scenarios';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, RouterProvider } from '@tanstack/react-router';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { http, HttpResponse } from 'msw';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { createQueryClient } from './api.ts';
@@ -29,6 +30,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  server.resetHandlers();
   resetState();
   localStorage.clear();
 });
@@ -116,8 +118,7 @@ describe('exit check log (SD-Exit)', () => {
     expect(figure('Median flagged check')).toMatch(/^Median flagged check9 sBranch: \d+ s$/);
     expect(figure('Weighed when large')).toBe('Weighed when large71.4%7 large baskets');
     expect(within(panel).getAllByRole('listitem').length).toBeGreaterThan(0);
-    // The page picks the checker's checks out of the period's log itself.
-    expect(logCalls().every((u) => !u.searchParams.has('checkerId'))).toBe(true);
+    expect(logCalls().at(-1)?.searchParams.get('checkerId')).toMatch(/^[0-9a-f-]{36}$/);
     expect(screen.getByLabelText<HTMLSelectElement>('Checker').value).toMatch(/^[0-9a-f-]{36}$/);
     fireEvent.click(screen.getByRole('button', { name: 'Show all checkers' }));
     await waitFor(() => {
@@ -129,16 +130,64 @@ describe('exit check log (SD-Exit)', () => {
     await openLog();
     await screen.findByText('LK-04822');
     fireEvent.change(screen.getByLabelText('Search checks'), { target: { value: '04821' } });
-    expect(rows()).toHaveLength(1);
+    await waitFor(() => {
+      expect(rows()).toHaveLength(1);
+    });
+    // The API searches, so checks on pages not loaded yet are found too.
+    expect(logCalls().at(-1)?.searchParams.get('q')).toBe('04821');
+    // The figures stay those of the period.
+    expect(screen.getByText('Checks').closest('div')?.textContent).toContain('11');
     fireEvent.change(screen.getByLabelText('Search checks'), { target: { value: 'chidi' } });
-    expect(rows()).toHaveLength(5);
+    await waitFor(() => {
+      expect(rows()).toHaveLength(5);
+    });
     fireEvent.change(screen.getByLabelText('Search checks'), { target: { value: '' } });
     fireEvent.change(screen.getByLabelText('Result'), { target: { value: 'mismatch' } });
     await waitFor(() => {
       expect(rows()).toHaveLength(2);
     });
+    expect(screen.getByText('Showing 2 of 2')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Search checks'), { target: { value: 'nobody' } });
     await screen.findByRole('heading', { name: 'No checks match' });
+  });
+
+  it('loads a page at a time, with figures for the whole period', async () => {
+    // Four to a page, so the mocks' eleven checks take three.
+    server.use(
+      http.get('*/v1/store/exit-checks', ({ request }) => {
+        const url = new URL(request.url);
+        if (url.searchParams.has('limit')) return undefined;
+        url.searchParams.set('limit', '4');
+        return fetch(new Request(url, { headers: request.headers }));
+      }),
+    );
+    await openLog();
+    await screen.findByText('Showing 4 of 11');
+    expect(rows()).toHaveLength(4);
+    await screen.findByText('63.6%');
+    expect(screen.getByText('Checks').closest('div')?.textContent).toContain('11');
+    fireEvent.click(screen.getByRole('button', { name: 'Load more' }));
+    await screen.findByText('Showing 8 of 11');
+    fireEvent.click(screen.getByRole('button', { name: 'Load more' }));
+    await screen.findByText('Showing 11 of 11');
+    expect(new Set(rows()).size).toBe(11);
+    expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
+  });
+
+  it('says when only the figures fail, and gets them again', async () => {
+    let fail = true;
+    server.use(
+      http.get('*/v1/store/exit-checks/summary', () =>
+        fail ? new HttpResponse(null, { status: 403 }) : undefined,
+      ),
+    );
+    await openLog();
+    await screen.findByText('LK-04822');
+    await screen.findByText('We couldn’t load the figures');
+    fail = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await screen.findByText('63.6%');
+    expect(screen.queryByText('We couldn’t load the figures')).toBeNull();
   });
 
   it('today leaves out earlier days', async () => {

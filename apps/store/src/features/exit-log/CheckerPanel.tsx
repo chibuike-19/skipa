@@ -2,17 +2,16 @@
 // narrowed to a checker: their checks, mismatch rate, median flagged check and how often they
 // weighed a large basket, each beside the branch's figure, then their fastest flagged checks.
 // The signal's own figures come first (the API counts them over its window); where it sends none,
-// the figures are worked out from the period's log. Signals, not proof.
+// the period's figures from the log's summary are shown. Signals, not proof.
 import { cx } from '@skipa/ui';
 
 import { en } from '../../i18n/en.ts';
 import {
   bps,
-  checkersIn,
-  exitStats,
   percent,
   type CheckerSignal,
   type ExitCheck,
+  type ExitLogFigures,
 } from './exitLog.ts';
 import { whyFlagged } from './ExitLogTable.tsx';
 
@@ -30,25 +29,22 @@ interface Figure {
 
 function figures(
   signal: CheckerSignal | undefined,
-  mine: readonly ExitCheck[],
-  all: readonly ExitCheck[],
+  mine: ExitLogFigures,
+  branch: ExitLogFigures,
+  checkers: number,
 ): Figure[] {
   const m = signal?.metrics ?? {};
-  const own = exitStats(mine);
-  const branch = exitStats(all);
-  const checkers = Math.max(1, checkersIn(all).length);
   const out: Figure[] = [
     {
       label: p.checks,
-      value: String(mine.length),
-      branch: p.branchAvg(String(Math.round(all.length / checkers))),
+      value: String(mine.checks),
+      branch: p.branchAvg(String(Math.round(branch.checks / Math.max(1, checkers)))),
       stands: false,
     },
   ];
 
-  const rate = m.mismatchRateBps ?? (own.mismatchRate === null ? null : own.mismatchRate * 10_000);
-  const branchRate =
-    m.branchMismatchRateBps ?? (branch.mismatchRate === null ? null : branch.mismatchRate * 10_000);
+  const rate = m.mismatchRateBps ?? mine.mismatchRateBps;
+  const branchRate = m.branchMismatchRateBps ?? branch.mismatchRateBps;
   if (rate !== null)
     out.push({
       label: p.mismatchRate,
@@ -58,13 +54,16 @@ function figures(
     });
 
   const flaggedS =
-    m.medianDurationMs === undefined ? own.medianFlaggedS : Math.round(m.medianDurationMs / 1000);
+    m.medianDurationMs === undefined
+      ? mine.medianFlaggedCheckSeconds
+      : Math.round(m.medianDurationMs / 1000);
+  const branchS = branch.medianFlaggedCheckSeconds;
   if (flaggedS !== null)
     out.push({
       label: p.medianFlagged,
       value: x.seconds(flaggedS),
-      branch: branch.medianFlaggedS === null ? null : p.branch(x.seconds(branch.medianFlaggedS)),
-      stands: branch.medianFlaggedS !== null && flaggedS < branch.medianFlaggedS / 2,
+      branch: branchS === null ? null : p.branch(x.seconds(branchS)),
+      stands: branchS !== null && flaggedS < branchS / 2,
     });
 
   if (m.largeBaskets !== undefined && m.largeBaskets > 0) {
@@ -84,18 +83,20 @@ export function CheckerPanel({
   period,
   signal,
   mine,
-  all,
+  branch,
+  checkers,
+  fastest,
 }: {
   name: string;
   period: string;
   signal: CheckerSignal | undefined;
-  mine: readonly ExitCheck[];
-  all: readonly ExitCheck[];
+  mine: ExitLogFigures;
+  branch: ExitLogFigures;
+  /** How many checkers the branch's figures cover. */
+  checkers: number;
+  /** Their quickest finished flagged checks, quickest first. */
+  fastest: readonly ExitCheck[];
 }) {
-  const fastest = mine
-    .filter((c) => c.decision === 'flagged' && typeof c.durationMs === 'number')
-    .sort((a, b) => (a.durationMs ?? 0) - (b.durationMs ?? 0))
-    .slice(0, FASTEST);
   return (
     <section
       aria-labelledby="checker-panel-title"
@@ -108,7 +109,7 @@ export function CheckerPanel({
         </h2>
       </div>
       <dl className="m-0 grid grid-cols-2 gap-[10px] xl:grid-cols-4">
-        {figures(signal, mine, all).map((f) => (
+        {figures(signal, mine, branch, checkers).map((f) => (
           <div key={f.label} className="flex flex-col rounded-md bg-sunken px-[14px] py-3">
             <dt className="t-d-caption text-secondary">{f.label}</dt>
             <dd className="m-0 flex flex-col">
@@ -124,7 +125,7 @@ export function CheckerPanel({
           <p className="t-d-body m-0 text-secondary">{p.noFlagged}</p>
         ) : (
           <ol className="m-0 flex list-none flex-col rounded-md border border-subtle p-0">
-            {fastest.map((c) => (
+            {fastest.slice(0, FASTEST).map((c) => (
               <li
                 key={c.id}
                 className="flex justify-between gap-3 border-b border-subtle px-[14px] py-[10px] last:border-b-0"
