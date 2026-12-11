@@ -1,12 +1,11 @@
 // A support conversation (SH-F10 10.5, SH-F08 08.6; HP-11, HP-14, SH-27): the shopper's messages
-// and the store's replies, live by SSE on `ticket:<id>` with polling as the fallback. Replies made
+// and the store's replies, live by SSE on the phone's own channels with polling as the fallback. Replies made
 // with no signal wait on the phone and go when it's back. When the store marks it resolved, the
 // shopper can rate the support or reply to reopen it. Skipa's brand (D-13, SH-28).
 import {
   ApiError,
   idempotencyHeader,
   idempotentAction,
-  subscribeRealtime,
   unwrap,
   type Schema,
 } from '@skipa/api-client';
@@ -25,7 +24,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
 
-import { api } from '../api.ts';
+import { api, subscribeLive } from '../api.ts';
 import { queueMessage, waitingMessages } from '../features/outbox/mutations.ts';
 import { en } from '../i18n/en.ts';
 import { whenShort } from '../lib/format.ts';
@@ -63,12 +62,16 @@ function Thread() {
   const log = useRef<HTMLOListElement>(null);
 
   useEffect(() => {
-    const sub = subscribeRealtime({
-      baseUrl: import.meta.env.VITE_API_URL,
-      channels: [`ticket:${ticketId}`],
-      onEvent: () => {
-        void queryClient.invalidateQueries({ queryKey: ['ticket-messages', ticketId] });
-        void queryClient.invalidateQueries({ queryKey: ticketsQuery.queryKey });
+    const refresh = () => {
+      void queryClient.invalidateQueries({ queryKey: ['ticket-messages', ticketId] });
+      void queryClient.invalidateQueries({ queryKey: ticketsQuery.queryKey });
+    };
+    const sub = subscribeLive({
+      // Store replies come on the phone's own channels (device and, signed in, shopper).
+      channels: [],
+      onOpen: refresh,
+      onEvent: (event) => {
+        if ((event.data as Record<string, unknown>)['ticketId'] === ticketId) refresh();
       },
     });
     return () => {

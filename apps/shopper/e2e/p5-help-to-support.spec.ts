@@ -67,16 +67,21 @@ test('P5: help chat answers, then the store’s team replies and resolves', asyn
   await help.getByRole('heading', { name: 'Message sent' }).waitFor();
   await expect(help.getByText(/^Ticket T-LK-\d+$/)).toBeVisible();
   await checkA11y(page, '08.5 sent');
+  // A guest's stream needs a ticket: the conversation asks for one before it listens.
+  const ticketed = page.waitForResponse((r) => r.url().endsWith('/v1/stream/tickets') && r.ok());
   await help.getByRole('button', { name: 'See the conversation' }).click();
   await page.waitForURL(/\/support\/[^/]+$/);
   const ticketId = new URL(page.url()).pathname.split('/').pop() ?? '';
   await page.getByText('Can I return the torch tomorrow if it doesn’t work?').waitFor();
 
-  // 6. The store replies; it appears in the conversation, never by SMS (AD-03).
+  await ticketed;
+
+  // 6. The store replies; it appears in the conversation, never by SMS (AD-03). Live: well before
+  // the conversation's own 15 s refresh.
   await storeReplies(page, ticketId, 'Yes, within 7 days with the receipt. Bring it to the desk.');
   await page
     .getByText('Yes, within 7 days with the receipt. Bring it to the desk.')
-    .waitFor({ timeout: 20_000 });
+    .waitFor({ timeout: 8_000 });
   await checkA11y(page, '08.6 store replied');
 
   // 7. Resolved, and the shopper rates the support.

@@ -47,6 +47,8 @@ export function useOverviewUpdates(): void {
       onEvent: refresh,
       poll: refresh,
       pollIntervalMs: OVERVIEW_POLL_MS,
+      // The API only sends platform.switched on this channel so far.
+      alwaysPoll: true,
     });
     return () => {
       subscription.close();

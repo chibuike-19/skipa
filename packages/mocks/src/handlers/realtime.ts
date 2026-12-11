@@ -7,7 +7,8 @@ import { sse } from 'msw';
 import { OPERATIONS } from '../generated/operations.ts';
 import { mswPath } from '../http.ts';
 import { getScenario } from '../scenarios.ts';
-import { subscribe } from '../state.ts';
+import { auth, OWN_CHANNEL, subscribe } from '../state.ts';
+import { streamTickets } from '../stream-tickets.ts';
 
 // RealtimeEvent.type in the contract.
 type EventMap = {
@@ -27,6 +28,10 @@ type EventMap = {
   ]: string;
 };
 
+/** The channels the API knows (modules/realtime/routes.ts); any other refuses the stream. */
+const CHANNEL = /^(?:(order|device|shopper|session|branch|org):[0-9a-f-]{36}|platform)$/i;
+const SHOPPERS = /^(order|device|shopper|session):/i;
+
 export const LIVE_COUNTERS_MS = 5_000;
 
 /** MSW needs a global EventSource to build this handler (browsers; Node with --experimental-eventsource). */
@@ -42,9 +47,22 @@ export const createStreamHandler = () =>
         .map((c) => c.trim())
         .filter((c) => c !== ''),
     );
+    // As the API checks them: a ticket must be fresh, and a shopper's channels need a ticket or a
+    // signed-in shopper, since EventSource cannot send the device token.
+    const ticket = new URL(request.url).searchParams.get('ticket');
+    const known = ticket !== null || auth.isSignedIn('shopper');
+    const own = channels.size === 0;
+    if (
+      (ticket !== null && !streamTickets.isValid(ticket)) ||
+      [...channels].some((c) => !CHANNEL.test(c)) ||
+      (!known && (own || [...channels].some((c) => SHOPPERS.test(c))))
+    ) {
+      client.error();
+      return;
+    }
     client.send({ retry: 3000 });
     const unsubscribe = subscribe((event) => {
-      if (!channels.has(event.channel)) return;
+      if (!channels.has(event.channel) && !(own && event.channel === OWN_CHANNEL)) return;
       client.send({
         id: event.id,
         event: event.type as keyof EventMap,

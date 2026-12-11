@@ -1,7 +1,16 @@
 // The shopper app's API client (brief §4): cookies, X-Skipa-Client, request IDs, the device token,
 // and every failure recorded for GlitchTip (path, status, request ID only).
 import { reportApiError } from '@skipa/analytics/monitoring';
-import { createApiClient, deviceOf, type ApiError, type StoredDevice } from '@skipa/api-client';
+import {
+  createApiClient,
+  deviceOf,
+  subscribeRealtime,
+  unwrap,
+  type ApiError,
+  type RealtimeOptions,
+  type RealtimeSubscription,
+  type StoredDevice,
+} from '@skipa/api-client';
 import { QueryClient } from '@tanstack/react-query';
 
 import pkg from '../package.json' with { type: 'json' };
@@ -30,6 +39,26 @@ export async function ensureDevice(): Promise<StoredDevice> {
   const kept = storedDevice();
   if (kept === null) throw new Error('the device could not be registered');
   return kept;
+}
+
+/** One minute to open the stream with it: EventSource cannot send the device token itself. */
+async function streamTicket(): Promise<string | null> {
+  if (storedDevice() === null) return null;
+  return (await unwrap(api.POST('/v1/stream/tickets'))).ticket;
+}
+
+/**
+ * Live updates for this phone. Guests and signed-in shoppers both go through a ticket: an order
+ * made before signing in still belongs to the device, and the cookie goes along either way.
+ */
+export function subscribeLive(
+  options: Omit<RealtimeOptions, 'baseUrl' | 'ticket' | 'EventSourceImpl'>,
+): RealtimeSubscription {
+  return subscribeRealtime({
+    ...options,
+    baseUrl: import.meta.env.VITE_API_URL,
+    ticket: streamTicket,
+  });
 }
 
 function isApiError(e: unknown): e is ApiError {

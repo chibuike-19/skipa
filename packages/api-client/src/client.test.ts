@@ -8,7 +8,13 @@ import { generate, TARGET } from '../scripts/gen.ts';
 import { createApiClient, unwrap } from './client.ts';
 import { ApiError, errorFromResponse, shortRef } from './errors.ts';
 import { idempotencyHeader, idempotentAction } from './idempotency.ts';
-import { POLL_INTERVAL_MS, subscribeRealtime, type RealtimeEvent } from './realtime.ts';
+import {
+  POLL_INTERVAL_MS,
+  RECONNECT_MAX_MS,
+  RECONNECT_MIN_MS,
+  subscribeRealtime,
+  type RealtimeEvent,
+} from './realtime.ts';
 
 const API = 'http://localhost:4000';
 const server = createMockServer();
@@ -214,6 +220,13 @@ describe('realtime', () => {
       const sub = subscribeRealtime({
         baseUrl: API,
         channels: [`order:${order.id}`],
+        // As a guest's phone: without a ticket the stream would be refused.
+        ticket: async () =>
+          (
+            await unwrap(
+              api.POST('/v1/stream/tickets', { headers: { 'X-Skipa-Device': 'mock.device' } }),
+            )
+          ).ticket,
         onEvent: (e) => {
           events.push(e);
           if (e.type === 'receipt.issued') {
@@ -317,6 +330,147 @@ describe('realtime', () => {
     expect(poll).toHaveBeenCalledTimes(1);
     listeners.get('error')?.();
     vi.advanceTimersByTime(POLL_INTERVAL_MS);
+    expect(poll).toHaveBeenCalledTimes(2);
+    sub.close();
+  });
+});
+
+describe('realtime for guests: a ticket for every connection', () => {
+  class FakeSource {
+    static all: FakeSource[] = [];
+    readonly url: URL;
+    closed = false;
+    readonly listeners = new Map<string, (e: unknown) => void>();
+    constructor(url: string) {
+      this.url = new URL(url);
+      FakeSource.all.push(this);
+    }
+    addEventListener(type: string, fn: (e: unknown) => void) {
+      this.listeners.set(type, fn);
+    }
+    emit(type: string, event: unknown = {}) {
+      this.listeners.get(type)?.(event);
+    }
+    close() {
+      this.closed = true;
+    }
+  }
+  const source = (n: number): FakeSource => {
+    const s = FakeSource.all.at(n);
+    if (s === undefined) throw new Error(`no connection ${String(n)}`);
+    return s;
+  };
+  const Impl = FakeSource as unknown as typeof EventSource;
+  const settle = () => vi.advanceTimersByTimeAsync(0);
+
+  beforeEach(() => {
+    FakeSource.all = [];
+    vi.useFakeTimers();
+  });
+
+  it('reconnects with a new ticket, from the last event it had', async () => {
+    let n = 0;
+    const onEvent = vi.fn();
+    const onOpen = vi.fn();
+    const sub = subscribeRealtime({
+      baseUrl: API,
+      channels: ['order:x'],
+      onEvent,
+      onOpen,
+      ticket: () => Promise.resolve(`t${String(++n)}`),
+      EventSourceImpl: Impl,
+    });
+    expect(FakeSource.all).toHaveLength(0); // not before the ticket
+    await settle();
+    expect(source(0).url.searchParams.get('ticket')).toBe('t1');
+    expect(source(0).url.searchParams.has('lastEventId')).toBe(false);
+    source(0).emit('open');
+    expect(sub.mode).toBe('open');
+    source(0).emit('order.updated', {
+      data: JSON.stringify({ id: 'e7', type: 'order.updated', at: 'now', data: {} }),
+    });
+    expect(onEvent).toHaveBeenCalledTimes(1);
+
+    source(0).emit('error');
+    expect(source(0).closed).toBe(true); // or the browser would retry the expired address
+    expect(sub.mode).toBe('polling');
+    await vi.advanceTimersByTimeAsync(RECONNECT_MIN_MS);
+    expect(FakeSource.all).toHaveLength(2);
+    expect(source(1).url.searchParams.get('ticket')).toBe('t2');
+    expect(source(1).url.searchParams.get('lastEventId')).toBe('e7');
+    source(1).emit('open');
+    expect(onOpen).toHaveBeenCalledTimes(2); // catches up on what it missed, each time
+    sub.close();
+  });
+
+  it('waits longer after each failure, up to a minute, and polls meanwhile', async () => {
+    const ticket = vi.fn(() => Promise.reject(new Error('no signal')));
+    const poll = vi.fn();
+    const sub = subscribeRealtime({
+      baseUrl: API,
+      channels: ['order:x'],
+      onEvent: vi.fn(),
+      poll,
+      ticket,
+      EventSourceImpl: Impl,
+    });
+    await settle();
+    expect(ticket).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(RECONNECT_MIN_MS);
+    expect(ticket).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(RECONNECT_MIN_MS);
+    expect(ticket).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    const before = ticket.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(5 * RECONNECT_MAX_MS);
+    expect(ticket.mock.calls.length - before).toBe(5);
+    expect(poll.mock.calls.length).toBeGreaterThan(100);
+    expect(FakeSource.all).toHaveLength(0);
+    sub.close();
+    const total = ticket.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(5 * RECONNECT_MAX_MS);
+    expect(ticket).toHaveBeenCalledTimes(total);
+  });
+
+  it('opens nothing when the screen closes while the ticket is on its way', async () => {
+    const sub = subscribeRealtime({
+      baseUrl: API,
+      channels: [],
+      onEvent: vi.fn(),
+      ticket: () => Promise.resolve('late'),
+      EventSourceImpl: Impl,
+    });
+    sub.close();
+    await settle();
+    expect(FakeSource.all).toHaveLength(0);
+  });
+
+  it('leaves out the ticket without a device, and the channels for the caller’s own', async () => {
+    const sub = subscribeRealtime({
+      baseUrl: API,
+      channels: [],
+      onEvent: vi.fn(),
+      ticket: () => Promise.resolve(null),
+      EventSourceImpl: Impl,
+    });
+    await settle();
+    expect(source(0).url.search).toBe('');
+    sub.close();
+  });
+
+  it('keeps polling while open when asked to', async () => {
+    const poll = vi.fn();
+    const sub = subscribeRealtime({
+      baseUrl: API,
+      channels: ['branch:x'],
+      onEvent: vi.fn(),
+      poll,
+      alwaysPoll: true,
+      EventSourceImpl: Impl,
+    });
+    source(0).emit('open');
+    expect(sub.mode).toBe('open');
+    await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS * 2);
     expect(poll).toHaveBeenCalledTimes(2);
     sub.close();
   });
