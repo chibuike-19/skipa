@@ -1047,7 +1047,7 @@ export const en = {
       thresholdOff: 'Rule off',
       thresholdAt: (branch: string, amount: string) => `${branch}: ${amount}`,
       thresholdNote:
-        'The price threshold is a branch setting (Settings · Flagging rules): any product at or above it is flagged at the exit, in every category (CT-03).',
+        'The price threshold is a branch setting (Settings · Flagging rules): any product at or above it is flagged at the exit, in every category.',
       switchFor: (category: string, branch: string) => `${category} at ${branch}`,
       products: 'Products',
       productsFor: (category: string) => `Products in ${category}`,
@@ -1062,7 +1062,7 @@ export const en = {
     },
     custom: {
       intro:
-        'Your own groups of products, like a weekend party pack. Their check level is set by the products in them and can be raised but not lowered (CT-03).',
+        'Your own groups of products, like a weekend party pack. Their check level is set by the products in them and can be raised but not lowered.',
       caption: 'Custom categories',
       empty: {
         title: 'No custom categories yet',
@@ -1076,8 +1076,8 @@ export const en = {
       extra: (category: string) =>
         `${category} is an extra-checks category, so every basket with it is flagged at the exit.`,
       reason: 'Why now?',
-      reasonHint: 'Logged with your name (CT-09).',
-      baselineTitle: 'Loss baseline · pilot stores only (CT-08)',
+      reasonHint: 'Logged with your name.',
+      baselineTitle: 'Loss baseline · pilot stores only',
       baselineBody: (period: string) =>
         `The weekly loss report compares against the 3 months before go-live (${period}). Stores on a paid plan never see this step.`,
       sales: 'Sales of this category in those months (₦)',
@@ -1122,7 +1122,7 @@ export const en = {
     },
     products: {
       banner: (n: number) =>
-        `${n} ${n === 1 ? 'product is' : 'products are'} missing a weight or barcode, so shoppers can’t buy ${n === 1 ? 'it' : 'them'} with Skipa yet. Type weights here or import them from a file (CT-07).`,
+        `${n} ${n === 1 ? 'product is' : 'products are'} missing a weight or barcode, so shoppers can’t buy ${n === 1 ? 'it' : 'them'} with Skipa yet. Type weights here or import them from a file.`,
       import: 'Import weights (CSV)',
       importHint: 'A CSV file with the columns barcode,weight_grams.',
       filtersLabel: 'Show products',
@@ -1155,8 +1155,8 @@ export const en = {
         ready: 'Ready',
         missing_weight: 'Missing weight',
         missing_barcode: 'Missing barcode · fix in POS',
-        variable_price: 'Variable price · can’t sell yet (CT-05)',
-        sold_by_weight: 'Sold by weight · can’t sell yet (CT-05)',
+        variable_price: 'Variable price · can’t sell yet',
+        sold_by_weight: 'Sold by weight · can’t sell yet',
         till_only: 'Till-only',
         category_off: 'Category off',
         price_stale: 'Price updating',
@@ -1172,7 +1172,7 @@ export const en = {
       settingsFor: (product: string) => `Settings for ${product}`,
       loadMore: 'Load more',
       showing: (n: number) => `Showing ${n}`,
-      footer: 'Each weight is logged with who entered it (CT-09).',
+      footer: 'Each weight is logged with who entered it.',
       empty: { title: 'Nothing here', body: 'No product has this status.' },
       noMatch: { title: 'No products match', body: 'Try another search or category.' },
     },
@@ -1181,7 +1181,7 @@ export const en = {
       inStock: (n: number) => `${n} in stock`,
       level: 'Exit check level',
       levelHint: (level: string) =>
-        `Its category is ${level}. Flag a single product when it goes missing more than the rest of its category (CT-04).`,
+        `Its category is ${level}. Flag a single product when it goes missing more than the rest of its category.`,
       fromCategory: 'Standard (from its category)',
       extra: 'Extra checks for this product',
       extraNote:
@@ -1193,7 +1193,7 @@ export const en = {
       weightHint: 'The packed weight the exit check expects.',
       category: 'Category',
       reason: 'Reason for the change',
-      reasonHint: 'Logged with your name (CT-09).',
+      reasonHint: 'Logged with your name.',
       posNote: 'Name, price, barcode and stock always come from the POS.',
       save: 'Save product',
       cancel: 'Cancel',
@@ -1236,9 +1236,8 @@ export const en = {
       levelWhy: (product: string, category: string) => `${product} (${category})`,
       levelWhyOwn: (product: string) => `${product} (marked for extra checks)`,
       levelNote:
-        'You can raise a check level but not lower it below this (CT-03). Remove those products to make it Standard.',
-      levelKept:
-        'This category has needed extra checks before, so it stays at extra checks (CT-03).',
+        'You can raise a check level but not lower it below this. Remove those products to make it Standard.',
+      levelKept: 'This category has needed extra checks before, so it stays at extra checks.',
       levelFree: 'None of these products needs extra checks. You can still choose extra checks.',
       levelDepartments: 'Products from POS departments are checked when you save.',
       extraByRules: 'Extra checks (set by rules)',
@@ -1264,8 +1263,7 @@ export const en = {
   // Settings (SD-Settings, SD-03, 6.2, 5.3, PY-08, PY-11, NT-04, SD-08, CS-06).
   settings: {
     title: 'Settings',
-    sub: (where: string) =>
-      `${where} · values are settings, not code, so they can change any day (CS-06)`,
+    sub: (where: string) => `${where} · these values can change any day`,
     tabsLabel: 'Settings sections',
     tabs: {
       'switch-off': 'Switch-off',
@@ -1306,7 +1304,7 @@ export const en = {
     },
     flagging: {
       intro: (branch: string) =>
-        `A basket is flagged at the exit if any rule is true. These rules apply to ${branch}. Changes are logged with before and after values and your reason (RB-04).`,
+        `A basket is flagged at the exit if any rule is true. These rules apply to ${branch}. Changes are logged with before and after values and your reason.`,
       rulesLabel: 'Flagging rules',
       rules: {
         ruleExtraChecksEnabled: {
@@ -1342,7 +1340,7 @@ export const en = {
       },
       randomTitle: 'Random full checks',
       randomBody:
-        'How often a basket that isn’t flagged gets an item-by-item check anyway. Skipa’s server picks the baskets, so staff can’t predict or skip them (EX-07).',
+        'How often a basket that isn’t flagged gets an item-by-item check anyway. Skipa’s server picks the baskets, so staff can’t predict or skip them.',
       randomLabel: (branch: string) => `Random check rate at ${branch}`,
       rate: (pct: number) => (pct === 5 ? '5% · default' : `${pct}%`),
       rateHint: (pct: number) => `About 1 in ${Math.round(100 / pct)} baskets`,
@@ -1361,7 +1359,7 @@ export const en = {
         cartMaxItems: ['Maximum items per cart', 'Counted by quantity'],
         refundHeadOfficeThresholdKobo: [
           'Refunds a manager can approve alone (₦)',
-          'Above this, head office approves (PY-08)',
+          'Above this, head office approves',
         ],
         supportFirstReplyMinutes: [
           'First reply target for support (minutes)',
@@ -1369,7 +1367,7 @@ export const en = {
         ],
         exitSessionIdleHours: [
           'Exit checker session (hours)',
-          'Signs out after this much idle time (RB-06)',
+          'Signs out after this much idle time',
         ],
         exitWindowMinutes: [
           'Time to leave after paying (minutes)',
@@ -1396,7 +1394,7 @@ export const en = {
           : `${String(success)}% success · ${String(share)}% of payments`,
       channelsFigures: 'Success and share of paid baskets over the last 7 days.',
       channelsNote:
-        'Through Paystack (PY-11). Turning a channel off hides it from shoppers straight away; payments already started finish.',
+        'Through Paystack. Turning a channel off hides it from shoppers straight away; payments already started finish.',
     },
     form: {
       discard: 'Discard',
@@ -1427,7 +1425,7 @@ export const en = {
       critical: 'Critical · always on',
       noEmail: 'Dashboard only',
       channelFor: (channel: string, alert: string) => `${alert} by ${channel.toLowerCase()}`,
-      note: 'Critical alerts can’t be switched off (NT-04). Staff alerts come by dashboard and email, never SMS (AD-05).',
+      note: 'Critical alerts can’t be switched off. Staff alerts come by dashboard and email, never SMS.',
       alerts: {
         refund_requested: ['Refund request', 'Waiting for approval'],
         refund_head_office: ['Refund for head office', 'Above the amount a manager can approve'],
@@ -1435,19 +1433,19 @@ export const en = {
         exit_mismatch: ['Mismatch at the exit', 'Shopper sent to a till'],
         exit_offline: ['Exit phone offline', 'An exit phone stopped checking in'],
         checker_signal: ['Checker pattern', 'A checker’s results stand out from the branch'],
-        pos_failing: ['POS sync failing', 'After 5 failed postings (PO-05)'],
+        pos_failing: ['POS sync failing', 'After 5 failed postings'],
         payout_mismatch: ['Payout mismatch', 'A settlement doesn’t match the receipts'],
         chargeback_raised: ['Chargeback raised', 'A shopper’s bank disputed a payment'],
         ticket_late: ['Support ticket past target', 'No first reply in time'],
-        daily_summary: ['Daily summary', 'Every evening at 21:30 (SD-06)'],
-        weekly_loss: ['Weekly loss report', 'Mondays at 08:00 (SD-07)'],
+        daily_summary: ['Daily summary', 'Every evening at 21:30'],
+        weekly_loss: ['Weekly loss report', 'Mondays at 08:00'],
       } as Partial<Record<string, readonly [string, string]>>,
       save: 'Save my alerts',
       done: 'Your alert settings are saved.',
     },
     qr: {
       intro: (branch: string) =>
-        `Entrance QR codes at ${branch}. Each sign is an A4 PDF with your branding (BR-01); the QR code keeps Skipa’s standard design.`,
+        `Entrance QR codes at ${branch}. Each sign is an A4 PDF with your branding; the QR code keeps Skipa’s standard design.`,
       caption: 'Entrance QR codes',
       columns: {
         location: 'Location',
@@ -1465,8 +1463,7 @@ export const en = {
       previewLabel: (store: string, location: string) =>
         `Sign for ${store}, ${location}: scan to shop with your phone`,
       qrLabel: (code: string) => `QR code ${code}`,
-      previewNote:
-        'A4 sign · uses your branding (BR-01). The QR code keeps Skipa’s standard design.',
+      previewNote: 'A4 sign · uses your branding. The QR code keeps Skipa’s standard design.',
       downloadFor: (location: string) => `Download sign for ${location}`,
       downloaded: (location: string) => `Sign for ${location} downloaded. Print it on A4.`,
       add: 'Add a QR location',
@@ -1691,7 +1688,7 @@ export const en = {
       investigateFor: (day: string) => `Investigate ${day}`,
       report: 'Payout report',
       reportFor: (day: string) => `Payout report for ${day}`,
-      note: 'Runs automatically at 02:00 WAT for the day before, and again when Paystack’s payout arrives. Each order must match three records: our receipt, the POS sale and the Paystack settlement (PO-07).',
+      note: 'Runs automatically at 02:00 WAT for the day before, and again when Paystack’s payout arrives. Each order must match three records: our receipt, the POS sale and the Paystack settlement.',
       empty: {
         title: 'Nothing to match yet',
         body: 'Days appear here once shoppers pay with Skipa.',
@@ -1732,7 +1729,7 @@ export const en = {
       resolveFor: (ref: string) => `Mark ${ref} resolved`,
       headOffice: 'Head office marks this resolved',
       fixed: 'Fixed',
-      note: 'Manual fixes need a reason and are logged (12.3). Faults caused by Skipa are paid by Skipa under the pilot agreement.',
+      note: 'Manual fixes need a reason and are logged. Faults caused by Skipa are paid by Skipa under the pilot agreement.',
       loadMore: 'Load more',
       empty: {
         title: 'Everything matches',
@@ -1781,7 +1778,7 @@ export const en = {
       },
       shiftTitle: 'Web app till · shift close',
       shiftSub: (day: string, branch: string) =>
-        `${branch} · ${day} · same layout as your cashiers’ end-of-day report (PO-06)`,
+        `${branch} · ${day} · same layout as your cashiers’ end-of-day report`,
       shift: {
         sales: 'Sales',
         refunds: 'Refunds',
@@ -2140,7 +2137,7 @@ export const en = {
     loadMore: 'Show more',
     requests: {
       intro:
-        'Your store is the data controller for its shoppers; Skipa processes data for you under the data processing agreement (NF-13). Skipa carries out each request within the legal 30 days and tells the shopper when it’s done.',
+        'Your store is the data controller for its shoppers; Skipa processes data for you under the data processing agreement. Skipa carries out each request within the legal 30 days and tells the shopper when it’s done.',
       caption: 'Shopper data requests',
       columns: {
         received: 'Received',
@@ -2172,7 +2169,7 @@ export const en = {
     },
     access: {
       intro:
-        'Every time Skipa’s team opens your shoppers’ personal data or your dashboard, they must give a reason. You see each one here (RB-05).',
+        'Every time Skipa’s team opens your shoppers’ personal data or your dashboard, they must give a reason. You see each one here.',
       caption: 'Skipa staff access',
       columns: {
         when: 'When',
@@ -2193,7 +2190,7 @@ export const en = {
     },
     audit: {
       intro:
-        'Read-only. Records refunds, thresholds, categories, switch-offs, exports and role changes, with before and after values (RB-04).',
+        'Read-only. Records refunds, thresholds, categories, switch-offs, exports and role changes, with before and after values.',
       show: 'Show',
       all: 'Every action',
       kinds: {
@@ -2263,7 +2260,7 @@ export const en = {
     },
     exports: {
       intro:
-        'Every export from any table is logged here (SD-05). Shopper data exports need head office. Each file can be downloaded for 24 hours after it was made.',
+        'Every export from any table is logged here. Shopper data exports need head office. Each file can be downloaded for 24 hours after it was made.',
       caption: 'Exports',
       managerIntro:
         'The exports you made. Each file can be downloaded for 24 hours after it was made; after that, export again.',

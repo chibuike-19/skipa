@@ -34,7 +34,7 @@ function seedFlags(): MockFlag[] {
   return [
     {
       key: 'superadmin_second_step',
-      description: 'Super admins must pass a TOTP second step (D-23)',
+      description: 'Super admins must pass a TOTP second step',
       enabled: false,
       rollout: {},
       updatedAt: daysAgo(11),
@@ -42,7 +42,7 @@ function seedFlags(): MockFlag[] {
     },
     {
       key: 'skipa_home',
-      description: 'Skipa home: stores, support and profile outside a store (D-12)',
+      description: 'Skipa home: stores, support and profile outside a store',
       enabled: true,
       rollout: {},
       updatedAt: daysAgo(12),
@@ -50,7 +50,7 @@ function seedFlags(): MockFlag[] {
     },
     {
       key: 'first_time_tours',
-      description: 'First-time tours on shopper, dashboard and exit (SH-31, SD-21, EX-12)',
+      description: 'First-time tours on shopper, dashboard and exit',
       enabled: true,
       rollout: { organisationIds: [ORG.adunni], percent: 50 },
       updatedAt: daysAgo(0),

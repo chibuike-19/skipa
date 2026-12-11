@@ -2,6 +2,21 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-12-11 (document codes out of the dashboards)
+
+### Done (PR to `main`)
+
+- **No more document codes on screen** in the store and super admin dashboards: requirement and decision IDs ("(CS-06)", "(AD-05)") and section numbers ("(11.1)") are gone from every sentence. Settings now says "these values can change any day". Error references such as `SYS-400` stay: people quote them to support.
+- A test in each app (`copy.test.ts`) fails if a code appears in the app's source outside comments. New copy must not carry them; put the ID in a comment.
+
+### For the backend agent
+
+Text the API or the domain package supplies still carries codes:
+
+- `DEFINITIONS` in `packages/domain/src/reports.ts`, shown as analytics tooltips: `sessions` and `visitors` (AN-09), `skipa_fee_kobo` (AD-08), `posting_failures` (POS-010/012), `allowed_bps` (PRD 2.4), `skipa_cost_kobo` (AD 8.4).
+- Feature flag descriptions in `apps/api/src/db/seed/seed.ts` (D-23, D-12, "SH-31, SD-21, EX-12"), shown in the super admin's configuration. Databases already seeded need their rows updated too.
+- The alerts email says "Critical alerts can’t be switched off (NT-04)." (`notifications/email-designs.ts`), and the email-quota alert says "(AD-14 switch trigger)" (`notifications/jobs.ts`).
+
 ## 2026-12-11 (fix: store settings with no branches)
 
 ### Done (PR to `main`)
