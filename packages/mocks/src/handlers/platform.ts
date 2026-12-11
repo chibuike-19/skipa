@@ -3,6 +3,7 @@ import { apiError, empty, json, mock, readJson, type MockDefinition } from '../h
 import { branchById, STAFF, type Surface } from '../seed.ts';
 import { adminSecondStep } from '../admin.ts';
 import { auth, storePlan, type OtpPurpose } from '../state.ts';
+import { streamTickets } from '../stream-tickets.ts';
 
 /** Which app is calling: the client sends `X-Skipa-Client: <app>/<version>` (brief §4). */
 export function surfaceOf(request: Request): Surface | undefined {
@@ -71,6 +72,17 @@ export const platformMocks: MockDefinition[] = [
     'registerDevice',
     () => json({ deviceId: crypto.randomUUID(), deviceToken: `mock.${crypto.randomUUID()}` }, 201),
     [{ body: { platform: 'web', appVersion: 'shopper@0.0.0', browser: 'Chrome 141' } }],
+  ),
+
+  // Guests swap the device token for a one-minute ticket before opening the stream.
+  mock(
+    'createStreamTicket',
+    ({ request }) => {
+      if (request.headers.get('X-Skipa-Device') === null)
+        return apiError('AUTH-001', 'device token required');
+      return json(streamTickets.issue(), 201);
+    },
+    [{ headers: DEVICE }, {}],
   ),
 
   mock(

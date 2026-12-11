@@ -167,7 +167,14 @@ describe('payments: only the server marks an order Paid (SH-19, PY-02)', () => {
   it('streams order.updated and receipt.issued over SSE in the API wire format', async () => {
     const order = await placeOrder();
     const events: { type: string; data: { type: string; data: { orderId: string } } }[] = [];
-    const source = new EventSource(`${API}/v1/stream?channels=order:${order.id}`);
+    const issued = await fetch(`${API}/v1/stream/tickets`, {
+      method: 'POST',
+      headers: { 'X-Skipa-Device': 'mock.device' },
+    });
+    const { ticket } = await getJson<{ ticket: string }>(issued);
+    const source = new EventSource(
+      `${API}/v1/stream?channels=order:${order.id}&ticket=${encodeURIComponent(ticket)}`,
+    );
     const done = new Promise<void>((resolve) => {
       for (const type of ['order.updated', 'receipt.issued']) {
         source.addEventListener(type, (e) => {

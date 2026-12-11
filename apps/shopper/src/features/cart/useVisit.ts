@@ -1,10 +1,10 @@
 // Everything the scan and cart screens share for one visit: the session, the catalogue, the cart
 // with its totals and limit, and the link to the API (cart sync after changes, branch switch-off
-// and catalogue updates by SSE on `session:<id>`, polling the cart every 10 s when SSE is down).
-import { subscribeRealtime } from '@skipa/api-client';
+// and catalogue updates by SSE on `session:<id>`, and the cart polled every 10 s).
 import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo } from 'react';
 
+import { subscribeLive } from '../../api.ts';
 import { useOnline } from '../../lib/online.ts';
 import { sessionQrCode, type ShoppingSession } from '../../lib/visits.ts';
 import { loadCatalogue, type Catalogue } from '../scan/catalogue.ts';
@@ -22,7 +22,7 @@ import {
 /** How often an open scan or cart screen checks for the timeout. */
 const IDLE_CHECK_MS = 30_000;
 
-/** "Shown on the next sync, within 10 s" (SH-F03 03.10) when the stream is down. */
+/** "Shown on the next sync, within 10 s" (SH-F03 03.10). */
 export const CART_POLL_MS = 10_000;
 
 export const catalogueQuery = (branchId: string) =>
@@ -81,8 +81,7 @@ export function useVisit(session: ShoppingSession): Visit {
   }, [online, cart.loaded, sessionId]);
 
   useEffect(() => {
-    const sub = subscribeRealtime({
-      baseUrl: import.meta.env.VITE_API_URL,
+    const sub = subscribeLive({
       channels: [`session:${sessionId}`],
       onEvent: (event) => {
         if (event.type === 'catalogue.updated')
@@ -94,6 +93,8 @@ export function useVisit(session: ShoppingSession): Visit {
         if (navigator.onLine) void syncCart(sessionId).catch(() => undefined);
       },
       pollIntervalMs: CART_POLL_MS,
+      // The API does not send branch.status or catalogue.updated yet (backend log, SKP-13).
+      alwaysPoll: true,
     });
     return () => {
       sub.close();

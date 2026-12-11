@@ -80,7 +80,7 @@ const LIVE_KEYS = [['store', 'live']] as const;
 
 /**
  * Keeps a page's data (Live view by default) and the alert bell current while the page is open:
- * refetched on the stream's events, or every 5 s while the stream is down.
+ * refetched on the stream's events, and every 5 s.
  */
 export function useLiveUpdates(
   channel: string | null,
@@ -103,6 +103,8 @@ export function useLiveUpdates(
       },
       poll: refresh,
       pollIntervalMs: LIVE_POLL_MS,
+      // The API does not send live.counters or alert.raised yet.
+      alwaysPoll: true,
     });
     return () => {
       subscription.close();

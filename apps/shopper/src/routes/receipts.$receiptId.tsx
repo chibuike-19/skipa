@@ -2,13 +2,13 @@
 // with no signal at the exit. The time left is counted on the phone; "used" comes from the API on
 // the next check. Expired or used codes are crossed out with what to do instead.
 import { formatWatDate, formatWatTime } from '@skipa/domain/time';
-import { subscribeRealtime, unwrap } from '@skipa/api-client';
+import { unwrap } from '@skipa/api-client';
 import { Button, Feedback, Icon, ReceiptCard, Sheet, State, type ReceiptState } from '@skipa/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 
-import { api } from '../api.ts';
+import { api, subscribeLive } from '../api.ts';
 import { waitingRefund } from '../features/outbox/mutations.ts';
 import { PayFrame } from '../features/pay/PayFrame.tsx';
 import { EmailReceiptSheet } from '../features/receipt/EmailReceiptSheet.tsx';
@@ -108,10 +108,11 @@ function ReceiptScreen() {
   // The exit check arrives by SSE on the order's channel (polling every 15 s is the fallback).
   useEffect(() => {
     if (orderId === undefined) return;
-    const sub = subscribeRealtime({
-      baseUrl: import.meta.env.VITE_API_URL,
+    const refresh = () => void queryClient.invalidateQueries({ queryKey: ['receipt', receiptId] });
+    const sub = subscribeLive({
       channels: [`order:${orderId}`],
-      onEvent: () => void queryClient.invalidateQueries({ queryKey: ['receipt', receiptId] }),
+      onOpen: refresh,
+      onEvent: refresh,
     });
     return () => {
       sub.close();

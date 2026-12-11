@@ -2,14 +2,14 @@
 // on `order:<id>` and polled every 3 s, and "Payment confirmed" appears only when the API says the
 // order is Paid and its receipt exists (brief §2). After 2 minutes the copy says to wait, never to
 // pay again. The order ID is in the URL, so this works after Paystack's redirect or a reload.
-import { subscribeRealtime, unwrap, type Schema } from '@skipa/api-client';
+import { unwrap, type Schema } from '@skipa/api-client';
 import { formatWatTime } from '@skipa/domain/time';
 import { PayStatus, State } from '@skipa/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 
-import { api } from '../api.ts';
+import { api, subscribeLive } from '../api.ts';
 import { discardSavedCarts } from '../features/cart/cart-store.ts';
 import { PayFrame } from '../features/pay/PayFrame.tsx';
 import { clearPendingOrder, pendingOrder } from '../features/pay/pending-order.ts';
@@ -63,10 +63,11 @@ function Confirming() {
   }, [orderId]);
 
   useEffect(() => {
-    const sub = subscribeRealtime({
-      baseUrl: import.meta.env.VITE_API_URL,
+    const refresh = () => void queryClient.invalidateQueries({ queryKey: ['order', orderId] });
+    const sub = subscribeLive({
       channels: [`order:${orderId}`],
-      onEvent: () => void queryClient.invalidateQueries({ queryKey: ['order', orderId] }),
+      onOpen: refresh,
+      onEvent: refresh,
     });
     return () => {
       sub.close();

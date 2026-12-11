@@ -2,6 +2,22 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-12-11 (live updates for guests; what the live stream still needs from the API)
+
+### Done (PR to `main`)
+
+- **Guests' phones can use the live stream** (#158). `EventSource` cannot send the device token, so before every connection the shopper app asks for a one-minute ticket (`createStreamTicket`) and opens `/v1/stream?ticket=…`. On a drop it closes, then reconnects with a new ticket from the last event it had, after 3 s, doubling to 60 s, and at once when the phone is back online. Polling covers the gaps. Signed-in shoppers use a ticket too: an order made before signing in belongs to the device.
+- **Support conversations listened on a channel the API refuses** (`ticket:<id>`). Replies are sent to the phone's own channels (`device:<id>`, `shopper:<id>`), so the screen now listens there. The mocks had the same mistake and now refuse what the API refuses.
+- **Screens refetch once when the stream opens**, so a reply or payment that lands between loading the screen and connecting isn't left for the next poll.
+- **Store dashboard, admin Overview and the cart keep polling while the stream is open** (5 s, 15 s, 10 s), because the API doesn't send all their events yet (below). They used to stop, and would have gone stale.
+- P5 now requires the store's reply within 8 s, which only the stream can do (the poll is 15 s).
+
+### Needed from the backend agent
+
+1. **The live stream has no CORS headers, so no browser app on another origin can open it.** `streamEvents` (`apps/api/src/platform/realtime.ts`) hijacks the reply and calls `res.writeHead` without the headers the CORS hook put on `reply`. Checked by running `streamEvents` behind such a hook: an ordinary reply has `Access-Control-Allow-Origin`, the stream has none. Spreading `reply.getHeaders()` into `writeHead` should fix it, with a test that sends an `Origin`. Until then every app, staff included, is on polling, and this PR has no effect on staging.
+2. **Events in AD §6.11 that nothing sends:** `live.counters`, `alert.raised`, `branch.status`, `catalogue.updated`. The apps can stop polling once they are sent.
+3. `exit.check_recorded` goes to `branch:` and `org:` but not `order:`, so a shopper's receipt learns it was checked at the exit by its 15 s refresh only.
+
 ## 2026-12-09 (H1: journeys and budgets on staging)
 
 ### Done (PR to `main`)

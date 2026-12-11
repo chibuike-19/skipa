@@ -290,6 +290,12 @@ export function publishToBranch(
   if (org !== undefined) publish(`org:${org}`, type, data);
 }
 
+/**
+ * The phone in this tab: its `device:<id>` and `shopper:<id>` channels (AD §6.11). The mocks have
+ * one shopper, so a stream on either hears everything meant for them.
+ */
+export const OWN_CHANNEL = 'own';
+
 export function publish(channel: string, type: string, data: Record<string, unknown>): void {
   const event: RealtimeMessage = {
     id: crypto.randomUUID(),
@@ -599,7 +605,7 @@ export function addMessage(
     } else if (t.status === 'resolved' || t.status === 'waiting_for_shopper')
       t.status = 'in_progress';
   }
-  publish(`ticket:${ticketId}`, 'ticket.message', { ticketId, messageId: m.id });
+  publish(OWN_CHANNEL, 'ticket.message', { ticketId, messageId: m.id });
   return m;
 }
 
@@ -610,7 +616,7 @@ export function storeReplies(ticketId: string, body: string, resolve = false): v
   if (t !== undefined && resolve) {
     t.status = 'resolved';
     t.resolvedAt = new Date().toISOString();
-    publish(`ticket:${ticketId}`, 'ticket.updated', { ticketId, status: 'resolved' });
+    publish(OWN_CHANNEL, 'ticket.updated', { ticketId, status: 'resolved' });
   }
 }
 
@@ -1106,7 +1112,7 @@ export const storeSupport = {
       ticket.unreadForShopper = true;
       ticket.lastMessageAt = m.createdAt;
       meta.firstRepliedAt ??= m.createdAt;
-      publish(`ticket:${id}`, 'ticket.message', { ticketId: id, messageId: m.id });
+      publish(OWN_CHANNEL, 'ticket.message', { ticketId: id, messageId: m.id });
     }
     publishToBranch(ticket.branchId, 'ticket.updated', { ticketId: id });
     return m;
@@ -1121,7 +1127,7 @@ export const storeSupport = {
       for (const alert of state.storeAlerts.values())
         if (alert.code === 'SUPP-004' && alert.branchId === ticket.branchId)
           alert.status = 'resolved';
-    publish(`ticket:${id}`, 'ticket.updated', { ticketId: id, status });
+    publish(OWN_CHANNEL, 'ticket.updated', { ticketId: id, status });
     publishToBranch(ticket.branchId, 'ticket.updated', { ticketId: id });
     return ticket;
   },
