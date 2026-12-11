@@ -11,6 +11,7 @@ import {
   BRANCHES,
   branchById,
   HEAD_OFFICE,
+  OPEN_MISMATCH_ID,
   seedCheckerSignals,
   seedExitLog,
   STAFF,
@@ -24,6 +25,7 @@ import {
   branchSwitchedOff,
   exitChecks,
   helpChat,
+  mismatches,
   storeAlerts,
   storeRefunds,
   storeFaqs,
@@ -594,6 +596,48 @@ export const storeMocks: MockDefinition[] = [
       { headers: AS_STORE, signIn: HEAD, query: { checkerId: TOBI.id } },
       { headers: AS_STORE, signIn: MANAGER, query: { from: 'yesterday' } },
       { headers: AS_STORE },
+    ],
+  ),
+  // EX-06: a manager (their branches) or head office marks a mismatch resolved, once, with what
+  // was done; its EXIT-006 alert leaves Needs action.
+  mock(
+    'resolveExitMismatch',
+    async ({ request, params }) => {
+      const user = storeUser();
+      if (user instanceof Response) return user;
+      const note = (await readJson<{ note?: string }>(request))?.note?.trim() ?? '';
+      if (note.length < 3 || note.length > 500)
+        return apiError('SYS-400', 'note must be 3–500 characters');
+      const row = exitLog().find((r) => r.check.id === params.checkId);
+      if (row === undefined || !user.branchIds.some((id) => id === row.check.branchId))
+        return apiError('SYS-404', 'no exit check with this id');
+      if (row.check.result !== 'mismatch')
+        return apiError('SYS-409', 'only a mismatch can be resolved');
+      if (!mismatches.resolve(row.check.id, row.check.branchId, user.name, note))
+        return apiError('SYS-409', 'this mismatch is already resolved');
+      return json(toStoreExitCheck(row));
+    },
+    [
+      {
+        headers: AS_STORE,
+        signIn: MANAGER,
+        params: { checkId: OPEN_MISMATCH_ID },
+        body: { note: 'Paid for the second bottle at till 2' },
+      },
+      // Already resolved by the sample before it.
+      {
+        headers: AS_STORE,
+        signIn: HEAD,
+        params: { checkId: OPEN_MISMATCH_ID },
+        body: { note: 'Refund offered at the till' },
+      },
+      {
+        headers: AS_STORE,
+        signIn: HEAD,
+        params: { checkId: '0193a1f2-0000-7000-8000-0000000ec001' },
+        body: { note: 'Not a mismatch' },
+      },
+      { headers: AS_STORE, params: { checkId: OPEN_MISMATCH_ID }, body: { note: 'Signed out' } },
     ],
   ),
   mock(
@@ -1242,6 +1286,7 @@ async function switchBranch(request: Request, branchId: string, on: boolean): Pr
  */
 function toStoreExitCheck(r: SeedExitLogRow) {
   const { check } = r;
+  const resolved = mismatches.resolution(check.id);
   const seconds = 95 + ((parseInt(check.id.slice(-3), 16) * 37) % 180);
   return {
     ...check,
@@ -1250,6 +1295,9 @@ function toStoreExitCheck(r: SeedExitLogRow) {
       check.receiptNumber === null
         ? null
         : new Date(Date.parse(check.startedAt) - seconds * 1000).toISOString(),
+    mismatchResolvedAt: resolved?.at ?? null,
+    mismatchResolvedByName: resolved?.byName ?? null,
+    mismatchResolution: resolved?.note ?? null,
   };
 }
 
@@ -1277,6 +1325,14 @@ export function exitLog(): SeedExitLogRow[] {
     },
   }));
   return [...seedExitLog(), ...recorded];
+}
+
+/** For tests: a colleague marks this receipt's mismatch resolved from another screen. */
+export function resolvesMismatch(receiptNumber: string, byName: string, note: string): void {
+  const row = exitLog().find(
+    (r) => r.check.receiptNumber === receiptNumber && r.check.result === 'mismatch',
+  );
+  if (row !== undefined) mismatches.resolve(row.check.id, row.check.branchId, byName, note);
 }
 
 /** HP-12: no first reply by the due time, and not resolved. */

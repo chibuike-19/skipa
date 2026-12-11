@@ -61,23 +61,33 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     options.device === undefined
       ? null
       : createDeviceRegistry(options.device, async (body) => {
-          const response = await base(
-            new Request(`${options.baseUrl}/v1/devices`, {
-              method: 'POST',
-              credentials: 'include',
-              headers: {
-                'Content-Type': 'application/json',
-                'X-Skipa-Client': label,
-                'X-Request-Id': crypto.randomUUID(),
-              },
-              body: JSON.stringify(body),
-            }),
-          );
-          if (!response.ok) return null;
-          const d = (await response.json()) as { deviceId?: unknown; deviceToken?: unknown };
-          return typeof d.deviceId === 'string' && typeof d.deviceToken === 'string'
-            ? { deviceId: d.deviceId, deviceToken: d.deviceToken }
-            : null;
+          const requestId = crypto.randomUUID();
+          const failed = (error: ApiError): ApiError => {
+            options.onError?.(error, { method: 'POST', path: '/v1/devices', requestId });
+            return error;
+          };
+          let response: Response;
+          try {
+            response = await base(
+              new Request(`${options.baseUrl}/v1/devices`, {
+                method: 'POST',
+                credentials: 'include',
+                headers: {
+                  'Content-Type': 'application/json',
+                  'X-Skipa-Client': label,
+                  'X-Request-Id': requestId,
+                },
+                body: JSON.stringify(body),
+              }),
+            );
+          } catch (cause) {
+            throw failed(networkError(cause));
+          }
+          const answer: unknown = await response.json().catch(() => undefined);
+          const d = answer as { deviceId?: unknown; deviceToken?: unknown } | undefined;
+          if (!response.ok || typeof d?.deviceId !== 'string' || typeof d.deviceToken !== 'string')
+            throw failed(errorFromResponse(response, answer));
+          return { deviceId: d.deviceId, deviceToken: d.deviceToken };
         });
   const client = createClient<paths>({
     baseUrl: options.baseUrl,
@@ -93,7 +103,6 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
             if (again === null || !(await deviceRefused(response))) return response;
             device.forget();
             const token = await device.ensure();
-            if (token === null) return response;
             again.headers.set(DEVICE_HEADER, token);
             return base(again);
           },

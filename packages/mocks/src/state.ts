@@ -150,6 +150,8 @@ interface State {
   /** Exit checks opened in this tab (F4), and when the exit checker's shift began. */
   exitChecks: Map<string, MockExitCheck>;
   shiftStartedAt: string | null;
+  /** Exit mismatches a manager marked resolved (EX-06), by check ID. */
+  mismatchResolutions: Map<string, MismatchResolution>;
   /** The organisation's staff (RB-03), by ID; removed people stay so they can be invited back. */
   staff: Map<string, MockStaffMember>;
   /** Each organisation's FAQs (HP-02), by FAQ ID, in the order they were added. */
@@ -194,6 +196,7 @@ const state: State = {
   timers: new Set(),
   exitChecks: new Map(),
   shiftStartedAt: null,
+  mismatchResolutions: new Map(),
   staff: new Map(),
   faqs: new Map(),
 };
@@ -231,6 +234,7 @@ export function resetState(): void {
   state.refunds.clear();
   state.refundRequests.clear();
   state.storeRefunds = new Map(seedStoreRefunds().map((r) => [r.refund.id, r]));
+  state.mismatchResolutions.clear();
   state.disputes = new Map(seedStoreDisputes().map((d) => [d.dispute.id, d]));
   state.ratings.clear();
   state.emailed.clear();
@@ -838,6 +842,27 @@ export interface MockExitCheck {
   /** The lookup's answer, served again by getExitCheck while the check is open (a reload). */
   answer: object;
 }
+
+export interface MismatchResolution {
+  at: string;
+  byName: string;
+  note: string;
+}
+
+export const mismatches = {
+  resolution: (checkId: string): MismatchResolution | undefined =>
+    state.mismatchResolutions.get(checkId),
+  /** As the API does: kept once, its EXIT-006 alert closes and the branch's pages refresh. */
+  resolve(checkId: string, branchId: string, byName: string, note: string): boolean {
+    if (state.mismatchResolutions.has(checkId)) return false;
+    state.mismatchResolutions.set(checkId, { at: new Date().toISOString(), byName, note });
+    for (const alert of state.storeAlerts.values())
+      if (alert.code === 'EXIT-006' && alert.linkPath?.endsWith(checkId) === true)
+        alert.status = 'resolved';
+    publishToBranch(branchId, 'exit.check_recorded', { checkId });
+    return true;
+  },
+};
 
 export const exitChecks = {
   add(check: MockExitCheck): void {

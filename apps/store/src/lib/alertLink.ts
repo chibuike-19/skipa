@@ -6,6 +6,8 @@
 const RULES: readonly (readonly [RegExp, string])[] = [
   // One refund has no page of its own: it sits in the Refunds list.
   [/^\/refunds\/[^?#]*/, '/refunds'],
+  // A mismatch opens that check in the log (EX-06).
+  [/^\/exit-log(?=\?check=[0-9a-f-]{36}$)/i, '/exit-checks'],
   [/^\/exit-log(?:[/?#].*)?$/, '/exit-checks'],
   [/^\/exit-devices(?:[/?#].*)?$/, '/exit-checks'],
 ];
@@ -13,6 +15,6 @@ const RULES: readonly (readonly [RegExp, string])[] = [
 /** The dashboard path an alert's link opens, or null for no link (or one leaving the app). */
 export function alertHref(path: string | null | undefined): string | null {
   if (typeof path !== 'string' || !path.startsWith('/') || path.startsWith('//')) return null;
-  for (const [pattern, to] of RULES) if (pattern.test(path)) return to;
+  for (const [pattern, to] of RULES) if (pattern.test(path)) return path.replace(pattern, to);
   return path;
 }

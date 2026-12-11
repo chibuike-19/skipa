@@ -1,8 +1,8 @@
 // Exit check log (Store-B04, SD-Exit, EX-06, EX-08): every check at the branch in view (or all of
 // head office's branches) for a period, with figures for the period, unusual checker patterns as
 // signals ("Review checks" narrows the log to that checker and sets them against the branch),
-// search by receipt or checker, and checker and result filters. Updates from the stream like Live
-// view.
+// search by receipt or checker, and checker and result filters. A mismatch opens in a side panel to
+// be marked resolved (`?check=`, which its alert links to). Updates from the stream like Live view.
 import { Button, Feedback, Segmented, SelectField, SkeletonTable, TextField } from '@skipa/ui';
 import { useQuery } from '@tanstack/react-query';
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
@@ -23,9 +23,11 @@ import {
   type Period,
 } from '../../features/exit-log/exitLog.ts';
 import { ExitLogTable, resultOf } from '../../features/exit-log/ExitLogTable.tsx';
+import { MismatchPanel } from '../../features/exit-log/MismatchPanel.tsx';
 import { storeChannel, useLiveUpdates } from '../../features/live/live.ts';
 import { useBranchScope } from '../../features/shell/branch.tsx';
 import { useMinute } from '../../features/shell/clock.ts';
+import { useFlash } from '../../features/shell/flash.ts';
 import { ExportButton } from '../../features/exports/ExportButton.tsx';
 import { en } from '../../i18n/en.ts';
 import { useStaff } from '../../session.ts';
@@ -38,6 +40,8 @@ interface Search {
   period?: Period;
   result?: ResultFilter;
   checker?: string;
+  /** The mismatch open in the side panel. */
+  check?: string;
 }
 
 const UPDATE_KEYS = [
@@ -128,6 +132,7 @@ function ExitChecks() {
   const checker = search.checker ?? null;
   const now = useMinute();
   const [q, setQ] = useState('');
+  const [done, setDone] = useFlash();
   const log = useQuery(exitLogQuery(scope.branchId, period, now));
   const signals = useQuery(signalsQuery(scope.branchId));
   useLiveUpdates(storeChannel(scope.branchId, staff?.organisationId), UPDATE_KEYS);
@@ -168,6 +173,8 @@ function ExitChecks() {
         </div>
         <ExportButton datasets={['exit_checks']} period={period} />
       </div>
+
+      {done !== null && <Feedback kind="toast" tone="success" title={done} />}
 
       {log.isSuccess && <Stats stats={exitStats(checks)} period={period} />}
 
@@ -274,6 +281,28 @@ function ExitChecks() {
           now={now}
           branchName={branchName}
           filtered={shown.length < checks.length}
+          onReview={(c) => {
+            set({ check: c.id });
+          }}
+        />
+      )}
+
+      {search.check !== undefined && !log.isPending && (
+        <MismatchPanel
+          key={search.check}
+          checkId={search.check}
+          loaded={all.find((c) => c.id === search.check)}
+          now={now}
+          branchName={branchName}
+          who={staff.name}
+          mayResolve={staff.permissions.includes('exit_log.resolve')}
+          onClose={() => {
+            set({ check: undefined });
+          }}
+          onDone={(receipt) => {
+            setDone(x.resolve.done(receipt));
+            set({ check: undefined });
+          }}
         />
       )}
     </main>
@@ -289,6 +318,7 @@ export const Route = createFileRoute('/_app/exit-checks')({
     ...(typeof s.checker === 'string' && /^[0-9a-f-]{36}$/i.test(s.checker)
       ? { checker: s.checker }
       : {}),
+    ...(typeof s.check === 'string' && /^[0-9a-f-]{36}$/i.test(s.check) ? { check: s.check } : {}),
   }),
   component: ExitChecks,
 });

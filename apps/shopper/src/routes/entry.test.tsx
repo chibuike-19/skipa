@@ -2,7 +2,7 @@
 // welcome, registration with consent, sign-in on a new phone, and code lock-out.
 import { MAX_CODE_ATTEMPTS } from '@skipa/mocks';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
-import { http } from 'msw';
+import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
 
 import { recordVisit } from '../lib/visits.ts';
@@ -72,6 +72,34 @@ describe('check-in', () => {
     // Still loading: a returning shopper must not see the guest's screen first.
     expect(screen.queryByRole('button', { name: 'Start shopping' })).toBeNull();
     release();
+    await screen.findByRole('button', { name: 'Start shopping' });
+  });
+
+  it('too many phones registering from one address says wait, not sign in, then works (SYS-429)', async () => {
+    let refuse = true;
+    server.use(
+      http.post('*/v1/devices', () => {
+        if (!refuse) return undefined;
+        return HttpResponse.json(
+          {
+            error: {
+              code: 'SYS-429',
+              message: 'too many requests',
+              userMessage: 'Too many requests. Wait a moment and try again.',
+              requestId: '91c0-44ad',
+            },
+          },
+          { status: 429 },
+        );
+      }),
+    );
+    renderAt(LEKKI);
+    await screen.findByRole('heading', { name: 'Please wait' });
+    expect(screen.getByText('Too many requests. Wait a moment and try again.')).toBeTruthy();
+    // No check-in went out without a device.
+    expect(sent.some((r) => r.url.endsWith('/v1/check-ins'))).toBe(false);
+    refuse = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     await screen.findByRole('button', { name: 'Start shopping' });
   });
 

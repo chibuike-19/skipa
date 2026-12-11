@@ -8,7 +8,7 @@ import { createFileRoute, Navigate, useNavigate } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 
 import { setTrackContext, track } from '../analytics.ts';
-import { api } from '../api.ts';
+import { api, ensureDevice, storedDevice } from '../api.ts';
 import { ErrorScreen } from '../errors.tsx';
 import { carryOverSavedCart } from '../features/cart/cart-store.ts';
 import { catalogueQuery } from '../features/cart/useVisit.ts';
@@ -26,7 +26,7 @@ import {
   saveShoppingSession,
   type ShoppingSession,
 } from '../lib/visits.ts';
-import { useSession, useSignOut } from '../session.tsx';
+import { DEVICE_KEY, useSession, useSignOut } from '../session.tsx';
 import { starsQuery } from './_tabs/profile.tsx';
 import { visitedStoresQuery } from './profile.receipts.tsx';
 
@@ -298,6 +298,10 @@ function CheckIn() {
   const checkIn = useQuery({
     queryKey: ['check-in', qrCode, entryPoint],
     queryFn: async () => {
+      // The phone couldn't be registered when Skipa opened: register it now, and if that fails
+      // show why (SYS-429 "wait a moment", offline). Going on without one gets AUTH-001, "Please
+      // sign in again", which means nothing to a guest.
+      if (storedDevice() === null) queryClient.setQueryData(DEVICE_KEY, await ensureDevice());
       const session = await unwrap(api.POST('/v1/check-ins', { body: { qrCode, entryPoint } }));
       const first = isFirstVisit(session.branch.branchId);
       let carried = 0;

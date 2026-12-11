@@ -1,7 +1,7 @@
 // Exit check log against the MSW mocks (SD-Exit, EX-06, EX-08): figures for the period, every
 // check with result, why flagged, weight and notes, checker signals narrowing the log, search and
 // the result filter, head office's branch column.
-import { HEAD_OFFICE, resetState, STAFF } from '@skipa/mocks';
+import { HEAD_OFFICE, OPEN_MISMATCH_ID, resetState, resolvesMismatch, STAFF } from '@skipa/mocks';
 import { createMockServer } from '@skipa/mocks/node';
 import { setScenario } from '@skipa/mocks/scenarios';
 import { QueryClientProvider } from '@tanstack/react-query';
@@ -36,7 +36,7 @@ afterAll(() => {
   server.close();
 });
 
-async function openLog(email: string = STAFF.store.email) {
+async function openDashboard(email: string = STAFF.store.email) {
   const queryClient = createQueryClient();
   const router = createAppRouter(queryClient, createMemoryHistory({ initialEntries: ['/'] }));
   render(
@@ -48,6 +48,11 @@ async function openLog(email: string = STAFF.store.email) {
   fireEvent.click(screen.getByRole('button', { name: 'Email me a code' }));
   fireEvent.change(await screen.findByLabelText('Digit 1'), { target: { value: '482913' } });
   await screen.findByRole('heading', { name: 'Live view' });
+  return { router };
+}
+
+async function openLog(email: string = STAFF.store.email) {
+  const { router } = await openDashboard(email);
   await router.navigate({ to: '/exit-checks' });
   await screen.findByRole('heading', { name: 'Exit check log' });
   return { router };
@@ -161,5 +166,76 @@ describe('exit check log (SD-Exit)', () => {
     await openLog();
     await screen.findByRole('heading', { name: 'No exit checks' });
     expect(screen.queryByRole('region', { name: /Unusual pattern/ })).toBeNull();
+  });
+});
+
+describe('resolving an exit mismatch (EX-06)', () => {
+  it('opens from Needs action, asks what was done, and leaves Needs action once resolved', async () => {
+    const { router } = await openDashboard();
+    const needsAction = await screen.findByRole('region', { name: /Needs action/ });
+    const alert = await within(needsAction).findByText('Mismatch at exit · SKP-LK-04821');
+    fireEvent.click(
+      within(alert.closest('li') as HTMLElement).getByRole('button', { name: 'Open' }),
+    );
+    const panel = await screen.findByRole('dialog', { name: 'Exit mismatch' });
+    expect(router.state.location.pathname).toBe('/exit-checks');
+    expect(router.state.location.search).toEqual({ check: OPEN_MISMATCH_ID });
+    expect(within(panel).getByText('LK-04821')).toBeTruthy();
+    expect(within(panel).getByText(/Second bottle of red wine in the bag/)).toBeTruthy();
+
+    // A note is needed: nothing is sent without one.
+    fireEvent.click(within(panel).getByRole('button', { name: 'Mark resolved' }));
+    expect(within(panel).getByText('Say what was done (at least 3 characters).')).toBeTruthy();
+    expect(urls.some((u) => u.pathname.endsWith('/resolve'))).toBe(false);
+
+    fireEvent.change(within(panel).getByLabelText(/What was done/), {
+      target: { value: ' Paid for the second bottle at till 2 ' },
+    });
+    fireEvent.click(within(panel).getByRole('button', { name: 'Mark resolved' }));
+    await screen.findByText('Mismatch on LK-04821 marked resolved.');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await waitFor(() => {
+      expect(rows().find((r) => r.includes('LK-04821'))).toContain('MismatchResolved');
+    });
+
+    // Opened again: what was done and by whom, and no second go.
+    fireEvent.click(screen.getByRole('button', { name: 'Resolved, LK-04821: see what was done' }));
+    const again = await screen.findByRole('dialog', { name: 'Exit mismatch' });
+    expect(within(again).getByText(/^Resolved by Bisi Kalu · /)).toBeTruthy();
+    expect(within(again).getByText('Paid for the second bottle at till 2')).toBeTruthy();
+    expect(within(again).queryByRole('button', { name: 'Mark resolved' })).toBeNull();
+    fireEvent.click(within(again).getByRole('button', { name: 'Close' }));
+
+    await router.navigate({ to: '/live' });
+    await screen.findByRole('heading', { name: 'Live view' });
+    const after = await screen.findByRole('region', { name: /Needs action/ });
+    await within(after).findByText('Record the refund payment · SKP-LK-04815');
+    expect(within(after).queryByText('Mismatch at exit · SKP-LK-04821')).toBeNull();
+  });
+
+  it('says so when someone else resolved it first, and shows what they did', async () => {
+    await openLog();
+    fireEvent.click(await screen.findByRole('button', { name: 'Review LK-04801' }));
+    const panel = await screen.findByRole('dialog', { name: 'Exit mismatch' });
+    resolvesMismatch('LK-04801', 'Femi Ogunleye', 'Refunded');
+    fireEvent.change(within(panel).getByLabelText(/What was done/), {
+      target: { value: 'Refund offered' },
+    });
+    fireEvent.click(within(panel).getByRole('button', { name: 'Mark resolved' }));
+    await within(panel).findByText(/^Resolved by Femi Ogunleye · /);
+    expect(within(panel).getByText('Refunded')).toBeTruthy();
+  });
+
+  it('finds a mismatch older than the period on screen, and says when there is none', async () => {
+    const { router } = await openLog();
+    await screen.findByText('LK-04822');
+    // Not in the log on screen: the mismatches are searched for it.
+    await router.navigate({
+      to: '/exit-checks',
+      search: { check: '0193a1f2-0000-7000-8000-00000000dead' },
+    });
+    await screen.findByRole('heading', { name: 'We can’t find that check' });
+    const search = logCalls().find((u) => u.searchParams.get('result') === 'mismatch');
+    expect(search?.searchParams.has('from')).toBe(false);
   });
 });

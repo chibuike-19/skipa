@@ -19,6 +19,7 @@ export interface ShopperSession {
 }
 
 export const ME_KEY = ['me'] as const;
+export const DEVICE_KEY = ['device'] as const;
 
 const Ctx = createContext<ShopperSession>({
   status: 'loading',
@@ -59,7 +60,13 @@ export function useSignOut() {
 }
 
 export function SessionProvider({ children }: { children: ReactNode }) {
-  const device = useQuery({ queryKey: ['device'], queryFn: ensureDevice, staleTime: Infinity });
+  // Not retried: Skipa opens at once without a connection; check-in registers again (q.$qrCode).
+  const device = useQuery({
+    queryKey: DEVICE_KEY,
+    queryFn: ensureDevice,
+    staleTime: Infinity,
+    retry: false,
+  });
   const shopper = useQuery({ queryKey: ME_KEY, queryFn: loadShopper, enabled: device.isSuccess });
   // No connection or API down: carry on as a guest (Skipa opens offline, D-15); the device is
   // registered on the next open. A disabled query stays "pending", so don't wait on it.
