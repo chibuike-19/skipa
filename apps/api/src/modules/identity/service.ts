@@ -721,7 +721,13 @@ export class IdentityService {
         email: user.email,
         role,
         organisationId: user.organisationId,
-        branchIds: s.branchId !== null ? [s.branchId] : await repo.userBranchIds(tx, user.id),
+        branchIds:
+          s.branchId !== null
+            ? [s.branchId]
+            : role === 'head_office_admin' && user.organisationId !== null
+              ? // Head office covers every branch, so none are stored for them (staff-service).
+                await repo.organisationBranchIds(tx, user.organisationId)
+              : await repo.userBranchIds(tx, user.id),
         permissions: permissionsFor(role),
       };
       const secondStepPending =

@@ -584,7 +584,8 @@ export async function organisationBranchIds(tx: Tx, organisationId: string): Pro
   const rows = await tx
     .select({ id: branches.id })
     .from(branches)
-    .where(eq(branches.organisationId, organisationId));
+    .where(eq(branches.organisationId, organisationId))
+    .orderBy(branches.id);
   return rows.map((r) => r.id);
 }
 

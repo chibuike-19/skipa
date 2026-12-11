@@ -2620,3 +2620,11 @@ disk timers.
 - PRD 17.1 with the pilot POS's test data, the POS connector and the SSRF guard: the pilot POS.
 - Pen test (external), Uptime Kuma's Lagos server, the R2 bucket for off-site backups, and the
   `PAYSTACK_TEST_SECRET_KEY` secret plus an assisted test-card run: all with the lead.
+
+## 2026-12-11 (head office sessions list their branches)
+
+- **Reported by the frontend agent (#168):** `GET /v1/auth/session` gave head office admins no
+  branches, so the store's Settings had nothing to show and the branch picker was empty. Head office
+  has no rows in `user_branches` (it covers every branch), and `resolveSession` only read those rows.
+  It now lists the organisation's branches for them, as "view as store" already did.
+- Permission checks were never affected: they let head office through by role.
