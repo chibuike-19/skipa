@@ -181,6 +181,9 @@ export interface StoreAlert {
 
 const minutesAgo = (m: number): string => new Date(Date.now() - m * 60_000).toISOString();
 
+/** LK-04821's exit check: the open mismatch in the log, and the one its alert links to. */
+export const OPEN_MISMATCH_ID = '0193a1f2-0000-7000-8000-0000000e4821';
+
 /** The canvas's "Needs action" (SD-Live): built at each reset so their ages read "11 min" etc. */
 export function seedStoreAlerts(): StoreAlert[] {
   return [
@@ -193,7 +196,7 @@ export function seedStoreAlerts(): StoreAlert[] {
       body: 'Red wine 75 cl in the bag, not on the receipt. Shopper sent to till 2.',
       firstSeenAt: minutesAgo(11),
       // The API's own paths; the dashboard maps them to its screens.
-      linkPath: '/exit-log?check=0193a1f2-0000-7000-8000-0000000e4821',
+      linkPath: `/exit-log?check=${OPEN_MISMATCH_ID}`,
       branchId: lekki.branchId,
     },
     {
@@ -701,6 +704,7 @@ export function seedExitLog(): SeedExitLogRow[] {
   return [
     row(chidi, lk, 8, 6, { receiptNumber: 'LK-04822', decision: 'clear', result: 'clear' }),
     row(chidi, lk, 16, 52, {
+      id: OPEN_MISMATCH_ID,
       receiptNumber: 'LK-04821',
       decision: 'flagged',
       result: 'mismatch',

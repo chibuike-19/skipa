@@ -5,6 +5,9 @@ import { alertHref } from './alertLink.ts';
 describe('alertHref (store dashboard)', () => {
   it('opens the API’s refund and exit links on this app’s screens', () => {
     expect(alertHref('/refunds/rf-1')).toBe('/refunds');
+    expect(alertHref('/exit-log?check=0193a1f2-0000-7000-8000-0000000e4821')).toBe(
+      '/exit-checks?check=0193a1f2-0000-7000-8000-0000000e4821',
+    );
     expect(alertHref('/exit-log?check=chk-1')).toBe('/exit-checks');
     expect(alertHref('/exit-devices')).toBe('/exit-checks');
   });

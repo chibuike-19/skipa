@@ -341,6 +341,7 @@ export async function checkLog(
     to?: Date;
     result?: string;
     checkerId?: string;
+    q?: string;
     before?: { startedAt: Date; id: string };
     limit: number;
   },
@@ -348,7 +349,13 @@ export async function checkLog(
   const where = [sql`c.branch_id = ANY(${`{${filter.branchIds.join(',')}}`}::uuid[])`];
   if (filter.from) where.push(sql`c.started_at >= ${filter.from.toISOString()}::timestamptz`);
   if (filter.to) where.push(sql`c.started_at < ${filter.to.toISOString()}::timestamptz`);
-  if (filter.result !== undefined) where.push(sql`c.result = ${filter.result}`);
+  if (filter.result === 'open') where.push(sql`c.result IS NULL`);
+  else if (filter.result !== undefined) where.push(sql`c.result = ${filter.result}`);
+  const q = filter.q?.trim() ?? '';
+  if (q !== '') {
+    const pattern = `%${q.replace(/[%_\\]/g, (c) => `\\${c}`)}%`;
+    where.push(sql`(r.receipt_number ILIKE ${pattern} OR u.name ILIKE ${pattern})`);
+  }
   if (filter.checkerId !== undefined) where.push(sql`c.checker_user_id = ${filter.checkerId}`);
   if (filter.before)
     where.push(
@@ -357,6 +364,86 @@ export async function checkLog(
   const result = await tx.execute<LogRow>(
     sql`${LOG_SELECT} WHERE ${sql.join(where, sql` AND `)}
         ORDER BY c.started_at DESC, c.id DESC LIMIT ${filter.limit}`,
+  );
+  return result.rows;
+}
+
+export type LogFiguresRow = {
+  /** Null on the total row. */
+  checker_id: string | null;
+  checker_name: string | null;
+  checks: number;
+  flagged: number;
+  clear: number;
+  match: number;
+  mismatch: number;
+  invalid: number;
+  abandoned: number;
+  open: number;
+  flagged_matches: number;
+  flagged_mismatches: number;
+  median_flagged_ms: number | null;
+  median_to_check_seconds: number | null;
+};
+
+/** The exit log's figures over a period: the total row first, then one row per checker by name. */
+export async function logFigures(
+  tx: Tx,
+  filter: { branchIds: readonly string[]; from?: Date; to?: Date },
+) {
+  const where = [sql`c.branch_id = ANY(${`{${filter.branchIds.join(',')}}`}::uuid[])`];
+  if (filter.from) where.push(sql`c.started_at >= ${filter.from.toISOString()}::timestamptz`);
+  if (filter.to) where.push(sql`c.started_at < ${filter.to.toISOString()}::timestamptz`);
+  const result = await tx.execute<LogFiguresRow>(sql`
+    SELECT c.checker_user_id AS checker_id, u.name AS checker_name,
+           count(c.id)::int AS checks,
+           (count(*) FILTER (WHERE c.decision = 'flagged'))::int AS flagged,
+           (count(*) FILTER (WHERE c.result = 'clear'))::int AS clear,
+           (count(*) FILTER (WHERE c.result = 'match'))::int AS match,
+           (count(*) FILTER (WHERE c.result = 'mismatch'))::int AS mismatch,
+           (count(*) FILTER (WHERE c.result = 'invalid'))::int AS invalid,
+           (count(*) FILTER (WHERE c.result = 'abandoned'))::int AS abandoned,
+           (count(*) FILTER (WHERE c.id IS NOT NULL AND c.result IS NULL))::int AS open,
+           (count(*) FILTER (WHERE c.decision = 'flagged' AND c.result = 'match'))::int
+             AS flagged_matches,
+           (count(*) FILTER (WHERE c.decision = 'flagged' AND c.result = 'mismatch'))::int
+             AS flagged_mismatches,
+           (percentile_cont(0.5) WITHIN GROUP (ORDER BY c.duration_ms)
+              FILTER (WHERE c.decision = 'flagged'))::float8 AS median_flagged_ms,
+           (percentile_cont(0.5) WITHIN GROUP (
+              ORDER BY greatest(0, extract(epoch FROM c.started_at - o.paid_at)))
+              FILTER (WHERE o.paid_at IS NOT NULL))::float8 AS median_to_check_seconds
+      FROM exit_checks c
+      JOIN users u ON u.id = c.checker_user_id
+      LEFT JOIN orders o ON o.id = c.order_id
+     WHERE ${sql.join(where, sql` AND `)}
+     GROUP BY GROUPING SETS ((), (c.checker_user_id, u.name))
+     ORDER BY grouping(c.checker_user_id) DESC, u.name, c.checker_user_id`);
+  return result.rows;
+}
+
+/** A checker's quickest finished flagged checks in the period. */
+export async function fastestFlagged(
+  tx: Tx,
+  filter: {
+    branchIds: readonly string[];
+    from?: Date;
+    to?: Date;
+    checkerId: string;
+    limit: number;
+  },
+) {
+  const where = [
+    sql`c.branch_id = ANY(${`{${filter.branchIds.join(',')}}`}::uuid[])`,
+    sql`c.checker_user_id = ${filter.checkerId}`,
+    sql`c.decision = 'flagged'`,
+    sql`c.duration_ms IS NOT NULL`,
+  ];
+  if (filter.from) where.push(sql`c.started_at >= ${filter.from.toISOString()}::timestamptz`);
+  if (filter.to) where.push(sql`c.started_at < ${filter.to.toISOString()}::timestamptz`);
+  const result = await tx.execute<LogRow>(
+    sql`${LOG_SELECT} WHERE ${sql.join(where, sql` AND `)}
+        ORDER BY c.duration_ms, c.id LIMIT ${filter.limit}`,
   );
   return result.rows;
 }

@@ -2,6 +2,25 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-12-11 (exit mismatches can be resolved; two fixes from the backend's 10 Dec changes)
+
+### Done (PR to `main`)
+
+- **Mark an exit mismatch resolved** (#162, EX-06, SD-05). The alert under Live → Needs action opened the whole log and never closed. Now:
+  - "Open" goes to that check (`/exit-checks?check=…`) in a side panel: what the exit phone recorded, then "What was done" (3–500 characters) and "Mark resolved". The alert then leaves Needs action.
+  - In the log, a mismatch has "Review" under its result. Once resolved it says "Resolved", and the panel shows who did it, when and their note.
+  - If someone else resolved it first, the panel says so and shows theirs.
+  - An alert about a check outside the period on screen is found by reading the mismatches, newest first (there is no endpoint for one check).
+  - Managers and head office only (`exit_log.resolve`); anyone else sees who can.
+- **Exit log table:** notes stop at two lines as intended (one class cancelled the other), and "Why flagged" wraps, so the table fits at 1440 px with the branch column.
+- **"Exit phone offline" has no email** (#163): its email box in alert settings is now "Dashboard only".
+- **Device registration failures say what happened** (#157). When the API refuses to register a phone, the app went on without a device and got AUTH-001, "Please sign in again". Now `packages/api-client` passes on the API's own answer, so SYS-429 reads "Too many requests. Wait a moment and try again.", and "Try again" registers the phone and checks in. The staff apps' sign-in gets the same.
+- Mocks: `resolveExitMismatch`, with the EXIT-006 alert closing as in the API.
+
+### Decisions made (default, tell me if you want otherwise)
+
+- **The panel isn't on the canvas.** It is built from the existing side panel, text area and button. Needs the lead's sign-off.
+
 ## 2026-12-11 (live updates for guests; what the live stream still needs from the API)
 
 ### Done (PR to `main`)

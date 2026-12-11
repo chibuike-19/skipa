@@ -164,6 +164,9 @@ export function SwitchTab({
 
 // ---- notifications ---------------------------------------------------------------------------
 
+/** Critical alerts are always on, so one the API says has no email is never emailed. */
+const dashboardOnly = (p: Preference): boolean => p.critical && !p.email;
+
 function PreferencesForm({
   saved,
   onDone,
@@ -179,16 +182,22 @@ function PreferencesForm({
     setRows((current) => current.map((r) => (r.alertKey === key ? { ...r, [channel]: on } : r)));
   };
   const name = (key: string) => n.alerts[key]?.[0] ?? key;
-  const box = (channel: 'inApp' | 'email') => (x: Preference) => (
-    <Checkbox
-      label={<span className="sr-only">{n.channelFor(n.columns[channel], name(x.alertKey))}</span>}
-      checked={x.critical || x[channel]}
-      disabled={x.critical}
-      onCheckedChange={(on) => {
-        set(x.alertKey, channel, on);
-      }}
-    />
-  );
+  const box = (channel: 'inApp' | 'email') => (x: Preference) =>
+    // A dashboard-only alert (exit phone offline) has no email to switch on or off.
+    channel === 'email' && dashboardOnly(x) ? (
+      <span className="t-d-caption text-muted">{n.noEmail}</span>
+    ) : (
+      <Checkbox
+        label={
+          <span className="sr-only">{n.channelFor(n.columns[channel], name(x.alertKey))}</span>
+        }
+        checked={x.critical || x[channel]}
+        disabled={x.critical}
+        onCheckedChange={(on) => {
+          set(x.alertKey, channel, on);
+        }}
+      />
+    );
   const columns: TableColumn<Preference>[] = [
     {
       id: 'alert',

@@ -503,6 +503,31 @@ export const en = {
       weight: 'Weight',
       notes: 'Notes',
     },
+    resolve: {
+      title: 'Exit mismatch',
+      close: 'Close',
+      loading: 'Loading the check',
+      review: 'Review',
+      reviewFor: (receipt: string) => `Review ${receipt}`,
+      resolved: 'Resolved',
+      resolvedFor: (receipt: string) => `Resolved, ${receipt}: see what was done`,
+      resolvedBy: (name: string | null, when: string) =>
+        name === null ? `Resolved · ${when}` : `Resolved by ${name} · ${when}`,
+      note: 'What was done',
+      noteHint: 'For example, “Paid for the extra item at till 2”.',
+      noteShort: 'Say what was done (at least 3 characters).',
+      submit: 'Mark resolved',
+      cancel: 'Cancel',
+      logged: (who: string) => `Logged with your name: ${who}`,
+      done: (receipt: string | null) =>
+        receipt === null ? 'Mismatch marked resolved.' : `Mismatch on ${receipt} marked resolved.`,
+      already: 'Someone has already marked this mismatch resolved.',
+      noPermission: 'A store manager or head office marks mismatches resolved.',
+      notFound: {
+        title: 'We can’t find that check',
+        body: 'It may be at a branch you don’t look after.',
+      },
+    },
     results: {
       clear: 'Clear',
       match: 'Matched',
@@ -1390,6 +1415,7 @@ export const en = {
       caption: 'Alerts and how you get them',
       columns: { alert: 'Alert', inApp: 'Dashboard', email: 'Email' },
       critical: 'Critical · always on',
+      noEmail: 'Dashboard only',
       channelFor: (channel: string, alert: string) => `${alert} by ${channel.toLowerCase()}`,
       note: 'Critical alerts can’t be switched off (NT-04). Staff alerts come by dashboard and email, never SMS (AD-05).',
       alerts: {
