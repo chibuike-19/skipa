@@ -213,7 +213,7 @@ export const OPERATIONS = {
   updateTicket: { method: 'patch', path: '/v1/store/support/tickets/{ticketId}', tag: 'Store · Support', statuses: ['200', '400', '401', '403', '404', '409', '429', '500'], idempotent: false },
   uploadBrandAsset: { method: 'post', path: '/v1/store/branding/assets', tag: 'Store · Branding', statuses: ['201', '400', '401', '403', '409', '429', '500'], idempotent: false },
   uploadPosFile: { method: 'post', path: '/v1/store/pos/files', tag: 'Store · Reconciliation', statuses: ['202', '400', '401', '403', '409', '429', '500'], idempotent: false },
-  verifyOtp: { method: 'post', path: '/v1/auth/otp/verify', tag: 'Auth', statuses: ['200', '400', '401', '403', '409', '429', '500'], idempotent: false },
+  verifyOtp: { method: 'post', path: '/v1/auth/otp/verify', tag: 'Auth', statuses: ['200', '400', '401', '403', '404', '409', '429', '500'], idempotent: false },
   verifySecondStep: { method: 'post', path: '/v1/auth/second-step', tag: 'Auth', statuses: ['200', '400', '401', '403', '409', '429', '500'], idempotent: false },
 } as const;
 

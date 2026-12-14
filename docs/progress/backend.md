@@ -2694,8 +2694,8 @@ gets this answer.
 **Asked for**
 
 1. On `SYS-404`, replace the code field and the Verify and resend buttons with a message. Changing
-   only the error text would leave a field that can only answer "expired". Suggested copy, for the
-   lead to confirm:
+   only the error text would leave a field that can only answer "expired". Copy, approved by
+   the lead:
    - Title: "No account with this number"
    - Body: "+234 803 123 4567 isn't registered with Skipa. You may have signed up with a different
      number."
@@ -2714,9 +2714,8 @@ gets this answer.
 in `entry.test.tsx`: the message shows, the code field is gone, and each way on goes to the right
 place with `session` kept.
 
-**Contract gap (backend, needs the lead's approval).** The contract doesn't list 404 for `verifyOtp`,
-though the API has always sent it (first raised with the SKP-9 questions above). Proposed: list it, as
-an additive `contract-change`. The app can match on the error code without waiting for that.
+**Contract.** 404 is now listed for `verifyOtp` (contract-change, additive; approved by the lead on
+14 Dec). The API has always sent it.
 
 ### Next
 
