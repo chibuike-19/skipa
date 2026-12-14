@@ -2660,9 +2660,17 @@ disk timers.
   exit mismatch resolution, exit phone offline as a dashboard-only alert, and the exit log's summary
   and search. #149–#153 are merged too.
 
+### Brand images on R2
+
+- Staging's API stores brand images in R2 (`skipa-storage`, a bucket of its own because it is public)
+  and serves them from `https://assets-staging.skipa.ng`.
+- The seeded stores pointed at six image files that were never made, so every one was a 404 and the
+  nightly staging run failed. Placeholder logos and covers for Adunni and Harbour are now uploaded
+  under the same keys.
+- The web apps' CSP allows the assets address. It takes effect when they next deploy (on merge).
+
 ### Next
 
-1. Brand images on R2: the images token is refused by the bucket; its name or scope needs checking.
-2. Payments: back the pending-attempt sweep off by age and keep Paystack 429s out of the breaker
+1. Payments: back the pending-attempt sweep off by age and keep Paystack 429s out of the breaker
    (needs the lead's approval), then re-run the k6 pilot scenario.
-3. Turnstile on shopper code requests, and Excel exports (`exceljs` is approved in brief §3).
+2. Turnstile on shopper code requests, and Excel exports (`exceljs` is approved in brief §3).

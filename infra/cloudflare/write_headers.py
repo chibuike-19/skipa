@@ -6,11 +6,11 @@ built HTML, by hash (the shopper's Opera Mini redirect), so a new inline script 
 
     python3 infra/cloudflare/write_headers.py <dist dir> <api origin> [assets origin]
 
-Sources the apps need: the API (fetch and server-sent events, brand images under /dev-assets until
-R2), Paystack's inline window (iframe on checkout.paystack.com, which calls api.paystack.co), the
-self-hosted zxing WebAssembly ('wasm-unsafe-eval'), the shopper's service worker. Styles allow
-'unsafe-inline' because React style attributes and Paystack's injected styles need it; scripts do
-not.
+Sources the apps need: the API (fetch and server-sent events), brand images on R2 (the assets
+origin; without one the API serves them under /dev-assets), Paystack's inline window (iframe on
+checkout.paystack.com, which calls api.paystack.co), the self-hosted zxing WebAssembly
+('wasm-unsafe-eval'), the shopper's service worker. Styles allow 'unsafe-inline' because React style
+attributes and Paystack's injected styles need it; scripts do not.
 """
 
 import base64
