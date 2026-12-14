@@ -346,12 +346,12 @@ function ItemCard({
   return (
     <article
       aria-label={ref}
-      className="grid items-center gap-4 overflow-hidden rounded-lg border border-subtle bg-surface py-[14px] pr-5 md:grid-cols-[4px_170px_minmax(0,1fr)_240px]"
+      className="grid items-center gap-4 overflow-hidden rounded-lg border border-subtle bg-surface py-[14px] pr-5 max-md:gap-3 max-md:pt-0 md:grid-cols-[4px_170px_minmax(0,1fr)_240px]"
     >
       <span
         aria-hidden
         className={cx(
-          'self-stretch',
+          'self-stretch max-md:-mr-5 max-md:h-1',
           !open
             ? 'bg-status-success'
             : item.liability === 'skipa'

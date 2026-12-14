@@ -363,7 +363,7 @@ function Errors() {
         />
       </div>
 
-      <div className="grid gap-3 md:grid-cols-3 xl:grid-cols-5">
+      <div className="sk-filters grid gap-3 md:grid-cols-3 xl:grid-cols-5">
         <SelectField
           label={t.period}
           value={period}

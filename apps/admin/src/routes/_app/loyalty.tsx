@@ -40,13 +40,13 @@ function Rule({
   value: ReactNode;
 }) {
   return (
-    <div className="grid grid-cols-[56px_minmax(0,1fr)_160px] items-center gap-4 border-t border-subtle py-3">
+    <div className="grid grid-cols-[56px_minmax(0,1fr)_160px] items-center gap-4 border-t border-subtle py-3 max-md:grid-cols-[56px_minmax(0,1fr)] max-md:gap-y-2">
       <StatusChip status={on ? 'live' : 'paused'} label={on ? t.on : t.off} size="sm" />
       <span className="flex flex-col">
         <b className="t-d-label">{title}</b>
         <span className="t-d-caption text-muted">{hint}</span>
       </span>
-      <span className="flex h-[40px] items-center rounded-sm border-[1.5px] border-default bg-surface px-3 font-semibold tabular-nums">
+      <span className="flex h-[40px] items-center rounded-sm border-[1.5px] border-default bg-surface px-3 font-semibold tabular-nums max-md:col-start-2">
         {value}
       </span>
     </div>

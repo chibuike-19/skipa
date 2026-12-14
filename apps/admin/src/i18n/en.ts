@@ -93,6 +93,7 @@ export const en = {
   },
   // DashNav topbar: every store is in view; the bell counts open platform alerts (14.4).
   topBar: {
+    openMenu: 'Open the menu',
     scope: 'All stores',
     scopeLabel: 'Stores in view',
     alerts: (n: number) =>

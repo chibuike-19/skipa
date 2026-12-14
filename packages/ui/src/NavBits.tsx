@@ -5,11 +5,12 @@
 //   Segmented a single choice such as a date range (Radix RadioGroup)
 import * as RadixRadio from '@radix-ui/react-radio-group';
 import * as RadixTabs from '@radix-ui/react-tabs';
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 
 import { cx } from './cx.ts';
 import { Icon } from './Icon.tsx';
 import { defaultLink, type RenderLink } from './link.tsx';
+import { PHONE } from './useMedia.ts';
 
 export interface TabItem {
   value: string;
@@ -33,6 +34,26 @@ function Count({ count }: { count?: number }) {
   ) : null;
 }
 
+/** On a phone the tabs scroll sideways: keep the current one in view. */
+function useCurrentInView<T extends HTMLElement>(index: number) {
+  const list = useRef<T>(null);
+  useEffect(() => {
+    if (typeof matchMedia === 'undefined' || !matchMedia(PHONE).matches) return;
+    // A frame later: the router puts back the strip's old scroll position as the page renders.
+    const frame = requestAnimationFrame(() => {
+      const el = list.current;
+      const on = el?.children[index];
+      if (el === null || on === undefined) return;
+      const [box, tab] = [el.getBoundingClientRect(), on.getBoundingClientRect()];
+      el.scrollLeft += tab.left - box.left - (box.width - tab.width) / 2;
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+    };
+  }, [index]);
+  return list;
+}
+
 export interface TabsProps {
   label: string;
   items: TabItem[];
@@ -44,6 +65,7 @@ export interface TabsProps {
 }
 
 export function Tabs({ label, items, value, onValueChange, children, className }: TabsProps) {
+  const list = useCurrentInView<HTMLDivElement>(items.findIndex((t) => t.value === value));
   return (
     <RadixTabs.Root
       value={value}
@@ -51,6 +73,7 @@ export function Tabs({ label, items, value, onValueChange, children, className }
       className={cx('sk flex flex-col gap-4 font-ui', className)}
     >
       <RadixTabs.List
+        ref={list}
         aria-label={label}
         className="flex gap-1 overflow-x-auto border-b border-default"
       >
@@ -98,8 +121,10 @@ export function NavTabs({
   renderLink?: RenderLink;
   className?: string;
 }) {
+  const list = useCurrentInView<HTMLElement>(items.findIndex((t) => t.href === currentHref));
   return (
     <nav
+      ref={list}
       aria-label={label}
       className={cx('sk flex gap-1 overflow-x-auto border-b border-default font-ui', className)}
     >
@@ -140,7 +165,10 @@ export function Segmented({ label, items, value, onValueChange, className }: Seg
       value={value}
       onValueChange={onValueChange}
       orientation="horizontal"
-      className={cx('sk inline-flex gap-1 rounded-md bg-sunken p-1 font-ui', className)}
+      className={cx(
+        'sk inline-flex gap-1 rounded-md bg-sunken p-1 font-ui max-md:flex-wrap',
+        className,
+      )}
     >
       {items.map((s) => (
         <RadixRadio.Item
@@ -176,7 +204,7 @@ export function Breadcrumbs({
 }) {
   return (
     <nav aria-label={label} className={cx('sk font-ui', className)}>
-      <ol className="t-d-body m-0 flex list-none items-center gap-[6px] p-0">
+      <ol className="t-d-body m-0 flex list-none items-center gap-[6px] p-0 max-md:flex-wrap">
         {items.map((c, i) => {
           const last = i === items.length - 1;
           return (
@@ -229,7 +257,7 @@ export function Pagination({
   return (
     <nav
       aria-label={labels.nav ?? 'Pagination'}
-      className={cx('sk flex items-center gap-4 font-ui', className)}
+      className={cx('sk flex items-center gap-4 font-ui max-md:flex-wrap max-md:gap-2', className)}
     >
       <span className="t-d-body text-secondary">{summary}</span>
       <div className="flex gap-1">
@@ -255,6 +283,8 @@ export function Pagination({
             }}
             className={cx(
               btn,
+              // Seven page numbers don't fit a phone: the current one and its neighbours do.
+              Math.abs(n - page) > 1 && 'max-md:hidden',
               n === page
                 ? 'border-0 bg-(--indigo-700) text-(--white)'
                 : 'border border-default bg-surface text-primary',

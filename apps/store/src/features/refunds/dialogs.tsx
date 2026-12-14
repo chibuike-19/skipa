@@ -79,7 +79,7 @@ export function ApproveDialog({
         </>
       }
     >
-      <dl className="t-d-body m-0 grid grid-cols-[140px_minmax(0,1fr)] gap-x-4 gap-y-2">
+      <dl className="t-d-body m-0 grid grid-cols-[140px_minmax(0,1fr)] gap-x-4 gap-y-2 max-md:grid-cols-[96px_minmax(0,1fr)] max-md:gap-x-3">
         <dt className="text-muted">{a.receipt}</dt>
         <dd className="m-0 font-semibold">{receiptOf(refund)}</dd>
         <dt className="text-muted">{a.requested}</dt>

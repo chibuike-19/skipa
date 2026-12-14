@@ -40,14 +40,17 @@ export {
   type ToggleProps,
 } from './Control.tsx';
 export { cx } from './cx.ts';
+export { PHONE, useMedia } from './useMedia.ts';
 export {
   BranchMenu,
+  NavDrawer,
   Sidebar,
   TopBar,
   type BranchLiveStatus,
   type BranchMenuProps,
   type BranchOption,
   type MenuItem,
+  type NavDrawerProps,
   type SidebarItem,
   type SidebarProps,
   type TopBarProps,

@@ -2,11 +2,13 @@
 // 72 px), top bar (branch switcher, live status, alerts, name menu) and branch menu. The menus use
 // Radix DropdownMenu (focus, keyboard and Escape handled there). Fixed Skipa indigo:
 // dashboards are never store-branded. Items and labels come from the app (its i18n/en.ts).
+import * as Dialog from '@radix-ui/react-dialog';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import type { ReactNode } from 'react';
 
 import { Mark, Wordmark } from './Brand.tsx';
 import { cx } from './cx.ts';
+import { useReturnFocus } from './focus.ts';
 import { Icon, type Glyph } from './Icon.tsx';
 import { defaultLink, type RenderLink } from './link.tsx';
 import { StatusChip } from './StatusChip.tsx';
@@ -106,6 +108,34 @@ export function Sidebar({
   );
 }
 
+export interface NavDrawerProps extends Omit<SidebarProps, 'compact' | 'className'> {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}
+
+/** The sidebar on a phone: it slides in from the top bar's menu button and closes on a choice. */
+export function NavDrawer({ open, onOpenChange, ...sidebar }: NavDrawerProps) {
+  const focus = useReturnFocus();
+  return (
+    <Dialog.Root open={open} onOpenChange={onOpenChange}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="sk-scrim fixed inset-0 z-40 bg-scrim" />
+        <Dialog.Content
+          {...focus}
+          aria-describedby={undefined}
+          className="sk sk-drawer fixed inset-y-0 left-0 z-50 flex shadow-4 outline-none"
+          onClick={(e) => {
+            if (e.target instanceof Element && e.target.closest('a') !== null) onOpenChange(false);
+          }}
+        >
+          <Dialog.Title className="sr-only">{sidebar.label}</Dialog.Title>
+          <Sidebar {...sidebar} className="w-[min(300px,85vw)]! overflow-y-auto" />
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+
 export type BranchLiveStatus = 'live' | 'paused' | 'offline' | 'onboarding';
 
 export interface MenuItem {
@@ -115,6 +145,8 @@ export interface MenuItem {
 }
 
 export interface TopBarProps {
+  /** Phones: the button that opens the NavDrawer. */
+  nav?: { label: string; onOpen: () => void };
   /**
    * The branch in view. With two or more options it opens "Choose branch" (head office also gets
    * "All branches"); with one it is a plain label.
@@ -161,18 +193,18 @@ const MENU =
 const MENU_ITEM =
   'flex min-h-[44px] cursor-pointer items-center gap-3 rounded-sm px-3 py-2 text-[14px]/[20px] font-medium outline-none data-[highlighted]:bg-sunken';
 
-export function TopBar({ branch, status, updated, alerts, user, className }: TopBarProps) {
+export function TopBar({ nav, branch, status, updated, alerts, user, className }: TopBarProps) {
   const options = branch.options ?? [];
   const branchFace = (
     <>
       <Icon glyph="store" size={20} />
-      {branch.name}
+      <span className="max-md:truncate">{branch.name}</span>
     </>
   );
   // Screen readers hear "Choose branch, Lekki Phase 1"; the visible text stays in the name.
   const branchHint = <span className="sr-only">{`${branch.label}, `}</span>;
   const branchClass =
-    'inline-flex h-[44px] items-center gap-[10px] rounded-md border-[1.5px] border-default bg-surface px-3 text-[14px]/[20px] font-semibold text-primary';
+    'inline-flex h-[44px] items-center gap-[10px] rounded-md border-[1.5px] border-default bg-surface px-3 text-[14px]/[20px] font-semibold text-primary max-md:min-w-0 max-md:shrink';
   const userFace = (
     <>
       <span
@@ -191,10 +223,21 @@ export function TopBar({ branch, status, updated, alerts, user, className }: Top
   return (
     <header
       className={cx(
-        'sk flex h-[64px] items-center gap-4 border-b border-subtle bg-surface px-5 font-ui text-primary',
+        'sk flex h-[64px] items-center gap-4 border-b border-subtle bg-surface px-5 font-ui text-primary max-md:gap-1 max-md:px-2',
         className,
       )}
     >
+      {nav !== undefined && (
+        <button
+          type="button"
+          data-nav-menu
+          aria-label={nav.label}
+          onClick={nav.onOpen}
+          className="flex size-[44px] flex-none cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-primary outline-none focus-visible:shadow-focus"
+        >
+          <Icon glyph="menu" size={24} />
+        </button>
+      )}
       {options.length > 1 ? (
         <DropdownMenu.Root>
           <DropdownMenu.Trigger
@@ -238,7 +281,11 @@ export function TopBar({ branch, status, updated, alerts, user, className }: Top
           {branchFace}
         </span>
       )}
-      {status !== undefined && <StatusChip status={status === 'paused' ? 'paused' : status} />}
+      {status !== undefined && (
+        <span className="contents max-md:hidden">
+          <StatusChip status={status === 'paused' ? 'paused' : status} />
+        </span>
+      )}
       <span className="flex-1" />
       {updated !== undefined && (
         <span className="t-d-caption inline-flex items-center gap-[6px] whitespace-nowrap text-muted">
@@ -271,7 +318,7 @@ export function TopBar({ branch, status, updated, alerts, user, className }: Top
           >
             {userFace}
             {user.menuHint !== undefined && <span className="sr-only">{`, ${user.menuHint}`}</span>}
-            <Icon glyph="chevron-down" size={18} />
+            <Icon glyph="chevron-down" size={18} className="max-md:hidden" />
           </DropdownMenu.Trigger>
           <DropdownMenu.Portal>
             <DropdownMenu.Content align="end" sideOffset={6} className={MENU}>

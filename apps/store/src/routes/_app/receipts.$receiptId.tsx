@@ -223,7 +223,7 @@ function ReceiptDetail() {
             <h1 className="t-d-h1 m-0">{receipt.receiptNumber}</h1>
             <StatusChip status={STATUS_CHIP[status]} size="md" label={r.statuses[status]} />
           </div>
-          <div className="flex gap-2">
+          <div className="flex gap-2 max-md:flex-wrap">
             <Button
               variant="secondary"
               size="sm"
@@ -269,9 +269,13 @@ function ReceiptDetail() {
               <tbody>
                 {receipt.items.map((i) => (
                   <tr key={i.id} className="border-t border-subtle">
-                    <td className="w-[56px] px-3 py-[10px] text-muted">×{i.quantity}</td>
+                    <td className="w-[56px] px-3 py-[10px] text-muted max-md:w-[40px] max-md:pr-0">
+                      ×{i.quantity}
+                    </td>
                     <td className="px-3 py-[10px]">{i.name}</td>
-                    <td className="px-3 py-[10px] text-muted">{i.categoryName}</td>
+                    <td className="px-3 py-[10px] text-muted max-[400px]:px-1 max-md:text-[12px]/[16px]">
+                      {i.categoryName}
+                    </td>
                     <td className="px-3 py-[10px] text-right font-semibold tabular-nums">
                       {naira(i.lineTotalKobo)}
                     </td>

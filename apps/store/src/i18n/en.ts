@@ -91,6 +91,7 @@ export const en = {
     signIn: 'Sign in as store staff',
   },
   topBar: {
+    openMenu: 'Open the menu',
     chooseBranch: 'Choose branch',
     allBranches: 'All branches',
     allBranchesDetail: 'Combined view · head office',
@@ -244,6 +245,8 @@ export const en = {
       {
         title: 'Today at a glance',
         body: 'Sales, shoppers in store, payments confirming and exit checks, updated every few seconds. Hover any number to see how it’s worked out.',
+        phone:
+          'Sales, shoppers in store, payments confirming and exit checks, updated every few seconds. Tap any number to see what’s behind it.',
       },
       {
         title: 'Everything in one place',
@@ -2327,6 +2330,8 @@ export const en = {
     loading: 'Loading the report',
     footnote:
       'All times WAT. Money figures come from Skipa’s records, not the analytics tool, so they match receipts and payouts. Hover a number for its definition.',
+    footnotePhone:
+      'All times WAT. Money figures come from Skipa’s records, not the analytics tool, so they match receipts and payouts.',
     viewTable: 'View as table',
     viewChart: 'View as chart',
     by: { hour: 'by hour', day: 'by day', week: 'by week' } as Record<string, string>,

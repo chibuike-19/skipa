@@ -1,0 +1,147 @@
+/* The dashboards on a phone (lead, 14 Dec 2026). The canvas has desktop and tablet boards only, so
+   everything here, and every `max-md:` class, applies under 48rem (768 px): the tablet and desktop
+   layouts don't change. Import after styles.css, in the store and admin apps only. Unlayered, so it
+   wins over utilities. */
+@media (width < 48rem) {
+  .sk-dash main {
+    padding-inline: 1rem;
+  }
+
+  /* A grid's one column is as wide as the screen, not as its widest word or button. */
+  .sk-dash .grid > * {
+    min-width: 0;
+  }
+
+  /* A field shrinks with its row: left alone, an input is never narrower than some 20 letters.
+     Panels and dialogs are outside the frame, so this is for every field. */
+  input,
+  div:has(> input),
+  form > * {
+    min-width: 0;
+  }
+
+  /* Figures: two tiles side by side still fit ₦156,468,870. */
+  .sk-dash .t-d-kpi {
+    font-size: clamp(1rem, 4.7vw, 1.5rem);
+    line-height: 2rem;
+    overflow-wrap: anywhere;
+  }
+  .sk-dash a:has(> .t-d-kpi),
+  .sk-dash div:has(> .t-d-kpi) {
+    padding-inline: 0.875rem;
+  }
+
+  /* Filters above a list: the search on its own line, the rest two by two. */
+  .sk-dash .sk-filters {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sk-dash .sk-filters > * {
+    width: auto;
+    max-width: none;
+  }
+  .sk-dash .sk-filters > :first-child,
+  .sk-dash .sk-filters > [role='radiogroup'] {
+    grid-column: 1 / -1;
+  }
+
+  /* Needs action: the words get the width; the age and the button go under them. */
+  .sk-dash .sk-action-row {
+    grid-template-columns: 4px 32px minmax(0, 1fr) auto;
+  }
+  .sk-dash .sk-action-row > :first-child {
+    grid-row: span 2;
+  }
+  .sk-dash .sk-action-row > :nth-child(2) {
+    align-self: start;
+  }
+  .sk-dash .sk-action-row > :nth-child(3) {
+    grid-column: 3 / -1;
+  }
+  .sk-dash .sk-action-row > :nth-child(4) {
+    grid-column: 3;
+  }
+
+  /* Under 16 px, iOS Safari zooms the page when a field takes focus. */
+  .sk input,
+  .sk select,
+  .sk textarea {
+    font-size: 1rem;
+  }
+
+  /* Table: each row becomes a card. The first cell is its title; the others are "label  value"
+     lines, the label being the column's header; buttons get a line of their own. */
+  .sk-table {
+    display: block;
+    min-width: 0 !important;
+  }
+  .sk-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .sk-table tbody {
+    display: block;
+  }
+  .sk-table tbody tr {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 14px 16px;
+  }
+  .sk-table td {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 0;
+    text-align: right;
+    white-space: normal;
+  }
+  .sk-table td::before {
+    content: attr(data-label);
+    /* The header row already names the column for screen readers. */
+    content: attr(data-label) / '';
+    flex: none;
+    max-width: 45%;
+    color: var(--color-text-muted);
+    font-weight: 500;
+    text-align: left;
+  }
+  .sk-table .sk-cell {
+    display: block;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .sk-table .sk-cell > * {
+    max-width: none;
+  }
+  .sk-table td[data-phone='line'] .flex-col {
+    align-items: flex-end;
+  }
+  .sk-table td[data-phone='title'],
+  .sk-table td[data-phone='full'] {
+    display: block;
+    text-align: left;
+  }
+  .sk-table td[data-phone='title'] {
+    font-weight: 600;
+  }
+  .sk-table td[data-phone='title']::before,
+  .sk-table td[data-phone='full']::before,
+  .sk-table td:not([data-label])::before {
+    content: none;
+  }
+  .sk-table td[data-phone='full'] {
+    padding-top: 6px;
+  }
+  .sk-table td:has(> .sk-cell:empty) {
+    display: none;
+  }
+  .sk-table td[colspan] {
+    display: block;
+    text-align: left;
+  }
+}

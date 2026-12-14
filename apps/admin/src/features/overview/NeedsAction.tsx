@@ -72,7 +72,7 @@ export function NeedsAction({ alerts, now }: { alerts: Alert[]; now: Date }) {
             return (
               <li
                 key={a.id}
-                className="grid grid-cols-[4px_32px_minmax(0,1fr)_auto_auto] items-center gap-3 border-t border-subtle py-[10px] pr-5"
+                className="sk-action-row grid grid-cols-[4px_32px_minmax(0,1fr)_auto_auto] items-center gap-3 border-t border-subtle py-[10px] pr-5"
               >
                 <span aria-hidden className={cx('self-stretch', TONE[l.tone].bar)} />
                 <span

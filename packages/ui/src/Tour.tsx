@@ -10,6 +10,7 @@ import { Button } from './Button.tsx';
 import { cx } from './cx.ts';
 import { useReturnFocus } from './focus.ts';
 import { Icon, type Glyph } from './Icon.tsx';
+import { PHONE, useMedia } from './useMedia.ts';
 
 export interface TourCopy {
   skip: string;
@@ -119,12 +120,18 @@ export function Tour({
 
   const viewport = typeof window === 'undefined' ? 800 : window.innerHeight;
   const below = spot === null || spot.top + spot.height + GAP + CARD_GUESS <= viewport;
+  // On a phone a dashboard block can fill the screen, with no room on either side: the card then
+  // sits over its foot, with no arrow.
+  const phone = useMedia(PHONE);
+  const over = large && phone && spot !== null && !below && spot.top - GAP < CARD_GUESS;
   const cardStyle =
     spot === null
       ? { top: '50%', transform: 'translateY(-50%)' }
-      : below
-        ? { top: spot.top + spot.height + GAP }
-        : { bottom: viewport - spot.top + GAP };
+      : over
+        ? { bottom: MARGIN }
+        : below
+          ? { top: spot.top + spot.height + GAP }
+          : { bottom: viewport - spot.top + GAP };
   // The arrow points at the middle of the spotlit element, kept inside the card's corners.
   const arrowLeft =
     spot === null
@@ -164,7 +171,7 @@ export function Tour({
             large ? 'px-[22px] py-5' : 'px-[18px] py-4',
           )}
         >
-          {spot !== null && (
+          {spot !== null && !over && (
             <span
               aria-hidden
               className={cx(

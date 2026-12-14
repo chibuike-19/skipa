@@ -49,7 +49,7 @@ export function ConfirmDialog({
           {...focus}
           role={alert ? 'alertdialog' : 'dialog'}
           className={cx(
-            'sk sk-dialog fixed top-1/2 left-1/2 z-50 flex w-[min(520px,calc(100vw-32px))] -translate-x-1/2 -translate-y-1/2 flex-col gap-5 rounded-xl bg-surface p-7 font-ui text-primary shadow-4 outline-none',
+            'sk sk-dialog fixed top-1/2 left-1/2 z-50 flex w-[min(520px,calc(100vw-32px))] -translate-x-1/2 -translate-y-1/2 flex-col gap-5 rounded-xl bg-surface p-7 font-ui text-primary shadow-4 outline-none max-md:max-h-[calc(100dvh-32px)] max-md:overflow-y-auto max-md:p-5',
             className,
           )}
         >
@@ -76,7 +76,7 @@ export function ConfirmDialog({
             </div>
           </div>
           {children}
-          <div className="flex items-center justify-end gap-2">{actions}</div>
+          <div className="flex items-center justify-end gap-2 max-md:flex-wrap">{actions}</div>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

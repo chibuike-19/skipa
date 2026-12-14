@@ -56,7 +56,7 @@ export function NeedsAction({
       data-tour="needs-action"
       className="flex flex-col rounded-lg border border-subtle bg-surface"
     >
-      <div className="flex items-center justify-between gap-3 px-5 py-[14px]">
+      <div className="flex items-center justify-between gap-3 px-5 py-[14px] max-md:flex-wrap max-md:gap-y-1">
         <h2 id="needs-action-title" className="t-d-h3 m-0 flex items-center gap-2">
           {en.live.needsAction}
           {sorted.length > 0 && (
@@ -79,7 +79,7 @@ export function NeedsAction({
             return (
               <li
                 key={a.id}
-                className="grid grid-cols-[4px_32px_minmax(0,1fr)_auto_auto] items-center gap-3 border-t border-subtle py-[10px] pr-5"
+                className="sk-action-row grid grid-cols-[4px_32px_minmax(0,1fr)_auto_auto] items-center gap-3 border-t border-subtle py-[10px] pr-5"
               >
                 <span aria-hidden className={cx('self-stretch', TONE[l.tone].bar)} />
                 <span

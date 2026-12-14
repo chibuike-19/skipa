@@ -237,9 +237,12 @@ function TracePage({ trace }: { trace: OrderTrace }) {
               {steps.map((s, i) => (
                 <li
                   key={`${s.at}-${s.label}`}
-                  className="grid grid-cols-[24px_150px_minmax(0,1fr)] gap-[14px] md:grid-cols-[24px_150px_minmax(0,1fr)_150px]"
+                  className="grid grid-cols-[24px_150px_minmax(0,1fr)] gap-[14px] max-md:grid-cols-[24px_minmax(0,1fr)] max-md:gap-y-0 md:grid-cols-[24px_150px_minmax(0,1fr)_150px]"
                 >
-                  <span aria-hidden className="flex flex-col items-center self-stretch">
+                  <span
+                    aria-hidden
+                    className="flex flex-col items-center self-stretch max-md:row-span-3"
+                  >
                     <span
                       className={cx(
                         'flex size-[24px] flex-none items-center justify-center rounded-full text-(--white)',
@@ -251,13 +254,13 @@ function TracePage({ trace }: { trace: OrderTrace }) {
                     {i < steps.length - 1 && <span className="w-[2px] flex-1 bg-(--sand-300)" />}
                   </span>
                   <b className="t-d-label pt-[3px]">{s.label}</b>
-                  <span className="t-d-body flex flex-col pt-[3px] pb-[14px] text-secondary">
+                  <span className="t-d-body flex flex-col pt-[3px] pb-[14px] text-secondary max-md:pb-0">
                     {s.detail}
                     {typeof s.requestId === 'string' && (
                       <span className="t-d-caption text-muted">{s.requestId}</span>
                     )}
                   </span>
-                  <span className="t-d-caption pt-1 text-right text-muted [font-variant-numeric:tabular-nums] max-md:col-start-3 max-md:-mt-3 max-md:pb-3 max-md:text-left">
+                  <span className="t-d-caption pt-1 text-right text-muted [font-variant-numeric:tabular-nums] max-md:col-start-2 max-md:pb-4 max-md:text-left">
                     {s.when}
                   </span>
                 </li>

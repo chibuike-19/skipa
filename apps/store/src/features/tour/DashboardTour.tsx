@@ -2,7 +2,7 @@
 // Live view: Needs action, today's numbers, the sidebar, the branch menu, switch off, the name
 // menu. Shown once per person on this computer; "Take the tour again" in the name menu replays it
 // from step 1. Progress goes to PUT /v1/tours/dashboard and the tour events to analytics.
-import { Tour } from '@skipa/ui';
+import { PHONE, Tour, useMedia } from '@skipa/ui';
 import { useEffect, useRef, useState } from 'react';
 
 import { track } from '../../analytics.ts';
@@ -14,7 +14,8 @@ const TARGETS = [
   undefined,
   '[data-tour="needs-action"]',
   '[data-tour="kpis"]',
-  'nav[aria-label="Store dashboard"]',
+  // The sidebar, or on a phone the button that opens it.
+  '[data-nav-menu], nav[aria-label="Store dashboard"]',
   '[data-branch-picker]',
   '[data-tour="switch"]',
   '[data-name-menu]',
@@ -68,6 +69,7 @@ export function DashboardTour({
   replay: boolean;
   onFinished: () => void;
 }) {
+  const phone = useMedia(PHONE);
   // Read once: saving "seen" when it opens must not close it again.
   const [seenAtStart] = useState(() => tourSeen(staffId));
   // null until the person moves; 'done' once finished.
@@ -98,7 +100,12 @@ export function DashboardTour({
   const steps = en.tour.steps;
   const copy = steps[step] ?? steps[0];
   const title = typeof copy.title === 'function' ? copy.title(firstName) : copy.title;
-  const body = typeof copy.body === 'function' ? copy.body(where) : copy.body;
+  const body =
+    typeof copy.body === 'function'
+      ? copy.body(where)
+      : phone && 'phone' in copy
+        ? copy.phone
+        : copy.body;
   const target = TARGETS[step];
   return (
     <Tour

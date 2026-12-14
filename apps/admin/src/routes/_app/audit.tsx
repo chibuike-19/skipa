@@ -185,7 +185,7 @@ function Audit() {
           }
         />
       )}
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-[minmax(0,320px)_repeat(3,minmax(0,200px))]">
+      <div className="sk-filters grid gap-3 md:grid-cols-2 xl:grid-cols-[minmax(0,320px)_repeat(3,minmax(0,200px))]">
         <TextField
           kind="search"
           label={t.search}

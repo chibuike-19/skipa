@@ -81,7 +81,7 @@ function Stores() {
         )}
       </div>
 
-      <div className="grid gap-3 md:grid-cols-[minmax(0,380px)_repeat(3,minmax(0,170px))]">
+      <div className="sk-filters grid gap-3 md:grid-cols-[minmax(0,380px)_repeat(3,minmax(0,170px))]">
         <TextField
           kind="search"
           label={t.search}

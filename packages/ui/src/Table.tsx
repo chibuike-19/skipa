@@ -1,6 +1,8 @@
 // Table (canvas C-Dashboard · Table): toolbar, sortable header, row tones (new, selected,
 // mismatch), footer (pagination). Presentational: dashboards feed rows from TanStack Table (F5).
-// Scrolls sideways inside its box on narrow screens.
+// Scrolls sideways inside its box on tablets; on phones each row is a card (dashboard-phone.css). The
+// roles are written out because laying a row out as a block drops them in Safari.
+/* eslint-disable jsx-a11y/no-redundant-roles, jsx-a11y/no-interactive-element-to-noninteractive-role -- see above */
 import type { ReactNode } from 'react';
 
 import { cx } from './cx.ts';
@@ -14,7 +16,15 @@ export interface TableColumn<Row> {
   /** Current sort of this column, when sortable. */
   sort?: 'ascending' | 'descending' | 'none';
   onSort?: () => void;
+  /**
+   * On a phone card: the title line, a full-width line (no label), or "label  value". Defaults to
+   * the title for the first column and a full line for columns of buttons.
+   */
+  phone?: 'title' | 'full' | 'line';
 }
+
+const phoneLine = <Row,>(c: TableColumn<Row>, i: number) =>
+  c.phone ?? (i === 0 ? 'title' : c.id === 'actions' || c.header === '' ? 'full' : 'line');
 
 export type RowTone = 'new' | 'selected' | 'mismatch';
 
@@ -70,13 +80,18 @@ export function Table<Row>({
         </div>
       )}
       <div className="overflow-x-auto">
-        <table className="t-d-table w-full border-collapse" style={{ minWidth }}>
+        <table
+          role="table"
+          className="sk-table t-d-table w-full border-collapse"
+          style={{ minWidth }}
+        >
           <caption className="sr-only">{caption}</caption>
-          <thead>
-            <tr className="bg-sunken">
+          <thead role="rowgroup">
+            <tr role="row" className="bg-sunken">
               {columns.map((c) => (
                 <th
                   key={c.id}
+                  role="columnheader"
                   scope="col"
                   aria-sort={c.sort}
                   className={cx(
@@ -105,16 +120,19 @@ export function Table<Row>({
               ))}
             </tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup">
             {rows.length === 0 && empty !== undefined ? (
-              <tr>
-                <td colSpan={columns.length}>{empty}</td>
+              <tr role="row">
+                <td role="cell" colSpan={columns.length}>
+                  {empty}
+                </td>
               </tr>
             ) : (
               rows.map((row) => {
                 const tone = rowTone?.(row);
                 return (
                   <tr
+                    role="row"
                     key={rowKey(row)}
                     onClick={
                       onRowClick === undefined
@@ -131,7 +149,10 @@ export function Table<Row>({
                   >
                     {columns.map((c, i) => (
                       <td
+                        role="cell"
                         key={c.id}
+                        data-label={c.header}
+                        data-phone={phoneLine(c, i)}
                         className={cx(
                           'px-4 py-3 whitespace-nowrap',
                           c.align === 'right' && 'text-right font-semibold',
@@ -146,7 +167,7 @@ export function Table<Row>({
                             {c.cell(row)}
                           </span>
                         ) : (
-                          c.cell(row)
+                          <span className="sk-cell contents">{c.cell(row)}</span>
                         )}
                       </td>
                     ))}
@@ -158,7 +179,9 @@ export function Table<Row>({
         </table>
       </div>
       {footer !== undefined && (
-        <div className="flex justify-end border-t border-subtle px-4 py-3">{footer}</div>
+        <div className="flex justify-end border-t max-md:justify-start border-subtle px-4 py-3">
+          {footer}
+        </div>
       )}
     </section>
   );

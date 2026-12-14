@@ -3,6 +3,7 @@
 // `dashboard_viewed` on every screen (AD §9.1).
 import { HEAD_OFFICE, OTP, resetState, STAFF } from '@skipa/mocks';
 import { unwrap } from '@skipa/api-client';
+import { PHONE } from '@skipa/ui';
 import { createMockServer } from '@skipa/mocks/node';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, RouterProvider } from '@tanstack/react-router';
@@ -221,5 +222,36 @@ describe('the staging-only test product page', () => {
     renderAt('/test-products');
     await screen.findByRole('button', { name: 'Back to the dashboard' });
     expect(screen.queryByText('Add a test product')).toBeNull();
+  });
+});
+
+describe('on a phone', () => {
+  const real = globalThis.matchMedia;
+  beforeEach(() => {
+    // A 390 px window: every "narrower than" query the frame asks about matches.
+    globalThis.matchMedia = (query: string) =>
+      Object.assign(new EventTarget(), {
+        matches: query === PHONE || query.startsWith('(max-width'),
+        media: query,
+        onchange: null,
+      }) as unknown as MediaQueryList;
+  });
+  afterEach(() => {
+    globalThis.matchMedia = real;
+  });
+
+  it('the sidebar is a menu behind a button; choosing a page opens it and closes the menu', async () => {
+    const { router } = renderAt('/');
+    await signIn();
+    await screen.findByRole('heading', { name: 'Live view' });
+    expect(screen.queryByRole('navigation', { name: 'Store dashboard' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Open the menu' }));
+    const menu = await screen.findByRole('dialog', { name: 'Store dashboard' });
+    fireEvent.click(within(menu).getByRole('link', { name: 'Receipts' }));
+    await screen.findByRole('heading', { name: 'Receipts' });
+    expect(router.state.location.pathname).toBe('/receipts');
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
   });
 });

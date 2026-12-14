@@ -420,7 +420,7 @@ export function BrandingEditor({
               <span className="t-d-caption opacity-80">· {b.status.unsaved}</span>
             )}
           </span>
-          <span className="flex flex-none flex-wrap gap-2">
+          <span className="flex flex-none flex-wrap gap-2 max-md:shrink">
             <Button
               variant="inverse"
               size="sm"

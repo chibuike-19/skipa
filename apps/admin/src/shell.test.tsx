@@ -2,6 +2,7 @@
 import { OTP, resetState, TOTP } from '@skipa/mocks';
 import { setScenario } from '@skipa/mocks/scenarios';
 import { unwrap } from '@skipa/api-client';
+import { PHONE } from '@skipa/ui';
 import { createMockServer } from '@skipa/mocks/node';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, RouterProvider } from '@tanstack/react-router';
@@ -292,5 +293,36 @@ describe('frame (DashNav sidebar-admin)', () => {
     await screen.findByText('You were signed out');
     screen.getByText('30 minutes without activity. Sign in again to carry on.');
     expect(router.state.location.pathname).toBe('/sign-in');
+  });
+});
+
+describe('on a phone', () => {
+  const real = globalThis.matchMedia;
+  beforeEach(() => {
+    // A 390 px window: every "narrower than" query the frame asks about matches.
+    globalThis.matchMedia = (query: string) =>
+      Object.assign(new EventTarget(), {
+        matches: query === PHONE || query.startsWith('(max-width'),
+        media: query,
+        onchange: null,
+      }) as unknown as MediaQueryList;
+  });
+  afterEach(() => {
+    globalThis.matchMedia = real;
+  });
+
+  it('the sidebar is a menu behind a button; choosing a page opens it and closes the menu', async () => {
+    const { router } = renderAt('/');
+    await signIn();
+    await screen.findByRole('heading', { name: 'Overview' });
+    expect(screen.queryByRole('navigation', { name: 'Super admin' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Open the menu' }));
+    const menu = await screen.findByRole('dialog', { name: 'Super admin' });
+    fireEvent.click(within(menu).getByRole('link', { name: 'Stores' }));
+    await screen.findByRole('heading', { name: 'Stores' });
+    expect(router.state.location.pathname).toBe('/stores');
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
   });
 });

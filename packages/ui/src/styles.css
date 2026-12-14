@@ -33,6 +33,16 @@
     transform: translateX(100%);
   }
 }
+@keyframes sk-drawer-in {
+  from {
+    transform: translateX(-100%);
+  }
+}
+@keyframes sk-drawer-out {
+  to {
+    transform: translateX(-100%);
+  }
+}
 @keyframes sk-fade-in {
   from {
     opacity: 0;
@@ -69,6 +79,12 @@
 }
 .sk-panel[data-state='closed'] {
   animation: sk-panel-out var(--dur-base) var(--ease-exit);
+}
+.sk-drawer[data-state='open'] {
+  animation: sk-drawer-in var(--dur-slow) var(--ease-enter);
+}
+.sk-drawer[data-state='closed'] {
+  animation: sk-drawer-out var(--dur-base) var(--ease-exit);
 }
 .sk-dialog[data-state='open'] {
   animation: sk-fade-in var(--dur-slow) var(--ease-enter);
