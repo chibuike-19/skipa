@@ -2,6 +2,13 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-12-14 (fix: the rating thank-you could vanish)
+
+### Done (PR to `main`)
+
+- **"Thanks for your rating" stays on screen** (SH-24). Once a rating was saved, the next refresh of the receipt (a live event, the stream opening or the poll) replaced the thanks with the plain receipt. The "You're all done" screen now stays until the shopper leaves or opens the receipt. Reported by the backend agent: P4 had failed for this in CI on #174, #176 and #178.
+- A test refreshes the receipt right after the rating is sent; it failed before the fix.
+
 ## 2026-12-11 (document codes out of the dashboards)
 
 ### Done (PR to `main`)

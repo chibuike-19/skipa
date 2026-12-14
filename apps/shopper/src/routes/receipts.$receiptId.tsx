@@ -88,6 +88,7 @@ function ReceiptScreen() {
   const [emailOpen, setEmailOpen] = useState(false);
   const [toast, setToast] = useState<{ ok: boolean; title: string; body?: string } | null>(null);
   const [showReceipt, setShowReceipt] = useState(false);
+  const [exitedId, setExitedId] = useState<string | null>(null);
   const { shopper } = useSession();
   const queryClient = useQueryClient();
   const orderId = receipt.data?.receipt.orderId;
@@ -160,13 +161,13 @@ function ReceiptScreen() {
   const savedAt = receipt.data?.savedAt ?? null;
   const items = r.itemCount ?? r.items.reduce((n, i) => n + i.quantity, 0);
 
-  // Through the exit, not rated yet: "You're all done", stars and the rating (05.4).
-  if (
-    r.exit.status === 'used' &&
-    r.ratingPrompt === true &&
-    typeof r.rating !== 'number' &&
-    !showReceipt
-  )
+  // Through the exit, not rated yet: "You're all done", stars and the rating (05.4). Once shown, it
+  // stays until the shopper leaves or opens the receipt: saving the rating turns `ratingPrompt`
+  // off, and the next refresh would otherwise take the thanks away.
+  const rateNow =
+    r.exit.status === 'used' && r.ratingPrompt === true && typeof r.rating !== 'number';
+  if (rateNow && exitedId !== r.id) setExitedId(r.id);
+  if ((rateNow || exitedId === r.id) && !showReceipt)
     return (
       <PayFrame brand={r.store} branchName={r.branchName}>
         <ExitedView
