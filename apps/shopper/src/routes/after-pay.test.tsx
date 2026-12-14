@@ -1,11 +1,12 @@
 // After paying (SH-F05 05.2, 05.4–05.5; SH-F07; SH-21, SH-22, SH-24, SH-32, AD-02, AD-07): email the
 // receipt, the exit, stars and rating, and refunds, on the mocks. Paystack is a fake the test drives.
 import { emailedTo, exitReceipt, ratingFor, setScenario, type Scenario } from '@skipa/mocks';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { flushMutations } from '../features/outbox/mutations.ts';
 import type { PaystackHandlers, PaystackStart } from '../features/pay/paystack.ts';
+import type { LoadedReceipt } from '../features/receipt/receipt-cache.ts';
 import {
   openScanner,
   renderAt,
@@ -136,6 +137,25 @@ describe('after the exit (SH-24, ST-01)', () => {
     await waitFor(() => {
       expect(router.state.location.pathname).toBe('/');
     });
+  }, 20_000);
+
+  it('the thanks stay when the receipt refreshes right after the rating is sent', async () => {
+    const { path, receiptId } = await paidReceipt();
+    exitReceipt(receiptId);
+    const { queryClient } = renderAt(path);
+    await screen.findByRole('heading', { name: 'You’re all done' });
+    fireEvent.click(screen.getByRole('radio', { name: '4 of 5, Good' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send rating' }));
+    await screen.findByText('Thanks for your rating');
+    // What a live event, the stream opening or the poll does.
+    await act(() => queryClient.refetchQueries({ queryKey: ['receipt', receiptId] }));
+    const fresh = queryClient.getQueryData<LoadedReceipt>(['receipt', receiptId]);
+    expect(fresh?.receipt).toMatchObject({ rating: 4, ratingPrompt: false });
+    expect(screen.getByText('Thanks for your rating')).toBeTruthy();
+    // It goes when the shopper opens the receipt.
+    fireEvent.click(screen.getByRole('button', { name: 'View receipt' }));
+    await screen.findByText('Already used for exit');
+    expect(screen.queryByText('Thanks for your rating')).toBeNull();
   }, 20_000);
 
   it('once rated, opening the receipt again shows the receipt, not the rating (P4)', async () => {
