@@ -3,6 +3,7 @@
 import type { SidebarItem } from '@skipa/ui';
 
 import { en } from './i18n/en.ts';
+import { staging } from './i18n/staging.ts';
 
 export const HOME = '/live';
 
@@ -21,4 +22,8 @@ export const NAV: SidebarItem[] = [
   { href: '/branding', label: en.nav.branding, glyph: 'store' },
   { href: '/settings', label: en.nav.settings, glyph: 'settings' },
   { href: '/privacy', label: en.nav.privacy, glyph: 'lock' },
+  // TEMPORARY, staging only (features/staging/TestProductsPage.tsx).
+  ...(import.meta.env.VITE_STAGING_TOOLS === 'true'
+    ? [{ href: '/test-products', label: staging.title, glyph: 'scan' } as const]
+    : []),
 ];

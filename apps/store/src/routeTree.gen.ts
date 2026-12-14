@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as SignInRouteImport } from './routes/sign-in'
+import { Route as TestProductsRouteImport } from './routes/test-products'
 import { Route as ViewAsRouteImport } from './routes/view-as'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppSplatRouteImport } from './routes/_app/$'
@@ -43,6 +44,11 @@ const AppRoute = AppRouteImport.update({
 const SignInRoute = SignInRouteImport.update({
   id: '/sign-in',
   path: '/sign-in',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TestProductsRoute = TestProductsRouteImport.update({
+  id: '/test-products',
+  path: '/test-products',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ViewAsRoute = ViewAsRouteImport.update({
@@ -171,6 +177,7 @@ const AppCatalogueCategoriesNewRoute =
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
   '/sign-in': typeof SignInRoute
+  '/test-products': typeof TestProductsRoute
   '/view-as': typeof ViewAsRoute
   '/$': typeof AppSplatRoute
   '/branding': typeof AppBrandingRoute
@@ -197,6 +204,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/sign-in': typeof SignInRoute
+  '/test-products': typeof TestProductsRoute
   '/view-as': typeof ViewAsRoute
   '/$': typeof AppSplatRoute
   '/branding': typeof AppBrandingRoute
@@ -226,6 +234,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_app': typeof AppRouteWithChildren
   '/sign-in': typeof SignInRoute
+  '/test-products': typeof TestProductsRoute
   '/view-as': typeof ViewAsRoute
   '/_app/$': typeof AppSplatRoute
   '/_app/branding': typeof AppBrandingRoute
@@ -256,6 +265,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/sign-in'
+    | '/test-products'
     | '/view-as'
     | '/$'
     | '/branding'
@@ -282,6 +292,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/sign-in'
+    | '/test-products'
     | '/view-as'
     | '/$'
     | '/branding'
@@ -310,6 +321,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/_app'
     | '/sign-in'
+    | '/test-products'
     | '/view-as'
     | '/_app/$'
     | '/_app/branding'
@@ -339,6 +351,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   AppRoute: typeof AppRouteWithChildren
   SignInRoute: typeof SignInRoute
+  TestProductsRoute: typeof TestProductsRoute
   ViewAsRoute: typeof ViewAsRoute
   InviteTokenRoute: typeof InviteTokenRoute
 }
@@ -357,6 +370,13 @@ declare module '@tanstack/react-router' {
       path: '/sign-in'
       fullPath: '/sign-in'
       preLoaderRoute: typeof SignInRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/test-products': {
+      id: '/test-products'
+      path: '/test-products'
+      fullPath: '/test-products'
+      preLoaderRoute: typeof TestProductsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/view-as': {
@@ -585,6 +605,7 @@ const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
 const rootRouteChildren: RootRouteChildren = {
   AppRoute: AppRouteWithChildren,
   SignInRoute: SignInRoute,
+  TestProductsRoute: TestProductsRoute,
   ViewAsRoute: ViewAsRoute,
   InviteTokenRoute: InviteTokenRoute,
 }

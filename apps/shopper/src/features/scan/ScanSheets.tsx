@@ -2,10 +2,10 @@
 // updated (SCAN-004), type the barcode / we can't read it (SH-13) and not on the store's list
 // (SCAN-002). Each keeps the shopper scanning: the item is paid for at a till.
 import { Sheet, TextField } from '@skipa/ui';
+import { looksLikeBarcode } from '@skipa/scan/barcode';
 import { useState } from 'react';
 
 import { en } from '../../i18n/en.ts';
-import { looksLikeBarcode } from '../../lib/barcode.ts';
 
 export type OpenSheet =
   | { kind: 'not-included'; product: string; reason: 'till_only' | 'category_off' | 'not_ready' }

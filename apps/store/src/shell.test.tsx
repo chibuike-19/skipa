@@ -11,6 +11,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 
 import { tracker } from './analytics.ts';
 import { api, createQueryClient } from './api.ts';
+import { NAV } from './nav.ts';
 import { createAppRouter } from './router.tsx';
 import { safeNext } from './routes/sign-in.tsx';
 
@@ -210,5 +211,15 @@ describe('frame (DashNav)', () => {
       { screen: 'live', role: 'store_manager' },
       { screen: 'staff', role: 'store_manager' },
     ]);
+  });
+});
+
+// TEMPORARY (features/staging): without VITE_STAGING_TOOLS, as in production, there is no way in.
+describe('the staging-only test product page', () => {
+  it('has no sidebar link, and its address is not found', async () => {
+    expect(NAV.map((n) => n.href)).not.toContain('/test-products');
+    renderAt('/test-products');
+    await screen.findByRole('button', { name: 'Back to the dashboard' });
+    expect(screen.queryByText('Add a test product')).toBeNull();
   });
 });

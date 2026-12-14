@@ -4,10 +4,10 @@
 // copy already on the phone is used; with no copy at all, scanning can't start (SCAN-005).
 import { ApiError, errorFromResponse } from '@skipa/api-client';
 import { ERRORS } from '@skipa/contracts/errors';
+import { barcodeKey, lookupKeys, type BarcodeFormat } from '@skipa/scan/barcode';
 
 import { track } from '../../analytics.ts';
 import { api } from '../../api.ts';
-import { barcodeKey, lookupKeys, type BarcodeFormat } from '../../lib/barcode.ts';
 import { shopDb, type StoredCatalogue, type StoredProduct } from './shop-db.ts';
 
 export interface Catalogue {

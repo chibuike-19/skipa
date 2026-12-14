@@ -20,14 +20,14 @@ import { ScanSheets, type OpenSheet } from '../features/scan/ScanSheets.tsx';
 import type { StoredProduct, UnknownBarcodeItem } from '../features/scan/shop-db.ts';
 import { queueUnknownBarcode } from '../features/scan/unknown-outbox.ts';
 import { useScanner } from '@skipa/scan/use-scanner';
-import { StoreTour } from '../features/tours/StoreTour.tsx';
-import { en } from '../i18n/en.ts';
 import {
   asBarcodeFormat,
   BARCODE_FORMATS,
   isValidBarcode,
   type BarcodeFormat,
-} from '../lib/barcode.ts';
+} from '@skipa/scan/barcode';
+import { StoreTour } from '../features/tours/StoreTour.tsx';
+import { en } from '../i18n/en.ts';
 import { naira } from '../lib/format.ts';
 import type { ShoppingSession } from '../lib/visits.ts';
 

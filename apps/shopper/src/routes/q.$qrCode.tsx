@@ -2,6 +2,7 @@
 // session at that branch, in the store's brand. Switched off → tills; payments unavailable → tills
 // (NF-05); first visit → intro; returning → welcome (with the store switcher, D-14).
 import { ApiError, unwrap } from '@skipa/api-client';
+import { BARCODE_FORMATS } from '@skipa/scan/barcode';
 import { Button, Feedback, Icon, Spinner, State, Wordmark } from '@skipa/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { createFileRoute, Navigate, useNavigate } from '@tanstack/react-router';
@@ -18,7 +19,6 @@ import { StarsBadge } from '../features/home/bits.tsx';
 import { en } from '../i18n/en.ts';
 import { dayAndPart, firstName, shortDate } from '../lib/format.ts';
 import { PRIVACY_NOTICE_URL } from '../lib/privacy.ts';
-import { BARCODE_FORMATS } from '../lib/barcode.ts';
 import { isStoreCode } from '../lib/qr.ts';
 import {
   isFirstVisit,
