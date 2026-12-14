@@ -2668,6 +2668,11 @@ disk timers.
   nightly staging run failed. Placeholder logos and covers for Adunni and Harbour are now uploaded
   under the same keys.
 - The web apps' CSP allows the assets address. It takes effect when they next deploy (on merge).
+- **Returning shoppers still saw no images** (lead, 14 Dec). The service worker saves `index.html` with
+  its headers, and refreshes it only when the page's contents change; a CSP change alone never reached
+  them. `write_headers.py` now puts the headers into the saved page's revision, so any header change
+  replaces it. It takes effect the second time the app is opened after a deploy: the new worker
+  waits until the old one has no open tabs.
 
 ### Live updates blocked in browsers
 
