@@ -363,6 +363,8 @@ export const auth = {
     return id;
   },
   challenge: (id: string) => state.challenges.get(id),
+  /** A correct code works once. */
+  spendChallenge: (id: string) => state.challenges.delete(id),
   /** Counts a wrong code; true once the challenge is locked (AUTH-004). */
   failAttempt(id: string): boolean {
     const c = state.challenges.get(id);

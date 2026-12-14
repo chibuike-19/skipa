@@ -1,7 +1,7 @@
 // Store entry (SH-F01, SH-F02) on the mocks: check-in states, first visit → guest, returning
-// welcome, registration with consent, sign-in on a new phone, and code lock-out.
+// welcome, registration with consent, sign-in on a new phone (and with no account), and code lock-out.
 import { MAX_CODE_ATTEMPTS } from '@skipa/mocks';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
 
@@ -258,5 +258,79 @@ describe('sign in on a new phone (SH-08)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Send code' }));
     await typeCode('123456');
     await screen.findByRole('heading', { name: /^Good (morning|afternoon|evening), Ada$/ });
+  });
+
+  describe('a number with no account (SYS-404)', () => {
+    const SESSION = '0193a1f2-4444-7000-8000-000000000001';
+
+    async function noAccount(path: string) {
+      const app = renderAt(path);
+      fireEvent.change(await screen.findByLabelText('Phone number'), {
+        target: { value: '0809 999 0000' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Send code' }));
+      await typeCode('123456');
+      const title = await screen.findByRole('heading', { name: 'No account with this number' });
+      return { ...app, title };
+    }
+
+    it('says so instead of calling the code wrong, and the used-up code field is gone', async () => {
+      const { title } = await noAccount('/sign-in');
+      expect(document.activeElement).toBe(title);
+      expect(
+        screen.getByText(
+          '+234 809 999 0000 isn’t registered with Skipa. You may have signed up with a different number.',
+        ),
+      ).toBeTruthy();
+      expect(screen.queryByLabelText('Digit 1')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Verify' })).toBeNull();
+      expect(screen.queryByRole('button', { name: /Resend code|Send a new code/ })).toBeNull();
+    });
+
+    it('a wrong code says only that: never that there is no account', async () => {
+      renderAt('/sign-in');
+      fireEvent.change(await screen.findByLabelText('Phone number'), {
+        target: { value: '0809 999 0000' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Send code' }));
+      await typeCode(OTP.wrongCode);
+      await screen.findByText(/That code isn’t right/);
+      expect(screen.queryByText('No account with this number')).toBeNull();
+    });
+
+    it('“Use a different number” goes back to the phone step, and another number signs in', async () => {
+      await noAccount('/sign-in');
+      fireEvent.click(screen.getByRole('button', { name: 'Use a different number' }));
+      fireEvent.change(await screen.findByLabelText('Phone number'), {
+        target: { value: '0803 000 4471' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Send code' }));
+      await typeCode('123456');
+      await screen.findByRole('heading', { name: /^Good (morning|afternoon|evening), Ada$/ });
+    });
+
+    it('“Create an account” keeps the store session and carries the number outside the URL', async () => {
+      const { router } = await noAccount(`/sign-in?session=${SESSION}`);
+      fireEvent.click(screen.getByRole('button', { name: 'Create an account' }));
+      await screen.findByRole('heading', { name: 'Your details' });
+      expect(router.state.location.pathname).toBe('/register');
+      expect(router.state.location.search).toEqual({ session: SESSION });
+      expect(router.state.location.href).not.toMatch(/809|9990000/);
+      expect(screen.getByLabelText<HTMLInputElement>('Phone number').value).toBe('0809 999 0000');
+    });
+
+    it('“Continue as guest” goes back to the store, or to Skipa home', async () => {
+      const inStore = await noAccount(`/sign-in?session=${SESSION}`);
+      fireEvent.click(screen.getByRole('button', { name: 'Continue as guest' }));
+      await waitFor(() => {
+        expect(inStore.router.state.location.pathname).toBe(`/s/${SESSION}/scan`);
+      });
+      cleanup();
+      const home = await noAccount('/sign-in');
+      fireEvent.click(screen.getByRole('button', { name: 'Continue as guest' }));
+      await waitFor(() => {
+        expect(home.router.state.location.pathname).toBe('/');
+      });
+    });
   });
 });

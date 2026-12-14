@@ -2,6 +2,15 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-12-14 (fix: signing in with a number that has no account)
+
+### Done (PR to `main`, includes the rating fix)
+
+- **"No account with this number"** (SH-08). A correct code for a number with no account showed "We couldn't find that." under the code field, which reads as a wrong code. Now a screen replaces the used-up code field, with the copy the lead approved and three ways on: "Use a different number", "Create an account" and "Continue as guest". A store visit (`?session=`) is kept in all three.
+- The number carries over to registration in the browser's history state, never in the URL. Registration still sends its own code.
+- The message only shows after a correct code; a wrong code says only that.
+- **Mocks:** signing in as `OTP.noAccountPhone` (0809 999 0000) answers SYS-404 and uses the code up, as the API does. Every other number still signs in.
+
 ## 2026-12-14 (fix: the rating thank-you could vanish)
 
 ### Done (PR to `main`)
