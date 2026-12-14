@@ -2717,6 +2717,19 @@ place with `session` kept.
 **Contract.** 404 is now listed for `verifyOtp` (contract-change, additive; approved by the lead on
 14 Dec). The API has always sent it.
 
+### For the frontend agent: the rating thank-you can vanish
+
+`e2e/p4-refund-request.spec.ts` failed in CI on three unrelated PRs on 14 Dec (#174, #176, #178), each
+time waiting for "Thanks for your rating". It is a race in the app, not a slow runner:
+
+- `receipts.$receiptId.tsx` shows `ExitedView` only while `rating` isn't a number and `ratingPrompt` is
+  true. Once the rating is saved, the next refresh of the receipt (a live event, the stream opening or
+  the 15 s poll) makes that false, and the plain receipt replaces the thank-you.
+- The rating is kept, but the shopper may not see the thanks. With the live stream now working on
+  staging, refreshes can come sooner.
+- Suggested: once `ExitedView` has been shown, keep it until the shopper leaves or opens the receipt.
+  Add a test that refreshes the receipt right after the rating is sent.
+
 ### Next
 
 1. Payments: back the pending-attempt sweep off by age and keep Paystack 429s out of the breaker
