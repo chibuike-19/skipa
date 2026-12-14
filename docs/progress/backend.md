@@ -2669,6 +2669,14 @@ disk timers.
   under the same keys.
 - The web apps' CSP allows the assets address. It takes effect when they next deploy (on merge).
 
+### Live updates blocked in browsers
+
+- `GET /v1/stream` answered without CORS headers: it writes to the socket itself, which skips the
+  headers Fastify's hooks set. Browsers refused every stream from the apps, which fell back to
+  polling, so nothing looked broken. Seen in a staging e2e trace.
+- The stream now sends the CORS and security headers every other response has. The tests open it with
+  an `Origin`, as a browser does; before, they sent none. Staging needs an API deploy to get this.
+
 ### Next
 
 1. Payments: back the pending-attempt sweep off by age and keep Paystack 429s out of the breaker

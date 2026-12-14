@@ -5,6 +5,7 @@
 import type { FastifyReply } from 'fastify';
 import pg from 'pg';
 
+import { SECURITY_HEADERS } from './http.ts';
 import { uuidv7 } from './ids.ts';
 import type { Logger } from './logger.ts';
 
@@ -205,15 +206,22 @@ export function streamEvents(
   channels: readonly string[],
   lastEventId?: string,
 ) {
+  // Writing to the socket skips what Fastify would send, so the headers the hooks have set go along:
+  // without Access-Control-Allow-Origin, browsers refuse the stream.
+  reply.headers({
+    ...SECURITY_HEADERS,
+    'content-type': 'text/event-stream; charset=utf-8',
+    'cache-control': 'no-cache, no-transform',
+    connection: 'keep-alive',
+    'x-accel-buffering': 'no',
+    'x-request-id': reply.request.id,
+  });
+  const headers = reply.getHeaders();
   reply.hijack();
   const res = reply.raw;
-  res.writeHead(200, {
-    'Content-Type': 'text/event-stream; charset=utf-8',
-    'Cache-Control': 'no-cache, no-transform',
-    Connection: 'keep-alive',
-    'X-Accel-Buffering': 'no',
-    'X-Request-Id': reply.request.id,
-  });
+  for (const [name, value] of Object.entries(headers))
+    if (value !== undefined) res.setHeader(name, value);
+  res.writeHead(200);
   // `data` is exactly the contract's RealtimeEvent: {id, type, at, data}.
   const write = (event: RealtimeEvent) => {
     const body = JSON.stringify({ id: event.id, type: event.type, at: event.at, data: event.data });
