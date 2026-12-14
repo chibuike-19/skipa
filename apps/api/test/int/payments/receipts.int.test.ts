@@ -8,7 +8,12 @@ import type { AddressInfo } from 'node:net';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import { ExitTokens } from '../../../src/platform/exit-tokens.ts';
-import { identityHarness, staffFixture, type IdentityHarness } from '../identity/harness.ts';
+import {
+  identityHarness,
+  ORIGIN,
+  staffFixture,
+  type IdentityHarness,
+} from '../identity/harness.ts';
 
 let h: IdentityHarness;
 let fx: Awaited<ReturnType<typeof staffFixture>>;
@@ -387,10 +392,14 @@ describe('SSE stream (AD §6.11)', () => {
     expect(left).toBeLessThanOrEqual(60_000);
     expect(ticket).not.toContain(o.device);
 
-    // No headers at all, as EventSource sends it.
+    // Only the page's origin, as EventSource sends it: the answer must let that origin read it.
     const url = `/v1/stream?channels=order:${o.orderId}&ticket=${encodeURIComponent(ticket)}`;
-    const res = await open(url, {});
+    const res = await open(url, { origin: ORIGIN });
     expect(res.statusCode).toBe(200);
+    expect(res.headers).toMatchObject({
+      'access-control-allow-origin': ORIGIN,
+      'access-control-allow-credentials': 'true',
+    });
     let text = '';
     const got = new Promise<void>((resolve) => {
       res.on('data', (chunk: Buffer) => {

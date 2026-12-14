@@ -13,6 +13,14 @@ export const ALLOWED_HEADERS = [
   'Last-Event-ID',
 ];
 export const EXPOSED_HEADERS = ['X-Request-Id', 'Idempotent-Replayed', 'Retry-After', 'ETag'];
+/** On every response; an event stream sends them itself, as it skips the onSend hook. */
+export const SECURITY_HEADERS = {
+  'strict-transport-security': 'max-age=31536000; includeSubDomains',
+  'x-content-type-options': 'nosniff',
+  'referrer-policy': 'no-referrer',
+  'x-frame-options': 'DENY',
+  'cross-origin-resource-policy': 'same-site',
+} as const;
 const ALLOWED_METHODS = 'GET, POST, PUT, PATCH, DELETE';
 
 export function registerHttpPolicy(app: FastifyInstance, origins: readonly string[]) {
@@ -46,11 +54,7 @@ export function registerHttpPolicy(app: FastifyInstance, origins: readonly strin
   });
 
   app.addHook('onSend', async (_request, reply, payload) => {
-    reply.header('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
-    reply.header('X-Content-Type-Options', 'nosniff');
-    reply.header('Referrer-Policy', 'no-referrer');
-    reply.header('X-Frame-Options', 'DENY');
-    reply.header('Cross-Origin-Resource-Policy', 'same-site');
+    reply.headers(SECURITY_HEADERS);
     if (!reply.hasHeader('Cache-Control')) reply.header('Cache-Control', 'no-store');
     return payload;
   });
