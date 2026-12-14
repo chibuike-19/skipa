@@ -70,7 +70,7 @@ export function LogoUpload({
           if (file !== undefined) onFile(file);
         }}
         className={cx(
-          'flex items-center gap-4 rounded-md p-4',
+          'flex items-center gap-4 rounded-md p-4 max-md:flex-wrap',
           state === 'error'
             ? 'border-2 border-status-error bg-surface'
             : state === 'empty'
@@ -85,7 +85,7 @@ export function LogoUpload({
             <Icon glyph="upload" size={24} className="text-muted" />
           )}
         </div>
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <div className="flex min-w-0 flex-1 flex-col gap-1 max-md:basis-[160px]">
           <span className="t-d-body font-semibold">{title}</span>
           <span
             className={cx(

@@ -118,7 +118,7 @@ function Signal({ signal, onReview }: { signal: CheckerSignal; onReview: () => v
   return (
     <section
       aria-label={x.signal.title(signal.name)}
-      className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-[14px] rounded-lg border border-status-info bg-status-info-bg px-5 py-[14px]"
+      className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-[14px] max-md:grid-cols-1 max-md:justify-items-start rounded-lg border border-status-info bg-status-info-bg px-5 py-[14px]"
     >
       <span className="flex flex-col gap-[2px]">
         <b className="t-d-label">{x.signal.title(signal.name)}</b>
@@ -249,7 +249,7 @@ function ExitChecks() {
         />
       )}
 
-      <div className="flex flex-wrap items-end gap-3">
+      <div className="sk-filters flex flex-wrap items-end gap-3">
         <TextField
           kind="search"
           label={x.search}

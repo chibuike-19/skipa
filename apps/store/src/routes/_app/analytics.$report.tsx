@@ -8,7 +8,7 @@
 // stopped, sales by category, products shoppers asked for, mismatches by checker, why payments
 // failed, refunds and chargebacks, star ranges and ratings, tickets by category and per-branch
 // response times, and the canvas's "What stands out" notes.
-import { Feedback, SelectField, SkeletonTable, Tabs } from '@skipa/ui';
+import { Feedback, PHONE, SelectField, SkeletonTable, Tabs, useMedia } from '@skipa/ui';
 import { useQuery } from '@tanstack/react-query';
 import { createFileRoute, redirect, useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
@@ -55,6 +55,7 @@ function Analytics() {
   const current = useQuery(reportQuery(tab, range, scope.branchId));
   const previous = useQuery(reportQuery(tab, before, scope.branchId));
   const [done, setDone] = useFlash();
+  const phone = useMedia(PHONE);
 
   if (staff === null) return null;
   const where = scope.branchId === null ? en.live.allBranches(scope.branches.length) : scope.name;
@@ -150,7 +151,7 @@ function Analytics() {
       >
         <div className="flex flex-col gap-4">
           {body()}
-          <span className="t-d-caption text-muted">{a.footnote}</span>
+          <span className="t-d-caption text-muted">{phone ? a.footnotePhone : a.footnote}</span>
         </div>
       </Tabs>
     </main>

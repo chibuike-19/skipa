@@ -278,6 +278,7 @@ function TicketPage() {
                 variant="secondary"
                 icon="alert"
                 full
+                className="max-md:px-3 max-md:[&>span]:whitespace-normal"
                 label={k.escalate}
                 onClick={() => {
                   setDialog('escalate');

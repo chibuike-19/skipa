@@ -122,7 +122,9 @@ function Bars({ series, format }: { series: ChartSeries; format: (n: number) => 
               key={p.x}
               className="t-d-caption flex min-w-0 flex-1 justify-center whitespace-nowrap text-muted"
             >
-              {i % every === 0 ? p.label : ''}
+              {i % every === 0 && (
+                <span className={cx(i % (every * 2) !== 0 && 'max-md:hidden')}>{p.label}</span>
+              )}
             </span>
           ))}
         </div>
@@ -135,6 +137,8 @@ const W = 520;
 const H = 240;
 const LEFT = 52;
 const BOTTOM = 24;
+/** The drawing shrinks to a phone's width, so its words are set larger to stay readable. */
+const PHONE_TEXT = 'max-md:text-[18px]';
 
 function Lines({ series, format }: { series: ChartSeries[]; format: (n: number) => string }) {
   const first = series[0]?.points ?? [];
@@ -162,7 +166,14 @@ function Lines({ series, format }: { series: ChartSeries[]; format: (n: number) 
             style={{ stroke: GRID }}
             strokeWidth={1}
           />
-          <text x={LEFT - 8} y={yOf(t) + 4} textAnchor="end" fontSize={12} style={{ fill: MUTED }}>
+          <text
+            x={LEFT - 8}
+            y={yOf(t) + 4}
+            textAnchor="end"
+            fontSize={12}
+            className={PHONE_TEXT}
+            style={{ fill: MUTED }}
+          >
             {format(Math.round(t))}
           </text>
         </g>
@@ -175,6 +186,11 @@ function Lines({ series, format }: { series: ChartSeries[]; format: (n: number) 
             y={H - 6}
             textAnchor="middle"
             fontSize={12}
+            className={cx(
+              PHONE_TEXT,
+              'max-md:translate-y-2',
+              i % (every * 2) !== 0 && 'max-md:hidden',
+            )}
             style={{ fill: MUTED }}
           >
             {p.label}
@@ -248,15 +264,18 @@ function Rows({
         <div
           role="row"
           key={r.label}
-          className="grid grid-cols-[minmax(120px,200px)_minmax(0,1fr)_104px] items-center gap-3"
+          className="grid grid-cols-[minmax(120px,200px)_minmax(0,1fr)_104px] items-center gap-3 max-md:grid-cols-[minmax(0,1fr)_auto] max-md:gap-y-1"
         >
-          <span role="rowheader" className="t-d-body truncate">
+          <span role="rowheader" className="t-d-body truncate max-md:whitespace-normal">
             {r.label}
           </span>
-          <span aria-hidden className="h-[20px] rounded-r-[4px] bg-(--sand-100)">
+          <span
+            aria-hidden
+            className="h-[20px] rounded-r-[4px] bg-(--sand-100) max-md:order-last max-md:col-span-2 max-md:h-[12px]"
+          >
             <span
               className={cx(
-                'block h-[20px] rounded-r-[4px]',
+                'block h-[20px] rounded-r-[4px] max-md:h-[12px]',
                 r.bad === true ? 'bg-status-error' : 'bg-(--chart-1)',
               )}
               style={{ width: `${String(top > 0 ? (r.value / top) * 100 : 0)}%` }}

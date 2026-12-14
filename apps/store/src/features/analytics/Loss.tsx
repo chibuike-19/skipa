@@ -213,7 +213,11 @@ export function LossSection({
           <h2 className="t-d-h3 m-0">{l.title}</h2>
           <span className="t-d-caption text-muted">{l.sub(weekOf(week))}</span>
         </span>
-        <span className="flex items-center gap-2" role="group" aria-label={l.weekLabel}>
+        <span
+          className="flex items-center gap-2 max-md:flex-wrap"
+          role="group"
+          aria-label={l.weekLabel}
+        >
           <Button
             variant="secondary"
             size="sm"

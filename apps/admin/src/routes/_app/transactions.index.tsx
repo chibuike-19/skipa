@@ -97,7 +97,7 @@ function Transactions() {
         <span className="t-d-body text-secondary">{t.sub}</span>
       </div>
 
-      <div className="grid gap-3 md:grid-cols-[minmax(0,340px)_repeat(4,minmax(0,170px))]">
+      <div className="sk-filters grid gap-3 md:grid-cols-[minmax(0,340px)_repeat(4,minmax(0,170px))]">
         <TextField
           kind="search"
           label={t.search}

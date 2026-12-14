@@ -2,11 +2,11 @@
 // step when one is asked (SA-01, D-23). Without one the guard sends the user to /sign-in and brings
 // them back afterwards.
 //
-// The frame is DashNav (canvas C-Dashboard, SA boards): the admin sidebar (compact under 1200 px)
+// The frame is DashNav (canvas C-Dashboard, SA boards): the admin sidebar (compact under 1200 px, a menu on phones)
 // and the top bar with every store in view, the alerts bell and the name menu. Every screen sends
 // `dashboard_viewed` (AD §9.1).
 import { unwrap } from '@skipa/api-client';
-import { Sidebar, TopBar, type RenderLink } from '@skipa/ui';
+import { NavDrawer, PHONE, Sidebar, TopBar, useMedia, type RenderLink } from '@skipa/ui';
 import { useQuery } from '@tanstack/react-query';
 import {
   createFileRoute,
@@ -17,7 +17,7 @@ import {
   useNavigate,
   useRouter,
 } from '@tanstack/react-router';
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect, useState } from 'react';
 
 import { track } from '../analytics.ts';
 import { platformState } from '../features/overview/emergency.tsx';
@@ -46,23 +46,8 @@ const routerLink: RenderLink = ({ href, children, ...rest }) =>
     </Link>
   );
 
-const NARROW = '(max-width: 1199px)';
-
 /** The tablet layout: the sidebar shows icons only. */
-function useNarrow(): boolean {
-  return useSyncExternalStore(
-    (onChange) => {
-      if (typeof matchMedia === 'undefined') return () => undefined;
-      const mq = matchMedia(NARROW);
-      mq.addEventListener('change', onChange);
-      return () => {
-        mq.removeEventListener('change', onChange);
-      };
-    },
-    () => typeof matchMedia !== 'undefined' && matchMedia(NARROW).matches,
-    () => false,
-  );
-}
+const NARROW = '(max-width: 1199px)';
 
 /** Open platform alerts (14.4): the bell, and the count on Overview in the sidebar. */
 export const openAlertsQuery = {
@@ -74,7 +59,9 @@ export const openAlertsQuery = {
 function Frame({ staff }: { staff: StaffMe }) {
   const signOut = useSignOut();
   const navigate = useNavigate();
-  const narrow = useNarrow();
+  const narrow = useMedia(NARROW);
+  const phone = useMedia(PHONE);
+  const [navOpen, setNavOpen] = useState(false);
   const section = `/${useLocation({ select: (l) => l.pathname }).split('/')[1] ?? ''}`;
   const alerts = useQuery(openAlertsQuery);
   const alertCount = alerts.data?.data.length ?? 0;
@@ -88,21 +75,39 @@ function Frame({ staff }: { staff: StaffMe }) {
     item.href === '/' && alertCount > 0 ? { ...item, count: alertCount, urgent: true } : item,
   );
 
+  const nav = {
+    label: en.nav.label,
+    product: en.nav.product,
+    items,
+    currentHref: section,
+    renderLink: routerLink,
+  };
+
   return (
-    <div className="flex min-h-dvh">
-      <Sidebar
-        label={en.nav.label}
-        product={en.nav.product}
-        items={items}
-        currentHref={section}
-        compact={narrow}
-        renderLink={routerLink}
-        // The nav is h-full by default; a page shorter than the window still gets a full-height nav.
-        className="sticky top-0 h-dvh! shrink-0 overflow-y-auto"
-      />
+    <div className="sk-dash flex min-h-dvh">
+      {phone ? (
+        <NavDrawer open={navOpen} onOpenChange={setNavOpen} {...nav} />
+      ) : (
+        <Sidebar
+          {...nav}
+          compact={narrow}
+          // The nav is h-full by default; a page shorter than the window still gets a full-height nav.
+          className="sticky top-0 h-dvh! shrink-0 overflow-y-auto"
+        />
+      )}
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar
           className="sticky top-0 z-10"
+          {...(phone
+            ? {
+                nav: {
+                  label: en.topBar.openMenu,
+                  onOpen: () => {
+                    setNavOpen(true);
+                  },
+                },
+              }
+            : {})}
           branch={{ name: en.topBar.scope, label: en.topBar.scopeLabel }}
           alerts={{
             count: alertCount,

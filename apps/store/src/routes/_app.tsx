@@ -1,10 +1,10 @@
 // Signed-in area: every route under `_app` needs a staff session (brief §4, RB-01). Without one
 // the guard sends the user to /sign-in and brings them back afterwards.
 //
-// The frame is DashNav (canvas C-Dashboard): the sidebar (compact under 1200 px, as on the tablet
+// The frame is DashNav (canvas C-Dashboard): the sidebar (compact under 1200 px, a menu on phones, as on the tablet
 // boards) and the top bar with the branch menu, alerts and the name menu. Every screen sends
 // `dashboard_viewed` (AD §9.1).
-import { Sidebar, TopBar, type RenderLink } from '@skipa/ui';
+import { NavDrawer, PHONE, Sidebar, TopBar, useMedia, type RenderLink } from '@skipa/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   createFileRoute,
@@ -16,7 +16,7 @@ import {
   useRouter,
 } from '@tanstack/react-router';
 import { unwrap } from '@skipa/api-client';
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect, useState } from 'react';
 
 import { track } from '../analytics.ts';
 import { api } from '../api.ts';
@@ -41,23 +41,8 @@ const routerLink: RenderLink = ({ href, children, ...rest }) =>
     </Link>
   );
 
+/** The tablet layout: the sidebar shows icons only. */
 const NARROW = '(max-width: 1199px)';
-
-/** The tablet layout (Store boards at 1024 × 768): the sidebar shows icons only. */
-function useNarrow(): boolean {
-  return useSyncExternalStore(
-    (onChange) => {
-      if (typeof matchMedia === 'undefined') return () => undefined;
-      const mq = matchMedia(NARROW);
-      mq.addEventListener('change', onChange);
-      return () => {
-        mq.removeEventListener('change', onChange);
-      };
-    },
-    () => typeof matchMedia !== 'undefined' && matchMedia(NARROW).matches,
-    () => false,
-  );
-}
 
 /**
  * Open alerts for the bell (AD-05), for the branch in the top bar (that branch's and the
@@ -84,7 +69,9 @@ function Frame({ staff, view }: { staff: StaffMe; view: ViewAs | null }) {
     queryClient.clear();
     void navigate({ to: '/view-as', replace: true });
   };
-  const narrow = useNarrow();
+  const narrow = useMedia(NARROW);
+  const phone = useMedia(PHONE);
+  const [navOpen, setNavOpen] = useState(false);
   const scope = useBranchScope();
   const section = `/${useLocation({ select: (l) => l.pathname }).split('/')[1] ?? ''}`;
   const alerts = useQuery(openAlertsQuery(scope.branchId));
@@ -142,23 +129,41 @@ function Frame({ staff, view }: { staff: StaffMe; view: ViewAs | null }) {
           },
         ];
 
+  const nav = {
+    label: en.nav.label,
+    product: en.nav.product(staff.organisationName ?? null),
+    items: NAV,
+    currentHref: section,
+    renderLink: routerLink,
+  };
+
   return (
-    <div className="flex min-h-dvh flex-col">
+    <div className="sk-dash flex min-h-dvh flex-col">
       {view !== null && <ViewAsBanner view={view} staff={staff} onExit={exitView} />}
       <div className="flex min-h-dvh">
-        <Sidebar
-          label={en.nav.label}
-          product={en.nav.product(staff.organisationName ?? null)}
-          items={NAV}
-          currentHref={section}
-          compact={narrow}
-          renderLink={routerLink}
-          // The nav is h-full by default; a page shorter than the window still gets a full-height nav.
-          className="sticky top-0 h-dvh! shrink-0 overflow-y-auto"
-        />
+        {phone ? (
+          <NavDrawer open={navOpen} onOpenChange={setNavOpen} {...nav} />
+        ) : (
+          <Sidebar
+            {...nav}
+            compact={narrow}
+            // The nav is h-full by default; a page shorter than the window still gets a full-height nav.
+            className="sticky top-0 h-dvh! shrink-0 overflow-y-auto"
+          />
+        )}
         <div className="flex min-w-0 flex-1 flex-col">
           <TopBar
             className="sticky top-0 z-10"
+            {...(phone
+              ? {
+                  nav: {
+                    label: en.topBar.openMenu,
+                    onOpen: () => {
+                      setNavOpen(true);
+                    },
+                  },
+                }
+              : {})}
             branch={{
               name: scope.name,
               label: en.topBar.chooseBranch,

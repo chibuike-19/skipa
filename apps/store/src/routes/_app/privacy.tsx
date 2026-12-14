@@ -247,7 +247,7 @@ function Audit({
     <>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <Intro>{a.intro}</Intro>
-        <div className="flex items-end gap-3">
+        <div className="flex items-end gap-3 max-md:flex-wrap">
           <SelectField
             label={a.show}
             className="w-[200px]"

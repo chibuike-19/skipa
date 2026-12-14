@@ -2,6 +2,24 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-12-14 (the store and admin dashboards on phones)
+
+### Done (PR to `main`)
+
+- **Both dashboards work on a phone**, at the lead's request: a manager or admin away from the desk can do everything there. A phone is any window under 768 px. From 768 px up nothing changed: every page of both dashboards was screenshotted before and after at 1440, 1024 and 768 px and compared pixel by pixel.
+- **The frame:** the sidebar becomes a menu opened from a button in the top bar (`NavDrawer`, `TopBar`'s `nav`). The Skipa on/off chip is hidden there; Live view shows it.
+- **Tables:** each row is a card, its values named by their column. `Table` columns take an optional `phone` (`title`, `full` or `line`); the default suits most tables.
+- **The rest:** filters two by two under the search, figures sized to fit, tabs scrolled to the current one, charts with larger words and fewer dates, tall dialogs that scroll, and fields at 16 px so iOS doesn't zoom in.
+- **Where it lives:** `@skipa/ui/dashboard-phone.css` (everything in one media query, only inside the dashboards' frame) and `max-md:` classes. New screens get most of it for free.
+- **Tests:** `DashPhone.test.tsx`, a phone case in each app's `shell.test.tsx`, and `apps/store/e2e/phone.spec.ts` (every sidebar page at 360 px fits the screen and passes axe; a refund is approved; the tour's card stays on the screen).
+
+### Needs
+
+- **Design:** the canvas has no phone boards for the dashboards. The layout follows the existing components; the lead should look it over.
+- The store dashboard's route chunks are at 249.4 KB of their 250 KB budget. The next feature there needs a saving or a decision on the budget.
+- Found, not fixed (desktop and tablet were to stay as they are): on those sizes, step 3 of the store tour (the sidebar) puts its card above the top of the screen, so only the keyboard gets past it. On phones the step points at the menu button and works.
+- Found, not fixed (they were there before, at every size): axe reports a link told apart only by colour on admin Onboarding, and a button whose name doesn't include its visible words on admin Billing, Receivables.
+
 ## 2026-12-14 (staging only: "Add a test product")
 
 ### Done (PR to `main`, includes the two fixes below)

@@ -206,7 +206,7 @@ function ReceiptsPage() {
       <div
         role="group"
         aria-label={r.filtersLabel}
-        className="grid gap-3 md:grid-cols-2 xl:grid-cols-[minmax(0,1.6fr)_repeat(3,minmax(0,1fr))_repeat(2,120px)]"
+        className="sk-filters grid gap-3 md:grid-cols-2 xl:grid-cols-[minmax(0,1.6fr)_repeat(3,minmax(0,1fr))_repeat(2,120px)]"
       >
         <TextField
           kind="search"
