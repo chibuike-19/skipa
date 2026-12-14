@@ -30,6 +30,7 @@ import { StaffService } from './modules/identity/staff-service.ts';
 import { IdentityService, type RegistrationClaims } from './modules/identity/service.ts';
 import { catalogueRoutes } from './modules/catalogue/routes.ts';
 import { CatalogueService } from './modules/catalogue/service.ts';
+import { stagingProductRoutes } from './modules/catalogue/staging-products.ts';
 import { paymentsRoutes, paystackWebhookRoutes } from './modules/payments/routes.ts';
 import { PaymentsService } from './modules/payments/service.ts';
 import { exitRoutes } from './modules/exit/routes.ts';
@@ -471,6 +472,8 @@ export function composeModules(deps: {
       await app.register(staffRoutes(staff));
       await app.register(tenancyRoutes(tenancy));
       await app.register(catalogueRoutes(catalogue));
+      // TEMPORARY: products for people testing on staging. The route does not exist in production.
+      if (config.APP_ENV !== 'production') await app.register(stagingProductRoutes(catalogue));
       await app.register(posRoutes(pos));
       await app.register(reconRoutes(recon));
       await app.register(analyticsRoutes(insights));

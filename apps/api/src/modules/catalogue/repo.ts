@@ -797,6 +797,14 @@ export async function upsertBranchPrices(
         THEN excluded.updated_at ELSE branch_products.updated_at END`);
 }
 
+/** TEMPORARY (staging-products.ts): when a product's prices count as synced. */
+export async function dateBranchPrices(tx: Tx, productId: string, syncedAt: Date) {
+  await tx
+    .update(branchProducts)
+    .set({ priceSyncedAt: syncedAt })
+    .where(eq(branchProducts.productId, productId));
+}
+
 export async function insertPriceHistory(
   tx: Tx,
   organisationId: string,

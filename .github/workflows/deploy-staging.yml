@@ -96,6 +96,8 @@ jobs:
           VITE_RELEASE: ${{ matrix.app }}@0.0.0+${{ github.sha }}
           # Never ship the mock layer, whatever a local .env says.
           VITE_USE_MOCKS: 'false'
+          # TEMPORARY: shows the store dashboard's "Add a test product" page. Staging only.
+          VITE_STAGING_TOOLS: 'true'
           # Super admin's "View as store" opens the store dashboard here, not production's (gap 103).
           VITE_STORE_URL: https://stores-staging.skipa.ng
           # Public by design (it is in the bundle); errors go through the API's tunnel to GlitchTip.
