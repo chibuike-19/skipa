@@ -1,0 +1,66 @@
+// TEMPORARY: copy for the staging-only "Add a test product" page, kept apart from en.ts so none of
+// it is in a production build and it is deleted with the page (features/staging).
+export const staging = {
+  title: 'Add a test product',
+  chip: 'Staging only',
+  intro: 'Scan something you have at home, give it a price, and try buying it with Skipa.',
+  back: 'Back to the dashboard',
+  scanner: {
+    label: 'Barcode scanner',
+    point: 'Point at a barcode. Hold still.',
+    starting: 'Starting the camera…',
+    offline: '',
+    torchOn: 'Turn on torch',
+    torchOff: 'Turn off torch',
+    typeBarcode: 'Type the barcode',
+    deniedTitle: 'Your camera is off for this site',
+    deniedBody:
+      'Allow camera access in your browser settings, or type the number printed under each barcode.',
+    noCameraTitle: 'We can’t use a camera here',
+    noCameraBody: 'Type the number printed under each barcode instead.',
+    typeInstead: 'Type the barcode instead',
+  },
+  form: {
+    add: 'New product',
+    edit: 'Correct this product',
+    barcode: 'Barcode number',
+    barcodeHint: '8, 12 or 13 digits, printed under the bars',
+    barcodeFixed: 'Wrong barcode? Cancel, then add it again with the right one.',
+    name: 'Name',
+    nameHint: 'Include the size, like “Peak milk 160 g”',
+    price: 'Price in naira',
+    priceHint: 'Like 650 or 1,250.50',
+    category: 'Category',
+    chooseCategory: 'Choose a category',
+    weight: 'Weight in grams',
+    weightHint: 'A new product gets 500 g if you leave this empty.',
+    optional: 'Optional',
+    save: 'Save and scan the next one',
+    saving: 'Saving…',
+    cancel: 'Cancel',
+    retry: 'Try again',
+    categoriesFailed: 'We couldn’t load the categories.',
+  },
+  errors: {
+    barcode: 'That number doesn’t look right. Check each digit and try again.',
+    inUse: (product: string) => `The store already sells this barcode, as “${product}”.`,
+    name: 'Enter a name of 2 to 200 characters.',
+    price: 'Enter a price from ₦0.01 to ₦1,000,000, like 650.',
+    category: 'Choose a category.',
+    weight: 'Enter whole grams from 1 to 100,000, or leave it empty.',
+  },
+  saved: {
+    title: (name: string, price: string) => `Saved: ${name} · ${price}`,
+    ready: 'Shoppers can scan it, usually within a minute.',
+    categoryOff:
+      'Its category is switched off, so shoppers can’t buy it yet. Switch the category on in Catalogue.',
+    tillOnly:
+      'It is set to till-only, so shoppers can’t buy it. Change that on the product in Catalogue.',
+    other: 'Shoppers can’t buy it yet. See why on the product in Catalogue.',
+  },
+  list: {
+    title: (n: number) => `Added just now (${String(n)})`,
+    hint: 'Tap one to correct it.',
+    edit: (name: string) => `Correct ${name}`,
+  },
+} as const;

@@ -11,6 +11,7 @@ import {
   allowedCheckLevel,
   checkLevelFloor,
   isPriceStale,
+  isValidBarcode,
   needsExtraChecks,
   readiness,
   type CheckLevel,
@@ -601,6 +602,52 @@ export const storeCatalogue = {
       target.checkLevel = 'extra';
     }
     return productOut(product, branchesOf(actor));
+  },
+
+  /** TEMPORARY (staging-products.ts in the API): add a product by hand, or change one added so. */
+  saveTestProduct(
+    actor: CatalogueActor,
+    input: {
+      barcode: string;
+      name: string;
+      priceKobo: number;
+      categoryId: string;
+      weightGrams?: number;
+    },
+  ): ReturnType<typeof productOut> | (CatalogueFailure & { productName?: string }) {
+    if (!isValidBarcode(input.barcode))
+      return { code: 'SYS-400', field: 'barcode', reason: 'invalid' };
+    const category = state.categories.get(input.categoryId);
+    if (category === undefined || !inOrg(actor)(category))
+      return { code: 'SYS-400', field: 'categoryId', reason: 'not_found' };
+    const id = `test-${input.barcode}`;
+    const taken = [...state.products.values()].find(
+      (p) => inOrg(actor)(p) && p.barcode === input.barcode && p.id !== id,
+    );
+    if (taken !== undefined)
+      return { code: 'SYS-400', field: 'barcode', reason: 'in_use', productName: taken.name };
+    const branchIds = branchesOf(actor);
+    const product: MockProduct = {
+      id,
+      organisationId: actor.organisationId,
+      name: input.name,
+      barcode: input.barcode,
+      categoryId: input.categoryId,
+      posDepartment: null,
+      weightGrams: input.weightGrams ?? state.products.get(id)?.weightGrams ?? 500,
+      soldByWeight: false,
+      variablePrice: false,
+      extraChecks: false,
+      soldThroughSkipa: true,
+      prices: branchIds.map((branchId) => ({
+        branchId,
+        priceKobo: input.priceKobo,
+        priceSyncedAt: new Date().toISOString(),
+        stockQty: null,
+      })),
+    };
+    state.products.set(id, product);
+    return productOut(product, branchIds);
   },
 
   /** CT-07: barcode,weight_grams rows; the mock applies good rows at once (the API in a job). */

@@ -4,8 +4,9 @@
   "private": true,
   "type": "module",
   "sideEffects": false,
-  "description": "The camera reader shared by the shopper scanner and exit mode (brief §11): BarcodeDetector or the self-hosted zxing reader, the two-read confirmation gate, and the camera loop.",
+  "description": "The camera reader shared by the shopper scanner and exit mode (brief §11): BarcodeDetector or the self-hosted zxing reader, the two-read confirmation gate, the barcode rules, and the camera loop.",
   "exports": {
+    "./barcode": "./src/barcode.ts",
     "./detector": "./src/detector.ts",
     "./gate": "./src/scan-gate.ts",
     "./use-scanner": "./src/useScanner.ts"
@@ -15,6 +16,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@skipa/domain": "workspace:*",
     "barcode-detector": "3.2.4",
     "zxing-wasm": "3.1.7"
   },

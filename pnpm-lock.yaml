@@ -618,6 +618,9 @@ importers:
       '@skipa/domain':
         specifier: workspace:*
         version: link:../../packages/domain
+      '@skipa/scan':
+        specifier: workspace:*
+        version: link:../../packages/scan
       '@skipa/tokens':
         specifier: workspace:*
         version: link:../../packages/tokens
@@ -849,6 +852,9 @@ importers:
 
   packages/scan:
     dependencies:
+      '@skipa/domain':
+        specifier: workspace:*
+        version: link:../domain
       barcode-detector:
         specifier: 3.2.4
         version: 3.2.4(@types/emscripten@1.41.6)

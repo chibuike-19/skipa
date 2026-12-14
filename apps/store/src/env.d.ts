@@ -7,4 +7,6 @@ interface ImportMetaEnv {
   readonly VITE_RELEASE?: string;
   readonly VITE_SENTRY_DSN?: string;
   readonly VITE_CANVAS_URL?: string;
+  /** TEMPORARY, staging only: 'true' adds the "Add a test product" page. Never set in production. */
+  readonly VITE_STAGING_TOOLS?: string;
 }

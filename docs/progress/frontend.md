@@ -2,6 +2,22 @@
 
 Updated at the end of every working session: done, next, blocked. Times are WAT.
 
+## 2026-12-14 (staging only: "Add a test product")
+
+### Done (PR to `main`, includes the two fixes below)
+
+- **"Add a test product"** in the store dashboard (`/test-products`, last in the sidebar), built for a phone: scan a barcode or type it, give a name, a price in naira, a category and, if known, a weight. After saving, the camera is ready for the next one and the category stays. Products added in this sitting are listed; tapping one corrects it.
+- **Temporary, never in production.** The link and the page exist only when `VITE_STAGING_TOOLS` is `true` at build time. Without it the address is "not found" and the page, scanner and request are not in the build; `vite.config.ts` makes the flag a constant so the bundler can drop them. What to delete later is listed at the top of `features/staging/TestProductsPage.tsx`.
+- The route isn't in the contract, so `features/staging/testProducts.ts` calls `fetch` itself, with the usual session, headers (view-as included), errors and error reports.
+- UPC-E and UPC-A are sent as EAN-13, the form the shopper app looks products up by, because phones disagree on how they report a UPC-A label.
+- **Moved:** the barcode rules from `apps/shopper/src/lib/barcode.ts` to `@skipa/scan/barcode`, so both apps share them. No change in behaviour.
+- **Mocks:** `POST /v1/staging/products` (`handlers/stagingProducts.ts`).
+
+### Needs
+
+- Staging's API must be deployed with #178 before the page can save there.
+- The store dashboard's route chunks are at 248 KB of their 250 KB budget without the flag. The next feature there needs a saving or a decision on the budget.
+
 ## 2026-12-14 (fix: signing in with a number that has no account)
 
 ### Done (PR to `main`, includes the rating fix)

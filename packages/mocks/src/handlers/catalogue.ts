@@ -19,7 +19,7 @@ const PARTY_CUPS = '0193a1f2-3333-7000-8000-000000000047';
 const MISSING = '0193a1f2-3333-7000-8000-0000000000ff';
 
 /** The signed-in dashboard user (catalogue.update: managers and head office). */
-function actor(): (CatalogueActor & { plan: string }) | Response {
+export function actor(): (CatalogueActor & { plan: string }) | Response {
   if (!auth.isSignedIn('store')) return apiError('AUTH-001');
   const user = auth.storeUser();
   return {

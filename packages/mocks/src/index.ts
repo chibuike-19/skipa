@@ -28,6 +28,7 @@ import { homeMocks } from './handlers/home.ts';
 import { platformMocks } from './handlers/platform.ts';
 import { createStreamHandler } from './handlers/realtime.ts';
 import { shoppingMocks } from './handlers/shopping.ts';
+import { stagingProductsHandler } from './handlers/stagingProducts.ts';
 import { storeMocks } from './handlers/store.ts';
 import { supportMocks } from './handlers/support.ts';
 import { fallbackHandlers, type MockDefinition } from './http.ts';
@@ -72,7 +73,7 @@ export function handlersFor(config: Pick<MockConfig, 'liveTags'>): AnyHandler[] 
     config.liveTags.has(OPERATIONS.stream.tag) || typeof globalThis.EventSource === 'undefined'
       ? []
       : [createStreamHandler()];
-  return [...mocked, ...stream, ...fallbackHandlers(config.liveTags)];
+  return [...mocked, stagingProductsHandler, ...stream, ...fallbackHandlers(config.liveTags)];
 }
 
 export { readMockConfig, LIVE_TAGS, type MockConfig, type MockEnv } from './config.ts';

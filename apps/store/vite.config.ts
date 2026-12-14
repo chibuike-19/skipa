@@ -11,6 +11,11 @@ export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, import.meta.dirname, 'VITE_');
   const mocks = command === 'serve' && env.VITE_USE_MOCKS === 'true';
   return {
+    define: {
+      // TEMPORARY, staging only: a constant even when unset, so the "Add a test product" page is
+      // left out of every other build.
+      'import.meta.env.VITE_STAGING_TOOLS': JSON.stringify(env.VITE_STAGING_TOOLS ?? ''),
+    },
     plugins: [
       tanstackRouter({ target: 'react', autoCodeSplitting: true }),
       react(),
