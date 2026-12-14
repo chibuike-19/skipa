@@ -75,6 +75,8 @@ export async function identityHarness(
     onRoute?: (route: RouteOptions) => void;
     /** OTP_TEST_CODE, as on staging. */
     testCode?: string;
+    /** Routes that depend on the environment; 'test' unless given. */
+    appEnv?: 'test' | 'production';
   } = {},
 ): Promise<IdentityHarness> {
   const urls = inject('db');
@@ -100,7 +102,7 @@ export async function identityHarness(
   const config = {
     RELEASE: 'api@0.0.0+test',
     PUBLIC_API_URL: 'http://localhost:4000',
-    APP_ENV: 'test' as const,
+    APP_ENV: options.appEnv ?? 'test',
     OTP_PEPPER: key(),
     OTP_DEV_FIXED_CODE: undefined,
     OTP_TEST_CODE: options.testCode,

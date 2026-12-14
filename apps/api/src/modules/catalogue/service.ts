@@ -29,11 +29,15 @@ import { uuidv7 } from '../../platform/ids.ts';
 import type { Logger } from '../../platform/logger.ts';
 import type { Enqueuer } from '../../platform/queue.ts';
 import * as repo from './repo.ts';
+import type { TestProduct } from './staging-products.ts';
 import { planSync, type SyncError, type SyncInput } from './sync.ts';
 
 const PAGE = 50;
 const MAX_WEIGHT_GRAMS = 100_000;
 export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+/** Test products (staging-products.ts): no POS confirms their price, so it is dated a year ahead. */
+const TEST_PRICE_LASTS_MS = 365 * 24 * 3_600_000;
+const TEST_WEIGHT_GRAMS = 500;
 /** Debounce for snapshot rebuilds (brief §8: 30 s, one per branch). */
 export const REBUILD_DEBOUNCE_SECONDS = 30;
 
@@ -867,6 +871,74 @@ export class CatalogueService {
       errors: plan.errors,
       branchIds: plan.branchIds,
     };
+  }
+
+  /**
+   * TEMPORARY (staging-products.ts): add a product to every branch the caller works at, or change
+   * one added this way before. It goes through the POS sync, then the usual product update.
+   */
+  async saveTestProduct(context: ActorContext, input: TestProduct) {
+    const { actor } = context;
+    this.requireCatalogueUpdate(actor);
+    if (!isValidBarcode(input.barcode))
+      throw invalid('barcode', 'invalid', 'not a valid EAN-8, UPC-A or EAN-13 barcode');
+    const posProductId = `TEST-${input.barcode}`;
+    const saved = await this.scoped(actor, async (tx, organisationId) => {
+      const category = await repo.lockCategory(tx, input.categoryId);
+      if (!category || category.organisationId !== organisationId)
+        throw invalid('categoryId', 'not_found', 'no such category');
+      const products = await repo.productsForSync(tx, organisationId);
+      const taken = products.find(
+        (p) => p.barcode === input.barcode && !p.deletedInPos && p.posProductId !== posProductId,
+      );
+      if (taken)
+        throw invalid('barcode', 'in_use', 'the store already has this barcode', {
+          productName: taken.name,
+        });
+      const own = await this.branchesOf(tx, actor, organisationId);
+      const branches = (await repo.branchCodes(tx, organisationId)).filter((b) =>
+        own.includes(b.id),
+      );
+      const result = await this.applyPosProducts(tx, {
+        organisationId,
+        items: branches.map((b) => ({
+          row: null,
+          product: {
+            posProductId,
+            barcode: input.barcode,
+            name: input.name,
+            department: null,
+            branchCode: b.code,
+            priceKobo: input.priceKobo,
+            stockQty: null,
+            active: true,
+            variablePrice: false,
+            soldByWeight: false,
+          },
+        })),
+        source: 'pos_push',
+        syncRunId: uuidv7(this.now().getTime()),
+        strictBarcode: true,
+      });
+      const [problem] = result.errors;
+      if (problem) throw invalid('product', 'invalid', problem.error);
+      const product = (await repo.productsForSync(tx, organisationId)).find(
+        (p) => p.posProductId === posProductId,
+      );
+      if (!product) throw new Error('test product vanished inside its transaction');
+      await repo.dateBranchPrices(
+        tx,
+        product.id,
+        new Date(this.now().getTime() + TEST_PRICE_LASTS_MS),
+      );
+      const row = await repo.lockProduct(tx, product.id);
+      return { id: product.id, weightGrams: row?.weightGrams ?? null };
+    });
+    return this.updateProduct(context, saved.id, {
+      categoryId: input.categoryId,
+      weightGrams: input.weightGrams ?? saved.weightGrams ?? TEST_WEIGHT_GRAMS,
+      reason: 'Test product added on staging',
+    });
   }
 
   // ---- snapshots (SH-10, SH-11, SH-12) ------------------------------------------------------------

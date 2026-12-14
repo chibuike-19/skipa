@@ -2740,3 +2740,54 @@ time waiting for "Thanks for your rating". It is a race in the app, not a slow r
 1. Payments: back the pending-attempt sweep off by age and keep Paystack 429s out of the breaker
    (needs the lead's approval), then re-run the k6 pilot scenario.
 2. Turnstile on shopper code requests, and Excel exports (`exceljs` is approved in brief §3).
+
+## 2026-12-14 (temporary: add real products to the staging stores)
+
+Asked for by the lead, so people can test with things they have at home. **Staging only, temporary.**
+
+- `POST /v1/staging/products` adds a product to every branch the signed-in person works at, or changes
+  one added this way before. It goes through the POS sync, so price history, audit and the phones'
+  product list work as usual. The route is not registered when `APP_ENV` is `production` (tested).
+- Prices normally expire after 24 h unless the POS confirms them. No POS knows these products, so their
+  price is dated a year ahead.
+- Left out of the API contract on purpose, so it can be deleted without a contract change. What to
+  delete is listed at the top of `apps/api/src/modules/catalogue/staging-products.ts`.
+
+### For the frontend agent: "Add a test product" page
+
+A page in the **store dashboard**, built for a phone, so the lead can add many products quickly.
+
+**Show it only when `import.meta.env.VITE_STAGING_TOOLS === 'true'`**: the route and its link. The
+staging deploy sets this; production must not. Label it "Staging only".
+
+**Request**: `POST /v1/staging/products`, with the dashboard's usual session and headers. It isn't in the
+generated client, so call it with `fetch` (`credentials: 'include'`, `X-Skipa-Client`).
+
+| Field         |                                                                                                                                          |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `barcode`     | Required. EAN-13, EAN-8 or UPC-A, digits only, as text. Expand UPC-E first, as the shopper app does (`apps/shopper/src/lib/barcode.ts`). |
+| `name`        | Required, 2–200 characters. Include the size: "Peak milk 160 g".                                                                         |
+| `priceKobo`   | Required whole number. Ask for naira and multiply by 100. Up to ₦1,000,000.                                                              |
+| `categoryId`  | Required. From `GET /v1/store/categories`.                                                                                               |
+| `weightGrams` | Optional. 500 for a new product if left out.                                                                                             |
+
+**Answer**: `200` with the contract's `Product`. `readiness: "ready"` means shoppers can scan it, usually
+within a minute. `category_off` means its category is switched off at the branch, so say so.
+
+**Errors**: `400 SYS-400`, with `details.field` and `details.reason`:
+
+- `barcode` / `invalid`: mistyped; the check digit is wrong.
+- `barcode` / `in_use`: the store already sells it, as `details.productName`.
+- `categoryId` / `not_found`.
+
+`403 AUTH-005`: this person can't change the catalogue.
+
+**What makes it quick**
+
+1. Scan the barcode with the phone's camera, or type it. The scanner is in the shopper app today.
+2. After saving, keep the category, clear the rest and go straight back to scanning.
+3. List what was added in this sitting; tapping one fills the form to correct it. Sending the same
+   barcode again updates the product.
+
+Sign in as Adunni's or Harbour's head office to reach all of that store's branches. There is no
+delete: turn off "Sold through Skipa" on the product instead.
