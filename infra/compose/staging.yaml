@@ -146,7 +146,7 @@ services:
       interval: 5s
       timeout: 3s
       retries: 30
-    networks: [data]
+    networks: [data, backup]
     shm_size: 256m
     logging: *logging
     deploy:
@@ -244,8 +244,11 @@ services:
 networks:
   # edge: the API's internet egress (Paystack, email, SMS) and its loopback port for Caddy.
   # admin: the two 127.0.0.1 UIs; a port cannot be published from an internal-only network.
+  # backup: Postgres's way out to R2 (it ships its own WAL). Only Postgres joins it, and no port is
+  # published, so nothing new can reach the database.
   edge: {}
   admin: {}
+  backup: {}
   data:
     internal: true
   obs:

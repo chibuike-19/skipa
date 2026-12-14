@@ -34,14 +34,19 @@ systemctl list-timers 'skipa-*'
 
 `PGBACKREST_CIPHER_PASS` in `infra/secrets/compose-<env>.sops.env`. Every backup and archived WAL
 segment is encrypted with it: without it the backups are useless. Keep a copy in the lead's
-password manager, apart from the SOPS keys.
+password manager, apart from the SOPS keys. The R2 copy has its own,
+`PGBACKREST_REPO2_CIPHER_PASS` in `pgbackrest-r2-<env>.sops.env`: keep that one too.
+
+Postgres reaches R2 over its own `backup` network (`infra/compose`): outbound only, no published
+port, and no other container on it. The database network stays internal.
 
 ## Off-site copy on Cloudflare R2 (the lead)
 
 repo1 lives on the same server as the database, so it does not survive losing the server. For
 that, repo2 on R2:
 
-1. Cloudflare → R2 → create the bucket `skipa-backups` (location hint: Western Europe).
+1. Cloudflare → R2 → create the bucket `skipa-backups` (location hint: Western Europe, no
+   jurisdiction: that changes the endpoint). Private: no custom domain, `r2.dev` off.
 2. R2 → Manage API tokens → **Object Read & Write**, limited to that bucket. Note the access key
    ID, the secret and the account's S3 endpoint `https://<account id>.r2.cloudflarestorage.com`.
 3. Encrypt the settings into `infra/secrets/pgbackrest-r2-staging.sops.env` (see
@@ -60,7 +65,11 @@ that, repo2 on R2:
    PGBACKREST_REPO2_CIPHER_PASS=<another openssl rand -base64 48>
    PGBACKREST_REPO2_RETENTION_FULL_TYPE=time
    PGBACKREST_REPO2_RETENTION_FULL=30
+   PGBACKREST_REPO2_BUNDLE=y
    ```
+
+   Bundling matters: without it every small file is its own upload, and staging's first full
+   backup took 30 min instead of 32 s (14 Dec 2026).
 
 4. Run the playbook. It writes `/etc/skipa/pgbackrest-r2.env`, restarts Postgres with it and runs
    `stanza-create` and `check` for both repositories; from then on WAL goes to both, the nightly

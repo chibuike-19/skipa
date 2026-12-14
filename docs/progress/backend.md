@@ -2637,3 +2637,32 @@ disk timers.
   databases already seeded.
 - `apps/api/src/copy.test.ts` fails if a code gets back into the API's or the domain package's text.
   Contract descriptions keep theirs: they are for developers and never shown.
+
+## 2026-12-14 (H1: off-site backups on R2)
+
+- **Staging** runs `main` at `9abcab0`.
+- **Backups also go to Cloudflare R2** (`skipa-backups`, private, encrypted with its own passphrase).
+  WAL goes to both copies, and the nightly drill now restores from R2.
+  - Full backup to R2: 32 s (23 MB). Timed restore drill from R2: passed, 34 s, every row counted
+    before came back (9,786 orders, 70,838 items). The database is small, so this proves the
+    procedure, not a production-sized restore time.
+- Turning it on showed four things that had never run, now fixed:
+  - Postgres sat only on the internal network, so it could not reach R2. It has its own outbound
+    network, `backup`: no published port, no other container on it.
+  - The Postgres image had no CA certificates, so R2's TLS could not be verified.
+  - The restore drill could not attach a network to its container, so every drill from R2 would
+    have failed.
+  - Without bundling the first full backup to R2 took 30 min.
+- WAL archiving was held up for about 14 min (13:58–14:12 UTC) while these were found. Nothing was
+  lost; the backlog was archived.
+- The log above misses #157–#164 (10–11 Dec), all merged: device registration limit, one-minute
+  stream tickets for guests, a staging code for the test accounts, alerts that close once handled,
+  exit mismatch resolution, exit phone offline as a dashboard-only alert, and the exit log's summary
+  and search. #149–#153 are merged too.
+
+### Next
+
+1. Brand images on R2: the images token is refused by the bucket; its name or scope needs checking.
+2. Payments: back the pending-attempt sweep off by age and keep Paystack 429s out of the breaker
+   (needs the lead's approval), then re-run the k6 pilot scenario.
+3. Turnstile on shopper code requests, and Excel exports (`exceljs` is approved in brief §3).
