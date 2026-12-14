@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Nightly restore drill (AD §12.6, NF-04), run by skipa-restore-drill.timer and by hand for the
 # timed H1 drill. Restores the latest backup plus the archived WAL into a throwaway container from
-# the same image, with no network, promotes it, and checks row counts against the live database.
-# The time from start to a restored database answering queries is recorded in backup_runs; the
+# the same image (no network unless the copy is on R2), promotes it, and checks row counts against
+# the live database. The time from start to a restored database answering queries is recorded in backup_runs; the
 # worker alerts if it fails or takes longer than the 1 h RTO (SYS-005).
 #   /srv/skipa/pgbackrest/restore-drill.sh [--repo=2]
 set -uo pipefail
@@ -56,11 +56,12 @@ docker rm -f "$name" >/dev/null 2>&1
 docker volume rm "$name" >/dev/null 2>&1
 env_args=()
 while IFS= read -r line; do env_args+=(-e "$line"); done < <(compose exec -T postgres env | grep '^PGBACKREST_')
-docker run -d --name "$name" --network none --user postgres \
+# No network for the local repository; R2 needs one (Docker cannot add it to a "none" container).
+network=none
+[ "$repo" = 2 ] && network=bridge
+docker run -d --name "$name" --network "$network" --user postgres \
   -v "$name:/var/lib/postgresql" -v "${project}_backups:/var/lib/pgbackrest:ro" \
   "${env_args[@]}" --entrypoint sleep "$image" infinity >/dev/null || fail "could not start the drill container"
-# R2 needs the network; the local repository does not.
-if [ "$repo" = 2 ]; then docker network connect bridge "$name" || fail "no network for R2"; fi
 
 docker exec "$name" pgbackrest --stanza=skipa --repo="$repo" --pg1-path=/var/lib/postgresql/18/docker \
   --archive-mode=off --log-level-console=warn restore || fail "pgbackrest restore failed"
