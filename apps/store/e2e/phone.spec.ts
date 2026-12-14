@@ -50,6 +50,7 @@ test('every page fits a phone and is reached from the menu', async ({ page }) =>
     await openPage(page, link);
     await page.getByRole('heading', { level: 1, name: heading }).waitFor();
     await expect(page.locator('main [aria-busy="true"]')).toHaveCount(0);
+    await expect(page.getByRole('status', { name: /^Loading/ })).toHaveCount(0);
     await checkFits(page, heading);
     await checkA11y(page, `${heading} on a phone`);
   }

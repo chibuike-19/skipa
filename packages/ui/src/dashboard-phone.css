@@ -12,6 +12,14 @@
     min-width: 0;
   }
 
+  /* A field shrinks with its row: left alone, an input is never narrower than some 20 letters.
+     Panels and dialogs are outside the frame, so this is for every field. */
+  input,
+  div:has(> input),
+  form > * {
+    min-width: 0;
+  }
+
   /* Figures: two tiles side by side still fit ₦156,468,870. */
   .sk-dash .t-d-kpi {
     font-size: clamp(1rem, 4.7vw, 1.5rem);
