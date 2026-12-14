@@ -11,6 +11,11 @@ uses git-ignored plain files from `pnpm local:env` instead.
 | `origin-staging.sops.json`, `origin-production.sops.json` | Caddy (Cloudflare origin TLS) | `{"cert": "…", "key": "…"}`         |
 | `pgbackrest-r2-staging.sops.env` (optional)               | Postgres (off-site backups)   | `infra/pgbackrest/README.md`        |
 
+Brand images use a second R2 bucket, apart from the backups because its custom domain makes the whole
+bucket public: staging's is `skipa-storage`, served at `assets-staging.skipa.ng`. Its token reaches
+only that bucket. `R2_PUBLIC_BASE_URL` must match `ASSETS_URL` in `deploy-staging.yml` (the web apps'
+CSP).
+
 Rules:
 
 - Only encrypted files are committed here. CI (`security` job, `scripts/check-sops-encrypted.sh`)

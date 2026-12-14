@@ -78,6 +78,8 @@ jobs:
           - { app: admin, host: admin }
     env:
       API_URL: https://api-staging.skipa.ng
+      # Brand images (R2 bucket `skipa-storage`); the API's R2_PUBLIC_BASE_URL must match.
+      ASSETS_URL: https://assets-staging.skipa.ng
     steps:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/setup-pnpm
@@ -100,7 +102,7 @@ jobs:
           VITE_SENTRY_DSN: ${{ vars[format('STAGING_SENTRY_DSN_{0}', matrix.app)] }}
         run: pnpm turbo run build --filter=@skipa/${{ matrix.app }}
       - name: Security headers
-        run: python3 infra/cloudflare/write_headers.py apps/${{ matrix.app }}/dist "$API_URL"
+        run: python3 infra/cloudflare/write_headers.py apps/${{ matrix.app }}/dist "$API_URL" "$ASSETS_URL"
       - name: Deploy to ${{ matrix.host }}-staging.skipa.ng
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
