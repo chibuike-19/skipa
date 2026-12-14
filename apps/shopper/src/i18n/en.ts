@@ -668,6 +668,11 @@ export const en = {
     signInTitle: 'Welcome back',
     signInBody:
       'Enter the phone number you registered with. We’ll text you a code, and your receipts and stars come with you.',
+    noAccountTitle: 'No account with this number',
+    noAccountBody: (phone: string) =>
+      `${phone} isn’t registered with Skipa. You may have signed up with a different number.`,
+    differentNumber: 'Use a different number',
+    createAccount: 'Create an account',
   },
   // SH-F11 first-time tours (D-22)
   tour: {

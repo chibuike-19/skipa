@@ -63,6 +63,8 @@ export const OTP = {
   /** Any other 6 digits sign in. */
   wrongCode: '000000',
   expiredCode: '111111',
+  /** A shopper signing in with this number has no account; any other number does. */
+  noAccountPhone: '+2348099990000',
 } as const;
 
 export const platformMocks: MockDefinition[] = [
@@ -154,6 +156,11 @@ export const platformMocks: MockDefinition[] = [
           expiresAt: minutesFromNow(30),
           surface: 'shopper',
         });
+      }
+      // Only after a correct code, which is then used up: trying it again says it has expired.
+      if (challenge.purpose === 'shopper_sign_in' && challenge.destination === OTP.noAccountPhone) {
+        auth.spendChallenge(body.challengeId);
+        return apiError('SYS-404', 'no shopper with this phone number');
       }
       auth.signIn(challenge.surface, challenge.destination);
       // Only super admins are asked for the second step, and only with the flag on (D-23).

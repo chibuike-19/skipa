@@ -1,6 +1,7 @@
 // The 6-digit code step (SH-F02 02.3): wrong code with tries left (AUTH-002), expired (AUTH-003),
 // too many tries (AUTH-004, 15-minute lock), and resend after the server's resendAfter. The parent
-// keys it by challenge, so a new code starts it afresh.
+// keys it by challenge, so a new code starts it afresh. Signing in with a number that has no account
+// answers SYS-404 to a correct code, which is then used up: the parent takes over (onNoAccount).
 import { ApiError, unwrap, type Schema } from '@skipa/api-client';
 import { Button, Feedback, OtpField } from '@skipa/ui';
 import { useMutation } from '@tanstack/react-query';
@@ -44,6 +45,7 @@ export function CodeStep({
   resending,
   onChangeNumber,
   onGuest,
+  onNoAccount,
 }: {
   phone: string;
   challenge: Challenge;
@@ -52,6 +54,8 @@ export function CodeStep({
   resending: boolean;
   onChangeNumber: () => void;
   onGuest: () => void;
+  /** Sign-in only: registration never gets this answer. */
+  onNoAccount?: () => void;
 }) {
   const now = useNow();
   const [code, setCode] = useState('');
@@ -69,6 +73,7 @@ export function CodeStep({
       if (!(error instanceof ApiError)) return;
       if (error.code === 'AUTH-002') setWrong((n) => n + 1);
       if (error.code === 'AUTH-004') setLockedAt(Date.now());
+      if (error.code === 'SYS-404') onNoAccount?.();
     },
   });
 

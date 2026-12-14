@@ -4,7 +4,7 @@
 import { ApiError, unwrap, type Schema } from '@skipa/api-client';
 import { Button, Checkbox, Feedback, Icon, StepBar, TextField, Toggle } from '@skipa/ui';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { createFileRoute, useNavigate, useRouter } from '@tanstack/react-router';
+import { createFileRoute, useLocation, useNavigate, useRouter } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 
 import { track } from '../analytics.ts';
@@ -19,6 +19,13 @@ import { toE164 } from '../lib/phone.ts';
 import { PRIVACY_NOTICE_URL, PRIVACY_NOTICE_VERSION } from '../lib/privacy.ts';
 import { shoppingSession } from '../lib/visits.ts';
 import { refreshShopper, type Shopper } from '../session.tsx';
+
+declare module '@tanstack/react-router' {
+  interface HistoryState {
+    /** The number typed at sign-in, when it had no account: kept out of the URL. */
+    registerPhone?: string;
+  }
+}
 
 type Step = 'details' | 'code' | 'consent' | 'done';
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -40,7 +47,8 @@ function Register() {
 
   const [step, setStep] = useState<Step>('details');
   const [name, setName] = useState('');
-  const [phoneText, setPhoneText] = useState('');
+  const carriedPhone = useLocation({ select: (l) => l.state.registerPhone });
+  const [phoneText, setPhoneText] = useState(carriedPhone ?? '');
   const [email, setEmail] = useState('');
   const [touched, setTouched] = useState(false);
   const [registrationToken, setRegistrationToken] = useState<string | null>(null);
