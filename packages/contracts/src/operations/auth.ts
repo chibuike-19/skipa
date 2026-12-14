@@ -126,6 +126,9 @@ export const authOperations = [
       '403': {
         $ref: '#/components/responses/E403',
       },
+      '404': {
+        $ref: '#/components/responses/E404',
+      },
       '409': {
         $ref: '#/components/responses/E409',
       },

@@ -2677,6 +2677,59 @@ disk timers.
 - The stream now sends the CORS and security headers every other response has. The tests open it with
   an `Origin`, as a browser does; before, they sent none. Staging needs an API deploy to get this.
 
+### For the frontend agent: signing in with a number that has no account
+
+**Seen on staging (14 Dec), by the lead.** On `/sign-in`, a correct code for a number with no account
+shows "We couldn't find that." under the code field. It reads as a wrong code. Trying the same code
+again says it has expired, because the first try used it up.
+
+**What the API does.** `POST /v1/auth/otp/verify` with a correct `shopper_sign_in` code and no account
+answers `404 SYS-404`. This is the only case where that call answers `SYS-404`. The code is spent
+either way.
+
+**Where.** `apps/shopper/src/features/entry/CodeStep.tsx`: `SYS-404` falls through to
+`describeError()`, which gives the catalogue's general text. `/register` uses the same step but never
+gets this answer.
+
+**Asked for**
+
+1. On `SYS-404`, replace the code field and the Verify and resend buttons with a message. Changing
+   only the error text would leave a field that can only answer "expired". Copy, approved by
+   the lead:
+   - Title: "No account with this number"
+   - Body: "+234 803 123 4567 isn't registered with Skipa. You may have signed up with a different
+     number."
+2. Offer three ways on:
+   - "Use a different number": back to the phone step (`onChangeNumber`).
+   - "Create an account": `/register`, keeping `?session=` so a shopper in a store stays in it. If the
+     number is carried over, keep it out of the URL.
+   - "Continue as guest" (`onGuest`).
+3. Registration sends its own code; the sign-in code can't be reused. Each number gets 5 codes per
+   15 min across both, then `SYS-429`.
+4. Saying there is no account is safe here: it only shows after the person has proved the number is
+   theirs. Don't show it before the code is checked.
+
+**Tests.** The mocks sign in any number, so no test could catch this. `verifyOtp` in
+`packages/mocks/src/handlers/platform.ts` needs a number with no account that answers `SYS-404`. Then,
+in `entry.test.tsx`: the message shows, the code field is gone, and each way on goes to the right
+place with `session` kept.
+
+**Contract.** 404 is now listed for `verifyOtp` (contract-change, additive; approved by the lead on
+14 Dec). The API has always sent it.
+
+### For the frontend agent: the rating thank-you can vanish
+
+`e2e/p4-refund-request.spec.ts` failed in CI on three unrelated PRs on 14 Dec (#174, #176, #178), each
+time waiting for "Thanks for your rating". It is a race in the app, not a slow runner:
+
+- `receipts.$receiptId.tsx` shows `ExitedView` only while `rating` isn't a number and `ratingPrompt` is
+  true. Once the rating is saved, the next refresh of the receipt (a live event, the stream opening or
+  the 15 s poll) makes that false, and the plain receipt replaces the thank-you.
+- The rating is kept, but the shopper may not see the thanks. With the live stream now working on
+  staging, refreshes can come sooner.
+- Suggested: once `ExitedView` has been shown, keep it until the shopper leaves or opens the receipt.
+  Add a test that refreshes the receipt right after the rating is sent.
+
 ### Next
 
 1. Payments: back the pending-attempt sweep off by age and keep Paystack 429s out of the breaker

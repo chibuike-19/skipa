@@ -8934,6 +8934,7 @@ export interface operations {
             400: components["responses"]["E400"];
             401: components["responses"]["E401"];
             403: components["responses"]["E403"];
+            404: components["responses"]["E404"];
             409: components["responses"]["E409"];
             429: components["responses"]["E429"];
             500: components["responses"]["E500"];
