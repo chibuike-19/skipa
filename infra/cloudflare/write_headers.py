@@ -11,6 +11,10 @@ origin; without one the API serves them under /dev-assets), Paystack's inline wi
 checkout.paystack.com, which calls api.paystack.co), the self-hosted zxing WebAssembly
 ('wasm-unsafe-eval'), the shopper's service worker. Styles allow 'unsafe-inline' because React style
 attributes and Paystack's injected styles need it; scripts do not.
+
+The shopper's service worker saves index.html on the phone together with these headers, and fetches
+it again only when its revision changes. The revision covers the page, not the headers, so it is
+rewritten here to cover both. Otherwise returning shoppers keep the old CSP.
 """
 
 import base64
@@ -22,6 +26,25 @@ from pathlib import Path
 ORIGIN = re.compile(r"^https://[a-z0-9.-]+$")
 INLINE_SCRIPT = re.compile(r"<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)</script>")
 PAYSTACK = "https://checkout.paystack.com"
+PAGE_REVISION = re.compile(r'("revision":")([0-9a-f]{32})(","url":"index\.html")')
+
+
+def stamp_service_worker(root: Path, headers: str) -> bool:
+    """Make the saved page's revision depend on the headers too. False if the app has no worker."""
+    worker = root / "sw.js"
+    if not worker.exists():
+        return False
+
+    def revision(match: re.Match[str]) -> str:
+        page = hashlib.sha256((root / "index.html").read_bytes())
+        page.update(headers.encode())
+        return match[1] + page.hexdigest()[:32] + match[3]
+
+    text, count = PAGE_REVISION.subn(revision, worker.read_text(encoding="utf-8"))
+    if count != 1:
+        raise SystemExit(f"{worker}: expected one index.html revision, found {count}")
+    worker.write_text(text, encoding="utf-8")
+    return True
 
 
 def main(argv: list[str]) -> int:
@@ -58,8 +81,7 @@ def main(argv: list[str]) -> int:
             "upgrade-insecure-requests",
         ]
     )
-    (root / "_headers").write_text(
-        f"""/*
+    headers = f"""/*
   Content-Security-Policy: {csp}
   Strict-Transport-Security: max-age=31536000; includeSubDomains
   X-Content-Type-Options: nosniff
@@ -69,10 +91,13 @@ def main(argv: list[str]) -> int:
 
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
-""",
-        encoding="utf-8",
+"""
+    (root / "_headers").write_text(headers, encoding="utf-8")
+    stamped = stamp_service_worker(root, headers)
+    print(
+        f"{root}/_headers: {len(hashes)} inline script hash(es)"
+        + ("; service worker revision updated" if stamped else "")
     )
-    print(f"{root}/_headers: {len(hashes)} inline script hash(es)")
     return 0
 
 
